@@ -47,8 +47,8 @@ class ManageFlowsheetsRefusedUploadUnitTest extends CarlosUnitTestBase {
     void shouldStoreNothing_whenOneFileOfTheUploadIsEmpty() throws Exception {
         var flowsheets = mock(MeasurementTemplateFlowSheetConfig.class);
         try (var registry = mockStatic(MeasurementTemplateFlowSheetConfig.class);
-             var pages = PageServletFixture.with(ManageFlowsheetsUpload2Action.class,
-                     () -> new ManageFlowsheetsUpload2Action(mock(SecurityInfoManager.class)))) {
+             var pages = PageServletFixture.with(ManageFlowsheetsUploadController.class,
+                     () -> new ManageFlowsheetsUploadController(mock(SecurityInfoManager.class)))) {
             registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(flowsheets);
             MockHttpServletRequest request = pages.signedIn("POST", "/admin/ManageFlowsheetsUpload");
             request.setContentType("multipart/form-data; boundary=FAKE");

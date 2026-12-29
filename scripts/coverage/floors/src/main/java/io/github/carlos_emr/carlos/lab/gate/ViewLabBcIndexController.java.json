@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabBcIndexController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 93.18,
+    "instructions": 95.9,
+    "branches": 100.0,
+    "sourceBlob": "745070965f9bdad589ea4838b94b4d550615e186"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

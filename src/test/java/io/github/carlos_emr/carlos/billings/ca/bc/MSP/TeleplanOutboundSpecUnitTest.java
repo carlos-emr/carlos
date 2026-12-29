@@ -17,7 +17,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount;
 
 /**
  * Synthetic MSP replies in Teleplan 4.8 field order (§§3.4, 3.7–3.13). Use the parsers
- * that GenTa2Action uses, with the CR/LF already removed by BufferedReader.readLine().
+ * that GenTaController uses, with the CR/LF already removed by BufferedReader.readLine().
  */
 @Tag("unit")
 @Tag("billing")

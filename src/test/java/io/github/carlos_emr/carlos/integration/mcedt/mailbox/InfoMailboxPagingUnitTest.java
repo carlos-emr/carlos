@@ -50,7 +50,7 @@ class InfoMailboxPagingUnitTest extends CarlosUnitTestBase {
             utils.when(ActionUtils::getDefaultServiceId).thenReturn("sent");
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("sent")).thenReturn(delegate);
-            var action = new Info2Action();
+            var action = new InfoController();
             action.setServiceIdSent("sent");
             action.setPageNo(page);
             action.setStatus(submitted);
@@ -86,14 +86,14 @@ class InfoMailboxPagingUnitTest extends CarlosUnitTestBase {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("sent")).thenReturn(initial);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("other")).thenReturn(next);
             servlet.when(CurrentRequest::getRequest).thenReturn(first);
-            var byType = new Info2Action();
+            var byType = new InfoController();
             byType.setPageNo(4);
             byType.setServiceIdSent("sent");
             byType.setResourceType("X");
             byType.setStatus("UPLOADED");
             byType.changeDisplay();
             servlet.when(CurrentRequest::getRequest).thenReturn(second);
-            var byService = new Info2Action();
+            var byService = new InfoController();
             byService.setPageNo(4);
             byService.setServiceIdSent("other");
             byService.setResourceType("X");

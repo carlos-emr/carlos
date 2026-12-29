@@ -6,9 +6,9 @@ const { assert, sqlString } = require('./playwright-harness');
  * Access to the chart's Episode module for the checks that drive it.
  *
  * The module (encounter/displayEpisodes) passes TWO privilege gates, each on its own object:
- *   - _episode: EctDisplayAction.hasReadAccessForDisplayCommand ("_" + cmd) through
+ *   - _episode: EctDisplayController.hasReadAccessForDisplayCommand ("_" + cmd) through
  *     SecurityManager.hasReadAccess, which answers an empty 200 when it refuses;
- *   - _newCasemgmt.episode: EctDisplayEpisode2Action.getInfo through
+ *   - _newCasemgmt.episode: EctDisplayEpisodeController.getInfo through
  *     OscarRoleObjectPrivilege.checkPrivilege, which leaves the box empty when it refuses.
  * The Flyway seeds give the doctor role `o` (no rights) on both and the admin role no row, so the
  * seeded test login (doctor + admin) does not see the module on a packaged install, nor in the

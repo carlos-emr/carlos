@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Coverage for {@link LoginCheckLogin#unlock(String)}: it must report success for exactly one
- * caller per tracked entry, because {@code UnLock2Action} writes one audit row per success.
+ * caller per tracked entry, because {@code UnLockController} writes one audit row per success.
  * Mutates the application-scoped {@link LoginList}, hence {@code @Isolated}.
  */
 @Isolated

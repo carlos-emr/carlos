@@ -33,13 +33,13 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @DisplayName("eChart note list passes the stale-note preferences")
 class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase {
-    private CaseManagementView2Action action;
+    private CaseManagementViewController action;
     private MockHttpServletRequest request;
     private CaseManagementManager manager;
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         action.request = request;
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);

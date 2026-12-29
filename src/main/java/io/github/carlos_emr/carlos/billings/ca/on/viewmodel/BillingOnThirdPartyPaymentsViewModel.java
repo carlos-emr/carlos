@@ -38,7 +38,7 @@ import java.util.List;
  * </ul>
  *
  * <p>All of that runs in
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action}
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController}
  * and is exposed as {@code paymentsViewModel} on the request.</p>
  *
  * @since 2026-04-25

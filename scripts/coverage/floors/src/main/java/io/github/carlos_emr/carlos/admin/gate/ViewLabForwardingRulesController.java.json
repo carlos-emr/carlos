@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewLabForwardingRulesController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1706bcbeebb224d1040123d3743ce51cb2a1d779"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

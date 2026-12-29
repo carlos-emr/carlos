@@ -27,7 +27,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * Flat form-binding DTO for {@code IssueAdmin2Action}, exposing only the editable
+ * Flat form-binding DTO for {@code IssueAdminController}, exposing only the editable
  * issue fields ({@code id}, {@code code}, {@code description}, {@code role}) instead
  * of binding directly to the {@link Issue} JPA entity.
  *

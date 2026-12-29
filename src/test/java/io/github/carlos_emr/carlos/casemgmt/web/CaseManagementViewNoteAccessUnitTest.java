@@ -81,7 +81,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("casemgmt")
 class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
-    private CaseManagementView2Action action;
+    private CaseManagementViewController action;
     private CaseManagementManager manager;
     private SecurityInfoManager security;
     private LoggedInInfo user;
@@ -111,7 +111,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         manager = mock(CaseManagementManager.class);
         security = mock(SecurityInfoManager.class);
         user = mock(LoggedInInfo.class);

@@ -119,7 +119,7 @@ class EFormViewRoutesTest {
     @Test
     @DisplayName("every address of the two gates should lead to an existing internal page")
     void shouldResolveExistingPage_forEveryAddressOfTheGates() {
-        List<PageRoutes.Route> routes = Stream.of(ViewEFormPage2Action.class, ViewVisualEFormEditor2Action.class)
+        List<PageRoutes.Route> routes = Stream.of(ViewEFormPageController.class, ViewVisualEFormEditorController.class)
                 .flatMap(gate -> PageRoutes.of(gate).stream()).toList();
 
         assertThat(routes).hasSizeGreaterThan(20).allSatisfy(address -> {

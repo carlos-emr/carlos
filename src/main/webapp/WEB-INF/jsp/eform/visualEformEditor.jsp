@@ -51,7 +51,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
 	// The template to open pre-loaded (/eform/visualEformEditor?fid=<id>, #3166). The gate,
-	// ViewVisualEFormEditor2Action, has already validated the id and confirmed the form exists;
+	// ViewVisualEFormEditorController, has already validated the id and confirmed the form exists;
 	// only its parsed integer reaches the page, and 0 opens the editor blank for a new eForm.
 	Object visualEditorInitialFidAttr = request.getAttribute("visualEditorInitialFid");
 	int visualEditorInitialFid = (visualEditorInitialFidAttr instanceof Integer) ? (Integer) visualEditorInitialFidAttr : 0;
@@ -4562,7 +4562,7 @@ var EFORM_I18N = {
                     height: "16px"
                 },
 				click: function(event) {
-                        // AddEForm2Action creates the tickler from the named fields of the submitted form, so the
+                        // AddEFormController creates the tickler from the named fields of the submitted form, so the
                         // weeks box needs its name, and the sentence must follow the tick like those fields do.
                         $("#tickle_dialog").remove();
                         if (this.checked) {

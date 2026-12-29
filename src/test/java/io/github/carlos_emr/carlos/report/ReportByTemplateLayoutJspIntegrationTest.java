@@ -16,7 +16,7 @@ import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplates2Action;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
@@ -122,7 +122,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
                 .jsp(DIRECTORY + "homePage.jsp", DIRECTORY + "addEditTemplate.jsp", DIRECTORY + "reportConfiguration.jsp",
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
-                .controller(UploadTemplates2Action.class, UploadTemplates2Action::new)
+                .controller(UploadTemplatesController.class, UploadTemplatesController::new)
                 .grantRole("admin", "x", security)
                 .bean(ReportTemplatesDao.class, templates)
                 .bean(RBTGroupManager.class, groups)

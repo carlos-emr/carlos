@@ -63,7 +63,7 @@ public final class CdsExportNativeHistoryMapper {
                     "appointmentNo");
 
     /**
-     * The CPP editor's value fields (newEncounterLayout.jsp, CaseManagementEntry2Action
+     * The CPP editor's value fields (newEncounterLayout.jsp, CaseManagementEntryController
      * {@code issueNoteSave}, NotesService), beside its three dates. "Hide Cpp" is not one: it is
      * a display option of the chart's CPP boxes, as a prescription's hide-from-CPP flag is, and
      * travels only in the item's revision context. Other keys (the importer's {@code cdsDate*}
@@ -1443,7 +1443,7 @@ public final class CdsExportNativeHistoryMapper {
      * A CPP date row as the chart shows it ({@code viewNotes.jsp} {@code readPartialDate}): the
      * marker {@code YYYY} keeps the year and {@code YYYY-MM} the year-month of the stored date,
      * and any other marker or none is the stored full date. The CPP editor stores a marker with
-     * the first day of its year or month ({@code CaseManagementEntry2Action.writePartialDate});
+     * the first day of its year or month ({@code CaseManagementEntryController.writePartialDate});
      * a date that is not that day, or a marker the editor does not write, held the patient
      * ({@code CDS_EXPORT_NATIVE_HISTORY_DATE_PRECISION_CONFLICT}) and is now what the chart shows.
      * The row stays exact in the revision's extension facts either way.

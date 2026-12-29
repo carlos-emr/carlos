@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 26,
+    "sourceBlob": "38e21e3ae1b24d45b140b78f84a64370b75823d2"
+  },
+  "evidenceSha256": "a5a86e539f5b5c7bce628c18174f916a71569b98e190b16deaadab8d87961e89"
+}

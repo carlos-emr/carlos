@@ -329,10 +329,10 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should check the patient in ApConfigLookup2Action before reading any key and keep lookup JSP scriptlet-free")
+    @DisplayName("should check the patient in ApConfigLookupController before reading any key and keep lookup JSP scriptlet-free")
     void shouldCheckThePatientFirst_onTheLookupPage() throws java.io.IOException {
         String action = java.nio.file.Files.readString(
-                java.nio.file.Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/ApConfigLookup2Action.java"));
+                java.nio.file.Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/ApConfigLookupController.java"));
         int check = action.indexOf("ApCacheLookupParameterResolver.mayReadPatient(");
         assertThat(check)
                 .isPositive()

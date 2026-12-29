@@ -27,7 +27,7 @@
 --%>
 <%--
     billingCorrectionSubmit.jsp (view) - Ontario billing correction result page.
-    Displayed after BillingCorrectionSubmit2Action completes the correction.
+    Displayed after BillingCorrectionSubmitController completes the correction.
     @since 2026
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

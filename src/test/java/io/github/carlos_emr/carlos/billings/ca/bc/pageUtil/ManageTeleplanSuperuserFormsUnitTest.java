@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Manage Teleplan's page offers the writes that {@link ManageTeleplan2Action} keeps to the billing superuser only
+ * Manage Teleplan's page offers the writes that {@link ManageTeleplanController} keeps to the billing superuser only
  * inside its BILLING_SUPERUSER check, so no other login sees a form the action refuses.
  *
  * @since 2026-10-19
@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ManageTeleplanSuperuserFormsUnitTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/teleplan/ManageTeleplan.jsp");
-    /** The methods ManageTeleplan2Action refuses to any login but the billing superuser. */
+    /** The methods ManageTeleplanController refuses to any login but the billing superuser. */
     private static final List<String> SUPERUSER_METHODS =
             List.of("setSequenceNumber", "getSequenceNumber", "setUserName", "setPass", "changePass");
     private static final String CHECK_OPEN = "<oscar:oscarPropertiesCheck property=\"BILLING_SUPERUSER\"";

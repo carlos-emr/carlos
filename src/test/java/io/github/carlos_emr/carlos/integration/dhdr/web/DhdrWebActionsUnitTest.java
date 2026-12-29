@@ -164,8 +164,8 @@ class DhdrWebActionsUnitTest {
 
         private final DhdrHistoryViewModelAssembler assembler = mock(DhdrHistoryViewModelAssembler.class);
         private final DhdrFramePolicyResolver framePolicy = mock(DhdrFramePolicyResolver.class);
-        private final ViewDhdrHistory2Action action =
-                new ViewDhdrHistory2Action(security, availabilityResolver, assembler, searchService, framePolicy);
+        private final ViewDhdrHistoryController action =
+                new ViewDhdrHistoryController(security, availabilityResolver, assembler, searchService, framePolicy);
 
         private DhdrHistoryViewModel page() {
             return new DhdrHistoryViewModel(DEMO, Locale.ENGLISH, "DHDR", "FAKE-Patient, Ann",
@@ -285,7 +285,7 @@ class DhdrWebActionsUnitTest {
 
         private final DhdrSearchResultViewModelAssembler assembler = new DhdrSearchResultViewModelAssembler(
                 mock(DhdrPatientIdentityLoader.class), mock(DhdrEmrMedicationLoader.class));
-        private final SearchDhdr2Action action = new SearchDhdr2Action(security, availabilityResolver,
+        private final SearchDhdrController action = new SearchDhdrController(security, availabilityResolver,
                 new DhdrSearchValidator(), searchService, assembler);
 
         @Test
@@ -372,8 +372,8 @@ class DhdrWebActionsUnitTest {
     @DisplayName("dhdr/resume")
     class Resume {
 
-        private final ResumeDhdrSearch2Action action =
-                new ResumeDhdrSearch2Action(security, availabilityResolver, new DhdrResumeViewModelAssembler());
+        private final ResumeDhdrSearchController action =
+                new ResumeDhdrSearchController(security, availabilityResolver, new DhdrResumeViewModelAssembler());
 
         @Test
         @DisplayName("should give the return page the DHDR page's address and the note's age limit")
@@ -425,7 +425,7 @@ class DhdrWebActionsUnitTest {
     class SaveDefault {
 
         private final DhdrSearchDefaultPersister persister = mock(DhdrSearchDefaultPersister.class);
-        private final SaveDhdrSearchDefault2Action action = new SaveDhdrSearchDefault2Action(security,
+        private final SaveDhdrSearchDefaultController action = new SaveDhdrSearchDefaultController(security,
                 availabilityResolver, new DhdrSearchValidator(), searchService, persister);
 
         @Test
@@ -507,7 +507,7 @@ class DhdrWebActionsUnitTest {
         private final DhdrResultCacheService cache = mock(DhdrResultCacheService.class);
         private final DhdrSearchResultViewModelAssembler assembler = mock(DhdrSearchResultViewModelAssembler.class);
         private final DhdrHistoryPdfComposer composer = mock(DhdrHistoryPdfComposer.class);
-        private final PrintDhdrHistory2Action action = new PrintDhdrHistory2Action(security, availabilityResolver,
+        private final PrintDhdrHistoryController action = new PrintDhdrHistoryController(security, availabilityResolver,
                 cache, assembler, composer, searchService);
 
         private void printing(String token) {

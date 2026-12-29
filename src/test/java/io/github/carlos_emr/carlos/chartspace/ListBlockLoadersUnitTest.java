@@ -51,7 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEFormController;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
@@ -477,8 +477,8 @@ class ListBlockLoadersUnitTest {
             when(security.getRoles(info)).thenReturn(List.of(doctor));
             List<EFormData> forms = List.of(eform(2, "Restricted", "FAKE note", "doctor", false));
             List<EFormData> allowed = List.of(eform(1, "Intake", "FAKE visit", null, false));
-            try (MockedStatic<EctDisplayEForm2Action> box = mockStatic(EctDisplayEForm2Action.class)) {
-                box.when(() -> EctDisplayEForm2Action.filterRoles(forms, "999998", List.of("doctor"))).thenReturn(allowed);
+            try (MockedStatic<EctDisplayEFormController> box = mockStatic(EctDisplayEFormController.class)) {
+                box.when(() -> EctDisplayEFormController.filterRoles(forms, "999998", List.of("doctor"))).thenReturn(allowed);
 
                 assertThat(new EFormBlockLoader.LegacyEFormReads(security).allowedFor(forms, info)).isSameAs(allowed);
             }

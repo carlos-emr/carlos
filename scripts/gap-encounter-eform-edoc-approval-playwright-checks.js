@@ -4,7 +4,7 @@
  * eForm "Add to Documents" when the PDF cannot be rendered completely: the missing-content page and
  * the one-time approval that files it anyway.
  *
- * User path: Schedule ▸ Master Record ▸ E-Chart ▸ eForms "+" ▸ an eForm whose page script throws ▸ Subject ▸ toolbar "Add to Documents" (AddEForm2Action saveAsEdoc) ▸ the missing-content page
+ * User path: Schedule ▸ Master Record ▸ E-Chart ▸ eForms "+" ▸ an eForm whose page script throws ▸ Subject ▸ toolbar "Add to Documents" (AddEFormController saveAsEdoc) ▸ the missing-content page
  * (EFormRenderMissingContent) ▸ "Approve and add to documents" (POST eform/saveEFormAsEDoc, which
  * carries the one-time renderApproval token) ▸ the patient's Documents. eform-apcache-renderer covers
  * the same page for the Download button; the eDocument branch had no check.

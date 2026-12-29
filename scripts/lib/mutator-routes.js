@@ -29,7 +29,7 @@
  * present -- and supplying one against a LIVE deployment is not a probe worth
  * running: if the guard under test is broken, the request it takes to prove that
  * is the request that performs the mutation. Those actions are covered by the
- * focused *2ActionTest CLAUDE.md requires alongside the manifest entry, where
+ * focused test CLAUDE.md requires alongside the manifest entry, where
  * the dependency is mocked and a failure costs nothing. Do not widen this to
  * them without solving that first.
  */
@@ -52,10 +52,10 @@ const CONTRACT_SOURCE = path.join(
  * every assertion here still passed -- so constants are resolved, and a constant
  * the file does not declare is an error rather than a skipped entry.
  *
- * Mutators are named `*2Action` by convention; the ChartSpace actions, which own
- * their package, are `*Action`. Both are accepted.
+ * Page classes are named `*Controller`. `Login2Action` keeps its old name, because the
+ * carlos-ctl tests read that file; both endings are accepted.
  */
-const REGISTERED_CLASS = /(?:"([a-zA-Z0-9_.]+Action)"|\b([A-Z][A-Z0-9_]*)\b(?=\s*[,)]|\s*$))/g;
+const REGISTERED_CLASS = /(?:"([a-zA-Z0-9_.]+(?:Controller|Action))"|\b([A-Z][A-Z0-9_]*)\b(?=\s*[,)]|\s*$))/g;
 
 function stringConstants(source) {
   const constants = new Map();
@@ -65,7 +65,7 @@ function stringConstants(source) {
   return constants;
 }
 
-/** Class names in one registration block: quoted `...Action` names and constants that hold one. */
+/** Class names in one registration block: quoted class names and constants that hold one. */
 function registeredClasses(block, source, pattern) {
   const constants = stringConstants(source);
   const classes = [];
@@ -102,7 +102,7 @@ function unconditionalMutatorClasses(source = fs.readFileSync(CONTRACT_SOURCE, '
   return registeredClasses(
     source.slice(start, end),
     source,
-    /Arguments\.of\(\s*(?:"([a-zA-Z0-9_.]+Action)"|([A-Z][A-Z0-9_]*)\s*,)/g,
+    /Arguments\.of\(\s*(?:"([a-zA-Z0-9_.]+(?:Controller|Action))"|([A-Z][A-Z0-9_]*)\s*,)/g,
   );
 }
 

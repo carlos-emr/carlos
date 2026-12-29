@@ -76,7 +76,7 @@ class NativeHistoryUnitTest {
     private String ask(String... parameters) throws Exception {
         exchange = Exchange.get("/form/nativeHistory", parameters);
         var pages = new HistoryPageAssembler(site.history(), site, site, site.access(), providers);
-        return new NativeHistory2Action(pages, site.security, audit).execute();
+        return new NativeHistoryController(pages, site.security, audit).execute();
     }
 
     private HistoryPage page(String form, String... more) throws Exception {
@@ -249,7 +249,7 @@ class NativeHistoryUnitTest {
         exchange = Exchange.get("/form/nativeHistory", "form", "one", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeHistory2Action(null, site.security, audit).execute()).isEqualTo("none");
+        assertThat(new NativeHistoryController(null, site.security, audit).execute()).isEqualTo("none");
         assertThat(exchange.response.getStatus()).isEqualTo(405);
     }
 }

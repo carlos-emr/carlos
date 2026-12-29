@@ -13,13 +13,13 @@ import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
 import io.github.carlos_emr.carlos.commn.model.EFormGroup;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
-import io.github.carlos_emr.carlos.eform.actions.AddGroup2Action;
-import io.github.carlos_emr.carlos.eform.actions.DeleteGroup2Action;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqResp2Action;
+import io.github.carlos_emr.carlos.eform.actions.AddGroupController;
+import io.github.carlos_emr.carlos.eform.actions.DeleteGroupController;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqRespController;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroup2Action;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroup2Action;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroupController;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroupController;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -116,7 +116,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         for (String verb : List.of("GET", "HEAD")) {
             response.reset();
             request.setMethod(verb);
-            AddGroup2Action add = new AddGroup2Action();
+            AddGroupController add = new AddGroupController();
             ReflectionTestUtils.setField(add, "securityInfoManager", permissiveSecurity);
             add.setGroupName(groupName);
             assertThat(add.execute()).isEqualTo(PageSupport.NONE);
@@ -127,7 +127,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
 
         response.reset();
         request.setMethod("POST");
-        AddGroup2Action addPost = new AddGroup2Action();
+        AddGroupController addPost = new AddGroupController();
         ReflectionTestUtils.setField(addPost, "securityInfoManager", permissiveSecurity);
         addPost.setGroupName(groupName);
         assertThat(addPost.execute())
@@ -138,7 +138,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
 
         request.setMethod("GET");
         request.setParameter("group_name", groupName);
-        DeleteGroup2Action delGet = new DeleteGroup2Action();
+        DeleteGroupController delGet = new DeleteGroupController();
         ReflectionTestUtils.setField(delGet, "securityInfoManager", permissiveSecurity);
         assertThat(delGet.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -146,7 +146,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         assertThat(eFormGroupDao.getByGroupName(groupName)).hasSize(1);
 
         request.setMethod("POST");
-        DeleteGroup2Action delPost = new DeleteGroup2Action();
+        DeleteGroupController delPost = new DeleteGroupController();
         ReflectionTestUtils.setField(delPost, "securityInfoManager", permissiveSecurity);
         assertThat(delPost.execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
         hibernateTemplate.flush();
@@ -160,7 +160,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         for (String verb : List.of("GET", "HEAD")) {
             response.reset();
             request.setMethod(verb);
-            RBTAddGroup2Action add = new RBTAddGroup2Action();
+            RBTAddGroupController add = new RBTAddGroupController();
             ReflectionTestUtils.setField(add, "securityInfoManager", permissiveSecurity);
             assertThat(add.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -170,14 +170,14 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
 
         response.reset();
         request.setMethod("POST");
-        RBTAddGroup2Action addPost = new RBTAddGroup2Action();
+        RBTAddGroupController addPost = new RBTAddGroupController();
         ReflectionTestUtils.setField(addPost, "securityInfoManager", permissiveSecurity);
         assertThat(addPost.execute()).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
 
         request.setMethod("GET");
-        RBTDeleteGroup2Action delGet = new RBTDeleteGroup2Action();
+        RBTDeleteGroupController delGet = new RBTDeleteGroupController();
         ReflectionTestUtils.setField(delGet, "securityInfoManager", permissiveSecurity);
         assertThat(delGet.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -185,7 +185,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
 
         request.setMethod("POST");
-        RBTDeleteGroup2Action delPost = new RBTDeleteGroup2Action();
+        RBTDeleteGroupController delPost = new RBTDeleteGroupController();
         ReflectionTestUtils.setField(delPost, "securityInfoManager", permissiveSecurity);
         assertThat(delPost.execute()).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
@@ -203,8 +203,8 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
 
         request.setMethod("GET");
         request.setParameter("method", "save");
-        io.github.carlos_emr.carlos.www.ClinicMessage2Action getAction =
-                new io.github.carlos_emr.carlos.www.ClinicMessage2Action();
+        io.github.carlos_emr.carlos.www.ClinicMessageController getAction =
+                new io.github.carlos_emr.carlos.www.ClinicMessageController();
         ReflectionTestUtils.setField(getAction, "securityInfoManager", permissiveSecurity);
         ReflectionTestUtils.setField(getAction, "clinicMessage", draft);
         assertThat(getAction.execute()).isEqualTo(PageSupport.NONE);
@@ -213,8 +213,8 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount);
 
         request.setMethod("POST");
-        io.github.carlos_emr.carlos.www.ClinicMessage2Action postAction =
-                new io.github.carlos_emr.carlos.www.ClinicMessage2Action() {
+        io.github.carlos_emr.carlos.www.ClinicMessageController postAction =
+                new io.github.carlos_emr.carlos.www.ClinicMessageController() {
                     @Override
                     public String getText(String aTextName) {
                         return aTextName;
@@ -230,7 +230,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     @Test
     void shouldPreserveConsultFlags_onGetWhileUpdatingOnPost() throws Exception {
         request.setMethod("GET");
-        EctConEnableReqResp2Action getAction = new EctConEnableReqResp2Action();
+        EctConEnableReqRespController getAction = new EctConEnableReqRespController();
         ReflectionTestUtils.setField(getAction, "securityInfoManager", permissiveSecurity);
         getAction.setConsultRequestEnabled(true);
         getAction.setConsultResponseEnabled(true);
@@ -240,7 +240,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED)).isEmpty();
 
         request.setMethod("POST");
-        EctConEnableReqResp2Action postAction = new EctConEnableReqResp2Action();
+        EctConEnableReqRespController postAction = new EctConEnableReqRespController();
         ReflectionTestUtils.setField(postAction, "securityInfoManager", permissiveSecurity);
         postAction.setConsultRequestEnabled(true);
         postAction.setConsultResponseEnabled(true);

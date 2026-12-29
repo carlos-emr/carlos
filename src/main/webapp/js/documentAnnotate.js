@@ -1254,7 +1254,7 @@
         })]);
     }
 
-    // Keep aligned with SaveAnnotatedDocument2Action.MAX_BODY_BYTES.
+    // Keep aligned with SaveAnnotatedDocumentController.MAX_BODY_BYTES.
     var MAX_BODY_BYTES = 256 * 1024;
 
     function roundCoord(value) {

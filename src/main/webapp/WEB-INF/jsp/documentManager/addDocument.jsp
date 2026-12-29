@@ -343,7 +343,7 @@
             <input type="hidden" name="appointmentNo" value="<carlos:encode value='<%= formdata.getAppointmentNo() %>' context="htmlAttribute"/>"/>
             <% if (showScheduleNav) { %>
             <%-- Carries the schedule shell across both outcomes: the failAdd forward reads it back
-                 as a request parameter, and AddEditDocument2Action re-appends it to the success
+                 as a request parameter, and AddEditDocumentController re-appends it to the success
                  redirect. --%>
             <input type="hidden" name="scheduleNav" value="1">
             <% } %>
@@ -372,7 +372,7 @@
                 <label for="docDesc"><fmt:message key="dms.addDocument.labelDescription"/></label>
                 <%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units before any check
                      runs, which could drop the end of an emoji-heavy description without a word.
-                     submitUpload and AddEditDocument2Action refuse one longer than
+                     submitUpload and AddEditDocumentController refuse one longer than
                      Document.DESCRIPTION_MAX_LENGTH code points. --%>
                 <input type="text"
                        class="form-control<c:if test='${ docerrors["descmissing"] != null || docerrors["desctoolong"] != null}'> is-invalid</c:if>"
@@ -467,7 +467,7 @@
             <input type="hidden" name="appointmentNo" value="<carlos:encode value='<%= formdata.getAppointmentNo() %>' context="htmlAttribute"/>"/>
             <input type="hidden" name="docCreator" value="<carlos:encode value='<%= formdata.getDocCreator() %>' context="htmlAttribute"/>">
             <% if (showScheduleNav) { %>
-            <%-- AddEditHtml2Action redirects back to the report; the flag has to survive the hop. --%>
+            <%-- AddEditHtmlController redirects back to the report; the flag has to survive the hop. --%>
             <input type="hidden" name="scheduleNav" value="1">
             <% } %>
 
@@ -493,7 +493,7 @@
 
             <div class="mb-3">
                 <label for="docDesc2"><fmt:message key="dms.addDocument.labelDescription"/></label>
-                <%-- As for docDesc above, with the link limit: submitUploadLink and AddEditHtml2Action refuse
+                <%-- As for docDesc above, with the link limit: submitUploadLink and AddEditHtmlController refuse
                      a description longer than linkDescriptionMaxLength. --%>
                 <input type="text" name="docDesc" id="docDesc2" maxlength="<%= linkDescriptionMaxLength * 2 %>"
                        class="form-control<c:if test="${ linkhtmlerrors['descmissing'] != null || linkhtmlerrors['desctoolong'] != null }"> is-invalid</c:if>"
@@ -538,7 +538,7 @@
                 <label for="html"><fmt:message key="dms.addDocument.labelLink"/></label>
                 <div class="input-group">
                     <%-- type="text" + inputmode="url" rather than type="url": a schemeless entry such as
-                         www.example.org is valid here (AddEditHtml2Action prepends https://), but the
+                         www.example.org is valid here (AddEditHtmlController prepends https://), but the
                          browser's type="url" validation would block it. The server-side scheme
                          allowlist in DocumentLink is authoritative. --%>
                     <input type="text" inputmode="url" autocomplete="url" id="html" name="html"

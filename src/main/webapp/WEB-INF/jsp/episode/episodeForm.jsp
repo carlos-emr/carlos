@@ -36,7 +36,7 @@
     Request attributes: demographicNo (authorized patient), episode (optional
     stored record), and codingSystems (available diagnosis coding systems).
     Submits method=save and episode.* fields to the Episode action with CSRF
-    protection. Episode2Action checks the patient (_demographic) and chart (_eChart)
+    protection. EpisodeController checks the patient (_demographic) and chart (_eChart)
     rights before it shows this page; the page itself checks only the session.
     @since 2026-09-17
 --%>

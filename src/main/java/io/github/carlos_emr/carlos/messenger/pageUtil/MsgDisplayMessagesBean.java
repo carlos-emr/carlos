@@ -86,7 +86,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *             modern service-oriented architecture.
  * @version 1.0
  * @since 2003
- * @see MsgDisplayMessages2Action
+ * @see MsgDisplayMessagesController
  * @see MessageListDao
  * @see MessageTblDao
  */
@@ -495,7 +495,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * type. Parsing the text {@code "null"} threw inside the row loop, and the list stopped at that
      * message, so every later message in the Inbox, Deleted and patient lists was hidden (#6934,
      * {@code BUG-D14-08}). A message without a readable type is listed as an ordinary message,
-     * the same value the message view gives it ({@code MsgViewMessage2Action}).
+     * the same value the message view gives it ({@code MsgViewMessageController}).
      *
      * @param raw the column value as the native query returned it, possibly {@code null}
      * @return the message type, or {@code 0} when the row has none

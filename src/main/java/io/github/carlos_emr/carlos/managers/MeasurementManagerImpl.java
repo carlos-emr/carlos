@@ -327,7 +327,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         if (measurementDao.isArchived(patient, id)) throw new CorrectionConflict();
         if (original == null) return null;
         // The native archive has no place for lab provenance or other external extension fields;
-        // internal DST overlap-offset extensions stay keyed by originalId (matching EctDeleteData2Action
+        // internal DST overlap-offset extensions stay keyed by originalId (matching EctDeleteDataController
         // and CdsExportPatientTableReadSupport.Plan.MEASUREMENTS_EXT) so archived readings keep their
         // exact UTC instant and archived-retry detection can still tell repeated autumn hours apart.
         List<MeasurementsExt> extensions = measurementsExtDao == null

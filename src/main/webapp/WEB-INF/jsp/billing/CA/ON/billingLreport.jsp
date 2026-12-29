@@ -23,7 +23,7 @@
 --%>
 <%--
   Purpose: Shows an Ontario MOH "L"-series XML report as the HTML that the server built from it.
-  Paired action: OnMohLReport2Action populates mohLReportHtml, optional mohLReportError, pageLang.
+  Paired action: OnMohLReportController populates mohLReportHtml, optional mohLReportError, pageLang.
   One error banner shows when the file could not be read (mohLReportError) or when no report could be
   built from it (no mohLReportHtml). The report needs no script in the browser.
   @since 2026-12-19

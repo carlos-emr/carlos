@@ -79,7 +79,7 @@ documents listed by date):
   `casemgmt/newEncounterLayout.jsp` (`encounter.Index.windowTitle` + `oscar:nameage`). Click-to-dial
   URIs: `EchartHeaderViewModel.Phone#telHref()`.
 - Left-column panels: `encounter/displayFamilyDoctor`, `encounter/displayReferringDoctor`
-  (`EctDisplayPatientDoctorAction`); Documents folders: `EctDisplayDocs2Action` +
+  (`EctDisplayPatientDoctorController`); Documents folders: `EctDisplayDocsController` +
   `LeftNavBarDisplay.jsp` (`displayFolders`).
 - Browser check: `scripts/echart-display-preferences-playwright-checks.js`
   (`npm run test:echart-display-preferences-playwright`).

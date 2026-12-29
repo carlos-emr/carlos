@@ -127,7 +127,7 @@
         return;
     }
     // The flowsheet named by ?template= is authorized on its own object, the way
-    // the encounter nav entry (EctDisplayMeasurements2Action) gates the tracker on
+    // the encounter nav entry (EctDisplayMeasurementsController) gates the tracker on
     // _flowsheet.tracker. Without this a role denied one specific flowsheet could
     // still read its measurements by asking this page for it by name.
     if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
@@ -481,7 +481,7 @@
     </div>
     <% } %>
 
-    <%-- Server-side rejects from HealthTrackerUpdate2Action. The page's own
+    <%-- Server-side rejects from HealthTrackerUpdateController. The page's own
          client-side checks are a convenience; this is what actually reports a
          value the Validations row refused. --%>
     <div class="alert alert-danger alert-dismissible DoNotPrint" id="validation-alert"
@@ -1188,7 +1188,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                <%-- EctDeleteData2Action, which this button posts to, requires
+                <%-- EctDeleteDataController, which this button posts to, requires
                      _measurement d -- gate the control on the same privilege so a
                      role never sees an enabled Delete the endpoint will refuse. --%>
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_measurement" rights="d">
@@ -1557,7 +1557,7 @@
         });
 
         // --- client-side pre-flight -----------------------------------------
-        // Feedback only. HealthTrackerUpdate2Action re-validates everything
+        // Feedback only. HealthTrackerUpdateController re-validates everything
         // against the measurement's Validations row before anything is stored.
         [].slice.call(document.querySelectorAll('input.entry-input[type="text"]')).forEach(function (input) {
             input.addEventListener('blur', function () {

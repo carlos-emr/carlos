@@ -26,7 +26,7 @@
  *      ASYNC fetch — so a click that beats the fetch reproduces defect 1
  *      exactly. The delete step therefore runs with /csrfguard deliberately
  *      stalled, and asserts the token really was still empty at click time.
- *   2. a SUCCESSFUL delete then returned 405, because DelEForm2Action forwarded
+ *   2. a SUCCESSFUL delete then returned 405, because DelEFormController forwarded
  *      to the library gate, which permits POST only for efmformmanageredit.
  *   3. saving an edited eForm returned nginx's bare 403: ARGS:formHtml IS an
  *      HTML document, so CRS matched the 941xxx/932xxx families and tripped the

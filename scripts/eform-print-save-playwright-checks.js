@@ -17,7 +17,7 @@
  *      the Save button is hidden once the toolbar lands and its handler refuses.
  *
  * NOTHING IS WRITTEN. Every POST navigation after login is answered by a stub page from
- * context.route(), so the "save" is observed but never reaches AddEForm2Action. window.print is
+ * context.route(), so the "save" is observed but never reaches AddEFormController. window.print is
  * replaced by a counter in every frame, so no print dialog opens.
  *
  * The toolbar reads only the page's global `needToConfirm` (`typeof needToConfirm === 'undefined'`

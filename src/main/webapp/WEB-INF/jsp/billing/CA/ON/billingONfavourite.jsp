@@ -23,7 +23,7 @@
 <%--
   Purpose: Add/Edit favourite service code macros for the Ontario billing workflow.
   Expected request model data: favouriteModel (BillingOnFavouriteViewModel).
-  Security and mutation routing are handled by ViewBillingOnFavourite2Action; this
+  Security and mutation routing are handled by ViewBillingOnFavouriteController; this
   JSP is pure presentation.
   Keep request setup in the paired action and use CARLOS encoding helpers for all
   dynamic output rendered by the page.

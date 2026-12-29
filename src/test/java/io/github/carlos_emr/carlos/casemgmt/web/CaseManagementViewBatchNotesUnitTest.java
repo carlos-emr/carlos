@@ -83,7 +83,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private CaseManagementView2Action action;
+    private CaseManagementViewController action;
     private DispatcherMockRequest request;
     private MockHttpServletResponse response;
     private MockHttpSession session;
@@ -93,7 +93,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         session = new MockHttpSession();
         request = new DispatcherMockRequest();
         request.setMethod("POST");

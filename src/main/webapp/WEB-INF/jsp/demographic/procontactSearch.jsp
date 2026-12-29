@@ -68,7 +68,7 @@
 <%@ page import="java.util.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.web.Contact2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.web.ContactController" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProfessionalContact" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Contact" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
@@ -113,10 +113,10 @@
         List<?> contacts;
 
         if ("all".equalsIgnoreCase(list)) {
-            contacts = Contact2Action.searchAllContacts(search_mode, orderBy, keyword);
+            contacts = ContactController.searchAllContacts(search_mode, orderBy, keyword);
             pageContext.setAttribute("toggleSearchTool", list);
         } else {
-            contacts = Contact2Action.searchProContacts(search_mode, orderBy, keyword);
+            contacts = ContactController.searchProContacts(search_mode, orderBy, keyword);
         }
 
         nItems = contacts.size();

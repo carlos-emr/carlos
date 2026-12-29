@@ -21,7 +21,7 @@
 
 /**
  * Routes deliberately kept OUT of every sweep list because their action mutates on a plain GET:
- * report/SetEligibility (DemographicSetEligibility2Action) calls setDemographicIneligible() /
+ * report/SetEligibility (DemographicSetEligibilityController) calls setDemographicIneligible() /
  * setDemographicDelete() for each `demoNo` of the request, and the sweep always sends demoNo.
  * A pinned refusal would still be only one loosened gate away from writing to a patient set, so
  * the read sweep never requests it. Documented here as an exclusion, not coverage.

@@ -20,10 +20,10 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Builds the POST/redirect/GET destination for the patient and independent eForm
- * delete/restore actions ({@link RemEForm2Action}, {@link UnRemEForm2Action}).
+ * delete/restore actions ({@link RemEFormController}, {@link UnRemEFormController}).
  *
  * <p>Those actions used to <em>forward</em> to the list pages. A forward keeps the POST
- * method, and the list gate ({@code ViewEFormPage2Action}) only accepts GET/HEAD there, so
+ * method, and the list gate ({@code ViewEFormPageController}) only accepts GET/HEAD there, so
  * every successful delete or restore ended on "CARLOS Error: 405" even though the change had
  * been saved. A redirect starts a new GET, so the list context the forward used to carry
  * implicitly (patient, group, calling popup, sort order) must be copied into the query string.

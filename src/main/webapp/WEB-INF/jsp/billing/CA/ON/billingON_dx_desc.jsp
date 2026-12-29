@@ -32,7 +32,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    // ViewBillingOnDiagDesc2Action enforces _billing r and assembles the
+    // ViewBillingOnDiagDescController enforces _billing r and assembles the
     // truncated description via BillingDiagCodeViewModelAssembler.assembleDescription.
     BillingOnDiagDescriptionViewModel dxDescModel =
             (BillingOnDiagDescriptionViewModel) request.getAttribute("dxDescModel");

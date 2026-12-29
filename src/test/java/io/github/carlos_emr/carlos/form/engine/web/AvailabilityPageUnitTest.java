@@ -83,7 +83,7 @@ class AvailabilityPageUnitTest {
 
     private String ask(String... parameters) throws Exception {
         exchange = Exchange.get("/form/nativeHandlers", parameters);
-        return new NativeHandlers2Action(reports, security).execute();
+        return new NativeHandlersController(reports, security).execute();
     }
 
     private AvailabilityPage page(String... parameters) throws Exception {
@@ -127,7 +127,7 @@ class AvailabilityPageUnitTest {
         exchange = Exchange.get("/form/nativeHandlers");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeHandlers2Action(reports, security).execute()).isEqualTo("none");
+        assertThat(new NativeHandlersController(reports, security).execute()).isEqualTo("none");
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         verifyNoInteractions(reports, security);
     }

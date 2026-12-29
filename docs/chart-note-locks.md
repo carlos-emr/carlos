@@ -178,7 +178,7 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   it. An Edit given up while the open note has unsaved text releases the other note's lock, which
   is the one remembered at that point. The server then remembers the newest lock that session
   still holds on the patient for the same provider, usually the open note's, and forgets the
-  patient's lock only when none is left (`CaseManagementEntry2Action.releaseNoteLock`), so a CPP
+  patient's lock only when none is left (`CaseManagementEntryController.releaseNoteLock`), so a CPP
   save or issue deletion made next is not refused while the open note is still locked by its editor.
 - **New notes.** A note that has not been saved has no id, so each provider writing one holds a
   lock on note id 0 of the patient. Those rows are looked up per provider
@@ -216,7 +216,7 @@ that is still open.
 | Piece | Location |
 |-------|----------|
 | Lease rules | `casemgmt/web/NoteLockLease.java` |
-| Lock endpoints (`isNoteEdited`, `updateNoteLock`, `renewNoteLock`) and the lock check on save | `casemgmt/web/CaseManagementEntry2Action.java` |
+| Lock endpoints (`isNoteEdited`, `updateNoteLock`, `renewNoteLock`) and the lock check on save | `casemgmt/web/CaseManagementEntryController.java` |
 | The lock held across a save | `saveWithOwnedNoteLock` in `casemgmt/service/CaseManagementManagerImpl.java`, `NoteLockLostException` |
 | Queries | `commn/dao/CasemgmtNoteLockDao.java` |
 | Editor report | `renewNoteLock()` in `src/main/webapp/js/newCaseManagementView.js.jsp` |

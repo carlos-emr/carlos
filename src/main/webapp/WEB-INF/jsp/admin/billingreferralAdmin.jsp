@@ -48,7 +48,7 @@
 </security:oscarSec>
 
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist" %>
-<%@page import="io.github.carlos_emr.carlos.commn.web.PrintReferralLabel2Action" %>
+<%@page import="io.github.carlos_emr.carlos.commn.web.PrintReferralLabelController" %>
 <%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 
@@ -235,7 +235,7 @@
                     <button type="button" id="retryLabelUpdate"><fmt:message key="admin.billingreferralAdmin.retryUpdate"/></button>
                 </div>
                 <div id="labelBatchFull" role="alert" hidden><fmt:message key="admin.billingreferralAdmin.batchFull"/></div>
-                <p><fmt:message key="admin.billingreferralAdmin.batchLimit"><fmt:param value="<%= PrintReferralLabel2Action.MAX_LABELS_PER_BATCH %>"/></fmt:message></p>
+                <p><fmt:message key="admin.billingreferralAdmin.batchLimit"><fmt:param value="<%= PrintReferralLabelController.MAX_LABELS_PER_BATCH %>"/></fmt:message></p>
                 <input type="button" value="<fmt:message key='admin.billingreferralAdmin.btnGenerateLabels'/>" id="printReferralLabels"/>
                 <input type="button" value="<fmt:message key='admin.billingreferralAdmin.btnClearList'/>" id="clearReferralLabels"/>
 

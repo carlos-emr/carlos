@@ -57,7 +57,7 @@
 // get form parameters
     RptTableFieldNameCaption tableObj = new RptTableFieldNameCaption();
 
-    // Writes are handled exclusively in POST-only ReportFormCaption2Action (#6628).
+    // Writes are handled exclusively in POST-only ReportFormCaptionController (#6628).
 
 // get display data
     Vector vecTableField = new Vector();

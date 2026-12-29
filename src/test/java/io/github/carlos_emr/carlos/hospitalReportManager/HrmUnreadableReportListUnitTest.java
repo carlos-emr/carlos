@@ -13,7 +13,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplay2Action;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayController;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -165,9 +165,9 @@ class HrmUnreadableReportListUnitTest {
              var session = Mockito.mockStatic(LoggedInInfo.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-            new HrmReportDisplay2Action(security, documents, patients, providers, null).execute();
+            new HrmReportDisplayController(security, documents, patients, providers, null).execute();
         }
-        assertThat(((HrmReportDisplayViewModel) request.getAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR))
+        assertThat(((HrmReportDisplayViewModel) request.getAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR))
                 .reportUnparseable()).isTrue();
         return Boolean.TRUE.equals(request.getAttribute("hrmReportTooLarge"));
     }

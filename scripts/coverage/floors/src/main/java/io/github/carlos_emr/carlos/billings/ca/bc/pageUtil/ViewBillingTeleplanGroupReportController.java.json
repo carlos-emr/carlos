@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingTeleplanGroupReportController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b9f51853f56e6b311b0a38e5176f142447a981b9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -72,9 +72,9 @@ Rules shared by every path:
   a later merge; do not enable Flyway out-of-order execution to install the reserved versions.
   A row inserted by SQL with the column's default
   `provider_no = ''` counts as global, the same as one saved from the page (`NULL`).
-- **Page:** `admin/providerLinkingRules` (`ProviderLinkingRules2Action`) accepts GET and HEAD
+- **Page:** `admin/providerLinkingRules` (`ProviderLinkingRulesController`) accepts GET and HEAD
   only and needs `_admin` read. A user without `_admin` write sees the switch disabled.
-- **Save:** `admin/saveProviderLinkingRules` (`SaveProviderLinkingRules2Action`) is POST only. GET
+- **Save:** `admin/saveProviderLinkingRules` (`SaveProviderLinkingRulesController`) is POST only. GET
   and HEAD get 405 before anything else runs. It needs `_admin` write and is protected by
   CSRFGuard through the page's real `<form method="post">`. It redirects back to the page, so a
   reload cannot resubmit. It is registered in `MutatorActionGetRejectionContractUnitTest`.
@@ -113,9 +113,9 @@ Rules shared by every path:
 | Decide on and perform MRP routing, and audit it | `lab.service.MrpRoutingService` |
 | Route an HRM report to a provider (row, forwarding rules, unclaimed cleanup) and record a provider's sign-off; shared by the HRM viewer and the Inbox's bulk Forward and File | `hospitalReportManager.service.HrmProviderRoutingService` |
 | HL7 upload hook | `MessageUploader.routeToProviders` |
-| Lab Patient Match hook (now POST only) | `mds.pageUtil.PatientMatch2Action` |
+| Lab Patient Match hook (now POST only) | `mds.pageUtil.PatientMatchController` |
 | HRM assign-patient hook and provider-list update | `HRMModifyDocument2Action.assignDemographic`, `hospitalReportManager/hrmActions.js` |
-| Admin page | `admin.web.ProviderLinkingRules2Action`, `admin.web.SaveProviderLinkingRules2Action`, `WEB-INF/jsp/admin/providerLinkingRules.jsp` |
+| Admin page | `admin.web.ProviderLinkingRulesController`, `admin.web.SaveProviderLinkingRulesController`, `WEB-INF/jsp/admin/providerLinkingRules.jsp` |
 
 **Related HRM fix.** HRM changes run under a report lock (`HRMDocumentDao.findForUpdate`). That
 lock loads the eager `matchedProviders` and `matchedDemographics` collections. Removing one of
@@ -154,7 +154,7 @@ would widen access without an administrator choosing it.
 
 - Unit: `ProviderLinkingRulesServiceUnitTest`, `MrpRoutingServiceUnitTest`,
   `HrmProviderRoutingServiceUnitTest`, `MessageUploaderProviderRoutingUnitTest`,
-  `ProviderLinkingRules2ActionUnitTest`, `PatientMatch2ActionUnitTest`, the MRP cases in
+  `ProviderLinkingRulesControllerUnitTest`, `PatientMatchControllerUnitTest`, the MRP cases in
   `HRMModifyDocument2ActionUnitTest`, and the two registrations in
   `MutatorActionGetRejectionContractUnitTest`.
 - Browser: `scripts/provider-linking-rules-playwright-checks.js` (`npm run

@@ -178,7 +178,7 @@ class CdsPathInventoryTest(unittest.TestCase):
 
     def test_unrelated_application_docs_and_ci_changes_are_skipped(self):
         for path in ('README.md', 'docs/release-process.md', 'src/main/webapp/billing/invoice.jsp',
-                     'src/main/java/io/github/carlos_emr/carlos/billing/Billing2Action.java',
+                     'src/main/java/io/github/carlos_emr/carlos/billing/BillingController.java',
                      'src/main/resources/billing_invoice_email.properties',
                      'scripts/ci/report-codefactor-findings.py', '.github/workflows/pmd.yml'):
             with self.subTest(path=path):

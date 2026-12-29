@@ -110,7 +110,7 @@ class FlowSheetCustomTemplateUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            String result = new FlowSheetCustom2Action().execute();
+            String result = new FlowSheetCustomController().execute();
             if (exists) {
                 assertThat(result).isEqualTo(PageSupport.SUCCESS);
                 assertThat(response.getStatus()).isEqualTo(200);

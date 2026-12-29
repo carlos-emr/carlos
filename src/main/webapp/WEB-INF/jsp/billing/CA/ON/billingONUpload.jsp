@@ -27,7 +27,7 @@
 --%>
 <!DOCTYPE html>
 <%--
-    Authentication / authorization is enforced by BillingOnUpload2Action
+    Authentication / authorization is enforced by BillingOnUploadController
     (address billing/CA/ON/billingONUpload), which gates _admin.billing
     w privilege before forwarding to this page. The form's onSubmit handler
     reroutes the multipart POST to the appropriate upload endpoint

@@ -27,7 +27,7 @@ import java.util.Set;
 
 /**
  * Minimal external static facade for eForm PDF signature URL canonicalization and APCache key
- * scanning consumed by {@code AddEForm2Action} and {@code EFormRendererRequestAuthorization}.
+ * scanning consumed by {@code AddEFormController} and {@code EFormRendererRequestAuthorization}.
  *
  * @since 2026-12-19
  */

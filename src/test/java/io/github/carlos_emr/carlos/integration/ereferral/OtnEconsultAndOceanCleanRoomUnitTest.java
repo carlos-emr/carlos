@@ -36,8 +36,8 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ConsultationRequestExtKey;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsultController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
@@ -63,7 +63,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 /**
  * Clean-room unit tests for the superseded OTN eConsult classes
  * ({@link ConsultationRequestExtKey}, {@link OtnEconsult}, {@link OtnEconsultConverter},
- * {@link EConsult2Action}, and {@link EctDisplayEconsult2Action}) using synthetic {@code FAKE-*}
+ * {@link EConsultController}, and {@link EctDisplayEconsultController}) using synthetic {@code FAKE-*}
  * fixtures only.
  *
  * @since 2026-12-21
@@ -145,7 +145,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
     void shouldEnforcePrivilegesAndRedirectThroughContextualLaunchAndOneIdStepUp() throws Exception {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         ContextualLaunchService launch = mock(ContextualLaunchService.class);
-        EConsult2Action action = new EConsult2Action(sec, launch, mock(DemographicDao.class));
+        EConsultController action = new EConsultController(sec, launch, mock(DemographicDao.class));
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/econsult");
         req.setContextPath("/carlos");
@@ -272,7 +272,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         PageRequests.request(req);
         PageRequests.response(new MockHttpServletResponse());
 
-        EctDisplayEconsult2Action action = new EctDisplayEconsult2Action(sec, consultMgr);
+        EctDisplayEconsultController action = new EctDisplayEconsultController(sec, consultMgr);
         EctSessionBean bean = new EctSessionBean();
         bean.demographicNo = "1001";
 

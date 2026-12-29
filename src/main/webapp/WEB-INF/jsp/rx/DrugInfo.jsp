@@ -1,7 +1,7 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
 <%--
     Displays configured DrugRef product details and local name-search results without an external redirect.
-    RxDrugInfo2Action requires prescription read access and supplies the view attributes.
+    RxDrugInfoController requires prescription read access and supplies the view attributes.
     Request selectors: DIN identifies a prescribed product; BN is a chooser product key; GN is a name search.
     Exact identifiers take precedence. Missing information and service errors remain on this page.
     @since 2026-10-05

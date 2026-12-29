@@ -75,12 +75,12 @@ class InboxAcknowledgeNotificationRegressionTest {
             "src", "main", "webapp", "share", "javascript", "oscarMDSIndex.js");
     private static final Path REPORT_MACRO_ACTION = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos", "mds", "pageUtil",
-            "ReportMacro2Action.java");
+            "ReportMacroController.java");
     private static final Path HRM_ACTIONS_JS = Path.of(
             "src", "main", "webapp", "hospitalReportManager", "hrmActions.js");
     private static final Path REPORT_STATUS_UPDATE_ACTION = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos", "mds", "pageUtil",
-            "ReportStatusUpdate2Action.java");
+            "ReportStatusUpdateController.java");
     private static final Path COMMON_LAB_RESULT_DATA = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos", "lab", "ca", "on",
             "CommonLabResultData.java");

@@ -770,7 +770,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                      (program, context) -> when(program.getProgram("999998")).thenReturn("0"))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new EctIncomingEncounter2Action().execute();
+            return new EctIncomingEncounterController().execute();
         }
     }
 

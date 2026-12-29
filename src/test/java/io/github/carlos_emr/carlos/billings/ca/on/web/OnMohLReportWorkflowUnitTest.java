@@ -111,7 +111,7 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
@@ -141,11 +141,11 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
-        OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR);
+        OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR);
         assertThat(vm.getFileName()).isEqualTo("L1OU1234.xml");
         assertThat(vm.getStylesheetName()).isEqualTo("OU");
         assertThat(vm.getReportXml()).isEqualTo(sensitiveXml);
@@ -154,7 +154,7 @@ class OnMohLReportWorkflowUnitTest {
                 .contains("OU")
                 .doesNotContain("9999999999")
                 .doesNotContain("FAKE-OU");
-        assertThat(request.getAttribute(OnMohLReport2Action.ERROR_MESSAGE_ATTR)).isNull();
+        assertThat(request.getAttribute(OnMohLReportController.ERROR_MESSAGE_ATTR)).isNull();
     }
 
     @Test
@@ -179,14 +179,14 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
-        OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR);
+        OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR);
         assertThat(vm.getStylesheetName()).isEqualTo("ES");
         assertThat(vm.getReportXml()).contains("Clinique \u00e9t\u00e9");
-        assertThat(request.getAttribute(OnMohLReport2Action.ERROR_MESSAGE_ATTR)).isNull();
+        assertThat(request.getAttribute(OnMohLReportController.ERROR_MESSAGE_ATTR)).isNull();
     }
 
     @Test
@@ -227,13 +227,13 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
-        OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR);
+        OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR);
         assertThat(vm.getReportXml()).isEmpty();
-        assertThat(request.getAttribute(OnMohLReport2Action.ERROR_MESSAGE_ATTR))
+        assertThat(request.getAttribute(OnMohLReportController.ERROR_MESSAGE_ATTR))
                 .isEqualTo(OnMohLReportViewModelAssembler.GENERIC_READ_ERROR_MESSAGE);
     }
 
@@ -251,13 +251,13 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
-        OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR);
+        OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR);
         assertThat(vm.getReportXml()).isEmpty();
-        assertThat(request.getAttribute(OnMohLReport2Action.ERROR_MESSAGE_ATTR)).isNull();
+        assertThat(request.getAttribute(OnMohLReportController.ERROR_MESSAGE_ATTR)).isNull();
     }
 
     @Test
@@ -378,11 +378,11 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReport2Action action = new OnMohLReport2Action(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            assertThat(request.getAttribute(OnMohLReport2Action.VIEW_MODEL_ATTR)).isNull();
-            assertThat(request.getAttribute(OnMohLReport2Action.ERROR_MESSAGE_ATTR)).isNull();
+            assertThat(request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR)).isNull();
+            assertThat(request.getAttribute(OnMohLReportController.ERROR_MESSAGE_ATTR)).isNull();
         }
     }
 

@@ -386,7 +386,7 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
             "OBX|1|NM|CRE^Creatinine||611|umol/L|60-110|HH|||F\rOBX|2|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F\r";
 
     @ParameterizedTest(name = "{0} report in HL7 {1}")
-    @CsvSource({"CML,2.2", "CML,2.3.1", "CML,2.5", "CML,2.5.1", "InsideLabUpload2Action,2.3"})
+    @CsvSource({"CML,2.2", "CML,2.3.1", "CML,2.5", "CML,2.5.1", "InsideLabUploadController,2.3"})
     void shouldStoreEveryResult_whenNoOwnReaderCanReadTheMessage(String type, String version) throws Exception {
         assertThat(upload(type, report(version, TWO_CRITICAL_RESULTS))).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
 

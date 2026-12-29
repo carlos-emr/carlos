@@ -63,9 +63,9 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
-import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
-import io.github.carlos_emr.carlos.mds.pageUtil.ReportMacro2Action;
-import io.github.carlos_emr.carlos.measurements.web.MeasurementData2Action;
+import io.github.carlos_emr.carlos.flowsheet.FlowsheetController;
+import io.github.carlos_emr.carlos.mds.pageUtil.ReportMacroController;
+import io.github.carlos_emr.carlos.measurements.web.MeasurementDataController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -76,9 +76,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
     private static final Path PROJECT_ROOT = Path.of(System.getProperty("user.dir"));
     private static final Path REPORT_MACRO_ACTION = PROJECT_ROOT.resolve(
-            "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/ReportMacro2Action.java");
+            "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/ReportMacroController.java");
     private static final Path MEASUREMENT_DATA_ACTION = PROJECT_ROOT.resolve(
-            "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementData2Action.java");
+            "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementDataController.java");
 
     private MockedStatic<CurrentRequest> servletActionContextMock;
 
@@ -147,7 +147,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         registerFlowsheetActionBeans(mock(FlowSheetUserCreatedDao.class), validationsDao);
         when(validationsDao.findAll()).thenReturn(List.of(newValidation("José 東京")));
 
-        new Flowsheet2Action().getValidations();
+        new FlowsheetController().getValidations();
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
@@ -172,7 +172,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
                      mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             flowsheetConfigMock.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(flowsheetConfig);
 
-            new Flowsheet2Action().deleteFlowsheet();
+            new FlowsheetController().deleteFlowsheet();
         }
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
@@ -204,7 +204,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(userPropertyDAO.getProp(eq("999998"), eq(UserProperty.LAB_MACRO_JSON))).thenReturn(macroProperty);
 
-        assertThat(new ReportMacro2Action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new ReportMacroController().execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
         assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
@@ -232,7 +232,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         when(measurementDao.findMeasurementByTypeAndDate(eq(123), eq("bp"), any(), any()))
                 .thenReturn(List.of(measurement));
 
-        MeasurementData2Action action = new MeasurementData2Action();
+        MeasurementDataController action = new MeasurementDataController();
         injectDependency(action, "measurementDao", measurementDao);
         injectDependency(action, "securityInfoManager", securityInfoManager);
 
@@ -263,7 +263,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         grantMeasurementRead(securityInfoManager);
         when(measurementDao.findByType(eq(123), eq("bp"))).thenReturn(List.of(measurement));
 
-        MeasurementData2Action action = new MeasurementData2Action();
+        MeasurementDataController action = new MeasurementDataController();
         injectDependency(action, "measurementDao", measurementDao);
         injectDependency(action, "securityInfoManager", securityInfoManager);
 
@@ -297,7 +297,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         when(appointmentDao.getAppointmentHistory(123)).thenReturn(List.of());
         when(measurementDao.getMeasurements(eq(123), any(String[].class))).thenReturn(measurements);
 
-        MeasurementData2Action action = new MeasurementData2Action();
+        MeasurementDataController action = new MeasurementDataController();
         injectDependency(action, "measurementDao", measurementDao);
         injectDependency(action, "appointmentDao", appointmentDao);
         injectDependency(action, "securityInfoManager", securityInfoManager);

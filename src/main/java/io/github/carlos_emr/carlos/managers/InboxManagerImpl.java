@@ -190,7 +190,7 @@ public class InboxManagerImpl implements InboxManager {
 
             if ("HL7".equals(result.labType) || result.accessionNumber == null
                     || result.accessionNumber.equals("") || "null".equals(result.accessionNumber)) {
-                // An HL7 version is an independently reviewed report (matching DmsInboxManage2Action.preserveSelectedReports).
+                // An HL7 version is an independently reviewed report (matching DmsInboxManageController.preserveSelectedReports).
                 // Missing accessions also carry no evidence of a shared family, whatever their source.
                 String uniqueKey = "seg:" + segmentId;
                 if (!accessionMap.containsKey(uniqueKey)) {

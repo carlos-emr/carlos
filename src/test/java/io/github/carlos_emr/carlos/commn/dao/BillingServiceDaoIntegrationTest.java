@@ -1147,7 +1147,7 @@ public class BillingServiceDaoIntegrationTest extends CarlosTestBase {
             BillingService found = dao.find(row.getId());
             entityManager.clear();
 
-            // BillingEditCode2Action serializes the row it loaded, outside any transaction.
+            // BillingEditCodeController serializes the row it loaded, outside any transaction.
             JsonNode json = new ObjectMapper().valueToTree(found);
 
             assertThat(json.get("value").asText()).isEqualTo("12.34");

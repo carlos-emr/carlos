@@ -116,7 +116,7 @@ async function workflow(s) {
     await s.step('a discarded draft calculation is handled without a server exception', async () => {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const errors = splitLogEvents(log.since(logMark))
-        .filter(event => /^(ERROR|FATAL)$/.test(event.level) && /RxWriteScript2Action/.test(event.text)
+        .filter(event => /^(ERROR|FATAL)$/.test(event.level) && /RxWriteScriptController/.test(event.text)
           && /NullPointerException/.test(event.text));
       h.assert(response.status() === 409 && errors.length === 0,
         `The discarded ${mode} callback answered HTTP ${response.status()} and logged ${errors.length} NullPointerException event(s)`);

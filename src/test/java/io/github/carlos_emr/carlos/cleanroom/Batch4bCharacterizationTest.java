@@ -40,9 +40,9 @@ import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.eform.ApCacheLookupParameterResolver;
-import io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControl2Action;
+import io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControlController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.signature.gate.ViewTabletSignature2Action;
+import io.github.carlos_emr.carlos.signature.gate.ViewTabletSignatureController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -63,7 +63,7 @@ import org.springframework.mock.web.MockHttpSession;
  * <p>Verifies external page addresses and black-box dispatch via
  * {@link PageRoutes}, the non-oracle parameter and patient authorization
  * contracts of {@link ApCacheLookupParameterResolver}, and the HTTP method/privilege/attribute
- * contracts of {@link ViewSignatureControl2Action} and {@link ViewTabletSignature2Action}.</p>
+ * contracts of {@link ViewSignatureControlController} and {@link ViewTabletSignatureController}.</p>
  *
  * @since 2026-12-18
  */
@@ -213,7 +213,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(unauthRequest);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            ViewSignatureControl2Action action = new ViewSignatureControl2Action();
+            ViewSignatureControlController action = new ViewSignatureControlController();
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         }
 
@@ -225,7 +225,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(readOnlyRequest);
             struts.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            ViewSignatureControl2Action action = new ViewSignatureControl2Action();
+            ViewSignatureControlController action = new ViewSignatureControlController();
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         }
     }
@@ -241,7 +241,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(request);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ViewSignatureControl2Action().execute();
+            String result = new ViewSignatureControlController().execute();
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -259,7 +259,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(request);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ViewSignatureControl2Action().execute();
+            String result = new ViewSignatureControlController().execute();
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -274,7 +274,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(postRequest);
             struts.when(CurrentRequest::getResponse).thenReturn(postResponse);
 
-            String result = new ViewTabletSignature2Action().execute();
+            String result = new ViewTabletSignatureController().execute();
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(postResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(postResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -290,7 +290,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(badDemoReq);
             struts.when(CurrentRequest::getResponse).thenReturn(badDemoResp);
 
-            String result = new ViewTabletSignature2Action().execute();
+            String result = new ViewTabletSignatureController().execute();
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(badDemoResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
@@ -312,7 +312,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(request);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ViewTabletSignature2Action().execute();
+            String result = new ViewTabletSignatureController().execute();
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY))
                     .isInstanceOf(String.class)

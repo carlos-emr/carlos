@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { HANDLER, decodeJsString, recordNeedle } = require('./echart-prevention-row-links-playwright-checks');
 
 // Rendered by LeftNavBarDisplay.jsp: trackWindowString's reloadWindows prefix, then the
-// handler EctDisplayPrevention2Action built with SafeEncode.forJavaScript (issue #3975).
+// handler EctDisplayPreventionController built with SafeEncode.forJavaScript (issue #3975).
 const RENDERED = "reloadWindows['addPreventionData42'] = '\\/carlos\\/encounter\\/displayPrevention?hC=009999\\x26numToDisplay=6';"
   + "reloadWindows['addPreventionData42div'] = 'preventions';"
   + "popupPage(600,900,'addPreventionData42','\\/carlos\\/prevention\\/ViewAddPreventionData?prevention=HPV\\-CERVIX"

@@ -136,24 +136,24 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
     Stream<org.junit.jupiter.params.provider.Arguments> actions() {
         return Stream.of(
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ViewBillingOnMri2Action",
-                        (Callable<String>) () -> new ViewBillingOnMri2Action(mockSecurityInfoManager,
+                        "ViewBillingOnMriController",
+                        (Callable<String>) () -> new ViewBillingOnMriController(mockSecurityInfoManager,
                                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ViewBillingOnNewReport2Action",
-                        (Callable<String>) () -> new ViewBillingOnNewReport2Action(mockSecurityInfoManager,
+                        "ViewBillingOnNewReportController",
+                        (Callable<String>) () -> new ViewBillingOnNewReportController(mockSecurityInfoManager,
                                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ViewBillingOnThirdPartyPayments2Action",
-                        (Callable<String>) () -> new ViewBillingOnThirdPartyPayments2Action(mockSecurityInfoManager).execute()),
+                        "ViewBillingOnThirdPartyPaymentsController",
+                        (Callable<String>) () -> new ViewBillingOnThirdPartyPaymentsController(mockSecurityInfoManager).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ViewBillingOhipSimulation2Action",
-                        (Callable<String>) () -> new ViewBillingOhipSimulation2Action(mockSecurityInfoManager,
+                        "ViewBillingOhipSimulationController",
+                        (Callable<String>) () -> new ViewBillingOhipSimulationController(mockSecurityInfoManager,
                                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ViewOnGenRa2Action",
+                        "ViewOnGenRaController",
                         (Callable<String>) () -> {
-                            return new ViewOnGenRa2Action(mockSecurityInfoManager,
+                            return new ViewOnGenRaController(mockSecurityInfoManager,
                                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler.class)).execute();
                         }));
     }
@@ -164,7 +164,7 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        if ("ViewBillingOnMri2Action".equals(name)) {
+        if ("ViewBillingOnMriController".equals(name)) {
             assertThat(exec.call()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/logoutPage");
             return;

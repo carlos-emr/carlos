@@ -70,7 +70,7 @@ test('no-entries sentinel cannot establish readable historical unit evidence', (
 
 test('sentinel mixed with another line or any access warning remains a failure', () => {
   for (const interval of [
-    {status:0,stdout:'-- No entries --\n'+JSON.stringify(entry('ERROR RxAddAllergy2Action failed')),stderr:''},
+    {status:0,stdout:'-- No entries --\n'+JSON.stringify(entry('ERROR RxAddAllergyController failed')),stderr:''},
     {status:0,stdout:'-- No entries --\n',stderr:'not seeing private unit records'},
   ]) {
     const h = harness([success([entry()]), interval]);
@@ -79,9 +79,9 @@ test('sentinel mixed with another line or any access warning remains a failure',
 });
 
 test('historical action errors are excluded, but new action ERROR events are still counted', () => {
-  const h = harness([success([entry('ERROR RxAddAllergy2Action previous run')]), success([
-    entry('INFO RxAddAllergy2Action completed'), entry('ERROR RxAddAllergy2Action current failure'),
-    entry('ERROR RxAddAllergy2Action second current failure'),
+  const h = harness([success([entry('ERROR RxAddAllergyController previous run')]), success([
+    entry('INFO RxAddAllergyController completed'), entry('ERROR RxAddAllergyController current failure'),
+    entry('ERROR RxAddAllergyController second current failure'),
   ])]);
   assert.equal(journalActionErrors(UNIT, SINCE, h), 2);
 });

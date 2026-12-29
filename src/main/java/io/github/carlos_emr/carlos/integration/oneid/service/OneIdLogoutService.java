@@ -526,13 +526,13 @@ public class OneIdLogoutService {
     }
 
     /**
-     * Coordinates ONE ID federated logout inside {@link io.github.carlos_emr.carlos.login.Logout2Action}.
+     * Coordinates ONE ID federated logout inside {@link io.github.carlos_emr.carlos.login.LogoutController}.
      *
      * <p>Snapshots the live ONE ID handle before local session invalidation (the caller ALWAYS
      * invalidates {@code HttpSession} immediately regardless of whether this method succeeds or
      * encounters CDS maintenance/DB/broker errors). During CDS maintenance or MariaDB errors, sets
      * the node-local deny-latch + deferred reconciliation and returns {@code brokerLogoutDeferred=true}
-     * so {@code Logout2Action} renders local completion directly instead of redirecting into a 503
+     * so {@code LogoutController} renders local completion directly instead of redirecting into a 503
      * maintenance barrier.</p>
      *
      * @param rawHandleFromSession String snapshot of Direct or Step-Up handle taken before invalidation (may be null)

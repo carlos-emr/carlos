@@ -1250,7 +1250,7 @@
     %>
     <tr>
         <td colspan="4" class="bCellData">
-            <%-- Each button posts a fixed value that BillingReProcessBill2Action recognises; only its text is translated. --%>
+            <%-- Each button posts a fixed value that BillingReProcessBillController recognises; only its text is translated. --%>
             <button type="submit" name="submit" value="Reprocess Bill"><fmt:message key='billing.billingCorrection.btnReprocessBill'/></button>
             <button type="submit" name="submit" value="Resubmit Bill"><fmt:message key='billing.billingCorrection.btnResubmitBill'/></button>
             <button type="submit" name="submit" id="reprocessAndReSubmitBill" value="Reprocess and Resubmit Bill"><fmt:message key='billing.billingCorrection.btnReprocessAndResubmitBill'/></button>

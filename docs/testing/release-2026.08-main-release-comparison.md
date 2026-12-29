@@ -152,7 +152,7 @@ replacement/affected callers need a documented disposition.
 The expanded inventory using protected members, provided JSP API and constant
 fingerprints retains **28 types with removed/changed contracts** and **35 types
 with potentially breaking additions**. The two additional removal/change types
-are `CaseManagementView2Action` and `WaitListManager`. The complete separate
+are `CaseManagementViewController` and `WaitListManager`. The complete separate
 [expanded API record](release-2026.08-main-release-api-extended-findings.json)
 identifies its harness source and candidate WAR build source. The earlier 26-type
 record is retained. No unresolved types remain in this expanded diagnostic run;

@@ -177,10 +177,10 @@ class NativeFormViewsUnitTest {
             }
         }
 
-        assertThat(found).containsExactly("form/native NativeForm2Action", "form/nativeAsset NativeFormAsset2Action", "form/nativeDraft NativeFormDraft2Action",
-                "form/nativeExport NativeFormExport2Action", "form/nativeHandlers NativeHandlers2Action",
-                "form/nativeHistory NativeHistory2Action", "form/nativeInvoke NativeFormInvoke2Action", "form/nativeReport NativeFormReport2Action",
-                "form/nativeSave NativeFormSave2Action", "form/nativeWindow NativeFormWindow2Action");
+        assertThat(found).containsExactly("form/native NativeFormController", "form/nativeAsset NativeFormAssetController", "form/nativeDraft NativeFormDraftController",
+                "form/nativeExport NativeFormExportController", "form/nativeHandlers NativeHandlersController",
+                "form/nativeHistory NativeHistoryController", "form/nativeInvoke NativeFormInvokeController", "form/nativeReport NativeFormReportController",
+                "form/nativeSave NativeFormSaveController", "form/nativeWindow NativeFormWindowController");
     }
 
     /** The router must run after login and LoggedInUserFilter so audit sees LoggedInInfo, and for every address, before an old page can answer. */

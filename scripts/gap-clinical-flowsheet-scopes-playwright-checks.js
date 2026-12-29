@@ -49,7 +49,7 @@ async function workflow(s) {
     const deadline = Date.now() + 5000;
     do {
       if (splitLogEvents(log.since(logMark)).some(event => event.level === 'WARN'
-        && /HealthTrackerUpdate2Action/.test(event.logger)
+        && /HealthTrackerUpdateController/.test(event.logger)
         && /Rejected Health Tracker save with method GET/.test(event.text))) return;
       await new Promise(resolve => setTimeout(resolve, 200));
     } while (Date.now() < deadline);

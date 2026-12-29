@@ -41,7 +41,7 @@ One run, normally started by cron or a systemd timer, performs:
      purge those older than the retention window.
 
 The upload uses the same CARLOS route the Mule bridge used for external lab
-senders (``/lab/newLabUpload``, handled by ``LabUpload2Action``). CARLOS
+senders (``/lab/newLabUpload``, handled by ``LabUploadController``). CARLOS
 checksums every upload and answers 409 for a file it has already imported,
 which is what makes the retry in step 1 safe.
 
@@ -117,7 +117,7 @@ SECURITY NOTES
     lifetime of one run, because Python's ssl module can only load a client
     certificate from a file. The file is 0600 and deleted in a ``finally``.
   - The CARLOS upload envelope (AES-128-ECB payload, RSA PKCS#1 v1.5 wrapped
-    key, MD5withRSA signature) is the legacy format ``LabUpload2Action``
+    key, MD5withRSA signature) is the legacy format ``LabUploadController``
     decrypts. It is dated; CARLOS tracks its replacement in issue #3413. It is
     kept in one class (``LabUploadEnvelope``) so it can be swapped later.
   - Lab result files are PHI. Directories are 0700, files 0600, nothing from a
@@ -1984,9 +1984,9 @@ class Archive:
 
 
 class LabUploadEnvelope:
-    """Client half of the envelope ``LabUpload2Action`` opens.
+    """Client half of the envelope ``LabUploadController`` opens.
 
-    Server side (``LabUpload2Action.decryptMessage`` / ``validateSignature``):
+    Server side (``LabUploadController.decryptMessage`` / ``validateSignature``):
 
       key       = Base64( RSA/ECB/PKCS1Padding( server private key, AES key ) )
       payload   = Cipher "AES" with the AES key, which in Java means
@@ -2039,7 +2039,7 @@ class LabUploadEnvelope:
         aes_key = secrets.token_bytes(16)
         padder = PKCS7(128).padder()
         padded = padder.update(plaintext) + padder.finalize()
-        # codeql[py/weak-cryptographic-algorithm]: ECB and MD5 are what LabUpload2Action
+        # codeql[py/weak-cryptographic-algorithm]: ECB and MD5 are what LabUploadController
         # decrypts and verifies; the receiver dictates them (CARLOS issue #3413 tracks
         # the replacement). See the class docstring.
         encryptor = Cipher(
@@ -2048,8 +2048,8 @@ class LabUploadEnvelope:
         ciphertext = encryptor.update(padded) + encryptor.finalize()
         wrapped = self.server_key.encrypt(
             aes_key, padding.PKCS1v15()
-        )  # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-encrypt.cryptography-rsa-pkcs1-encrypt -- LabUpload2Action unwraps with RSA/ECB/PKCS1Padding; OAEP tracked in #3413
-        # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-signature.cryptography-rsa-pkcs1-signature, python.cryptography.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5 -- LabUpload2Action verifies MD5WithRSA; replacement tracked in #3413
+        )  # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-encrypt.cryptography-rsa-pkcs1-encrypt -- LabUploadController unwraps with RSA/ECB/PKCS1Padding; OAEP tracked in #3413
+        # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-signature.cryptography-rsa-pkcs1-signature, python.cryptography.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5 -- LabUploadController verifies MD5WithRSA; replacement tracked in #3413
         signature = self.client_key.sign(
             plaintext, padding.PKCS1v15(), hashes.MD5()
         )  # codeql[py/weak-sensitive-data-hashing]  # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-signature.cryptography-rsa-pkcs1-signature, python.cryptography.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5
@@ -2218,7 +2218,7 @@ class CarlosSession:
                 # the session and redirects to index.jsp.
                 self.transport.request("GET", self._url("/logout.jsp"))
             else:
-                # Logout2Action answers 405 to anything but POST (it has side
+                # LogoutController answers 405 to anything but POST (it has side
                 # effects it must not run on a link pre-fetch). The route is
                 # CSRF-exempt, so no token is needed.
                 self.transport.request(

@@ -3,7 +3,7 @@
     This software is published under the GPL GNU General Public License.
 
     "unavailable" result of oscarReport/reportByTemplate/generateOutFilesAction
-    (GenerateOutFiles2Action). Report by Template keeps a result's CSV on the server
+    (GenerateOutFilesController). Report by Template keeps a result's CSV on the server
     (ReportCsvDownloads) and its result page posts only a token. When this session no
     longer holds that result (it expired, a newer report replaced it, the token is from
     another session, or a result page from before the change posted its CSV), the export

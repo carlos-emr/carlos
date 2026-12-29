@@ -50,7 +50,7 @@
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 
-// EctDisplayAction caps the visible row title at 48 characters (45 + "..."). The fixture
+// EctDisplayController caps the visible row title at 48 characters (45 + "..."). The fixture
 // labels stay under the cap so the visible text can be compared in full, not by prefix.
 const MAX_VISIBLE_TITLE = 48;
 

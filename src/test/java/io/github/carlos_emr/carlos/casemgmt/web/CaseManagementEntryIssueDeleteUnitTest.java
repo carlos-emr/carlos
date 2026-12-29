@@ -58,7 +58,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
     private static final String PATIENT = "101";
     private static final String TYPED = "FAKE note text\nand an addendum ";
 
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
     private MockHttpServletRequest request;
     private CaseManagementManager manager;
     private CasemgmtNoteLockDao locks;
@@ -129,7 +129,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         form.setIssueCheckList(new ArrayList<>(List.of(unused)));
         request.getSession().setAttribute(ChartProgramContext.formKey(request, PATIENT), form);
 
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         action.request = request;
         action.response = new MockHttpServletResponse();
         action.caseManagementMgr = manager;

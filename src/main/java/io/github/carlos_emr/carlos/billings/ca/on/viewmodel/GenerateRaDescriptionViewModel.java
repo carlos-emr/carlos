@@ -38,7 +38,7 @@ import java.util.List;
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.GenerateRaDescriptionViewModelAssembler#assemble}
  * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewGenRaDesc2Action})
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewGenRaDescController})
  * and exposed to the JSP as request attribute {@code raDescModel}.</p>
  *
  * <p>Eliminates the 3 inline {@code SpringUtils.getBean} lookups the JSP

@@ -41,7 +41,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("security")
 class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
-    private CaseManagementView2Action action;
+    private CaseManagementViewController action;
     private SecUserRoleDao heldRoles;
     private DemographicDao demographics;
     private CaseManagementNoteDAO notes;
@@ -51,7 +51,7 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         heldRoles = mock(SecUserRoleDao.class);
         demographics = mock(DemographicDao.class);
         notes = mock(CaseManagementNoteDAO.class);

@@ -139,7 +139,7 @@
       "check": "audit-log-locked-patient",
       "finding": 344,
       "step": "the refused attempt is itself in the audit log, naming the patient and the refused login",
-      "disposition": "Source fix in this release line (4c1b7daf): DemographicEdit2Action queues a 'no right' audit row naming the patient, the refused login and the client address before it refuses a locked patient's Master Record. Manifest pin retired; retained as an active regression. Installed result on the packaged Ubuntu 26.04 Ontario install of the fix (2026-11-12): every step passed with the pin still present (reported unexpected-pass). Retaken after the retirement on the packaged Ubuntu 26.04 Ontario install of 291e630c (2026-11-12): every step passed as an ordinary PASS. A retake on the final release build is still required."
+      "disposition": "Source fix in this release line (4c1b7daf): DemographicEditController queues a 'no right' audit row naming the patient, the refused login and the client address before it refuses a locked patient's Master Record. Manifest pin retired; retained as an active regression. Installed result on the packaged Ubuntu 26.04 Ontario install of the fix (2026-11-12): every step passed with the pin still present (reported unexpected-pass). Retaken after the retirement on the packaged Ubuntu 26.04 Ontario install of 291e630c (2026-11-12): every step passed as an ordinary PASS. A retake on the final release build is still required."
     },
     {
       "check": "xss-poison-note-history",

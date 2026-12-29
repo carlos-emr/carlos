@@ -33,7 +33,7 @@ import java.util.*;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** Documents shaped as EDocUtil, AddEditHtml2Action and EDocUtil.deleteDocument store them. */
+/** Documents shaped as EDocUtil, AddEditHtmlController and EDocUtil.deleteDocument store them. */
 @Tag("unit")
 @Tag("cds-export")
 class CdsExportDocumentRepresentationUnitTest {

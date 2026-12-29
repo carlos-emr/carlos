@@ -8,7 +8,7 @@
  * executes the shipped clients.jsp DOM/AJAX handlers and validates browser cookie/form contracts):
  *   - #6662: Standalone OAuth ServiceAccessToken revocation UI & client-delete cascade in
  *     src/main/webapp/WEB-INF/jsp/admin/api/clients.jsp (executes the shipped JSP JS with local
- *     jQuery & Bootstrap against a loopback ClientManage2Action contract).
+ *     jQuery & Bootstrap against a loopback ClientManageController contract).
  *   - #6575: OAuth /ws/oauth/authorize consent form contract (session_authenticity_token &
  *     oauthDecision from 3rdpartyLogin.jsp), MFA session-rotation nonce preservation, single-use
  *     nonce consumption, and MAX_STAGED_NONCES=8 FIFO cap.
@@ -302,7 +302,7 @@ h.runCheck({
         return;
       }
 
-      // 1. Shipped clients.jsp UI backed by ClientManage2Action contract (#6662).
+      // 1. Shipped clients.jsp UI backed by ClientManageController contract (#6662).
       if (url.pathname === '/carlos/admin/ViewApiClients') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end('<!doctype html><html lang="en"><head><meta charset="utf-8">'

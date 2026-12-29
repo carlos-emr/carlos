@@ -149,7 +149,7 @@ class BillingOnHistoryViewModelAssemblerUnitTest {
     }
 
     /**
-     * The Unbill link is the courtesy half of the rule {@code BillingDeleteNoAppt2Action} enforces
+     * The Unbill link is the courtesy half of the rule {@code BillingDeleteNoApptController} enforces
      * from the stored status (issue #4538): billed and settled claims get no link.
      */
     @ParameterizedTest

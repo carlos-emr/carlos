@@ -34,7 +34,7 @@
     Purpose:
     Files and archives the indications (ICD9 reasons) of one prescribed medication. Opened from the
     Reason link of a drug in the Rx profile (ListDrugs.jsp, popupRxReasonWindow) through the
-    carlosrx/RxReason action (RxReason2Action), which renders this page and handles its posts.
+    carlosrx/RxReason action (RxReasonController), which renders this page and handles its posts.
 
     Features:
     - Patient Dx Registry: the patient's diagnoses; a link puts its ICD9 code in the indication box

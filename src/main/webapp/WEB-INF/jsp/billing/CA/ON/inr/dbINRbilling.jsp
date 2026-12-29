@@ -23,10 +23,10 @@
 <%--
     dbINRbilling.jsp (WEB-INF view)
 
-    View fragment for InrBillingCreate2Action.
+    View fragment for InrBillingCreateController.
     Renders success/failure confirmation and closes the popup.
 
-    Request Attributes (set by InrBillingCreate2Action):
+    Request Attributes (set by InrBillingCreateController):
     - billSaved (Boolean): true if the billing record was saved successfully
 
     @since 2026-04-05

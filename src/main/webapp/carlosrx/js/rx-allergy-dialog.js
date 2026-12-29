@@ -48,7 +48,7 @@
  *
  * Nothing here relaxes CSRF protection or the patient binding. The body still carries the form's
  * CSRF-TOKEN field (kept current by CSRFGuard's own submit hook, which runs first in the capture
- * phase) and its demographicNo / formDemographicNo pair, and RxAddAllergy2Action still checks
+ * phase) and its demographicNo / formDemographicNo pair, and RxAddAllergyController still checks
  * both. When fetch, FormData or URLSearchParams is unavailable the form is left to post the
  * classic way, exactly as before.
  *
@@ -68,7 +68,7 @@
     var FORM_ID = 'RxAddAllergyForm';
     var SAVE_STATUS_CLASS = 'allergySaveStatus';
     var SAVING_ATTRIBUTE = 'data-allergy-saving';
-    // Set by RxAddAllergy2Action on a 409 that answers a reused save token, not a stale amendment.
+    // Set by RxAddAllergyController on a 409 that answers a reused save token, not a stale amendment.
     var INVALID_FIELD_HEADER = 'X-Allergy-Invalid-Field';
     var SAVE_TOKEN_HEADER = 'X-Allergy-Save-Token';
 
@@ -141,7 +141,7 @@
     }
 
     /**
-     * Whether text is a year, a year and month, or a day that exists: the rule RxAddAllergy2Action
+     * Whether text is a year, a year and month, or a day that exists: the rule RxAddAllergyController
      * applies. The browser's own Date cannot be asked, because Chromium reads 2024-02-30 as 1 March.
      */
     function isStartDate(text) {
@@ -205,7 +205,7 @@
     /**
      * The alert text for a save that was not confirmed.
      *
-     * A 4xx is a refusal: RxAddAllergy2Action and the filters in front of it refuse before writing
+     * A 4xx is a refusal: RxAddAllergyController and the filters in front of it refuse before writing
      * anything, so the allergy is known not to be saved. A 5xx, no answer, or an answer that is not
      * the allergy list cannot be read that way (the write may have happened before the failure),
      * so the clinician is told to check the list before adding it again.
@@ -242,7 +242,7 @@
         return format(message(messages, name), describeStatus(code, messages));
     }
 
-    /** Whether RxAddAllergy2Action marked this answer as a save-token conflict (#3488). */
+    /** Whether RxAddAllergyController marked this answer as a save-token conflict (#3488). */
     function isSaveTokenConflict(response) {
         return !!(response.headers && typeof response.headers.get === 'function'
             && response.headers.get(SAVE_TOKEN_HEADER) === 'conflict');
@@ -354,7 +354,7 @@
          * name=value included, so the server and the WAF see the same body as before. FormData
          * throws when the submitter is not one of the form's submit buttons, and ignores the
          * second argument where it is unsupported; both fall back to the fields alone, which
-         * RxAddAllergy2Action does not miss.
+         * RxAddAllergyController does not miss.
          */
         function formData(form, submitter) {
             if (submitter) {

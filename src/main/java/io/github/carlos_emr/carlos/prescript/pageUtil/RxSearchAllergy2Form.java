@@ -33,7 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
- * Form bean for allergy search requests in RxSearchAllergy2Action.
+ * Form bean for allergy search requests in RxSearchAllergyController.
  *
  * Note: JsonIgnoreProperties is required because the search form in ShowAllergies2.jsp
  * contains a nested AJAX-loaded form (AddReaction2.jsp) with additional fields like

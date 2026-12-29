@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatient2Action;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatientController;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -357,7 +357,7 @@ class ProviderPropertyActionFullFormUnitTest {
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var patient = mock(RxPatientData.Patient.class);
             patients.when(() -> RxPatientData.getPatient(viewer, 2)).thenReturn(patient);
-            var action = new RxChoosePatient2Action();
+            var action = new RxChoosePatientController();
             assertThat(action.execute()).isEqualTo("success");
             assertThat(action.getDemographicNo()).isEqualTo("2");
         }

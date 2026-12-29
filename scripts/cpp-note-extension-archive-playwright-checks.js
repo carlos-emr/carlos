@@ -18,7 +18,7 @@
  * turning into "Error: 500"?
  *
  * WHY THIS CHECK EXISTS (issue #3739). issueNoteSave() in
- * CaseManagementEntry2Action hoisted ONE CaseManagementNoteExt out of the write
+ * CaseManagementEntryController hoisted ONE CaseManagementNoteExt out of the write
  * loop and re-saved that instance for every populated field. saveNoteExt()
  * bottoms out in entityManager().persist(), and each call runs in its own
  * transaction, so after the first key is written the instance carries an id and

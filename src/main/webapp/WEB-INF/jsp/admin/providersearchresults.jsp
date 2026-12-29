@@ -45,7 +45,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    // Deny by default: read on either object admits on its own, as ViewProviderSearchResults2Action
+    // Deny by default: read on either object admits on its own, as ViewProviderSearchResultsController
     // does before forwarding here. The former single check asked for the legacy "*" right,
     // which only full access holds, so the delegated user administrators that the gate and
     // the Administration menu admit were sent to the security error page.

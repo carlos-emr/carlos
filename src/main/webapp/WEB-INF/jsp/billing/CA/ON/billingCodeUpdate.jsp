@@ -32,7 +32,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    // BillingCodeUpdate2Action enforces _billing w + POST and assembles the
+    // BillingCodeUpdateController enforces _billing w + POST and assembles the
     // view model. The assembler does either:
     //   - Confirm-mode: collects the code_* checkbox params into selected0/1/2
     //   - Update-mode:  persists a single BillingService description edit

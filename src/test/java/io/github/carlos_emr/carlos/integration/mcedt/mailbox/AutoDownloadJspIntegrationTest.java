@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Renders the automatic MCEDT download page. Download2Action reaches it after a failure as well as after a
+ * Renders the automatic MCEDT download page. DownloadController reaches it after a failure as well as after a
  * success, so the page must tell "the ministry has nothing new" from "the ministry could not be asked".
  */
 @Tag("integration")

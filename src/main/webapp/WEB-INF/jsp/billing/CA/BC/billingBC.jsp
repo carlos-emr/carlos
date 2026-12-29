@@ -70,7 +70,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAssociationPersistence" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBillingForm" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBilling2Form" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetup2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetupController" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference" %>
@@ -618,7 +618,7 @@
 
         function codeEntered(svcCode) {
             var myform = document.forms[0];
-            // BillingCreateBilling2Action trims these codes before combining their units.
+            // BillingCreateBillingController trims these codes before combining their units.
             return myform.xml_other1.value.trim() === svcCode || myform.xml_other2.value.trim() === svcCode
                     || myform.xml_other3.value.trim() === svcCode;
         }
@@ -1598,7 +1598,7 @@
                 }
                 // "Save and Bill" on a WCB form: bill WCB, with the form's fee codes and diagnosis, as
                 // OSCAR 19's bound form showed them (#6938).
-                BillingCreateBilling2Form wcbBillSeed = (BillingCreateBilling2Form) request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED);
+                BillingCreateBilling2Form wcbBillSeed = (BillingCreateBilling2Form) request.getAttribute(BillingBCSetupController.WCB_BILL_SEED);
                 if (wcbBillSeed != null) {
                     thisForm.setXml_billtype(wcbBillSeed.getXml_billtype());
                     thisForm.setXml_other1(wcbBillSeed.getXml_other1());

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/BaseProviderEncounterGateController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 66.67,
+    "instructions": 79.17,
+    "branches": 50.0,
+    "sourceBlob": "c9eb30af7920351eb9a4852923203453a08ee6ee"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

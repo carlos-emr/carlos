@@ -41,7 +41,7 @@ Parameters: form, elementId and elementName identify opener fields; keyword,
 <%@ page import="java.util.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.web.Contact2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.web.ContactController" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Contact" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -75,9 +75,9 @@ Parameters: form, elementId and elementName identify opener fields; keyword,
         List<Contact> contacts;
 
         if ("all".equalsIgnoreCase(list)) {
-            contacts = Contact2Action.searchAllContacts(search_mode, orderBy, keyword);
+            contacts = ContactController.searchAllContacts(search_mode, orderBy, keyword);
         } else {
-            contacts = Contact2Action.searchContacts(search_mode, orderBy, keyword);
+            contacts = ContactController.searchContacts(search_mode, orderBy, keyword);
         }
 
         nItems = contacts.size();

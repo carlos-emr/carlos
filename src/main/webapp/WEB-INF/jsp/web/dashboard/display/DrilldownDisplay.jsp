@@ -30,7 +30,7 @@
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%-- Access is enforced by DisplayDrilldown2Action (_dashboardDrilldown read) before this view is forwarded to.
+<%-- Access is enforced by DisplayDrilldownController (_dashboardDrilldown read) before this view is forwarded to.
      The former oscarSec block here redirected users who HELD _dashboardDrilldown write (no reverse),
      so it refused exactly the people the action had admitted. --%>
 

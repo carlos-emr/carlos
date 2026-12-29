@@ -244,7 +244,7 @@ public class BillingOnNewReportViewModelAssembler {
                 // the context path, so it has to be baked in here the way the
                 // sibling builders below do it — CARLOS deploys under /carlos,
                 // and a root-relative URL 404s there.
-                // billRegion pins the cross-province router (Billing2Action) to
+                // billRegion pins the cross-province router (BillingController) to
                 // the Ontario branch; see BillingReportFragmentViewModelAssembler
                 // for why omitting it surfaces as "CARLOS Error: 500".
                 contextPath

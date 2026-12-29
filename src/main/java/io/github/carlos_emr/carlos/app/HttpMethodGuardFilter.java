@@ -42,7 +42,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
+import io.github.carlos_emr.carlos.flowsheet.FlowsheetController;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -113,10 +113,10 @@ public class HttpMethodGuardFilter implements Filter {
      * mapped to non-matching URL action names.</p>
      */
     private static final Set<String> MUTATOR_ACTION_NAMES = Set.of(
-            "editform",               // HtmlEdit2Action saves eForm templates; its view is efmformmanageredit.
-            "billingaddcode",         // BillingAddCode2Action (starts with "billing", not "add")
+            "editform",               // HtmlEditController saves eForm templates; its view is efmformmanageredit.
+            "billingaddcode",         // BillingAddCodeController (starts with "billing", not "add")
             // reprocessBill (BC) is dual-purpose too: GET opens Bill Status or a bill's adjust page,
-            // which is how every menu, list and Edit link reaches them. BillingReProcessBill2Action
+            // which is how every menu, list and Edit link reaches them. BillingReProcessBillController
             // answers 405 to any non-POST request that carries a save parameter (billCheck or billingmasterNo),
             // so a filter-level block would only break those links (#4343).
             // moveMOHFiles is dual-purpose: GET renders the file listing,
@@ -125,16 +125,16 @@ public class HttpMethodGuardFilter implements Filter {
             // need the filter-level block; including it here would 405 the
             // legitimate render path.
             "documenterrorreportupload", // MOH report upload/import/apply endpoint; action also gates mutating prefixes
-            "newmeasurementmap",      // EctAddMeasurementMap2Action
-            "remapmeasurementmap",    // EctRemoveMeasurementMap2Action
+            "newmeasurementmap",      // EctAddMeasurementMapController
+            "remapmeasurementmap",    // EctRemoveMeasurementMapController
             // The SetupAddMeasurement{Type,Group} and SetupAddMeasuringInstruction routes are NOT
             // listed: they only load lists and render the Add form, and the Customize Measurements
             // links (and the group-definition continuation) open them by GET. Listing them made
             // every one of those forms answer 405 (#3335). Their writes go to AddMeasurementType,
             // AddMeasuringInstruction and AddMeasurementGroup, which the "add" prefix still blocks.
-            "rbtaddtogroup",          // RBTAddToGroup2Action (starts with "rbt", not "add")
-            "reportreassign",         // ReportReassign2Action (reassigns lab reports to other providers)
-            "forward",                // ReportReassign2Action (lab/MDS forwarding — same mutator class, 4 URLs)
+            "rbtaddtogroup",          // RBTAddToGroupController (starts with "rbt", not "add")
+            "reportreassign",         // ReportReassignController (reassigns lab reports to other providers)
+            "forward",                // ReportReassignController (lab/MDS forwarding — same mutator class, 4 URLs)
             "rxinteractionwarninglevel",
             "demographicextservice",
             "redisplaymessages",
@@ -150,7 +150,7 @@ public class HttpMethodGuardFilter implements Filter {
             "clientimage",
             "seteligibility",
             // Ontario invoice prints (#7154 F8): every print appends a "Printed" note to the bill's
-            // comment, so a link, prefetch or crawler GET must not reach them. BillingInvoice2Action
+            // comment, so a link, prefetch or crawler GET must not reach them. BillingInvoiceController
             // refuses non-POST itself as well.
             "billinginvoiceprint",
             "billinginvoicelistprint",
@@ -180,7 +180,7 @@ public class HttpMethodGuardFilter implements Filter {
             // report/DxresearchReport?method=editDesc rewrites a coding system's shared code
             // description; "edit" itself cannot be listed, since method=edit opens many forms (#3394).
             "editdesc",
-            // MfaActions2Action dispatches its privileged MFA-secret reset via ?method=resetMfa;
+            // MfaController dispatches its privileged MFA-secret reset via ?method=resetMfa;
             // classify it as a mutation so GET/HEAD are rejected before the action runs.
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
@@ -253,7 +253,7 @@ public class HttpMethodGuardFilter implements Filter {
 
     /** Action routes whose write methods are identified by their exact dispatch values. */
     public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
-            "/admin/Flowsheet", Flowsheet2Action.MUTATING_METHODS,
+            "/admin/Flowsheet", FlowsheetController.MUTATING_METHODS,
             "/lookupListManagerAction", Set.of("order", "add", "remove"),
             "/eform/manageEForm", Set.of("importEForm")
     );
@@ -281,9 +281,9 @@ public class HttpMethodGuardFilter implements Filter {
      */
     private static final Set<String> READ_ONLY_ACTION_NAMES = Set.of(
             "createbillingreportaction",  // PDF/CSV download — GET is correct for file downloads
-            "createdate",                 // ScheduleCreateDate2Action (schedule bulk-date editor):
+            "createdate",                 // ScheduleCreateDateController (schedule bulk-date editor):
                                           // GET serves month-navigation reloads (bFirstDisp=0);
-                                          // ScheduleCreateDate2Action.execute() enforces POST for
+                                          // ScheduleCreateDateController.execute() enforces POST for
                                           // real mutations (bFirstDisp null or "1") internally.
                                           // Pre-migration, the JSP form (schedulecreatedate.jsp)
                                           // was handled under DUAL_PURPOSE_JSP_NAMES where GET was
@@ -292,32 +292,32 @@ public class HttpMethodGuardFilter implements Filter {
                                           // action name 'createdate' matches the unconditional
                                           // "create" mutator prefix, so we exempt it here and rely
                                           // on the action's own POST check for mutations.
-            "addappointment",            // ViewAppointmentWrite2Action — view gate that loads the
+            "addappointment",            // ViewAppointmentWriteController — view gate that loads the
                                           // add-appointment form. The name starts with "add" so it
                                           // matches MUTATOR_ACTION_PREFIXES, but the action itself
                                           // only renders a JSP — the actual write goes through
                                           // appointment/AddRecord (which IS a POST-only mutator).
-            "addmeasurementmap",         // EctAddMeasurementMap2Action (Customize Measurements ▸ Add
+            "addmeasurementmap",         // EctAddMeasurementMapController (Customize Measurements ▸ Add
                                           // Measurement Mapping, #3335): GET with no code to map
                                           // renders the mapping form and its Search; the action
                                           // answers 405 to any non-POST that names both an
                                           // identifier and a loinc_code (a write). NewMeasurementMap,
                                           // the same class's POST-only route, stays listed above.
-            "removemeasurementmap",      // EctRemoveMeasurementMap2Action (Remove/Remap Measurement
+            "removemeasurementmap",      // EctRemoveMeasurementMapController (Remove/Remap Measurement
                                           // Mapping, #3335): GET with no row id renders the table
                                           // and its Search; the action answers 405 to any non-POST
                                           // that names an id (a removal or remap).
             "addrhinjection",            // form/addRhInjection, the RH form's injection editor
-                                          // (#4992): a ViewForm2Action wildcard view that only
+                                          // (#4992): a ViewFormController wildcard view that only
                                           // renders addRhInjection.jsp. The injection itself is
                                           // stored by its form's POST to prevention/AddPrevention.
-            "addrelation"                // AddDemographicRelationship2Action (demographic "Add
+            "addrelation"                // AddDemographicRelationshipController (demographic "Add
                                           // Relation" popup, edit-view.jsp): GET with only `demo`
                                           // renders the contact-search form (AddAlternateContact.jsp).
                                           // The actual relationship persist only fires when
                                           // linkingDemo+relation are present, and the action itself
                                           // rejects that case with 405 unless the request is POST —
-                                          // see AddDemographicRelationship2Action.execute().
+                                          // see AddDemographicRelationshipController.execute().
     );
 
     /**

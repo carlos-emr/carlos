@@ -30,7 +30,7 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const TIMEOUT = 30000;
-// CaseManagementEntry2Action appends "\n[Signed on <date> by <provider>]" when it signs.
+// CaseManagementEntryController appends "\n[Signed on <date> by <provider>]" when it signs.
 const SIGNATURE_STAMP = /\[Signed on [^\]\n]+\]/;
 
 const isEntry = method => r => r.request().method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(r.url())

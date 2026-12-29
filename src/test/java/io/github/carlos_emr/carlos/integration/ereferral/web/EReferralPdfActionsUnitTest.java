@@ -145,7 +145,7 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
         registerMock(EReferralQuestionnaireResponseDao.class, qrDao);
 
         Class<?> loggerClass = pdf == Pdf.PACKET
-                ? PrintEReferralPacket2Action.class : EReferralPdfDownload2Action.class;
+                ? PrintEReferralPacketController.class : EReferralPdfDownloadController.class;
         try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
                      io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(loggerClass)) {
             open(pdf, REFERRAL);
@@ -159,11 +159,11 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
 
     private void open(Pdf pdf, String serviceRequestId) throws Exception {
         if (pdf == Pdf.PACKET) {
-            var action = new PrintEReferralPacket2Action();
+            var action = new PrintEReferralPacketController();
             action.setServiceRequestId(serviceRequestId);
             assertThat(action.execute()).isEqualTo("none");
         } else {
-            var action = new EReferralPdfDownload2Action();
+            var action = new EReferralPdfDownloadController();
             action.setServiceRequestId(serviceRequestId);
             assertThat(action.execute()).isEqualTo("none");
         }

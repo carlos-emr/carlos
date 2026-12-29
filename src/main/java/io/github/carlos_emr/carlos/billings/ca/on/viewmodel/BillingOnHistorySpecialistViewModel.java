@@ -33,7 +33,7 @@ import java.util.List;
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler#assemble}
  * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialist2Action})
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialistController})
  * and exposed to the JSP as request attribute {@code historySpecModel}.</p>
  *
  * <p>Captures the request parameter echoes (demographic_no, demo_name,

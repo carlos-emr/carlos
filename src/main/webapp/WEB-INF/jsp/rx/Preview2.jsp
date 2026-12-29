@@ -48,7 +48,7 @@
     Parameters:
     - scriptId: optional; the saved prescription to preview.
 
-    Reached through rx/ViewPreview2 (ViewPreview22Action).
+    Reached through rx/ViewPreview2 (ViewPreview2Controller).
 
     @since 2004-02-05
 --%>

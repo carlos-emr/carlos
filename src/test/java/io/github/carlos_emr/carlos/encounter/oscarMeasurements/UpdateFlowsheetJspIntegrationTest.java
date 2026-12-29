@@ -17,7 +17,7 @@ import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
-import io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action;
+import io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
@@ -310,7 +310,7 @@ class UpdateFlowsheetJspIntegrationTest {
         PageRequests.clear();
         PageRequests.request(request);
         PageRequests.response(new MockHttpServletResponse());
-        return new FlowSheetCustom2Action().update();
+        return new FlowSheetCustomController().update();
     }
 
     private FlowSheetItem storedItem() {

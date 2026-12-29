@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>Pre-fix: {@code mergeTotals} silently returned on
  * {@code NumberFormatException(raNoStr)} or when the header lookup returned
- * null — the caller (ViewOnGenRaSummary2Action) trusted the merge succeeded
+ * null — the caller (ViewOnGenRaSummaryController) trusted the merge succeeded
  * and the operator's grid silently drifted out of sync. Now both paths throw
  * {@link BillingValidationException} so that the page servlet shows
  * the validation page.

@@ -154,7 +154,7 @@ class EFormRenderMissingContentJspIntegrationTest {
     }
 
     /**
-     * What AddEForm2Action does when Add to Documents meets an incomplete render: the response
+     * What AddEFormController does when Add to Documents meets an incomplete render: the response
      * helper issues the one-time approval and sets the page's request attributes.
      *
      * @return String the issued approval token

@@ -139,7 +139,7 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
 
     /** Opens Rx and reads the session as SearchDrug3.jsp does: no map means every link. */
     private List<String> shownLinks() throws Exception {
-        assertThat(new RxChoosePatient2Action().execute()).isEqualTo("success");
+        assertThat(new RxChoosePatientController().execute()).isEqualTo("success");
         Map<?, ?> links = (HashMap<?, ?>) request.getSession().getAttribute("profileViewSpec");
         return LINKS.stream().filter(link -> links == null || Boolean.TRUE.equals(links.get(link))).toList();
     }

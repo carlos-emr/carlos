@@ -37,7 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRxController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -118,7 +118,7 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
                     when(mock.getEnable()).thenReturn("on");
                 })) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayRx2Action()); doReturn("Medications").when(action).getText(anyString());
+            var action = spy(new EctDisplayRxController()); doReturn("Medications").when(action).getText(anyString());
             var bean = new EctSessionBean(); bean.setDemographicNo("11"); bean.providerNo = "999998";
             var display = new NavBarDisplayDAO(); assertThat(action.getInfo(bean, request, display)).isTrue();
             assertThat(display.numItems()).isEqualTo(1);

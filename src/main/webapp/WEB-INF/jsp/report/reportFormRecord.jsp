@@ -40,7 +40,7 @@
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptReportItem" %>
 <%@ page import="java.util.ResourceBundle" %>
 <%
-    // Writes are handled exclusively in POST-only ReportFormRecord2Action (#6628).
+    // Writes are handled exclusively in POST-only ReportFormRecordController (#6628).
     boolean bDeletedList = "true".equals(request.getParameter("undelete"));
     ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
     Object rawActionMsg = request.getAttribute("reportFormRecordMsg");

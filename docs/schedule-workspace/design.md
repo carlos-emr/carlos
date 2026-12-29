@@ -21,7 +21,7 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 1. **The legacy schedule gets no new features.** What is new is in the workspace only.
    `providercontrol.jsp`, `appointmentprovideradminmonth.jsp`, `schedulePage.js.jsp`,
    `appointmentFormsLinks.jspf` and `appointmentPregnancy.jspf` are not edited. The routing seam in
-   `ViewProviderControl2Action` sends a provider who chose the workspace to `/schedule/workspace`
+   `ViewProviderControlController` sends a provider who chose the workspace to `/schedule/workspace`
    (see [Routing](#routing)). The rest of what changed on the legacy path are corrections, made in
    both schedules so that they agree:
    - The day sheet (`appointmentprovideradminday.jsp`) draws a visit past midnight on both of its
@@ -50,7 +50,7 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 
 ## Routing
 
-`ViewProviderControl2Action` sends a `GET` or `HEAD` of `/provider/providercontrol` to the
+`ViewProviderControlController` sends a `GET` or `HEAD` of `/provider/providercontrol` to the
 workspace only when every one of these holds; anything else renders the legacy page as before:
 
 - the request does not carry `scheduleView=legacy` (the workspace's **Open legacy schedule** link),
@@ -86,12 +86,12 @@ Each route is declared on its page class in
 
 | Route | Method | Privilege | Action | Answer |
 | --- | --- | --- | --- | --- |
-| `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspace2Action` | `WEB-INF/jsp/schedule/workspace.jsp` |
-| `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEvents2Action` | `ScheduleRangeDto` JSON |
-| `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEvents2Action` | the same JSON; not counted as activity by `LoginFilter` |
-| `/schedule/workspace/status` | POST | `_appointment w`, and the column, program and site in the caller's view | `ScheduleWorkspaceStatus2Action` | the stored status |
-| `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMove2Action` | the new version |
-| `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContext2Action` | the context now |
+| `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspaceController` | `WEB-INF/jsp/schedule/workspace.jsp` |
+| `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEventsController` | `ScheduleRangeDto` JSON |
+| `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEventsController` | the same JSON; not counted as activity by `LoginFilter` |
+| `/schedule/workspace/status` | POST | `_appointment w`, and the column, program and site in the caller's view | `ScheduleWorkspaceStatusController` | the stored status |
+| `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMoveController` | the new version |
+| `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContextController` | the context now |
 
 The view's object is `_day` for the day, week and timeline views and `_month` for the month view
 (`ScheduleWorkspaceMode`). An ER clerk is sent from the page to that role's own page, as from the legacy
@@ -120,7 +120,7 @@ each action returns `NONE` after writing it.
 ## The read path
 
 ```text
-ScheduleWorkspaceEvents2Action
+ScheduleWorkspaceEventsController
   -> ScheduleWorkspaceRequestValidator   method, session, _appointment r, view object, dates, range width
   -> ScheduleRangeComposer
        ScheduleWorkspaceSettingsLoader   one preference row, one batch of user properties, clinic properties
@@ -222,7 +222,7 @@ on MariaDB.
 A page, range or move reads the session's site, its mobile flag and the group in effect as one
 snapshot (`ScheduleViewContextLoader`). The group in effect is the view chosen for this session
 only, or else the saved preference. All three are read under the read side of a lock the session
-holds. `ScheduleWorkspaceContext2Action` stores a change, and the page its site, under the write side. A read therefore
+holds. `ScheduleWorkspaceContextController` stores a change, and the page its site, under the write side. A read therefore
 never pairs one context change's site with another's group, even when the change saved the group to
 the preference. Reads do not wait for each other, and the session mutex that the rest of the
 application uses is not held while the database is asked. A change is checked before it takes the
@@ -378,11 +378,11 @@ appointments** preference is on.
 
 ## The page
 
-`ViewScheduleWorkspace2Action` validates the request, remembers an offered `site`, builds
+`ViewScheduleWorkspaceController` validates the request, remembers an offered `site`, builds
 `ScheduleWorkspaceViewModel` with `ScheduleWorkspaceViewModelAssembler`, and sets the CSP header.
 It also sets the session's `programId_oscarView` to `"0"`, as the legacy day sheet does each time
 it is drawn: the legacy booking pages the workspace opens (`addappointment.jsp`, the add-record and
-group-record pages, repeat booking, `AppointmentAddRecord2Action`) parse it, and a login that
+group-record pages, repeat booking, `AppointmentAddRecordController`) parse it, and a login that
 opens only the workspace never draws the day sheet.
 `workspace.jsp` is scriptlet-free. It writes the toolbar, the selectors, the clinic messages and
 one JSON settings block, which the scripts read through the DOM.

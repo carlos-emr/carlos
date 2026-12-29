@@ -22,7 +22,7 @@
  * but always populated in the demo snapshot, so this check creates the
  * condition itself: it NULLs both columns on one seeded request (restoring
  * the original values afterwards), then asserts that
- *   1. the consultation form still renders (EctViewRequest2Action used to
+ *   1. the consultation form still renders (EctViewRequestController used to
  *      NPE in provDao.getProvider(null) and 500 the page), and
  *   2. Print Preview still returns a real PDF (ConsultationPDFCreator used
  *      to NPE on urgency.equals(...) and on the null provider's OHIP), by

@@ -52,9 +52,9 @@ class ScheduleOfBenefitsUploadJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(ScheduleOfBenefitsUpload2Action.class,
-                        () -> new ScheduleOfBenefitsUpload2Action(security, IMPORT))
-                .controller(ViewBenefitScheduleUpload2Action.class, () -> new ViewBenefitScheduleUpload2Action(security))
+                .controller(ScheduleOfBenefitsUploadController.class,
+                        () -> new ScheduleOfBenefitsUploadController(security, IMPORT))
+                .controller(ViewBenefitScheduleUploadController.class, () -> new ViewBenefitScheduleUploadController(security))
                 .grantRole("admin", "x", security)
                 .start();
     }

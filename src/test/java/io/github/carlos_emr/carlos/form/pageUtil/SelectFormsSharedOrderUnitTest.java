@@ -110,14 +110,14 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
     }
 
     private List<String> shownOnThePage() throws Exception {
-        new FrmSetupSelect2Action().execute();
+        new FrmSetupSelectController().execute();
         @SuppressWarnings("unchecked")
         Collection<EncounterForm> shown = (Collection<EncounterForm>) request.getAttribute("formShownVector");
         return shown.stream().map(EncounterForm::getFormName).toList();
     }
 
     private void press(String button, String formName) throws Exception {
-        FrmSelect2Action select = new FrmSelect2Action();
+        FrmSelectController select = new FrmSelectController();
         select.setForward(button);
         select.setSelectedDeleteTypes(new String[]{formName});
         select.execute();

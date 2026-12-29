@@ -58,7 +58,7 @@
     String tableName = request.getParameter("tableName");
     if (tableName == null) tableName = vecTableName.size() >= 1 ? (String) vecTableName.get(0) : "";
 
-    // Writes are handled exclusively in POST-only ReportFormConfig2Action (#6628).
+    // Writes are handled exclusively in POST-only ReportFormConfigController (#6628).
     if ("Go".equals(request.getParameter("submit"))) {
         String candidateTable = request.getParameter("selTable") != null ? request.getParameter("selTable") : "";
         tableName = tableObj.isAllowedTable(candidateTable) ? candidateTable : "";

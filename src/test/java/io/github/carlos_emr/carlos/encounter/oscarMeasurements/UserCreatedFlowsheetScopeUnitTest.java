@@ -38,7 +38,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMeasurements2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMeasurementsController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -915,7 +915,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
                         when(readings.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             config.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(configuration);
-            var action = spy(new EctDisplayMeasurements2Action(security, settings));
+            var action = spy(new EctDisplayMeasurementsController(security, settings));
             doReturn("Measurements").when(action).getText(anyString());
             assertThat(action.getInfo(chart, request, panel)).isTrue();
         }

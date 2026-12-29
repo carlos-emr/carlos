@@ -39,7 +39,7 @@ import java.util.Map;
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Service#assemble}
  * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingShortcutPg2Save2Action})
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingShortcutPg2SaveController})
  * and exposed to the JSP as request attribute {@code shortcutPg2Model}.</p>
  *
  * <p>Eliminates the 6 inline {@code SpringUtils.getBean} lookups the JSP

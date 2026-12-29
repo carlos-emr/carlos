@@ -448,7 +448,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     private String edit(MockHttpServletRequest chart) throws Exception {
         request = chart;
         response = new MockHttpServletResponse();
-        CaseManagementEntry2Action action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         action.request = request;
         action.response = response;
         action.caseManagementMgr = manager;
@@ -458,7 +458,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         doReturn("40").when(action).getDemoAge(anyString());
         doReturn("1986-01-01").when(action).getDemoDOB(anyString());
         // The issue list of the page is built by the other action; the note and its text are not.
-        try (var _ = mockConstruction(CaseManagementView2Action.class)) {
+        try (var _ = mockConstruction(CaseManagementViewController.class)) {
             return action.edit();
         }
     }

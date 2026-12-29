@@ -511,7 +511,7 @@
         <form name="serviceform" action="<%=request.getContextPath()%>/tickler/EditTickler" method="post">
             <input type="hidden" name="method" value="editTickler"/>
             <input type="hidden" name="ticklerNo" value="<%=ticklerNo%>"/>
-            <%-- The version of the task this form was rendered from; EditTickler2Action refuses a form that
+            <%-- The version of the task this form was rendered from; EditTicklerController refuses a form that
                  another user's change (a completion, a deletion, a comment) has overtaken. --%>
             <input type="hidden" name="<%= TicklerEditVersion.PARAMETER %>" value="<carlos:encode value='<%= TicklerEditVersion.of(t) %>' context="htmlAttribute"/>"/>
             <input type="hidden" name="parentAjaxId" value="<carlos:encode value='<%= request.getParameter("parentAjaxId") != null ? request.getParameter("parentAjaxId") : "" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>

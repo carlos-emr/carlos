@@ -117,7 +117,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private List<Map<String, Object>> search() throws Exception {
-        assertThat(new SearchDemographicAutoComplete2Action().execute()).isNull();
+        assertThat(new SearchDemographicAutoCompleteController().execute()).isNull();
         assertThat(response.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<>() { });
     }
@@ -178,7 +178,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         stubEverySearch(openLockedOpen());
         lockPatientSeven();
 
-        new SearchDemographicAutoComplete2Action().execute();
+        new SearchDemographicAutoCompleteController().execute();
 
         Map<String, List<Map<String, Object>>> envelope = new ObjectMapper()
                 .readValue(response.getContentAsString(), new TypeReference<>() { });
@@ -206,7 +206,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldFailClosed_whenPrivilegeMetadataIsMissing() {
         when(security.getSecurityObjects(user)).thenReturn(null);
 
-        assertThatThrownBy(() -> new SearchDemographicAutoComplete2Action().execute())
+        assertThatThrownBy(() -> new SearchDemographicAutoCompleteController().execute())
                 .isInstanceOf(SecurityException.class);
 
         assertThat(response.getContentAsByteArray()).isEmpty();

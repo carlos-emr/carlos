@@ -22,7 +22,7 @@
 --%>
 <%--
   SMART-on-FHIR v2.0 platform, confidential client, and OIDC signing key administration page.
-  Rendered by ViewSmartClients2Action with request attributes smartAdminLocale, smartClients,
+  Rendered by ViewSmartClientsController with request attributes smartAdminLocale, smartClients,
   smartSigningKeys, smartConfig, and canWriteSmart. All mutations POST to CSRF-protected
   /admin/smart/* endpoints requiring _admin.smart w.
   The settings form posts smartEnabled (unchecked means disabled) and fhirBaseUrl

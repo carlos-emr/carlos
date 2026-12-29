@@ -13,8 +13,8 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
-import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabs2Action;
-import io.github.carlos_emr.carlos.lab.ca.all.web.CreateHl7LabLabel2Action;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController;
+import io.github.carlos_emr.carlos.lab.ca.all.web.CreateHl7LabLabelController;
 import io.github.carlos_emr.carlos.lab.service.Hl7LabLabelService;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
@@ -63,7 +63,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         }
         versions.when(() -> Hl7textResultsData.getMatchingLabsForDisplay("77"))
                 .thenReturn(new Hl7textResultsData.DisplayLabVersions("77", false));
-        assertThat(new ViewLabDisplay2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewLabDisplayController().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("cmlVersionChainUnavailable")).isEqualTo(Boolean.TRUE);
         verify(routings, times(showAll ? 1 : 0)).findByLabNoAndLabType(88, "HL7");
     }
@@ -89,7 +89,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         factory=mockStatic(Factory.class);audit=logActionMock;
     }
     @AfterEach void closeMocks(){factory.close();versions.close();sessions.close();servlet.close();}
-    private String execute(Gate gate)throws Exception{return switch(gate){case DISPLAY->new ViewLabDisplay2Action().execute();case AJAX->new ViewLabDisplayAjax2Action().execute();case BC->new ViewLabBcDisplay2Action().execute();case PATIENT_LIST->new ViewDemographicLab2Action().execute();};}
+    private String execute(Gate gate)throws Exception{return switch(gate){case DISPLAY->new ViewLabDisplayController().execute();case AJAX->new ViewLabDisplayAjaxController().execute();case BC->new ViewLabBcDisplayController().execute();case PATIENT_LIST->new ViewDemographicLabController().execute();};}
     private String type(Gate gate){return gate==Gate.BC?"BCP":"HL7";}
     private void owner(int lab,String type,int patient){when(routings.findByLabNoAndLabType(lab,type)).thenReturn(List.of(new PatientLabRouting(lab,type,patient)));}
     private void locked(int patient){when(security.isAllowedAccessToPatientRecord(login,patient)).thenReturn(false);}
@@ -131,12 +131,12 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"GET","HEAD"})
     void printRefusesTheActualLockedPatientBeforeAuditHeadersFactoryOrTemporaryFiles(String method){request.setMethod(method);owner(77,"HL7",123);locked(123);request.setParameter("demographicNo","456");request.setParameter("providerNo","foreign");
         try(MockedConstruction<LabPDFCreator> pdf=mockConstruction(LabPDFCreator.class)){
-            assertThatThrownBy(()->new PrintLabs2Action().execute()).isInstanceOf(SecurityException.class);assertThat(pdf.constructed()).isEmpty();factory.verifyNoInteractions();audit.verifyNoInteractions();assertThat(response.getContentType()).isNull();assertThat(response.getHeader("Content-Disposition")).isNull();assertThat(response.getContentAsByteArray()).isEmpty();}}
+            assertThatThrownBy(()->new PrintLabsController().execute()).isInstanceOf(SecurityException.class);assertThat(pdf.constructed()).isEmpty();factory.verifyNoInteractions();audit.verifyNoInteractions();assertThat(response.getContentType()).isNull();assertThat(response.getHeader("Content-Disposition")).isNull();assertThat(response.getContentAsByteArray()).isEmpty();}}
     @ParameterizedTest @ValueSource(ints={0,123})
     void printPreservesNativePdfRenderingForAnUnlockedOrUnassignedLab(int patient)throws Exception{owner(77,"HL7",patient);MessageHandler handler=mock(MessageHandler.class);when(handler.getPatientName()).thenReturn("Allowed Patient");when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("LAB")));factory.when(()->Factory.getHandler("77")).thenReturn(handler);
         try(MockedConstruction<LabPDFCreator> pdf=mockConstruction(LabPDFCreator.class,(mock,context)->{
             OutputStream output=(OutputStream)context.arguments().get(1);doAnswer(call->{output.write("%PDF-allowed-lab".getBytes(StandardCharsets.UTF_8));return null;}).when(mock).printPdf();doAnswer(call->{Files.copy(((File)call.getArgument(0)).toPath(),(OutputStream)call.getArgument(1));return null;}).when(mock).addEmbeddedDocuments(any(File.class),any(OutputStream.class));})){
-            assertThat(new PrintLabs2Action().execute()).isNull();assertThat(response.getContentType()).isEqualTo("application/pdf");assertThat(response.getContentAsString()).isEqualTo("%PDF-allowed-lab");assertThat(pdf.constructed()).hasSize(1);if(patient>0)verify(security).isAllowedAccessToPatientRecord(login,patient);else verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}}
+            assertThat(new PrintLabsController().execute()).isNull();assertThat(response.getContentType()).isEqualTo("application/pdf");assertThat(response.getContentAsString()).isEqualTo("%PDF-allowed-lab");assertThat(pdf.constructed()).hasSize(1);if(patient>0)verify(security).isAllowedAccessToPatientRecord(login,patient);else verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}}
     @Test void unresolvedOwnershipLookupCannotSilentlyTreatKnownLabAsUnassigned(){when(routings.findByLabNoAndLabType(77,"HL7")).thenReturn(null);assertThatThrownBy(()->execute(Gate.DISPLAY)).isInstanceOf(SecurityException.class);factory.verifyNoInteractions();}
     @Test void forwardedJspSelectionPreflightRefusesEveryLockedVersionBeforeAnyParser(){
         owner(77,"HL7",456);owner(88,"HL7",123);locked(123);
@@ -147,7 +147,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         LabPatientAccess.requireLabs(security,routings,login,new String[]{"77","77","88"},"HL7");
         verify(routings,times(1)).findByLabNoAndLabType(77,"HL7");verify(routings,times(1)).findByLabNoAndLabType(88,"HL7");
     }
-    private CreateHl7LabLabel2Action labelAction(String id,Hl7TextInfoDao labels){request.setParameter("lab_no",id);request.setParameter("label","new label");return new CreateHl7LabLabel2Action(security,routings,new Hl7LabLabelService(labels));}
+    private CreateHl7LabLabelController labelAction(String id,Hl7TextInfoDao labels){request.setParameter("lab_no",id);request.setParameter("label","new label");return new CreateHl7LabLabelController(security,routings,new Hl7LabLabelService(labels));}
     @ParameterizedTest @ValueSource(strings={"POST","HEAD"})
     void directLabelMutationRefusesLockedActualOwnerBeforeItsDaoWriteAndViewForward(String method) throws Exception {
         request.setMethod(method);owner(77,"HL7",123);locked(123);request.setParameter("demographicNo","456");request.setParameter("providerNo","foreign");
@@ -192,7 +192,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         factory.when(() -> Factory.getHandler("77")).thenReturn(handler);
 
         try (MockedConstruction<LabPDFCreator> pdf = mockConstruction(LabPDFCreator.class)) {
-            new PrintLabs2Action().execute();
+            new PrintLabsController().execute();
             assertThat(pdf.constructed()).hasSize(1);
         }
 

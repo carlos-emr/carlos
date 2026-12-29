@@ -20,7 +20,7 @@
  * The CPSO widget on the Add Specialist page debounces the name inputs and
  * GETs /encounter/CpsoSearch, a server-side proxy to register.cpso.on.ca. A
  * regression check cannot depend on the live registry, so the check fulfils
- * that route with a canned payload in the shape CpsoSearch2Action returns
+ * that route with a canned payload in the shape CpsoSearchController returns
  * and asserts the widget renders it and copies the picked physician's name,
  * address, phone and fax into the form. The server proxy itself is probed
  * once without the stub and must answer 200 with either results or the

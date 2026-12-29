@@ -10,7 +10,7 @@
 //   3. the drug row ▸ its static script page (rx/ViewStaticScript2, which writes dates as yyyy/mm/dd) lists
 //      Start Date 2019/05 and Written Date 2019, and the row's record (rx/ViewDisplayRxRecord) shows Rx Date
 //      2019-05 and Written Date 2019.
-// The partial dates are parsed in RxWriteScript2Action (partialDateDao.getFormat) and written with the
+// The partial dates are parsed in RxWriteScriptController (partialDateDao.getFormat) and written with the
 // drug (PartialDate.DRUGS_STARTDATE / DRUGS_WRITTENDATE); ListDrugs.jsp, StaticScript2.jsp and
 // DisplayRxRecord.jsp read them back. No other Rx check types a partial date (rx-card-options types
 // full ones).

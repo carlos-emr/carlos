@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.demographic;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1View2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1ViewController;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -138,7 +138,7 @@ class MasterRecordHospitalBillingLinkJspUnitTest {
     void shouldMapTheLinkedRoute_toTheShortcutPageOneGate() throws Exception {
         PageRoutes.Route route = PageRoutes.of("/" + ROUTE);
 
-        assertThat(route.controllerType()).isEqualTo(ViewBillingShortcutPg1View2Action.class);
+        assertThat(route.controllerType()).isEqualTo(ViewBillingShortcutPg1ViewController.class);
         assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp");
     }
 }

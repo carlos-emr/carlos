@@ -185,7 +185,7 @@ public class FrmBCAR2020Record extends FrmRecord {
 
     /**
      * Refuses the retired generic save path. BCAR 2020 saves must use
-     * {@link FrmBCAR20202Action}, which persists a new form version transactionally.
+     * {@link FrmBCAR2020Controller}, which persists a new form version transactionally.
      *
      * @throws SQLException always, before submitted clinical fields are read or logged
      */

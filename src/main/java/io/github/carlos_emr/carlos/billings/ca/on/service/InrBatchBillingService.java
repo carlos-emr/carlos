@@ -49,8 +49,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Runs one INR Batch Billing generate request around the bill-writing step its action supplies
- * (#7154 A8). Shared by the legacy {@code ViewInrBillingGeneration2Action} and the Ontario claim
- * {@code ViewOnInrBillingGeneration2Action}, which differ only in what they write for each row.
+ * (#7154 A8). Shared by the legacy {@code ViewInrBillingGenerationController} and the Ontario claim
+ * {@code ViewOnInrBillingGenerationController}, which differ only in what they write for each row.
  *
  * <p>The request must already have passed its action's session, privilege and POST checks. Then:</p>
  * <ol>

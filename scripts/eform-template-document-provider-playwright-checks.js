@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // eform-template-document-provider: the provider documents an eForm's action template files when the eForm is
 // submitted (a <document> with no belong="patient" in the <!-- <template> ... </template> --> block that
-// AddEForm2Action ▸ EFormUtil.writeEformTemplate runs). eform-template-outputs covers a patient's document.
+// AddEFormController ▸ EFormUtil.writeEformTemplate runs). eform-template-outputs covers a patient's document.
 // User path: E-Chart ▸ eForms ▸ Add ▸ the fixture eForm ▸ Submit, then Schedule ▸ eDoc (the login's documents).
 // The template asks for two documents: one with no owner, which belongs to the login, and one whose <docowner>
 // names another provider. Since the 2025 package rename (a08586ca65) the template files them under the module name

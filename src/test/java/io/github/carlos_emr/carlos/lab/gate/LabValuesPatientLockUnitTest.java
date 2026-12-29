@@ -105,8 +105,8 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
 
     private String execute(Gate gate) throws Exception {
         return switch (gate) {
-            case VALUES -> new ViewLabValues2Action().execute();
-            case GRAPH -> new ViewLabValuesGraph2Action().execute();
+            case VALUES -> new ViewLabValuesController().execute();
+            case GRAPH -> new ViewLabValuesGraphController().execute();
         };
     }
 
@@ -160,12 +160,12 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
 
         // A lab-only user still gets the lab graph page, but the page is told to leave medications out.
-        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(false);
+        assertThat(new ViewLabValuesGraphController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(true);
-        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(true);
+        assertThat(new ViewLabValuesGraphController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(true);
     }
 
     @ParameterizedTest
@@ -176,9 +176,9 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "00123");
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(mayReadRx);
 
-        assertThat(new ViewLabValuesGraph2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewLabValuesGraphController().execute()).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(request.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(mayReadRx);
+        assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(mayReadRx);
         verify(security).hasPrivilege(login, "_rx", "r", "123");
         verify(security, never()).hasPrivilege(login, "_rx", "r", "00123");
     }
@@ -189,14 +189,14 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
         when(security.hasPrivilege(login, "_rx", "r", "456")).thenReturn(true);
         request.setParameter("demographic_no", "123");
-        new ViewLabValuesGraph2Action().execute();
-        assertThat(request.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(false);
+        new ViewLabValuesGraphController().execute();
+        assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         MockHttpServletRequest none = new MockHttpServletRequest("GET", "/lab/CA/ON/values");
         servlet.when(CurrentRequest::getRequest).thenReturn(none);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(none)).thenReturn(login);
-        new ViewLabValuesGraph2Action().execute();
-        assertThat(none.getAttribute(ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED)).isEqualTo(false);
+        new ViewLabValuesGraphController().execute();
+        assertThat(none.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
     }
 
     static Stream<Arguments> noPatientValues() {

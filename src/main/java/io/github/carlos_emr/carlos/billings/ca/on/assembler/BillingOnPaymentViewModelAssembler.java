@@ -60,7 +60,7 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayment2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentController;
 
 /**
  * Assembles {@link BillingOnPaymentViewModel} for {@code billingONPayment.jsp}.
@@ -69,7 +69,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayment2Action;
  * 3rd-party bill rows with nested item + payment lists) instead of raw entities.
  *
  * <p>Pure read: privilege flags + DAO lookups → DTO. Instantiated by
- * {@link BillingOnPayment2Action} on each request.</p>
+ * {@link BillingOnPaymentController} on each request.</p>
  *
  * <p>The assembler is intentionally large (≈300 lines) because the
  * report aggregates 5 separate result sets and computes per-row

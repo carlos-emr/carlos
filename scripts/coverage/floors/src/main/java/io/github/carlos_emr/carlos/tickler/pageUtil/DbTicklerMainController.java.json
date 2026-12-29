@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/DbTicklerMainController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 62,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "96ef1e4dfb71e87eed9d6d409ba354b52cb5ce34"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

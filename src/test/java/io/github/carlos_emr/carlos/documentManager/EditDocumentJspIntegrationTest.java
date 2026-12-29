@@ -52,7 +52,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * and the replacement file input. A popup re-rendered after a refused save echoes the revisions it
  * was posted rather than reading new ones. The review button now validates and confirms before it
  * submits, and the {@code <font>} markup became spans and a label. Before #6336 the disabled
- * controls and the alert were asserted only at action level ({@code AddEditDocument2ActionUnitTest})
+ * controls and the alert were asserted only at action level ({@code AddEditDocumentControllerUnitTest})
  * and never in a rendered page.</p>
  */
 @Tag("integration")
@@ -163,7 +163,7 @@ class EditDocumentJspIntegrationTest {
                 .parameter("metadataRevision", postedMetadata)
                 .render(request -> {
                     signIn(request);
-                    // What AddEditDocument2Action sets when the stored source changed under the editor.
+                    // What AddEditDocumentController sets when the stored source changed under the editor.
                     Hashtable<String, String> errors = new Hashtable<>();
                     errors.put("sourcechanged", "dms.error.documentChanged");
                     request.setAttribute("docerrors", errors);

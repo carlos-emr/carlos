@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLoginController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -176,7 +176,7 @@ class ExpiredOneIdLoginPageIntegrationTest {
         try (MockedStatic<CurrentRequest> struts = mockStatic(CurrentRequest.class)) {
             struts.when(CurrentRequest::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
             struts.when(CurrentRequest::getResponse).thenReturn((HttpServletResponse) chain.getResponse());
-            new OneIdLogin2Action().execute();
+            new OneIdLoginController().execute();
         }
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
         assertThat(response.getHeader("Location")).isEqualTo("/index?login=oneIdExpired");

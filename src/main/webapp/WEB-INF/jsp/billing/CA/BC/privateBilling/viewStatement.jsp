@@ -27,7 +27,7 @@
     Features: Scriptlet-free JSTL/EL rendering, OWASP encoding via CARLOS taglib,
               en_CA currency formatting, and semantic CARLOS DOM controls.
     Parameters: Request attributes providers, providerId, and bills populated by
-                BcPrivateBillingStatement2Action.
+                BcPrivateBillingStatementController.
     @since 2026-12-19
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>

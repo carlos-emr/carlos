@@ -26,7 +26,7 @@
  *      up in an exact-case set, answered "failure", and "failure" is a mapped
  *      Struts result pointing at the error page -- HTTP 500, after the record
  *      had already been saved.
- *   2. Even spelled canonically, Frm2Action returned createActionURL()'s
+ *   2. Even spelled canonically, FrmController returned createActionURL()'s
  *      Struts 1 style forward ("printAll?demographic_no=1&formId=6") as the
  *      Struts 2 RESULT NAME. Nothing is called that, so the request ended as
  *      "No result defined for action ...".
@@ -198,7 +198,7 @@ async function cleanup() {
 async function formMenuUrl(chartPage, formName, which = 'blank') {
   return chartPage.evaluate(([name, wanted]) => {
     for (const anchor of document.querySelectorAll('a')) {
-      // THE LABEL CAN BE DECORATED. EctDisplayForm2Action wraps a started Lab Req 2007 in
+      // THE LABEL CAN BE DECORATED. EctDisplayFormController wraps a started Lab Req 2007 in
       // asterisks when no lab report is linked to it, so the raw text of that entry reads
       // "*Lab Req 2007*". Strip the decoration before comparing rather than matching the
       // raw text, so the menu's own presentation cannot decide whether this check runs.

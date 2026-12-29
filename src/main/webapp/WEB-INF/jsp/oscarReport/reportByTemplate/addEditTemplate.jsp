@@ -105,7 +105,7 @@
             pageContext.setAttribute("curreport", curreport);
             pageContext.setAttribute("templatexml", templatexml);
         }
-        // After a refused save (for example a non-SELECT statement), ManageTemplates2Action
+        // After a refused save (for example a non-SELECT statement), ManageTemplatesController
         // hands back what the author submitted so it can be corrected instead of retyped.
         Object submittedXml = request.getAttribute("submittedXml");
         if (submittedXml instanceof String) {

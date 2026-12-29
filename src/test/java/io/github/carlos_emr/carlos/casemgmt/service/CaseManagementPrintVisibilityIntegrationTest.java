@@ -47,7 +47,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.webserv.rest.RecordUxService;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController;
 import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import org.springframework.web.context.support.StaticWebApplicationContext;
@@ -357,7 +357,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
                     beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class))
                             .thenReturn(new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService(
                                     mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
-                    CaseManagementEntry2Action action = new CaseManagementEntry2Action();
+                    CaseManagementEntryController action = new CaseManagementEntryController();
                     ReflectionTestUtils.setField(action, "securityInfoManager", readGrants());
                     try (var clinic = mockConstruction(ClinicData.class)) { action.print(); }
                 }

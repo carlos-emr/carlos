@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdLinkConfirmController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 149,
+    "lines": 89.26174496644295,
+    "instructions": 85.12,
+    "branches": 56.45161290322581,
+    "sourceBlob": "6cf47ddd11cf7b7c56dca889fbec2dbae9b21e15"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

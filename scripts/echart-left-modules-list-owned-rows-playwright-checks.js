@@ -124,7 +124,7 @@ async function steps(s, { second, subject, docDescription, messageId, documentNo
     h.assert(await row.getAttribute('title') === `${docDescription}${documentDate}`, 'The document row has the wrong full title');
     // (The red "not reviewed" colour is only applied with the inbox flag on, so it is not asserted.)
     // The row opens the viewer (ViewShowDocument, segmentID = the document number); the other
-    // branches of EctDisplayDocs2Action name it doc_no, or the file (inbox manager on).
+    // branches of EctDisplayDocsController name it doc_no, or the file (inbox manager on).
     const onclick = await row.getAttribute('onclick') || '';
     h.assert(/ViewShowDocument\?[^']*\bsegmentID=(\d+)/.exec(onclick)?.[1] === documentNo || onclick.includes(`doc_no=${documentNo}`)
       || onclick.includes(`name=${marker}.pdf`),
@@ -138,7 +138,7 @@ async function steps(s, { second, subject, docDescription, messageId, documentNo
     await row.waitFor({ state: 'attached' });
     const text = (await row.innerText()).trim();
     h.assert(text === `*${marker}*`, `An unread lab should be listed as *label*; got ${JSON.stringify(text)}`);
-    // EctDisplayLabAction22Action currently leaves formattedDate empty.
+    // EctDisplayLabController currently leaves formattedDate empty.
     h.assert(await row.getAttribute('title') === `${marker} `, 'The lab row has the wrong full title');
     const shown = await labs.shown();
     h.assert(shown === '1', `The Labs module counts ${shown} rows instead of the one owned lab`);

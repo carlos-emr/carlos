@@ -41,12 +41,12 @@ import static org.mockito.Mockito.*;
 @Tag("consultation")
 class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     private static final List<Class<? extends PageSupport>> ACTIONS = List.of(
-            EctConAddService2Action.class, EctConDeleteServices2Action.class,
-            EctConDisplayService2Action.class, EctConDisplayInstitution2Action.class,
-            EctConEnableReqResp2Action.class, EctConAddSpecialist2Action.class,
-            EctConAddInstitution2Action.class, EctConAddDepartment2Action.class,
-            EctConEditSpecialists2Action.class, EctConEditInstitutions2Action.class,
-            EctConEditDepartments2Action.class);
+            EctConAddServiceController.class, EctConDeleteServicesController.class,
+            EctConDisplayServiceController.class, EctConDisplayInstitutionController.class,
+            EctConEnableReqRespController.class, EctConAddSpecialistController.class,
+            EctConAddInstitutionController.class, EctConAddDepartmentController.class,
+            EctConEditSpecialistsController.class, EctConEditInstitutionsController.class,
+            EctConEditDepartmentsController.class);
     private MockedStatic<CurrentRequest> context;
     private MockedStatic<LoggedInInfo> sessions;
     private MockHttpServletRequest request;
@@ -105,19 +105,19 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     private PageSupport configuredWrite(Class<? extends PageSupport> type) throws Exception {
         PageSupport action = type.getDeclaredConstructor().newInstance();
         // Deliberately unusable identifiers distinguish early guards from parse/DAO failures.
-        if (action instanceof EctConDeleteServices2Action a) a.setService(new String[]{"not-an-id"});
-        if (action instanceof EctConDisplayService2Action a) a.setServiceId("not-an-id");
-        if (action instanceof EctConDisplayInstitution2Action a) a.setId("not-an-id");
-        if (action instanceof EctConAddSpecialist2Action a) { a.setWhichType(2); a.setSpecId("not-an-id"); }
-        if (action instanceof EctConAddInstitution2Action a) { a.setWhichType(2); a.setId("not-an-id"); }
-        if (action instanceof EctConAddDepartment2Action a) { a.setWhichType(2); a.setId("not-an-id"); }
-        if (action instanceof EctConEditSpecialists2Action a) {
+        if (action instanceof EctConDeleteServicesController a) a.setService(new String[]{"not-an-id"});
+        if (action instanceof EctConDisplayServiceController a) a.setServiceId("not-an-id");
+        if (action instanceof EctConDisplayInstitutionController a) a.setId("not-an-id");
+        if (action instanceof EctConAddSpecialistController a) { a.setWhichType(2); a.setSpecId("not-an-id"); }
+        if (action instanceof EctConAddInstitutionController a) { a.setWhichType(2); a.setId("not-an-id"); }
+        if (action instanceof EctConAddDepartmentController a) { a.setWhichType(2); a.setId("not-an-id"); }
+        if (action instanceof EctConEditSpecialistsController a) {
             a.setDelete("Delete"); a.setSpecialists(new String[]{"not-an-id"});
         }
-        if (action instanceof EctConEditInstitutions2Action a) {
+        if (action instanceof EctConEditInstitutionsController a) {
             a.setDelete("Delete"); a.setInstitutions(new String[]{"not-an-id"});
         }
-        if (action instanceof EctConEditDepartments2Action a) {
+        if (action instanceof EctConEditDepartmentsController a) {
             a.setDelete("Delete"); a.setSpecialists(new String[]{"not-an-id"});
         }
         return action;
@@ -167,7 +167,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         ProfessionalSpecialist saved = new ProfessionalSpecialist();
         saved.setFirstName("Owned"); saved.setLastName("Consultant");
         when(specialists.find(41)).thenReturn(saved);
-        EctConEditSpecialists2Action action = new EctConEditSpecialists2Action(); action.setSpecId("41");
+        EctConEditSpecialistsController action = new EctConEditSpecialistsController(); action.setSpecId("41");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("lName")).isEqualTo("Consultant");
         verify(specialists).find(41); verifyNoMoreInteractions(specialists);
@@ -179,7 +179,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         Institution saved = new Institution(); saved.setName("Owned institution");
         when(institutions.find(42)).thenReturn(saved);
-        EctConEditInstitutions2Action action = new EctConEditInstitutions2Action(); action.setId("42");
+        EctConEditInstitutionsController action = new EctConEditInstitutionsController(); action.setId("42");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("name")).isEqualTo("Owned institution");
         verify(institutions).find(42); verifyNoMoreInteractions(institutions);
@@ -191,7 +191,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         Department saved = new Department(); saved.setName("Owned department");
         when(departments.find(43)).thenReturn(saved);
-        EctConEditDepartments2Action action = new EctConEditDepartments2Action(); action.setId("43");
+        EctConEditDepartmentsController action = new EctConEditDepartmentsController(); action.setId("43");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("name")).isEqualTo("Owned department");
         verify(departments).find(43); verifyNoMoreInteractions(departments);
@@ -200,7 +200,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void adminPostCreatesInstitution() throws Exception {
-        EctConAddInstitution2Action action = new EctConAddInstitution2Action();
+        EctConAddInstitutionController action = new EctConAddInstitutionController();
         action.setWhichType(1); action.setName("Owned institution");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Institution> stored = ArgumentCaptor.forClass(Institution.class);
@@ -213,7 +213,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostEditsInstitution() throws Exception {
         Institution saved = new Institution(); saved.setName("Before");
         when(institutions.find(Integer.valueOf(42))).thenReturn(saved);
-        EctConAddInstitution2Action action = new EctConAddInstitution2Action();
+        EctConAddInstitutionController action = new EctConAddInstitutionController();
         action.setWhichType(2); action.setId("42"); action.setName("After");
         // The list, not the emptied form: a second Update on that form stored its empty boxes.
         assertThat(action.execute()).isEqualTo("edited");
@@ -223,7 +223,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void adminPostCreatesDepartment() throws Exception {
-        EctConAddDepartment2Action action = new EctConAddDepartment2Action();
+        EctConAddDepartmentController action = new EctConAddDepartmentController();
         action.setWhichType(1); action.setName("Owned department");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Department> stored = ArgumentCaptor.forClass(Department.class);
@@ -236,7 +236,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostEditsDepartment() throws Exception {
         Department saved = new Department(); saved.setName("Before");
         when(departments.find(Integer.valueOf(43))).thenReturn(saved);
-        EctConAddDepartment2Action action = new EctConAddDepartment2Action();
+        EctConAddDepartmentController action = new EctConAddDepartmentController();
         action.setWhichType(2); action.setId("43"); action.setName("After");
         assertThat(action.execute()).isEqualTo("edited");
         verify(departments).find(Integer.valueOf(43)); verify(departments).merge(saved);
@@ -248,7 +248,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void shouldKeepWhatWasTyped_whenDepartmentHasNoName(int whichType, String name) throws Exception {
         Department saved = new Department(); saved.setName("Before");
         when(departments.find(Integer.valueOf(43))).thenReturn(saved);
-        EctConAddDepartment2Action action = new EctConAddDepartment2Action();
+        EctConAddDepartmentController action = new EctConAddDepartmentController();
         action.setWhichType(whichType); action.setId("43"); action.setName(name); action.setAnnotation("Second floor");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).containsExactly("Please enter a name. Nothing was saved.");
@@ -265,7 +265,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void shouldKeepWhatWasTyped_whenInstitutionHasNoName(int whichType, String name) throws Exception {
         Institution saved = new Institution(); saved.setName("Before"); saved.setCity("Test City");
         when(institutions.find(Integer.valueOf(42))).thenReturn(saved);
-        EctConAddInstitution2Action action = new EctConAddInstitution2Action();
+        EctConAddInstitutionController action = new EctConAddInstitutionController();
         action.setWhichType(whichType); action.setId("42"); action.setName(name); action.setAddress("123 Synthetic Street");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getActionErrors()).containsExactly("Please enter a name. Nothing was saved.");
@@ -279,7 +279,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAnswerNotFound_whenDepartmentToEditIsGone() throws Exception {
-        EctConAddDepartment2Action action = new EctConAddDepartment2Action();
+        EctConAddDepartmentController action = new EctConAddDepartmentController();
         action.setWhichType(2); action.setId("43"); action.setName("After");
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -288,7 +288,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void adminPostEnablesRequestResponseAndReferringDoctor() throws Exception {
-        EctConEnableReqResp2Action action = new EctConEnableReqResp2Action();
+        EctConEnableReqRespController action = new EctConEnableReqRespController();
         action.setConsultRequestEnabled(true); action.setConsultResponseEnabled(true);
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Property> flags = ArgumentCaptor.forClass(Property.class);
@@ -303,9 +303,9 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectNonPostWithRawDeleteParamAndPreservePostWithDeleteParam_onEditActions() throws Exception {
         for (Class<? extends PageSupport> type : List.of(
-                EctConEditSpecialists2Action.class,
-                EctConEditInstitutions2Action.class,
-                EctConEditDepartments2Action.class)) {
+                EctConEditSpecialistsController.class,
+                EctConEditInstitutionsController.class,
+                EctConEditDepartmentsController.class)) {
             response.reset();
             request.removeAllParameters();
             request.setMethod("GET");
@@ -327,23 +327,23 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(departments.find(43)).thenReturn(dept);
 
         for (Class<? extends PageSupport> type : List.of(
-                EctConEditSpecialists2Action.class,
-                EctConEditInstitutions2Action.class,
-                EctConEditDepartments2Action.class)) {
+                EctConEditSpecialistsController.class,
+                EctConEditInstitutionsController.class,
+                EctConEditDepartmentsController.class)) {
             response.reset();
             request.setMethod("POST");
             request.removeAllParameters();
             request.setParameter("delete", "");
             PageSupport postAction = type.getDeclaredConstructor().newInstance();
-            if (postAction instanceof EctConEditSpecialists2Action a) {
+            if (postAction instanceof EctConEditSpecialistsController a) {
                 a.setSpecialists(new String[0]);
                 a.setSpecId("41");
             }
-            if (postAction instanceof EctConEditInstitutions2Action a) {
+            if (postAction instanceof EctConEditInstitutionsController a) {
                 a.setInstitutions(new String[0]);
                 a.setId("42");
             }
-            if (postAction instanceof EctConEditDepartments2Action a) {
+            if (postAction instanceof EctConEditDepartmentsController a) {
                 a.setSpecialists(new String[0]);
                 a.setId("43");
             }

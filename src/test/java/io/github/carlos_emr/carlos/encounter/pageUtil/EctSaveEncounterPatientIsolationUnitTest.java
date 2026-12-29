@@ -306,7 +306,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
         latest.appointmentDate = "2026-10-20";
         Date visitDay = new GregorianCalendar(2026, Calendar.OCTOBER, 16).getTime();
 
-        EctSaveEncounter2Action.keepSubmittedVisit(latest,
+        EctSaveEncounterController.keepSubmittedVisit(latest,
                 new Result(Outcome.SAVED, savedRevision(A, 5003), false, 777, visitDay), "A reason");
 
         assertThat(latest.appointmentNo).isEqualTo("777");
@@ -322,7 +322,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
         latest.appointmentDate = "2026-10-20";
         String before = java.time.LocalDate.now().toString();
 
-        EctSaveEncounter2Action.keepSubmittedVisit(latest,
+        EctSaveEncounterController.keepSubmittedVisit(latest,
                 new Result(Outcome.SAVED, savedRevision(A, 5003), false, null, null), "");
 
         assertThat(latest.appointmentNo).isNull();
@@ -340,9 +340,9 @@ class EctSaveEncounterPatientIsolationUnitTest {
     @Test
     @DisplayName("should hand the bill form the save's appointment, or 0 for none")
     void shouldHandTheBillDigits_whenTheSaveHasNoAppointment() {
-        assertThat(EctSaveEncounter2Action.billAppointmentNo(
+        assertThat(EctSaveEncounterController.billAppointmentNo(
                 new Result(Outcome.SAVED, savedRevision(A, 5003), false, null, null))).isEqualTo("0");
-        assertThat(EctSaveEncounter2Action.billAppointmentNo(
+        assertThat(EctSaveEncounterController.billAppointmentNo(
                 new Result(Outcome.SAVED, savedRevision(A, 5003), true, 777, null))).isEqualTo("777");
     }
 
@@ -351,7 +351,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
              var _ = mockStatic(LogAction.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new EctSaveEncounter2Action(security, persister, windows).execute();
+            return new EctSaveEncounterController(security, persister, windows).execute();
         }
     }
 

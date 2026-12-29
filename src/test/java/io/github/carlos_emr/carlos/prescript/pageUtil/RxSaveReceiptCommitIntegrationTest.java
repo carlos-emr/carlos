@@ -145,7 +145,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var action = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
             assertThat(action.updateSaveAllDrugs()).isEqualTo(PageSupport.NONE);
         }
 
@@ -202,7 +202,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var action = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
             if (beginFailure) {
                 var beginFault = mock(PlatformTransactionManager.class);
                 when(beginFault.getTransaction(any())).thenThrow(new org.springframework.transaction.CannotCreateTransactionException("Synthetic begin failure"));
@@ -222,7 +222,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                 fault.commitBeforeThrow = !failedCommit && !"intent-rollback".equals(scenario);
                 fault.remaining.set(intentFailure ? 1 : 2); // Intent commits normally; clinical COMMIT then loses its acknowledgement.
             }
-            assertThatThrownBy(() -> action.persistStash(info, bean)).isInstanceOf(RxWriteScript2Action.PrescriptionSaveException.class);
+            assertThatThrownBy(() -> action.persistStash(info, bean)).isInstanceOf(RxWriteScriptController.PrescriptionSaveException.class);
             if (intentFailure || beginFailure) {
                 assertThat(request.getAttribute("RX_SAVE_OUTCOME_UNKNOWN")).isNull();
                 assertThat(card.getPendingSubmission()).isNull();
@@ -284,7 +284,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                 final var replayResponse = new org.springframework.mock.web.MockHttpServletResponse();
                 servlet.when(CurrentRequest::getResponse).thenReturn(replayResponse);
                 // Action retains its response field, so construct a new request-scoped action.
-                var replayAction = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+                var replayAction = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
                 request.setParameter("draftRevision_123", card.getDraftRevision());
                 var newer = new RxPrescriptionData.Prescription(0, "999998", 1001);
                 newer.setRandomId(456); newer.setSpecial("Unsaved newer draft");
@@ -317,7 +317,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getResponse).thenReturn(legacyResponse);
             // Even a malformed container context cannot escape the encoded recovery href.
             request.setContextPath("/carlos\" onclick=\"alert(1)");
-            var legacy = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var legacy = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
             legacy.setAction("updateAndPrint");
             assertThat(legacy.execute()).isEqualTo(PageSupport.NONE);
             assertThat(legacyResponse.getStatus()).isEqualTo(409);
@@ -374,7 +374,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             var request = submission("1 tab PO OD");
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            return Integer.parseInt(new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class)).persistStash(info, bean));
+            return Integer.parseInt(new RxWriteScriptController(mock(PrescriptionSignatureStampService.class)).persistStash(info, bean));
         }
 
         /** The rendered form as the browser posts it; only the directions vary between posts. */
@@ -393,7 +393,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             var response = new MockHttpServletResponse();
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var action = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
             if (staged == null) {
                 // No Rx bean: the answer comes from durable, ownership-scoped evidence alone.
                 assertThat(action.updateSaveAllDrugs()).isEqualTo(PageSupport.NONE);
@@ -414,7 +414,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             var response = new MockHttpServletResponse();
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var legacy = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var legacy = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
             legacy.setAction("updateAndPrint");
             assertThat(legacy.execute()).isEqualTo(PageSupport.NONE);
             return response;
@@ -425,7 +425,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             var response = new MockHttpServletResponse();
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var action = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
             try (var resolver = mockStatic(RxSessionBeanResolver.class)) {
                 resolver.when(() -> RxSessionBeanResolver.resolve(request)).thenReturn(bean);
                 resolver.when(() -> RxSessionBeanResolver.isRequestForBeanPatient(request, bean)).thenReturn(true);
@@ -599,7 +599,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             try (var access = mockStatic(io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess.class)) {
                 access.when(() -> io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess
                         .resolveForWrite(any(), eq(inlineRequest), eq("_rx"), eq("w"))).thenReturn(saved.bean);
-                assertThat(new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class)).updateProperty()).isNull();
+                assertThat(new RxWriteScriptController(mock(PrescriptionSignatureStampService.class)).updateProperty()).isNull();
             }
             assertThat(saved.card.getDuration()).isEqualTo("14");
             assertThat(saved.card.getCalculationSequence()).isEqualTo(1);

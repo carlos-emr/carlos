@@ -32,7 +32,7 @@ import java.util.Map;
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFavouriteViewModelAssembler#assemble}
  * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnFavourite2Action})
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnFavouriteController})
  * and exposed to the JSP as request attribute {@code favouriteModel}.</p>
  *
  * @since 2026-04-25

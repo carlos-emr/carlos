@@ -116,7 +116,7 @@ class ProviderUpdateJspIntegrationTest {
 
         server = JspRenderServer.builder(directory)
                 .jsp(FORM)
-                .controller(ProviderUpdate2Action.class, ProviderUpdate2Action::new)
+                .controller(ProviderUpdateController.class, ProviderUpdateController::new)
                 .grantRole("admin", "x", security)
                 .bean(ProviderDataDao.class, records)
                 .bean(ProviderDao.class, providers)

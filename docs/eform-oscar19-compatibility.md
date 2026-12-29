@@ -34,8 +34,8 @@ registered or published, and the Import tab says which form and which file
 
 | The form asks for | Answered by |
 |---|---|
-| `../eform/efmOpenEformByName.do?eform_name=…` after Sign & Save | `OpenEFormByName2Action` |
-| `../eform/efmPrintPDF.do?submit=graph` (growth chart buttons) | `PrintPDF2Action`, then `EFormPDFServlet` |
+| `../eform/efmOpenEformByName.do?eform_name=…` after Sign & Save | `OpenEFormByNameController` |
+| `../eform/efmPrintPDF.do?submit=graph` (growth chart buttons) | `PrintPDFController`, then `EFormPDFServlet` |
 | A page by its OSCAR 19 `.jsp` address | `LegacyPageRedirectFilter` |
 | `../js/jquery-1.9.1.min.js`, `../share/javascript/prototype.js` | `EForm` script aliases: current jQuery with `jquery-compat.js`, and `prototype-compat.js` |
 | `<familyhistory>`, `<riskfactors>`, `<tickler>` in its save template | `EFormUtil.writeEformTemplate` |
@@ -49,8 +49,8 @@ the clinician's language what was asked for, why it was not done, and what to do
 
 | Case | Status | Decided in |
 |---|---|---|
-| Follow-up form of that name is not installed | 404 | `OpenEFormByName2Action` |
-| No form name, or no patient, on the request | 400 | `OpenEFormByName2Action` |
+| Follow-up form of that name is not installed | 404 | `OpenEFormByNameController` |
+| No form name, or no patient, on the request | 400 | `OpenEFormByNameController` |
 | Chart PDF or layout file is not in the image library | 404 | `EFormPDFServlet` |
 | Patient's record has no complete date of birth | 409 | `EFormPrintPDFUtil.getFrmRourkeGraph` |
 | Form could not choose the boys' or the girls' chart | 409 | `EFormPrintPDFUtil.getFrmRourkeGraph` |

@@ -520,7 +520,7 @@ class CdsExportContactFieldReconcilerUnitTest {
     @Test
     void shouldRemoveTheImportedContactElement_whenManageContactsDeletesItsAssociation()
             throws Exception {
-        // Contact2Action.removeContact keeps the association with deleted=1 (merge stamps
+        // ContactController.removeContact keeps the association with deleted=1 (merge stamps
         // updateDate): the person is no longer a contact of the chart.
         association.put("deleted", "1");
         association.put("updateDate", "2026-02-02 00:00:00");

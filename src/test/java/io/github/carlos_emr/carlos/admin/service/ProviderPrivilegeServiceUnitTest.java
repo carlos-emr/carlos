@@ -39,7 +39,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeGrant;
-import io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action;
+import io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
@@ -70,7 +70,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Security and workflow unit tests for {@link ProviderPrivilegeService} and
- * {@link ProviderPrivilege2Action} (AUTH20-CRIT-02 / #6602).
+ * {@link ProviderPrivilegeController} (AUTH20-CRIT-02 / #6602).
  *
  * @since 2026-12-06
  */
@@ -78,7 +78,7 @@ import static org.mockito.Mockito.when;
 @Tag("service")
 @Tag("security")
 @Tag("admin")
-@DisplayName("ProviderPrivilegeService and ProviderPrivilege2Action security")
+@DisplayName("ProviderPrivilegeService and ProviderPrivilegeController security")
 class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
 
     private SecObjPrivilegeDao secObjPrivilegeDao;
@@ -129,7 +129,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse delegated _admin.userAdmin w caller attempting to grant _admin via ProviderPrivilege2Action")
+    @DisplayName("should refuse delegated _admin.userAdmin w caller attempting to grant _admin via ProviderPrivilegeController")
     void shouldRefuseDelegatedUserAdmin_whenGrantingAdminPrivilege() {
         when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
@@ -141,7 +141,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("privilege$_admin$x", "1");
         request.setParameter("priority$_admin", "0");
 
-        ProviderPrivilege2Action action = new ProviderPrivilege2Action(securityInfoManager, service);
+        ProviderPrivilegeController action = new ProviderPrivilegeController(securityInfoManager, service);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -162,7 +162,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("privilegex", "1");
         request.setParameter("priority", "0");
 
-        ProviderPrivilege2Action action = new ProviderPrivilege2Action(securityInfoManager, service);
+        ProviderPrivilegeController action = new ProviderPrivilegeController(securityInfoManager, service);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -236,7 +236,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("object$_demographic", "1");
         request.setParameter("privilege$_demographic$r", "1");
         request.setParameter("priority$_demographic", "1");
-        ProviderPrivilege2Action addAction = new ProviderPrivilege2Action(securityInfoManager, service);
+        ProviderPrivilegeController addAction = new ProviderPrivilegeController(securityInfoManager, service);
         assertThat(addAction.execute()).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<SecObjPrivilege> added = ArgumentCaptor.forClass(SecObjPrivilege.class);
         verify(secObjPrivilegeDao).persist(added.capture());
@@ -244,7 +244,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         assertThat(added.getValue().getId().getObjectName()).isEqualTo("_demographic");
         assertThat(added.getValue().getPrivilege()).isEqualTo("r");
         assertThat(added.getValue().getPriority()).isEqualTo(1);
-        assertThat(request.getAttribute(ProviderPrivilege2Action.MESSAGE_ATTRIBUTE)).asString().isNotEmpty();
+        assertThat(request.getAttribute(ProviderPrivilegeController.MESSAGE_ATTRIBUTE)).asString().isNotEmpty();
 
         // Update
         SecObjPrivilege existing = new SecObjPrivilege();
@@ -261,7 +261,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("privileger", "1");
         request.setParameter("privilegew", "1");
         request.setParameter("priority", "2");
-        ProviderPrivilege2Action updateAction = new ProviderPrivilege2Action(securityInfoManager, service);
+        ProviderPrivilegeController updateAction = new ProviderPrivilegeController(securityInfoManager, service);
         assertThat(updateAction.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(recycleBinDao).persist(any(RecycleBin.class));
         verify(secObjPrivilegeDao).merge(existing);
@@ -272,7 +272,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Delete");
         request.setParameter("roleUserGroup", "doctor");
         request.setParameter("objectName", "_demographic");
-        ProviderPrivilege2Action deleteAction = new ProviderPrivilege2Action(securityInfoManager, service);
+        ProviderPrivilegeController deleteAction = new ProviderPrivilegeController(securityInfoManager, service);
         assertThat(deleteAction.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(secObjPrivilegeDao).remove(existing.getId());
         verify(smartRevocation, org.mockito.Mockito.times(3))
@@ -544,8 +544,8 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should handle localized submit labels, roleUserGroup1 fallback, custom object$Name1, and unrecognized actions in ProviderPrivilege2Action")
-    void shouldHandleLocalizedAndCustomParameters_inProviderPrivilege2Action() throws Exception {
+    @DisplayName("should handle localized submit labels, roleUserGroup1 fallback, custom object$Name1, and unrecognized actions in ProviderPrivilegeController")
+    void shouldHandleLocalizedAndCustomParameters_inProviderPrivilegeController() throws Exception {
         when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
         when(targetValidator.isFullAdmin(actor)).thenReturn(true);
         when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
@@ -558,7 +558,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("object$Name1", "_customObj");
         request.setParameter("privilege$Name1$r", "1");
         request.setParameter("priority$Name1", "0");
-        ProviderPrivilege2Action frenchAdd = new ProviderPrivilege2Action(securityInfoManager, service);
+        ProviderPrivilegeController frenchAdd = new ProviderPrivilegeController(securityInfoManager, service);
         assertThat(frenchAdd.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(secObjPrivilegeDao).persist(any(SecObjPrivilege.class));
 
@@ -567,7 +567,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Add");
         request.setParameter("roleUserGroup", "doctor");
         request.setParameter("object$Name1", "   ");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ProviderPrivilegeController(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // Localized French Delete
         request.removeAllParameters();
@@ -575,17 +575,17 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Supprimer");
         request.setParameter("roleUserGroup", "doctor");
         request.setParameter("objectName", "_demographic");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ProviderPrivilegeController(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // Empty buttonUpdate with null submit -> dispatchWrite returns ""
         request.removeAllParameters();
         request.setParameter("buttonUpdate", "");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ProviderPrivilegeController(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // Unrecognized submit label -> dispatchWrite returns ""
         request.removeAllParameters();
         request.setParameter("submit", "UnknownAction");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ProviderPrivilegeController(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // Null locale and null parameterNames from servlet request
         HttpServletRequest nullMetaReq = mock(HttpServletRequest.class);
@@ -596,11 +596,11 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(nullMetaReq.getParameter("roleUserGroup")).thenReturn("doctor");
         when(nullMetaReq.getParameterNames()).thenReturn(null);
         servletCtx.when(CurrentRequest::getRequest).thenReturn(nullMetaReq);
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ProviderPrivilegeController(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
 
         when(nullMetaReq.getParameter("buttonUpdate")).thenReturn("Update");
         when(nullMetaReq.getParameter("objectName")).thenReturn("_demographic");
         when(nullMetaReq.getParameter("priority")).thenReturn("0");
-        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ProviderPrivilegeController(securityInfoManager, service).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 }

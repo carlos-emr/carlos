@@ -55,7 +55,7 @@ import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
-import io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutation2Action;
+import io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.Operation;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.PageSelection;
 import io.github.carlos_emr.carlos.documentManager.mutation.StoredDocumentPdfStagingService.StagedPdfResult;
@@ -164,15 +164,15 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectInvalidAndOverflowPageSelections_whileAcceptingSignedMultiplesOf90() {
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(null)).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[0])).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"0,90"})).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"01,90"})).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"1,45"})).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"9999999999,90"})).isNull();
-        assertThat(StoredDocumentPageMutation2Action.parsePageSelections(new String[] {"1, 90"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(null)).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[0])).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"0,90"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"01,90"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"1,45"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"9999999999,90"})).isNull();
+        assertThat(StoredDocumentPageMutationController.parsePageSelections(new String[] {"1, 90"})).isNull();
 
-        List<PageSelection> valid = StoredDocumentPageMutation2Action.parsePageSelections(
+        List<PageSelection> valid = StoredDocumentPageMutationController.parsePageSelections(
                 new String[] {"2,-90", "1,0", "2,180"});
         assertThat(valid).containsExactly(
                 new PageSelection(2, -90),
@@ -194,7 +194,7 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
             ctx.when(CurrentRequest::getRequest).thenReturn(request);
             ctx.when(CurrentRequest::getResponse).thenReturn(response);
 
-            StoredDocumentPageMutation2Action action = new StoredDocumentPageMutation2Action();
+            StoredDocumentPageMutationController action = new StoredDocumentPageMutationController();
             action.execute();
 
             assertThat(response.getStatus()).isEqualTo(409);

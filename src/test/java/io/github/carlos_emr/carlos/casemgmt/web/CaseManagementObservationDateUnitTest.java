@@ -71,11 +71,11 @@ import static org.mockito.Mockito.*;
  */
 @Tag("unit")
 @Tag("casemgmt")
-@DisplayName("CaseManagementEntry2Action encounter date")
+@DisplayName("CaseManagementEntryController encounter date")
 class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
     private static final Date STORED_DATE = Timestamp.valueOf("2026-10-15 19:14:08.0");
 
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManager manager;
@@ -86,7 +86,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
         action.request = request;

@@ -101,7 +101,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         when(assembler.assemble(request, loggedInInfo)).thenReturn(model);
 
-        String result = new GstReport2Action(securityInfoManager, assembler).execute();
+        String result = new GstReportController(securityInfoManager, assembler).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("gstReportModel")).isSameAs(model);
@@ -119,7 +119,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
                 .build();
         when(assembler.assemble(request, loggedInInfo)).thenReturn(model);
 
-        String result = new ViewInrReport2Action(securityInfoManager, assembler).execute();
+        String result = new ViewInrReportController(securityInfoManager, assembler).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("reportInrModel")).isSameAs(model);
@@ -131,7 +131,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> new ViewBillingOhipReport2Action(securityInfoManager).execute())
+        assertThatThrownBy(() -> new ViewBillingOhipReportController(securityInfoManager).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -143,7 +143,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewBillingOhipReport2Action(securityInfoManager).execute())
+        assertThatThrownBy(() -> new ViewBillingOhipReportController(securityInfoManager).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -153,7 +153,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = new ViewBillingOhipReport2Action(securityInfoManager).execute();
+        String result = new ViewBillingOhipReportController(securityInfoManager).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(Collections.list(request.getAttributeNames())).isEmpty();

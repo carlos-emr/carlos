@@ -132,7 +132,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
                 return null;
             });
 
-            new RxDeleteRx2Action().Discontinue();
+            new RxDeleteRxController().Discontinue();
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(drugs.find(id).isArchived()).isFalse();
             assertThat(noteCount(patient)).isZero();
@@ -141,7 +141,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
 
             fail.set(false);
             response.reset();
-            new RxDeleteRx2Action().Discontinue();
+            new RxDeleteRxController().Discontinue();
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(drugs.find(id).isArchived()).isTrue();
             assertThat(noteCount(patient)).isEqualTo(1);
@@ -151,7 +151,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
                     eq(String.valueOf(id)), any(), eq(String.valueOf(patient)), any()));
 
             response.reset();
-            new RxDeleteRx2Action().Discontinue();
+            new RxDeleteRxController().Discontinue();
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(noteCount(patient)).isEqualTo(1);
             assertThat(linkCount(id)).isEqualTo(1);

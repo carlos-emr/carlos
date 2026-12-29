@@ -269,9 +269,9 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             PageSupport action = switch (endpoint) {
-                case HISTORY -> new EctSetupDisplayHistory2Action();
-                case INDEX -> new EctSetupHistoryIndex2Action();
-                case SETUP -> new EctSetupMeasurements2Action();
+                case HISTORY -> new EctSetupDisplayHistoryController();
+                case INDEX -> new EctSetupHistoryIndexController();
+                case SETUP -> new EctSetupMeasurementsController();
             };
             return PageRequests.call(action, "execute");
         }
@@ -282,7 +282,7 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            EctDeleteData2Action action = new EctDeleteData2Action();
+            EctDeleteDataController action = new EctDeleteDataController();
             action.setType(type);
             action.setDeleteCheckbox(ids);
             return action.execute();

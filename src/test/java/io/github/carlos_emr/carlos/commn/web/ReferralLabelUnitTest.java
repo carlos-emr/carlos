@@ -37,10 +37,10 @@ import static org.mockito.Mockito.*;
  */
 @Tag("unit")
 class ReferralLabelUnitTest extends CarlosWebTestBase {
-    private PrintReferralLabel2Action action() throws Exception {
+    private PrintReferralLabelController action() throws Exception {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
-        PrintReferralLabel2Action action = spy(new PrintReferralLabel2Action());
+        PrintReferralLabelController action = spy(new PrintReferralLabelController());
         doReturn(mock(JasperReport.class)).when(action).loadTemplate();
         return action;
     }
@@ -88,7 +88,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldReturnCompleteBatch_whenAllLabelsRender() throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         mockRequest.setParameter("ids", "1,2");
         doReturn(pdf("First label")).when(action).renderLabel(any(), eq("1"));
         doReturn(pdf("Second label")).when(action).renderLabel(any(), eq("2"));
@@ -144,7 +144,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldPreserveChecklistAndReturnError_whenLaterLabelFails() throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         ProfessionalSpecialist first = mock(ProfessionalSpecialist.class);
         ProfessionalSpecialist second = mock(ProfessionalSpecialist.class);
         when(first.getId()).thenReturn(1);
@@ -164,7 +164,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldSayTheServerIsBusyAndKeepTheChecklist_whenEveryReportSessionIsInUse() throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         ProfessionalSpecialist specialist = mock(ProfessionalSpecialist.class);
         when(specialist.getId()).thenReturn(1);
         List<ProfessionalSpecialist> selected = new ArrayList<>(List.of(specialist));
@@ -172,7 +172,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("useCheckList", "true");
         mockRequest.setParameter("revision", "0");
         doThrow(new ReportCapacityException()).when(action).renderLabel(any(), eq("1"));
-        try (LogCapture logs = LogCapture.forLogger(PrintReferralLabel2Action.class)) {
+        try (LogCapture logs = LogCapture.forLogger(PrintReferralLabelController.class)) {
             assertThat(action.execute()).isEqualTo("none");
             assertThat(logs.events()).isEmpty();
         }
@@ -184,7 +184,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldReturnErrorWithoutPdf_whenTemplateCannotCompile() throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         mockRequest.setParameter("billingreferralNo", "1");
         doThrow(new JRException("private path")).when(action).loadTemplate();
         action.execute();
@@ -195,7 +195,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldRejectEmptySelection_withoutGeneratingLabels() throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         mockRequest.setParameter("useCheckList", "true");
         mockRequest.setParameter("revision", "0");
         action.execute();
@@ -204,7 +204,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     }
     @Test
     void shouldRejectRequest_whenDemographicPrivilegeIsMissing() throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(false);
         mockRequest.setParameter("billingreferralNo", "1");
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
@@ -215,7 +215,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"12345678901", "0", "-1", "invalid"})
     void shouldRejectInvalidIdentifier_beforeLoadingTemplate(String id) throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         mockRequest.setParameter("billingreferralNo", id);
         action.execute();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -225,18 +225,18 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRejectOversizedBatch_beforeLoadingTemplate(boolean checklist) throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         List<ProfessionalSpecialist> selected = new ArrayList<>();
         if (checklist) {
             ProfessionalSpecialist specialist = mock(ProfessionalSpecialist.class);
             when(specialist.getId()).thenReturn(1);
-            selected.addAll(java.util.Collections.nCopies(PrintReferralLabel2Action.MAX_LABELS_PER_BATCH + 1, specialist));
+            selected.addAll(java.util.Collections.nCopies(PrintReferralLabelController.MAX_LABELS_PER_BATCH + 1, specialist));
             mockRequest.getSession().setAttribute("billingReferralAdminCheckList", selected);
             mockRequest.setParameter("useCheckList", "true");
             mockRequest.setParameter("revision", "0");
         } else {
             mockRequest.setParameter("ids", String.join(",", java.util.Collections.nCopies(
-                    PrintReferralLabel2Action.MAX_LABELS_PER_BATCH + 1, "1")));
+                    PrintReferralLabelController.MAX_LABELS_PER_BATCH + 1, "1")));
         }
         action.execute();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -247,21 +247,21 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldRenderEveryRequestedCopy_whenBatchIsAtLimit() throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         mockRequest.setParameter("ids", String.join(",", java.util.Collections.nCopies(
-                PrintReferralLabel2Action.MAX_LABELS_PER_BATCH, "1")));
+                PrintReferralLabelController.MAX_LABELS_PER_BATCH, "1")));
         doReturn(pdf("Requested label")).when(action).renderLabel(any(), eq("1"));
         action.execute();
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         try (PdfReader reader = new PdfReader(mockResponse.getContentAsByteArray())) {
-            assertThat(reader.getNumberOfPages()).isEqualTo(PrintReferralLabel2Action.MAX_LABELS_PER_BATCH);
+            assertThat(reader.getNumberOfPages()).isEqualTo(PrintReferralLabelController.MAX_LABELS_PER_BATCH);
         }
     }
 
     @Test
     void shouldCloseConnectionBeforePdfExportAndBoundQueryTimeout_whenRenderingLabel() throws Exception {
         String timeoutKey = net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         var template = mock(net.sf.jasperreports.engine.JasperReport.class);
         var connection = mock(java.sql.Connection.class);
         var print = new net.sf.jasperreports.engine.JasperPrint();
@@ -293,7 +293,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLogInToTheDatabaseOnce_forAWholeBatch() throws Exception {
-        PrintReferralLabel2Action action = action();
+        PrintReferralLabelController action = action();
         mockRequest.setParameter("ids", "1,2,3");
         var print = new JasperPrint();
         print.addPage(new net.sf.jasperreports.engine.base.JRBasePrintPage());

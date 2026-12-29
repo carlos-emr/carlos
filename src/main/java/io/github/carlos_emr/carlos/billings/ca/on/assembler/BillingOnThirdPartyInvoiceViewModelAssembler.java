@@ -33,7 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogo2Action;
+import io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogoController;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
 import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -253,7 +253,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         // Logo: only used when not in multisite mode, and only when the letterhead is an image the
         // logo action can serve; otherwise the header keeps the clinic's details.
         if (!isMultisite) {
-            b.clinicLogoImgExists(DisplayInvoiceLogo2Action.hasServableLogo());
+            b.clinicLogoImgExists(DisplayInvoiceLogoController.hasServableLogo());
         }
 
         return b.build();

@@ -35,7 +35,7 @@ class RxStageNoticeI18nUnitTest {
             "SearchDrug.msgStageLoadFailed",
             "SearchDrug.js.drugSearchNoMatch");
     private static final Path ACTION = Path.of(
-            "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java");
+            "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java");
     private static final Path PRESCRIBE_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp");
     private static final Path SEARCH_DRUG_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp");
 

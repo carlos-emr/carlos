@@ -30,7 +30,7 @@
 --%>
 <%--
     Renders note revision history and issue history in the case-management
-    history popup. CaseManagementEntry2Action primarily supplies title, demoName, history,
+    history popup. CaseManagementEntryController primarily supplies title, demoName, history,
     and the optional current flags used to identify removed revisions.
 
     When history is empty, the page displays a localized explanation instead of

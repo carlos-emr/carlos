@@ -2199,7 +2199,7 @@ function reportRefusedDelete() {
 }
 
     // Pending selections belong to this window. Stage sends the exact IDs and
-    // RxRePrescribe2Action records sources together with their replacement cards.
+    // RxRePrescribeController records sources together with their replacement cards.
     // Never remove server drafts just to dismiss an unstaged selection.
     function setRenewalChecked(drugId, checked) {
         // Combined profiles may show the same drug in more than one section.
@@ -2322,7 +2322,7 @@ function removePrescribingDrug(cardId, drugId) {
      *
      * Each staged card renders a drugName_<rand> input inside #drugForm; a ReRx box that was
      * only ticked produces none. This keys on the same drugName_ marker the server uses to
-     * find staged drugs in RxWriteScript2Action.updateSaveAllDrugs(), so keep the two in sync.
+     * find staged drugs in RxWriteScriptController.updateSaveAllDrugs(), so keep the two in sync.
      *
      * @returns {number} the number of staged medications
      */

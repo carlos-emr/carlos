@@ -25,7 +25,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.web.Contact2Action;
+import io.github.carlos_emr.carlos.commn.web.ContactController;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -93,7 +93,7 @@ class HealthCareTeamPagesJspIntegrationTest {
         when(demographics.getClientByDemographicNo(anyInt())).thenReturn(patient);
 
         server = JspRenderServer.builder(directory)
-                .isolateClass(Contact2Action.class)
+                .isolateClass(ContactController.class)
                 .jsp(MANAGE, DISPLAY, SEARCH)
                 .grantRole("doctor", "x")
                 .bean(ContactDao.class, contacts)

@@ -34,7 +34,7 @@ import java.util.Set;
 
 /**
  * A ChartSpace issue list (#4349): the patient's unresolved or resolved issues, as the legacy boxes
- * list them ({@code EctDisplayIssues2Action}, {@code EctDisplayResolvedIssues2Action}). The issues
+ * list them ({@code EctDisplayIssuesController}, {@code EctDisplayResolvedIssuesController}). The issues
  * pass through the chart's CAISI program filter, which shows nothing without a program, exactly as
  * on the legacy page. CPP issues (Social History and the like) are left out, as they have their own
  * boxes; an unresolved issue linked more than once is listed once. A row is the issue's

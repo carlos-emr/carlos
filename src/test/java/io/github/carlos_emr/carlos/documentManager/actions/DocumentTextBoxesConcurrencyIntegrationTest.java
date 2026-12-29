@@ -147,7 +147,7 @@ class DocumentTextBoxesConcurrencyIntegrationTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            new DocumentTextBoxes2Action(security, mock(CtlDocumentDao.class)).execute();
+            new DocumentTextBoxesController(security, mock(CtlDocumentDao.class)).execute();
         }
         return response;
     }

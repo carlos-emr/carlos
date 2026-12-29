@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -75,8 +75,8 @@ class EFormExportZipImageImportTest {
         byte[] zip = zipWithEntry("logo.png", "REPLACEMENT".getBytes());
 
         List<String> errors;
-        try (MockedStatic<ImageUpload2Action> imgMock = mockStatic(ImageUpload2Action.class)) {
-            imgMock.when(ImageUpload2Action::getImageFolder).thenReturn(imageFolder.toFile());
+        try (MockedStatic<ImageUploadController> imgMock = mockStatic(ImageUploadController.class)) {
+            imgMock.when(ImageUploadController::getImageFolder).thenReturn(imageFolder.toFile());
             errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip));
         }
 
@@ -92,8 +92,8 @@ class EFormExportZipImageImportTest {
         byte[] zip = zipWithEntry("newlogo.png", "PNG-BYTES".getBytes());
 
         List<String> errors;
-        try (MockedStatic<ImageUpload2Action> imgMock = mockStatic(ImageUpload2Action.class)) {
-            imgMock.when(ImageUpload2Action::getImageFolder).thenReturn(imageFolder.toFile());
+        try (MockedStatic<ImageUploadController> imgMock = mockStatic(ImageUploadController.class)) {
+            imgMock.when(ImageUploadController::getImageFolder).thenReturn(imageFolder.toFile());
             errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip));
         }
 

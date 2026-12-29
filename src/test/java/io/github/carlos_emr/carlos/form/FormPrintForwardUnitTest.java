@@ -75,7 +75,7 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path FORM_JSP_DIR = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "form");
     private static final Path FRM2ACTION_JAVA = Path.of("src", "main", "java", "io", "github",
-            "carlos_emr", "carlos", "form", "Frm2Action.java");
+            "carlos_emr", "carlos", "form", "FrmController.java");
 
     /**
      * Every way a form JSP names its submit token.
@@ -176,7 +176,7 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     void shouldReturnActionName_forEveryForwardButSave() throws IOException {
         String source = read(FRM2ACTION_JAVA);
         int blockStart = source.indexOf("if (newID > -1) {");
-        assertThat(blockStart).as("Frm2Action still has the forward block this pins").isGreaterThan(-1);
+        assertThat(blockStart).as("FrmController still has the forward block this pins").isGreaterThan(-1);
         String block = source.substring(blockStart, source.indexOf("} catch (Exception ex)", blockStart));
 
         assertThat(block)
@@ -205,7 +205,7 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
         when(formRecord.createActionURL(any(), any(), any(), any())).thenAnswer(call -> help.createActionURL(
                 call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
 
-        try (var pages = PageServletFixture.with(Frm2Action.class, Frm2Action::new);
+        try (var pages = PageServletFixture.with(FrmController.class, FrmController::new);
              var _ = mockConstruction(FrmRecordFactory.class,
                      (factory, _) -> when(factory.factory("FAKE")).thenReturn(formRecord))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/form/formname");

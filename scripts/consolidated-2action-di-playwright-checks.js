@@ -5,10 +5,10 @@
  * SpringUtils field shims moved to constructor injection in issue #3043:
  *
  *   1. Schedule landing + MsgNewMessageTag render (Login2Action, MsgNewMessageTag)
- *   2. Tickler List view (ViewTicklerMain2Action, DbTicklerMain2Action, TicklerList2Action)
- *   3. Messenger Inbox view (MsgDisplayMessages2Action)
- *   4. Master Record + E-Chart left/right encounter navbars (CaseManagementView2Action,
- *      EctDisplayAction + subclasses) and Prevention index popup (AbstractPreventionGate2Action)
+ *   2. Tickler List view (ViewTicklerMainController, DbTicklerMainController, TicklerListController)
+ *   3. Messenger Inbox view (MsgDisplayMessagesController)
+ *   4. Master Record + E-Chart left/right encounter navbars (CaseManagementViewController,
+ *      EctDisplayController + subclasses) and Prevention index popup (AbstractPreventionGateController)
  *
  * Uses the runWorkflow harness with an owned FAKE-PW synthetic patient and leaves
  * zero database residue on completion. Optional SCREENSHOT_DIR env saves screenshots

@@ -30,9 +30,9 @@ import java.nio.file.Path;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
-import io.github.carlos_emr.carlos.form.gate.ViewForm2Action;
-import io.github.carlos_emr.carlos.form.gate.ViewFormXmlUpload2Action;
-import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action;
+import io.github.carlos_emr.carlos.form.gate.ViewFormController;
+import io.github.carlos_emr.carlos.form.gate.ViewFormXmlUploadController;
+import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -164,7 +164,7 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
     }
 
     private static PageServletFixture importPageAndFormPages() {
-        return new PageServletFixture(ViewForm2Action.class, ViewFormXmlUpload2Action.class);
+        return new PageServletFixture(ViewFormController.class, ViewFormXmlUploadController.class);
     }
 
     @Test
@@ -172,7 +172,7 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
     void shouldKeepXmlUploadProcessingAction_atItsAddress() {
         PageRoutes.Route xmlUpload = PageRoutes.of("/form/xmlUpload");
 
-        assertThat(xmlUpload.controllerType()).isEqualTo(FrmXmlUpload2Action.class);
+        assertThat(xmlUpload.controllerType()).isEqualTo(FrmXmlUploadController.class);
         assertThat(xmlUpload.page("input")).isEqualTo("/WEB-INF/jsp/form/formXmlUpload.jsp");
     }
 }

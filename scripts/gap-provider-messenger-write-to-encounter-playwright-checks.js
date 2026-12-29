@@ -13,7 +13,7 @@
  *
  * Asserted: the button opens the chart for the LINKED patient (not a different one); the note
  * editor starts with the formatted message (From/To/Date/Subject/body lines); the audit log carries
- * the MsgWriteToEncounter2Action row for that patient; Sign & Save stores a signed casemgmt_note for
+ * the MsgWriteToEncounterController row for that patient; Sign & Save stores a signed casemgmt_note for
  * the patient whose text is the pasted message; the message itself is untouched (still delivered,
  * still linked, not duplicated).
  * Invalid msgId values (non-numeric, out of range, zero) get CARLOS's controlled 400 and write nothing; through
@@ -46,7 +46,7 @@ async function workflow(s) {
       DELETE FROM casemgmt_note_link WHERE note_id IN (${list});
       DELETE FROM casemgmt_note WHERE demographic_no=${patient};
       DELETE FROM eChart WHERE demographicNo=${patient};
-      DELETE FROM log WHERE action='MsgWriteToEncounter2Action' AND data=${h.sqlString(`demographicNo=${patient}`)}`);
+      DELETE FROM log WHERE action='MsgWriteToEncounterController' AND data=${h.sqlString(`demographicNo=${patient}`)}`);
     const ids = sql.rows(`SELECT messageid FROM messagetbl WHERE thesubject LIKE ${h.sqlString(`%${marker}%`)}`).map(row => row[0]);
     if (ids.length) {
       const idList = ids.map(Number).join(',');
@@ -70,7 +70,7 @@ async function workflow(s) {
     sql.rows(`SELECT messageid,thesubject,themessage FROM messagetbl WHERE thesubject LIKE ${h.sqlString(`%${marker}%`)}`),
     sql.rows(`SELECT demographic_no FROM msgDemoMap WHERE messageID=${messageId}`)]);
   const before = ownedState();
-  const logRows = () => sql.value(`SELECT COUNT(*) FROM log WHERE provider_no=${provider} AND action='MsgWriteToEncounter2Action'
+  const logRows = () => sql.value(`SELECT COUNT(*) FROM log WHERE provider_no=${provider} AND action='MsgWriteToEncounterController'
     AND data LIKE ${h.sqlString(`%demographicNo=${patient}%`)}`);
   const logBefore = logRows();
 

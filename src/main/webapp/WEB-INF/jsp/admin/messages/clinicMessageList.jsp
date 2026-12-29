@@ -23,7 +23,7 @@
 --%>
 <%--
     Clinic Messages Administration: list view (Administration > System Management > Clinic Messages).
-    Rendered by ClinicMessage2Action as its "list" result. Full HTML5 document so
+    Rendered by ClinicMessageController as its "list" result. Full HTML5 document so
     CsrfGuardScriptInjectionFilter injects the CSRFGuard token handler before </head>/</body>.
 
     @since 2026-12-13

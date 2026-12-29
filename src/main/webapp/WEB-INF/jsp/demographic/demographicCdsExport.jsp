@@ -5,7 +5,7 @@
     package retrieval and metadata diagnostics. Includes the shared CSRF bootstrap.
     Parameters: optional runId query parameter opens a saved job; all mutations use
     their POST actions. The model request attribute is CdsExportViewModel, assembled
-    by ViewCdsExport2Action after authorization; this JSP does not read clinical data.
+    by ViewCdsExportController after authorization; this JSP does not read clinical data.
     @since 2026.08
 --%>
 <%@ page contentType="text/html; charset=UTF-8" %>

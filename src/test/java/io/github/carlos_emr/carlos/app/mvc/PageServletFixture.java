@@ -34,7 +34,7 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
  * it. To draw it as well, use {@link io.github.carlos_emr.carlos.test.web.JspRenderServer}.</p>
  *
  * <pre>{@code
- * try (PageServletFixture pages = PageServletFixture.with(AddTickler2Action.class, () -> new AddTickler2Action(ticklers))) {
+ * try (PageServletFixture pages = PageServletFixture.with(AddTicklerController.class, () -> new AddTicklerController(ticklers))) {
  *     MockHttpServletRequest request = pages.signedIn("POST", "/tickler/AddTickler");
  *     request.setParameter("message", "FAKE message");
  *     assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/close.jsp");

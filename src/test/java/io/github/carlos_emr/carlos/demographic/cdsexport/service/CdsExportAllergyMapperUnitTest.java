@@ -221,7 +221,7 @@ class CdsExportAllergyMapperUnitTest {
     @Test
     void shouldExportTheDinOfAnAllergyChosenFromTheDrugSearch_andClassifyItsLookupMetadata()
             throws Exception {
-        // RxAddAllergy2Action for a brand (category 13) search result.
+        // RxAddAllergyController for a brand (category 13) search result.
         var fields = baseline();
         fields.putAll(
                 Map.of(
@@ -242,7 +242,7 @@ class CdsExportAllergyMapperUnitTest {
                                 body -> new CdsExportAllergyXmlWriter().write(brand.value(), body)),
                         java.nio.charset.StandardCharsets.UTF_8);
         assertThat(xml).contains("DIN", "02247701").doesNotContain("CARLOS.Allergy.Atc.v1");
-        // A brand saved after DrugRef returned no DIN (RxAddAllergy2Action keeps it, A23): the
+        // A brand saved after DrugRef returned no DIN (RxAddAllergyController keeps it, A23): the
         // allergen is named by its description, its product ATC travels in the residual.
         var unresolved = baseline();
         unresolved.putAll(Map.of("TYPECODE", "13", "drugref_id", "45678", "atc", "J01CA04"));
@@ -270,7 +270,7 @@ class CdsExportAllergyMapperUnitTest {
     void shouldNameAnAllergenPickedUnderTheAtcClassHeading_byItsDescriptionInsteadOfHolding()
             throws Exception {
         // ChooseAllergy2.jsp: a search result under "ATC Class" (DrugRef category 8) posts its
-        // search id and no class code, so RxAddAllergy2Action stores TYPECODE 8, the search id
+        // search id and no class code, so RxAddAllergyController stores TYPECODE 8, the search id
         // in drugref_id and atc NULL, exactly as it stores a generic (11) or AHFS class (10) pick.
         var fields = baseline();
         fields.putAll(
@@ -354,7 +354,7 @@ class CdsExportAllergyMapperUnitTest {
     void shouldCarryTheRecordingProviderAndLegacyIdentifiers_inTheSourceContextInsteadOfHolding()
             throws Exception {
         // No CARLOS screen writes allergies.providerNo or the First Databank identifiers
-        // (RxAddAllergy2Action, RxPatientData.addAllergy and the CDS importer leave them NULL),
+        // (RxAddAllergyController, RxPatientData.addAllergy and the CDS importer leave them NULL),
         // but the OSCAR 19 migration copies all five columns (o19map_schema.json, class "copy"),
         // so a migrated chart carries them.
         var fields = baseline();

@@ -205,7 +205,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should ask for a date of birth when the record holds the no-date placeholders or a date that does not exist")
     void shouldRefuseGraph_whenBirthDateIsAPlaceholderOrNoRealDate() {
-        // DemographicEdit2Action stores 0000-00-00 for a record saved without a date of birth; the
+        // DemographicEditController stores 0000-00-00 for a record saved without a date of birth; the
         // calendar would roll it into a date in the year before year 1 rather than refuse it.
         List<String[]> birthDates = List.of(
                 new String[] {"0000", "00", "00"},

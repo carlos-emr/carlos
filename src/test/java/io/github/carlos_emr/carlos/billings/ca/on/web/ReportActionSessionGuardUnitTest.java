@@ -102,36 +102,36 @@ class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
 
     Stream<Arguments> guardedActions() {
         return Stream.of(
-                Arguments.of("ViewGenReport2Action",
-                        (Callable<String>) () -> new ViewGenReport2Action(
+                Arguments.of("ViewGenReportController",
+                        (Callable<String>) () -> new ViewGenReportController(
                                 securityInfoManager,
                                 mock(OhipReportGenerationService.class)).execute()),
-                Arguments.of("ViewGenGroupReport2Action",
-                        (Callable<String>) () -> new ViewGenGroupReport2Action(
+                Arguments.of("ViewGenGroupReportController",
+                        (Callable<String>) () -> new ViewGenGroupReportController(
                                 securityInfoManager,
                                 mock(OhipReportGenerationService.class)).execute()),
-                Arguments.of("ViewOnReportGeneration2Action",
-                        (Callable<String>) () -> new ViewOnReportGeneration2Action(
+                Arguments.of("ViewOnReportGenerationController",
+                        (Callable<String>) () -> new ViewOnReportGenerationController(
                                 securityInfoManager,
                                 mock(BillingOnDiskService.class)).execute()),
-                Arguments.of("ViewOnReportRegeneration2Action",
-                        (Callable<String>) () -> new ViewOnReportRegeneration2Action(
+                Arguments.of("ViewOnReportRegenerationController",
+                        (Callable<String>) () -> new ViewOnReportRegenerationController(
                                 securityInfoManager,
                                 mock(BillingOnDiskService.class)).execute()),
-                Arguments.of("ViewOnGenRaSettle2Action",
-                        (Callable<String>) () -> new ViewOnGenRaSettle2Action(
+                Arguments.of("ViewOnGenRaSettleController",
+                        (Callable<String>) () -> new ViewOnGenRaSettleController(
                                 securityInfoManager,
                                 mock(OnRaSettlementService.class)).execute()),
-                Arguments.of("ViewOnGenRaSettle352Action",
-                        (Callable<String>) () -> new ViewOnGenRaSettle352Action(
+                Arguments.of("ViewOnGenRaSettle35Controller",
+                        (Callable<String>) () -> new ViewOnGenRaSettle35Controller(
                                 securityInfoManager,
                                 mock(OnRaSettlementService.class)).execute()),
-                Arguments.of("ViewBillingReportCenter2Action",
-                        (Callable<String>) () -> new ViewBillingReportCenter2Action(
+                Arguments.of("ViewBillingReportCenterController",
+                        (Callable<String>) () -> new ViewBillingReportCenterController(
                                 securityInfoManager,
                                 mock(ReportProviderDao.class)).execute()),
-                Arguments.of("ViewBillingReportControl2Action",
-                        (Callable<String>) () -> new ViewBillingReportControl2Action(
+                Arguments.of("ViewBillingReportControlController",
+                        (Callable<String>) () -> new ViewBillingReportControlController(
                                 securityInfoManager,
                                 mock(BillingReportFragmentViewModelAssembler.class),
                                 mock(BillingReportControlViewModelAssembler.class)).execute()));

@@ -99,7 +99,7 @@ class AdminProviderSearchRoutingRegressionTest {
     void shouldMapProviderSearchResults_toProtectedAction() {
         PageRoutes.Route route = PageRoutes.of("/admin/ViewProviderSearchResults");
 
-        assertThat(route.controllerType()).isEqualTo(ViewProviderSearchResults2Action.class);
+        assertThat(route.controllerType()).isEqualTo(ViewProviderSearchResultsController.class);
         assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/admin/providersearchresults.jsp");
     }
 }

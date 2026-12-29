@@ -5,8 +5,8 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
-import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearch2Action;
-import io.github.carlos_emr.carlos.dxresearch.pageUtil.dxResearchUpdate2Action;
+import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController;
+import io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchUpdateController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -53,7 +53,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(DxresearchDAO.class);
         when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
         request.setParameter("demographicNo", patient);
-        assertEquals("none", new dxResearchUpdate2Action().execute());
+        assertEquals("none", new DxResearchUpdateController().execute());
         assertEquals(400, response.getStatus());
         verifyNoInteractions(dao);
     }
@@ -62,7 +62,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     void shouldCheckCodeListPatientBeforeRendering() throws Exception {
         when(security.hasPrivilege(actor, "_dxresearch", "r", null)).thenReturn(true);
         when(security.hasPrivilege(actor, "_dxresearch", "r", "42")).thenReturn(true);
-        var action = new ViewDxResearch2Action();
+        var action = new ViewDxResearchController();
         assertThrows(SecurityException.class, action::execute);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
         assertEquals("success", action.execute());
@@ -80,7 +80,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         when(row.getDemographicNo()).thenReturn(43);
         when(dao.find(Integer.valueOf(11))).thenReturn(row);
         when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
-        var action = new dxResearchUpdate2Action();
+        var action = new DxResearchUpdateController();
         when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
         assertThrows(SecurityException.class, action::execute);
         verifyNoInteractions(dao);
@@ -109,7 +109,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         request.setParameter("status", status);
         request.setParameter("startdate", "");
 
-        assertEquals("none", new dxResearchUpdate2Action().execute());
+        assertEquals("none", new DxResearchUpdateController().execute());
 
         verify(dao).merge(row);
         logActionMock.verify(() -> LogAction.addLog("900", LogConst.UPDATE, "DX", "11", request.getRemoteAddr(), "42"));

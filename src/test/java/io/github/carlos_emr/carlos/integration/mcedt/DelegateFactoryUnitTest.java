@@ -11,7 +11,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
-import io.github.carlos_emr.carlos.integration.mcedt.mailbox.User2Action;
+import io.github.carlos_emr.carlos.integration.mcedt.mailbox.UserController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import java.util.ArrayList;
@@ -68,7 +68,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             var initial = DelegateFactory.getEDTDelegateInstance(null);
             assertThat(DelegateFactory.getEDTDelegateInstance("default")).isSameAs(initial);
             assertThat(configs.getFirst().getUserNameTokenPassword()).isEqualTo("synthetic legacy");
-            var action = new User2Action();
+            var action = new UserController();
             action.setPassword("synthetic replacement");
             action.changePassword();
             verify(dao).replaceMcedtPassword(row.getValue());
@@ -97,7 +97,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
              var factory = mockStatic(DelegateFactory.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             encryption.when(() -> EncryptionUtils.encrypt("example")).thenThrow(new IllegalStateException());
-            var action = new User2Action();
+            var action = new UserController();
             action.setPassword("example");
             action.changePassword();
             assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("false");

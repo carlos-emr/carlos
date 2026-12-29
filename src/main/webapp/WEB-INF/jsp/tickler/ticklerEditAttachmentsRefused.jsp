@@ -24,7 +24,7 @@
 
     Purpose:
     Render the dedicated refusal result inside ticklerEdit.jsp's hidden iframe.
-    EditTickler2Action sets HTTP 400 before dispatching this result.
+    EditTicklerController sets HTTP 400 before dispatching this result.
 
     Features:
     Provides an encoded, localized message and the refusal sentinel recognized

@@ -278,7 +278,7 @@ public class DemographicContactCreator {
     /**
      * The directory specialist a contact-editor form edits, with the form's values applied: the
      * {@code professionalSpecialists} row whose id is the contact's id (a new one for an id below
-     * 1), as {@code Contact2Action} saves it for a {@code TYPE_PROFESSIONALSPECIALIST} contact.
+     * 1), as {@code ContactController} saves it for a {@code TYPE_PROFESSIONALSPECIALIST} contact.
      * Not for a consultation letter's health-care-team consultant, whose id is a {@code Contact}
      * id: that is {@link ProfessionalSpecialist#healthCareTeamConsultant}.
      *

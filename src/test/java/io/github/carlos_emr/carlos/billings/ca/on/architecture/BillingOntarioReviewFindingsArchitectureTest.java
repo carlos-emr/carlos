@@ -34,14 +34,14 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTA2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTAController;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action;
-import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReport2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import org.junit.jupiter.api.DisplayName;
@@ -83,7 +83,7 @@ class BillingOntarioReviewFindingsArchitectureTest {
     @ParameterizedTest
     @ValueSource(classes = {BillingValidationException.class, BillingFileWriteException.class, BillingDataLoadException.class})
     void shouldKeepOntarioErrorPages_outOfBcBilling(Class<? extends Exception> failure) throws Exception {
-        ViewBillingTA2Action controller = mock(ViewBillingTA2Action.class);
+        ViewBillingTAController controller = mock(ViewBillingTAController.class);
         when(controller.execute()).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
 
         MockHttpServletResponse response = answerOf(controller);
@@ -94,7 +94,7 @@ class BillingOntarioReviewFindingsArchitectureTest {
 
     @Test
     void shouldShowTheSharedRefusalPage_forAMissingRightInBcBilling() throws Exception {
-        ViewBillingTA2Action controller = mock(ViewBillingTA2Action.class);
+        ViewBillingTAController controller = mock(ViewBillingTAController.class);
         when(controller.execute()).thenThrow(new SecurityException("missing required sec object (_billing)"));
 
         MockHttpServletResponse response = answerOf(controller);
@@ -103,10 +103,10 @@ class BillingOntarioReviewFindingsArchitectureTest {
         assertThat(response.getStatus()).isEqualTo(403);
     }
 
-    private static MockHttpServletResponse answerOf(ViewBillingTA2Action controller) throws Exception {
+    private static MockHttpServletResponse answerOf(ViewBillingTAController controller) throws Exception {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
-        try (PageServletFixture pages = PageServletFixture.with(ViewBillingTA2Action.class, () -> controller);
+        try (PageServletFixture pages = PageServletFixture.with(ViewBillingTAController.class, () -> controller);
              MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             return pages.send(pages.signedIn("GET", "/billing/CA/BC/ViewBillingTA"));
@@ -215,17 +215,17 @@ class BillingOntarioReviewFindingsArchitectureTest {
                         "</servlet-mapping>");
         assertThat(PageRoutes.of("/oscarBilling/DocumentErrorReportUpload").outcomes())
                 .containsEntry("outside", "forward:/billing/CA/ON/billingLreport");
-        BillingDocumentErrorReportUpload2Action upload = mock(BillingDocumentErrorReportUpload2Action.class);
+        BillingDocumentErrorReportUploadController upload = mock(BillingDocumentErrorReportUploadController.class);
         when(upload.execute()).thenReturn("outside");
-        OnMohLReport2Action report = mock(OnMohLReport2Action.class);
+        OnMohLReportController report = mock(OnMohLReportController.class);
         when(report.execute()).thenAnswer(call -> {
             CurrentRequest.getResponse().getWriter().write("FAKE report");
             return PageSupport.NONE;
         });
 
         try (JspRenderServer server = JspRenderServer.builder(directory)
-                .controller(BillingDocumentErrorReportUpload2Action.class, () -> upload)
-                .controller(OnMohLReport2Action.class, () -> report).start()) {
+                .controller(BillingDocumentErrorReportUploadController.class, () -> upload)
+                .controller(OnMohLReportController.class, () -> report).start()) {
             JspRenderServer.RenderedPage page = server.open("/oscarBilling/DocumentErrorReportUpload").render(request -> { });
 
             assertThat(page.status()).isEqualTo(200);

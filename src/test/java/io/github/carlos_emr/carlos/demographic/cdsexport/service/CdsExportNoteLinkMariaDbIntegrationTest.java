@@ -222,9 +222,9 @@ class CdsExportNoteLinkMariaDbIntegrationTest {
                 "Document Referral letter created at Wed Nov 11 09:00:00 EST 2026 by Synthetic"
                         + " Provider.";
         String revision = UUID.randomUUID().toString();
-        // ManageDocument2Action.saveDocNote: the system provider files the document's note.
+        // ManageDocumentController.saveDocNote: the system provider files the document's note.
         note(insert, note, patient, "-1", documentNote, UUID.randomUUID().toString());
-        // RxDeleteRx2Action: the discontinuation reason, then an edit of it (same UUID).
+        // RxDeleteRxController: the discontinuation reason, then an edit of it (same UUID).
         note(insert, note + 1, patient, "999998", "Discontinued: rash", revision);
         note(insert, note + 2, patient, "999998", "Discontinued: rash and hives", revision);
         // EmailManager: the note recording a sent e-mail.
@@ -244,7 +244,7 @@ class CdsExportNoteLinkMariaDbIntegrationTest {
                 "999998",
                 "imported.cms4.2011.06\nReaction Type=AL",
                 UUID.randomUUID().toString());
-        // DbTicklerAdd2Action in another chart; that note is shared with this one below.
+        // DbTicklerAddController in another chart; that note is shared with this one below.
         note(insert, note + 6, other, "999998", "Tickler: call back", UUID.randomUUID().toString());
         write.executeWithoutResult(
                 status -> {

@@ -55,7 +55,7 @@ class BpmhIndexedRowsUnitTest extends CarlosUnitTestBase {
 
     /** Sends a new draft with these fields; {@link #submitted} is then what the form is saved from. */
     private MockHttpServletResponse save(String... fields) throws Exception {
-        try (PageServletFixture pages = PageServletFixture.with(BpmhFormRetrieve2Action.class, this::controller)) {
+        try (PageServletFixture pages = PageServletFixture.with(BpmhFormRetrieveController.class, this::controller)) {
             MockHttpServletRequest request = pages.signedIn("POST", "/formBPMH");
             request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
                     FormSubmissionGuard.Scope.BPMH_REVIEW, "1001/999998"));
@@ -71,8 +71,8 @@ class BpmhIndexedRowsUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private BpmhFormRetrieve2Action controller() {
-        return new BpmhFormRetrieve2Action() {
+    private BpmhFormRetrieveController controller() {
+        return new BpmhFormRetrieveController() {
             @Override
             <T> T inReviewTransaction(Supplier<T> work) {
                 return work.get();

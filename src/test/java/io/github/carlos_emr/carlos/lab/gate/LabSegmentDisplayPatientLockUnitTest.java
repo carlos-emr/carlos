@@ -17,7 +17,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
-import io.github.carlos_emr.carlos.mds.gate.ViewSegmentDisplay2Action;
+import io.github.carlos_emr.carlos.mds.gate.ViewSegmentDisplayController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.AfterEach;
@@ -123,8 +123,8 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
 
     private String execute(Gate gate) throws Exception {
         return switch (gate) {
-            case CML -> new ViewCMLDisplay2Action().execute();
-            case MDS -> new ViewSegmentDisplay2Action().execute();
+            case CML -> new ViewCMLDisplayController().execute();
+            case MDS -> new ViewSegmentDisplayController().execute();
         };
     }
 

@@ -9,7 +9,7 @@
         The eForm viewer cannot show this: preparing a fax is a POST, and the viewer takes only GET.
     Features: Localized message, retry of the same preparation, close.
     Parameters: errorMessage (String) request attribute containing the localized failure message.
-    Access control: Reached only through Fax2Action.prepareFax, which requires the _fax read privilege.
+    Access control: Reached only through FaxController.prepareFax, which requires the _fax read privilege.
     @since 2026-12-25
 --%>
 <%@ page contentType="text/html; charset=UTF-8" %>

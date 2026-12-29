@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/web/ProgramAdminController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 183,
+    "lines": 20.77,
+    "instructions": 17.363751584283904,
+    "branches": 14.29,
+    "sourceBlob": "8984282003cf387bb1117e33a9d454017f876a34"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

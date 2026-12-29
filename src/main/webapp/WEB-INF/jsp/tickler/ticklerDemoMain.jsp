@@ -263,7 +263,7 @@
             /**
              * Asks before Delete changes the status of the ticked tasks (#5683). Returns false when the
              * clinician dismisses the prompt, so the caller must not submit. With nothing ticked the
-             * server only redirects back (DbTicklerDemoMain2Action), so there is nothing to confirm.
+             * server only redirects back (DbTicklerDemoMainController), so there is nothing to confirm.
              */
             function confirmDeleteSelected() {
                 var ml = document.ticklerform;

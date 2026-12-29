@@ -66,7 +66,7 @@ class BcServiceCodePriceMessagesJspIntegrationTest {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
             request.getSession().setAttribute(QuickBillingBCFormBean.SESSION_ATTRIBUTE, new QuickBillingBCFormBean());
-            request.setAttribute(QuickBillingBC2Action.CODE_WITHOUT_PRICE, codeWithoutPrice);
+            request.setAttribute(QuickBillingBCController.CODE_WITHOUT_PRICE, codeWithoutPrice);
         }).assertOk().document();
     }
 }

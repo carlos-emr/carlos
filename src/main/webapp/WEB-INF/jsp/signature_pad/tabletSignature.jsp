@@ -21,7 +21,7 @@
 
   SPDX-License-Identifier: GPL-3.0-or-later
 
-  Purpose: HTML5 canvas signature capture view rendered by ViewTabletSignature2Action.
+  Purpose: HTML5 canvas signature capture view rendered by ViewTabletSignatureController.
   @since 2026-12-19
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>

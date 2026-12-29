@@ -222,7 +222,7 @@ async function workflow(s) {
   });
 
   await s.step('the E-Chart Medications panel shows each saved name encoded once, in its text and its tooltip', async () => {
-    // EctDisplayRx2Action builds the item; LeftNavBarDisplay.jsp encodes the tooltip itself, so a
+    // EctDisplayRxController builds the item; LeftNavBarDisplay.jsp encodes the tooltip itself, so a
     // second encoding in the action showed &#39; in place of the apostrophe.
     const chart = await s.chart();
     const names = cards.map(card => squash(card.name));
@@ -235,7 +235,7 @@ async function workflow(s) {
     for (const card of cards) {
       const item = links.find(link => squash(link.title).includes(squash(card.name)));
       h.assert(item, `The Medications panel has no item titled with "${card.name}"`);
-      // The visible label is the outline cropped to 45 characters (EctDisplayAction.CROP_LEN_TITLE), so
+      // The visible label is the outline cropped to 45 characters (EctDisplayController.CROP_LEN_TITLE), so
       // match a leading part of the name that still carries the apostrophe and the opening quote.
       const lead = squash(card.name).slice(0, 40);
       h.assert(squash(item.text).includes(lead), `The Medications item shows "${squash(item.text)}", not "${lead}…"`);

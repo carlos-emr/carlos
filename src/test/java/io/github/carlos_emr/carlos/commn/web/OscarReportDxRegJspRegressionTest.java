@@ -65,7 +65,7 @@ class OscarReportDxRegJspRegressionTest {
         String select = quickListSelect();
 
         assertThat(select)
-                .contains("items=\"${" + DxresearchReport2Action.REPORT_QUICK_LISTS + ".dxQuickListBeanVector}\"")
+                .contains("items=\"${" + DxresearchReportController.REPORT_QUICK_LISTS + ".dxQuickListBeanVector}\"")
                 .doesNotContain("allQuickLists");
     }
 

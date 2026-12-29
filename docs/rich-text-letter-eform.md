@@ -97,14 +97,14 @@ rather than configuration.
 
 | Endpoint | Class/File | Purpose |
 |----------|-----------|---------|
-| `eform/rtlPreventions` (+ `.do` alias) | `RtlPreventions2Action` | Returns OWASP-encoded prevention data (replaces SQL injection vulnerability) |
-| `eform/searchLetterAddressee` | `LetterAddresseeSearch2Action` | Finds consultants for the addressee box (`consultantSearch()`). Needs `_con` read; returns name, address and fax number only |
+| `eform/rtlPreventions` (+ `.do` alias) | `RtlPreventionsController` | Returns OWASP-encoded prevention data (replaces SQL injection vulnerability) |
+| `eform/searchLetterAddressee` | `LetterAddresseeSearchController` | Finds consultants for the addressee box (`consultantSearch()`). Needs `_con` read; returns name, address and fax number only |
 | `eform/efmformrtl_templates.jsp` | JSP | Returns `<option>` elements for the template dropdown |
 | `eform/attachEform.jsp` | JSP | Popup UI for attaching documents to the letter |
 | `eform/displayAttachedFiles.jsp` | JSP | AJAX endpoint returning attached file list HTML |
-| `eform/attachDoc.do` | `EFormAttachDocs2Action` | Handles attachment form submission |
-| `eform/displayImage.do` | `DisplayImage2Action` | Serves `editControl2.js` and other assets from the eForm images directory |
-| `eform/addEForm` | `AddEForm2Action` | Save; also the PDF/print workflows below |
+| `eform/attachDoc.do` | `EFormAttachDocsController` | Handles attachment form submission |
+| `eform/displayImage.do` | `DisplayImageController` | Serves `editControl2.js` and other assets from the eForm images directory |
+| `eform/addEForm` | `AddEFormController` | Save; also the PDF/print workflows below |
 
 ---
 
@@ -119,8 +119,8 @@ stands and only then saves (see the Print row below for when it asks first).
 | Control | Path |
 |---------|------|
 | Toolbar **Print** (`remotePrint()` in `eform_floating_toolbar.js`) | Clicks the form's hidden `PrintButton`, which calls `print()` on the **editor iframe** (so only the letter prints, not the sidebar), then decides the chart save (`printSaveDecision()`, issue #3901): a dirty letter (`needToConfirm` true), or any eForm that declares no `needToConfirm` at all, is saved through `remoteSave()` without asking; a letter the dirty flag reports as unedited asks once, after printing, whether to save a copy anyway (text: `eform.floatingToolbar.printSaveUneditedConfirm`, published as `data-print-save-unedited-confirm` on the toolbar fragment). OK saves; Cancel keeps the printout and skips the save. Before #3901 that case skipped the save silently. The eForm manager preview (demographic `-1`) has no chart, so Print there prints only and never offers or attempts a save. |
-| Toolbar **Download** (`remoteDownload()`) | Posts `saveAndDownloadEForm=true`; `AddEForm2Action` saves, renders the PDF, and hands it back base64-encoded on `efmshowform_data.jsp`, which triggers the browser download. |
-| Form **PDF** / **Submit & PDF** buttons (injected by `library/eforms/printControl.js`) | Post `print=true`. `AddEForm2Action` treats that flag as the legacy alias of `saveAndDownloadEForm=true`. Before 2026.09 these buttons were a plain Save with no PDF: `printControl.js` guarded its hidden inputs on a jQuery object's truthiness (never false), so the flag was never posted — and had it been, the action returned a `print` result that `struts-eform.xml` never mapped. `skipSave` is advisory only, but it still tells the two buttons apart: **Submit & PDF** is a submission, so the result page starts the download, shows the saved alert and then closes the window (the action sets `isSuccess_Autoclose`, exactly as a plain Submit does; if the completeness gate refuses the render first, the approval page carries the intent as a hidden `autoClose` input so the approved download still closes), while **PDF** leaves the window open. The eForm Generator and Visual Editor emit `printControl.js` into generated clinic eForms too, so the alias covers them as well. |
+| Toolbar **Download** (`remoteDownload()`) | Posts `saveAndDownloadEForm=true`; `AddEFormController` saves, renders the PDF, and hands it back base64-encoded on `efmshowform_data.jsp`, which triggers the browser download. |
+| Form **PDF** / **Submit & PDF** buttons (injected by `library/eforms/printControl.js`) | Post `print=true`. `AddEFormController` treats that flag as the legacy alias of `saveAndDownloadEForm=true`. Before 2026.09 these buttons were a plain Save with no PDF: `printControl.js` guarded its hidden inputs on a jQuery object's truthiness (never false), so the flag was never posted — and had it been, the action returned a `print` result that `struts-eform.xml` never mapped. `skipSave` is advisory only, but it still tells the two buttons apart: **Submit & PDF** is a submission, so the result page starts the download, shows the saved alert and then closes the window (the action sets `isSuccess_Autoclose`, exactly as a plain Submit does; if the completeness gate refuses the render first, the approval page carries the intent as a hidden `autoClose` input so the approved download still closes), while **PDF** leaves the window open. The eForm Generator and Visual Editor emit `printControl.js` into generated clinic eForms too, so the alias covers them as well. |
 
 ### Page margins in the generated PDF
 
@@ -158,7 +158,7 @@ Three related invariants were fixed at the same time:
 - `eform/rtlPreventions.do` is a compatibility alias of `eform/rtlPreventions` on
   the same page class, because the shipped form_html calls the `.do` spelling from the
   Preventions sidebar button (it rendered "Error loading preventions." without it).
-- `DisplayImage2Action` serves clinic-disk `*.rtl` templates and the editor help page with a
+- `DisplayImageController` serves clinic-disk `*.rtl` templates and the editor help page with a
   no-script Content Security Policy. The editor retains same-origin access to its frame for
   editing and printing. The [eForm library privilege guide](eform-library-privilege.md#5-browser-policies)
   records the policy and Chromium compatibility results.
@@ -166,8 +166,8 @@ Three related invariants were fixed at the same time:
   seeded before this change can still contain the old inline `onLoad` handler. The browser can
   log a policy refusal when the template opens, and editing still works.
 
-Regression coverage: `AddEForm2ActionPrintAliasUnitTest` (server alias, mapped results),
-`RichTextLetterPrintAssetRegressionTest` (browser assets), `DisplayImage2ActionUnitTest`
+Regression coverage: `AddEFormControllerPrintAliasUnitTest` (server alias, mapped results),
+`RichTextLetterPrintAssetRegressionTest` (browser assets), `DisplayImageControllerUnitTest`
 (template serving), `EFormJspMigrationRegressionTest` (the `.do` alias), and the live browser
 check `scripts/eform-rtl-print-pdf-playwright-checks.js`
 (`npm run test:eform-rtl-print-pdf-playwright`), which drives Preventions, Download, the form's
@@ -467,7 +467,7 @@ the form has been saved at least once.
 ### Source Files
 ```
 src/main/java/io/github/carlos_emr/carlos/eform/EFormAssetDeployer.java
-src/main/java/io/github/carlos_emr/carlos/eform/actions/RtlPreventions2Action.java
+src/main/java/io/github/carlos_emr/carlos/eform/actions/RtlPreventionsController.java
 src/main/webapp/WEB-INF/eform-assets/editControl2.js
 src/main/webapp/WEB-INF/eform-assets/blank.rtl
 src/main/webapp/WEB-INF/eform-assets/clinic_letter.rtl

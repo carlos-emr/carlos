@@ -11,7 +11,7 @@
  * The legacy editor (encounter/Index2.jsp) renders only with the CAISI module (caisi=on in
  * carlos.properties) and only for an IncomingEncounter request carrying casetoEncounter. Nothing in
  * the application links there; once open, the editor re-renders itself after each save through its
- * own casetoEncounter field. Its save (EctSaveEncounter2Action, /encounter/SaveEncounter2) used to
+ * own casetoEncounter field. Its save (EctSaveEncounterController, /encounter/SaveEncounter2) used to
  * take the patient, the entry metadata and the revision the editor was opened from out of the
  * login-wide EctSessionBean and the session's eChartID, which IncomingEncounter rewrites for
  * whichever chart was entered last in any window. With A's and B's editors open in one login,

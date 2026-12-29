@@ -128,7 +128,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
         void shouldOpenPage_whenBareGet() throws Exception {
             request.setMethod("GET");
 
-            assertThat(new ProviderPrivilege2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ProviderPrivilegeController().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -147,7 +147,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod(httpMethod);
             request.addParameter(param, value);
 
-            assertRefusedWith405(new ProviderPrivilege2Action().execute());
+            assertRefusedWith405(new ProviderPrivilegeController().execute());
         }
 
         @ParameterizedTest
@@ -159,7 +159,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             when(providerPrivilegeService.updatePrivilege(any(), any(), any(), any(), any(), any(), any()))
                     .thenReturn(new ProviderPrivilegeService.PrivilegeWriteResult("", false));
 
-            assertThat(new ProviderPrivilege2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ProviderPrivilegeController().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -170,7 +170,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
             request.setMethod("GET");
 
-            ProviderPrivilege2Action action = new ProviderPrivilege2Action();
+            ProviderPrivilegeController action = new ProviderPrivilegeController();
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin or _admin.userAdmin)");
@@ -189,7 +189,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.addParameter("keyword", "FAKE");
             request.addParameter("search", "Filter");
 
-            assertThat(new ProviderRole2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ProviderRoleController().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -212,7 +212,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod(httpMethod);
             request.addParameter(param, value);
 
-            assertRefusedWith405(new ProviderRole2Action().execute());
+            assertRefusedWith405(new ProviderRoleController().execute());
         }
 
         @ParameterizedTest
@@ -223,7 +223,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod("POST");
             request.addParameter(param, "Add");
 
-            ProviderRole2Action action = new ProviderRole2Action();
+            ProviderRoleController action = new ProviderRoleController();
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin or _admin.userAdmin with write privilege)");
@@ -248,7 +248,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
                 when(secuserroleDao.findById(10)).thenReturn(owned);
             }
 
-            assertThat(new ProviderRole2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ProviderRoleController().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -258,7 +258,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod("GET");
             request.addParameter("submit", "Add");
 
-            ProviderRole2Action action = new ProviderRole2Action();
+            ProviderRoleController action = new ProviderRoleController();
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class);
             assertThat(response.getStatus()).isEqualTo(200);

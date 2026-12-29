@@ -31,7 +31,7 @@
 
 <%--
     Closing page of the legacy encounter editor's Sign and Save / Verify and Sign
-    (EctSaveEncounter2Action). It refreshes the schedule that opened the chart when that save
+    (EctSaveEncounterController). It refreshes the schedule that opened the chart when that save
     changed a visit status, which the action reports as the refreshOpener request attribute. It
     used to decide from the login-wide EctSessionBean, which follows whichever chart was entered
     last in any window (issue #4673).

@@ -65,7 +65,7 @@ class CdsExportProfessionalContactMapperUnitTest {
         assertCarried(result, first, "role", "contactId"); assertCarried(result, second, "role", "contactId"); assertCarried(result, contact(10), "firstName", "lastName");
         assertThat(result.physicians()).extracting(CdsExportProfessionalContactMapper.Physician::role).containsExactly(CdsExportProfessionalContactMapper.Role.REFERRING); }
     @Test void shouldAcceptTheDefaultContactConsent_andCarryAnExplicitRefusal()throws Exception {
-        // D5: Contact2Action starts a new professional link at consentToContact TRUE and procontact.jsp lists "Consent" first.
+        // D5: ContactController starts a new professional link at consentToContact TRUE and procontact.jsp lists "Consent" first.
         assertThat(map(List.of(changed(association(1, 9, "Family Doctor"), "consentToContact", "1")), List.of(contact(9))).representable()).isTrue();
         // "No Consent" is ordinary: the physician is exported and the refusal is carried exactly.
         var refused = changed(association(1, 9, "Family Doctor"), "consentToContact", "0");

@@ -154,8 +154,8 @@
         "scripts/rx-save-failure-retry-playwright-checks.js",
         "scripts/rx-save-check.test.js",
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxCorrectionSaveRollbackIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java",
         "docs/prescription-api-failure-recovery.md"
       ],
@@ -180,7 +180,7 @@
       "area": "BCAR 2020 version saves",
       "sources": [
         "src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveTransactionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR20202ActionPatientAccessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020ControllerPatientAccessUnitTest.java"
       ],
       "implementation": "Run the existing header/ordinary/text/commit rollback matrix on the BC Flyway schema and extend preservation/authorization cases at actual batch boundaries.",
       "cases": "0/1/49/50/51/100+ fields; pages and global fields; unchecked/blank/long Unicode text; prior-version author and edit timestamps; missing/foreign source form; failures after both flush/clear boundaries; Save/Save and Exit navigate only after commit.",
@@ -330,7 +330,7 @@
       "sources": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachUnavailableConsultUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationAttachmentsNotIncludedUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPrintPacket2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPrintPacketControllerUnitTest.java"
       ],
       "implementation": "Add persisted attachment/permission interleavings under the consultation lock and real preview/print/fax packet assertions, using capture-only fax fixtures.",
       "cases": "Unavailable FORM/HRM rows retained on unrelated saves; deliberate visible removal works; new hidden/foreign attachment refused; regional restrictions; permissions change between picker and submit; missing reports; localized omission notice in every output; no hidden ID/title/type/count disclosure.",
@@ -352,8 +352,8 @@
         "scripts/document-queue-identity-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/QueueDaoUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/QueueDaoIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionDocQueueUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java"
       ],
       "implementation": "Keep existing installed trigger-based rollback proof; add genuine concurrent ID allocation and independent-connection checks for queue, security object and default property writes.",
       "cases": "Two insertions interleave, duplicate names, generated-ID absence, queue insert failure, security-object failure, default preference failure, retry after rollback and preserved prior default.",
@@ -500,7 +500,7 @@
         "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/SQLReporterCsvUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcCsvDownloadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java",
         "docs/testing/release-2026.08-main-release-browser-findings.json"
       ],
       "implementation": "Expand machine-readable contract fixtures and installed download checks, documenting intentional remittance/XLSX layout changes instead of silently accepting them as backward compatible.",
@@ -691,7 +691,7 @@
         "scripts/encoder-null-document-review-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/utility/EncoderBoundaryUnitTest.java"
       ],
-      "implementation": "Extend actor-object-patient matrices to every changed action/endpoint and add the explicitly missing forged additional-review identity replay against AddEditDocument2Action/AddEditHtml2Action. Run current known authorization/XSS failures as blocking findings.",
+      "implementation": "Extend actor-object-patient matrices to every changed action/endpoint and add the explicitly missing forged additional-review identity replay against AddEditDocumentController/AddEditHtmlController. Run current known authorization/XSS failures as blocking findings.",
       "cases": "Anonymous/restricted/authorized users; own/foreign/locked/merged patient; valid actor-specific CSRF token; GET/HEAD versus POST; over-posted provider/reviewer/record identity; hidden links versus direct request; exact denial status and zero unauthorized row/file/audit-success writes; stored XSS fragments and trusted delimiter partitions. Forged reviewerId and extraReviewerId must not change the signed-in actor or historical first-review attribution.",
       "acceptance": "Authorization is enforced server-side, denied actions produce no unauthorized state or hidden content, and finding 159 has a real failing-then-fixed regression instead of an untested assertion.",
       "requiredChecks": [
@@ -808,7 +808,7 @@
       "area": "Forms, eForms and secondary-operation truthfulness",
       "sources": [
         "scripts/forms-timed-autosave.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/email/action/EmailCompose2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/email/action/EmailComposeControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/EFormExportZipLimitsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/ImportZipInputStreamUnitTest.java",
         "docs/eform-zip-import-limits.md",
@@ -1184,7 +1184,7 @@
       "priority": "P0",
       "area": "Patient merge and refusal contracts",
       "sources": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/DemographicMergeRecord2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/DemographicMergeRecordControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicMergeServiceEndpointTest.java",
         "scripts/tickler-bulk-actions-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicMergeMariaDbIntegrationTest.java",
@@ -1769,7 +1769,7 @@
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "ConsultationListProjectionIntegrationTest": 17,
-        "AddEditDocument2ActionUnitTest": 40,
+        "AddEditDocumentControllerUnitTest": 40,
         "EbsTransportPolicyUnitTest": 13,
         "EbsEnvelopeUnitTest": 70,
         "EdtClientBuilderTransportUnitTest": 29,
@@ -14434,7 +14434,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -14450,7 +14450,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationCaptureMariaDbIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -14557,7 +14557,7 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -14574,7 +14574,7 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -14591,7 +14591,7 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -14608,7 +14608,7 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconcilerUnitTest.java"
       ],
       "checks": [
@@ -14626,7 +14626,7 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -14640,8 +14640,8 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
       "reason": "Patient archive tests write and parse CDS 4 XML, including dosage, strength, directions, quantity and separately authored notes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageFormatUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageFormatUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14654,7 +14654,7 @@
       "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14664,11 +14664,11 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsController.java": {
       "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14767,10 +14767,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveController.java": {
       "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveControllerUnitTest.java",
         "scripts/bpmh-form-playwright-checks.test.js"
       ],
       "checks": [
@@ -14786,7 +14786,7 @@
     "src/main/webapp/WEB-INF/classes/struts-form.xml": {
       "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveControllerUnitTest.java",
         "scripts/bpmh-form-playwright-checks.test.js"
       ],
       "checks": [
@@ -14802,7 +14802,7 @@
     "src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp": {
       "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveControllerUnitTest.java",
         "scripts/bpmh-form-playwright-checks.test.js"
       ],
       "checks": [
@@ -14879,7 +14879,7 @@
         "T05"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavoriteController.java": {
       "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
@@ -14893,7 +14893,7 @@
         "T05"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavoriteController.java": {
       "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
@@ -14907,7 +14907,7 @@
         "T05"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavorite2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavoriteController.java": {
       "reason": "Favourite action tests check both staging entry points, dose reconciliation and failures before the draft is changed.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java",
@@ -14921,10 +14921,10 @@
         "T05"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRxController.java": {
       "reason": "Renewal and patient-scoped write tests cover selecting a source, authorization and refusing an invalid draft.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribeControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java"
       ],
       "checks": [
@@ -14935,10 +14935,10 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribeController.java": {
       "reason": "Renewal and patient-scoped write tests cover selecting a source, authorization and refusing an invalid draft.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribeControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java"
       ],
       "checks": [
@@ -14949,11 +14949,11 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": {
       "reason": "Stash action tests exercise conflicting browser edits, sequence acknowledgements and preservation of the recorded order through persistence.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionWriteIsolationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerWriteIsolationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/RxPrescribeMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -14983,7 +14983,7 @@
       "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
       ],
       "checks": [
@@ -14997,7 +14997,7 @@
       "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilInstrucParserUnitTest.java"
       ],
@@ -15012,7 +15012,7 @@
       "reason": "Quantity and order-flow tests cover written and structured dispensing fields, one-sided bounds and preservation of historical text.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2ActionCardCorrectionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java"
       ],
       "checks": [
@@ -15027,7 +15027,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflictUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -15550,10 +15550,10 @@
         "T17"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportController.java": {
       "reason": "Read privilege refusal and SUCCESS/request/session result contracts.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -15610,7 +15610,7 @@
         "T10"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDecisionSupportAlerts2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDecisionSupportAlertsController.java": {
       "reason": "Parameterized real panel heading path pins the reviewed translation key before unrelated database population. Existing encounter tests cover privilege refusal.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPanelPrivilegeRegressionUnitTest.java"
@@ -15622,7 +15622,7 @@
         "T30"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurementsController.java": {
       "reason": "Parameterized real panel heading path pins the reviewed translation key before unrelated database population. Existing encounter tests cover privilege refusal.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPanelPrivilegeRegressionUnitTest.java"
@@ -15634,7 +15634,7 @@
         "T30"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDx2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDxController.java": {
       "reason": "Parameterized real panel heading path pins the reviewed translation key before unrelated database population. Existing encounter tests cover privilege refusal.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPanelPrivilegeRegressionUnitTest.java"
@@ -15646,7 +15646,7 @@
         "T30"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayIssues2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayIssuesController.java": {
       "reason": "Parameterized real panel heading path pins the reviewed translation key before unrelated database population. Existing encounter tests cover privilege refusal.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPanelPrivilegeRegressionUnitTest.java"
@@ -15658,7 +15658,7 @@
         "T30"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayResolvedIssues2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayResolvedIssuesController.java": {
       "reason": "Parameterized real panel heading path pins the reviewed translation key before unrelated database population. Existing encounter tests cover privilege refusal.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPanelPrivilegeRegressionUnitTest.java"
@@ -15905,7 +15905,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {
       "reason": "Match C12 refusals to current and legacy C02 transmissions. Check claim status, history, settled and missing claims, and rollback on archive failure.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12DaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
@@ -15921,7 +15921,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS23Dao.java": {
       "reason": "Reject renamed and concurrent S23 and S24 duplicates while preserving legitimate split summaries.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -16099,10 +16099,10 @@
         "T16"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileController.java": {
       "reason": "Check read-only archive access, rejection of generation by GET, provider scope, serialization and publication of a complete batch.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -16116,7 +16116,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportCoordinator.java": {
       "reason": "Check read-only archive access, rejection of generation by GET, provider scope, serialization and publication of a complete batch.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -16127,10 +16127,10 @@
         "T16"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SimulateTeleplanFile2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SimulateTeleplanFileController.java": {
       "reason": "Run preview through the same writer, check optional billing date bounds, rendering and preserved selections, and verify the database stays unchanged.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "scripts/billing-bc-simulation-encoding-playwright-checks.js"
       ],
@@ -16146,7 +16146,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp": {
       "reason": "Open the WorkSafeBC correction from preview and settle the invoice without adding whitespace or losing clinical notes, report type or estimate date.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
         "scripts/billing-bc-wcb-links-playwright-checks.js"
       ],
       "checks": [
@@ -16161,7 +16161,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp": {
       "reason": "Run preview through the same writer, check optional billing date bounds, rendering and preserved selections, and verify the database stays unchanged.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "scripts/billing-bc-simulation-encoding-playwright-checks.js"
       ],
@@ -16174,11 +16174,11 @@
         "T16"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingTeleplanGroupReport2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingTeleplanGroupReportController.java": {
       "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
       ],
       "checks": [
@@ -16194,7 +16194,7 @@
       "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
       ],
       "checks": [
@@ -16210,7 +16210,7 @@
       "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
       ],
       "checks": [
@@ -16236,7 +16236,7 @@
         "T16"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewGenSimulation2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewGenSimulationController.java": {
       "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
@@ -16407,11 +16407,11 @@
         "T16"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaController.java": {
       "reason": "Exercise remittance and refusal parsing, stored S04 dates and S23/S24 payees, split summaries, C12 replay and claim status updates for local and transferred payees. Check refusal ownership across payees and retries.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -16426,7 +16426,7 @@
       "reason": "Check both full and legacy record widths and preserve multiple S21 summaries for one payment and payee without duplicating replays.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -16438,7 +16438,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTA.jsp": {
       "reason": "Compile the upload page and verify it delegates to the billing-authorized importer before any remittance write.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java"
       ],
       "checks": [
@@ -16511,7 +16511,7 @@
       "reason": "Endpoint refusal tests and privacy regressions verify canonical operator messages, HTTP status, retained cause/stack diagnostics and removal of patient/SQL exception text.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportErrorsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java"
       ],
       "checks": [
@@ -16521,7 +16521,7 @@
         "T16"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java": {
       "reason": "Authorized revision reads and PDF first-byte disclosure require a patient-associated audit, with no clinical output after audit failure. Linked-group histories audit the authorized recipient. Remaining full lifecycle requirements are unchanged.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementNoteHistoryAccessUnitTest.java",
@@ -16790,7 +16790,7 @@
         "T40"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabDisplay2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabDisplayController.java": {
       "reason": "Authorize selected report reads, retain a warned read-only CML report when related source data cannot be parsed, and preserve strict mutation refusal.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/CmlCorrectedVersionUnitTest.java",
@@ -17463,7 +17463,7 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController.java": {
       "reason": "Each requested and resolved CPP section must be authorized for the patient before fetching chart notes. The action tests both combined permitted sections and denied sections.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewPatientIsolationUnitTest.java"
@@ -17542,10 +17542,10 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhubController.java": {
       "reason": "An incomplete document page must expose its warning and allow navigation to later valid inbox results in list and preview modes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhubControllerUnitTest.java",
         "scripts/inbox-failure-states-playwright-checks.js"
       ],
       "checks": [
@@ -17559,7 +17559,7 @@
     "src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubForm.jsp": {
       "reason": "An incomplete document page must expose its warning and allow navigation to later valid inbox results in list and preview modes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhubControllerUnitTest.java",
         "scripts/inbox-failure-states-playwright-checks.js"
       ],
       "checks": [
@@ -17611,7 +17611,7 @@
     "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
       "reason": "A date override uses the selected provider\u2019s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/RscheduleBeanUnitTest.java"
@@ -17624,10 +17624,10 @@
         "T09"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSave2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveController.java": {
       "reason": "Date overrides use the submitted provider\u2019s rule snapshot. Opening another provider\u2019s calendar cannot substitute its hours or reclaim its stale cache.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -17642,7 +17642,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCache.java": {
       "reason": "Date overrides use the submitted provider\u2019s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -18087,10 +18087,10 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroup2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroupController.java": {
       "reason": "The administrator or schedule administrator can read the group list. The restriction right on its own grants no access. Changes use the schedule group write actions.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroup2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroupControllerTest.java",
         "src/test/java/io/github/carlos_emr/carlos/admin/web/AdminGroupActionsTest.java",
         "scripts/my-groups-playwright-checks.js"
       ],
@@ -18106,7 +18106,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp": {
       "reason": "The installed group workflow creates two memberships, reads the administrative list and checks the second member is visible in single-site mode.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroup2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroupControllerTest.java",
         "scripts/my-groups-playwright-checks.js"
       ],
       "checks": [
@@ -18162,10 +18162,10 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/web/LogReport2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/LogReportController.java": {
       "reason": "Administrative audit report access remains privilege-gated. Its provider query applies the site restriction only with multisite enabled.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/LogReport2ActionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/LogReportControllerTest.java"
       ],
       "checks": [
         "java-all"
@@ -18175,11 +18175,11 @@
         "T29"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/web/UnLock2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/UnLockController.java": {
       "reason": "Username-keyed account unlocks work when site assignments are absent in single-site mode. Multisite scope still excludes accounts from other sites.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/UnLock2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/UnLock2ActionLockListIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/UnLockControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/UnLockControllerLockListIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -18313,7 +18313,7 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOhipSimulation2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOhipSimulationController.java": {
       "reason": "The OHIP simulation route retains the billing permission check and supplies the effective team and site restrictions to its preview.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingReportViewActionsAuthorizedUnitTest.java",
@@ -18654,10 +18654,10 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/Obec2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ObecController.java": {
       "reason": "Ontario eligibility checks retain the session-issued output identity so a legitimate nonbilling download is authorized in a shared directory.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/Obec2ActionMethodGuardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/ObecControllerMethodGuardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/util/OscarDownloadUnitTest.java"
       ],
       "checks": [
@@ -18744,7 +18744,7 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenGroupReport2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenGroupReportController.java": {
       "reason": "The second pass of a hybrid OHIP run must retain the first pass\u2019s failed providers alongside any new failure.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/ReportActionDependencyInjectionUnitTest.java"
@@ -19304,7 +19304,7 @@
         "T40"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewKeygenCreateKey2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewKeygenCreateKeyController.java": {
       "reason": "Pins Create Key refusing a GET/HEAD/PUT/DELETE that names a service (405, Allow: POST, nothing forwarded to the key-creating JSP) while a bare GET still opens the form and the admin write check still comes first (#6321).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/admin/gate/KeygenCreateKeyMethodUnitTest.java",
@@ -19392,7 +19392,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
       "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre\u2019s local balance. Check that adjusted WCB claims settle under the correction transaction with the same balance rules used for standalone payments.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
@@ -19409,7 +19409,7 @@
       "reason": "Pins #6134 server paging of BC tray/service-code associations: pages hold at most fifty rows, every association appears once across pages in id order, and the page total is exact.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTrayPagingIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssoc2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssocControllerUnitTest.java",
         "scripts/server-table-installed-playwright-checks.js"
       ],
       "checks": [
@@ -19421,10 +19421,10 @@
         "T10"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssoc2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssocController.java": {
       "reason": "Pins #6134: the association list view requests the first page by default without writing, a billing user without admin rights still gets the list, and the BC editor pages the tray list at fifty rows while keeping unsaved fee codes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssoc2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssocControllerUnitTest.java",
         "scripts/server-table-installed-playwright-checks.js",
         "scripts/billing-bc-associations-playwright-checks.js"
       ],
@@ -19831,7 +19831,7 @@
       "reason": "Pins the specialist directory page: filtered exact total, fifteen-row non-overlapping pages, clamped last page and bound SQL-syntax search values (#6134).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEdit2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20032,7 +20032,7 @@
       "reason": "Pins the UNCONFIRMED email outcome: an interrupted send is persisted as UNCONFIRMED without an error message, and the admin Resolve and copy/resend paths refuse an unconfirmed attempt (#6313).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/EmailManagerOutboxUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmailsControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20128,10 +20128,10 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEdit2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditController.java": {
       "reason": "Pins the paged Referral Doctors directory: 400 and NONE for an invalid tablePage before any query, searchByNo and searchBySpecialty routes, kept batch selection, numeric/overflow name fallbacks in advanced search.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEdit2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditControllerUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
       "checks": [
@@ -20142,10 +20142,10 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/ContactController.java": {
       "reason": "Pins the specialist contact edit: a stale or invalid edit is refused with 409/400 and keeps the association, type and submitted text, never merging; the installed editor round-trips addresses unchanged and refuses a stale full-field edit.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/Contact2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ContactControllerUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
       "checks": [
@@ -20156,11 +20156,11 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustomController.java": {
       "reason": "Pins refusal of customization writes for a missing or unknown flowsheet template (404, nothing persisted) while existing templates still save, update and hide.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustomTemplateUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2ActionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustomControllerTest.java"
       ],
       "checks": [
         "java-all"
@@ -20181,10 +20181,10 @@
         "T33"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/ExportResults2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/ExportResultsController.java": {
       "reason": "Pins the dashboard CSV export keeping the displayed provider and shared metric slice (not the template default or another window's provider), writing exact UTF-8 bytes and answering 403 when the manager refuses (#6293).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/dashboard/admin/ExportResults2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/dashboard/admin/ExportResultsControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/dashboard/display/SharedDashboardProviderContextUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/dashboard/display/DashboardTemplateProviderDefaultUnitTest.java",
         "scripts/dashboard-display-playwright-checks.js"
@@ -20198,7 +20198,7 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDashboard2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDashboardController.java": {
       "reason": "Pins the dashboard keeping the template's own provider default until a provider is explicitly selected, and returning from a shared drilldown keeping the selected provider without switch permission (#6293).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/dashboard/display/DashboardTemplateProviderDefaultUnitTest.java",
@@ -20215,7 +20215,7 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDrilldown2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDrilldownController.java": {
       "reason": "Pins the drilldown and shared-outcomes drilldown scoping rows and export form to the selected provider, refusing a missing/unknown provider or one the actor may not switch to before any query runs (#6293).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/dashboard/display/DashboardTemplateProviderDefaultUnitTest.java",
@@ -20260,7 +20260,7 @@
       "reason": "Pins #6255 web unmerge: every selected patient's active link, restriction, recycle row and strict audit commit or roll back together (including a failing second audit write), earlier unmerge history is untouched and the audit is attributed to the session provider; the web unmerge locks the selected patients in id order before it reads their current merge links, and refuses a selection in which a patient has no current link.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicWebUnmergeIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecord2ActionMergeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecordControllerMergeUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -20270,10 +20270,10 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordController.java": {
       "reason": "Pins that Add Record refuses an over-long alert, custom field or waiting-list note before any write, and checks the note only when a list is chosen.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordControllerTest.java"
       ],
       "checks": [
         "java-all"
@@ -20282,11 +20282,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportController.java": {
       "reason": "Pins #6185: the CDS 4.2 medication export writes Dosage 1 for a one-tablet dose in the patient XML. The formatter tests also verify plain decimal dosages without trailing zeros or exponents, with the leading zero retained for fractions.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageFormatUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageFormatUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20295,10 +20295,10 @@
         "T17"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecord2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecordController.java": {
       "reason": "Pins #6255: GET is refused with 405 before any write, the whole unmerge selection is locked in order and refused if any id is invalid, missing or not merged, and a failure rolls back every participant.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecord2ActionMergeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecordControllerMergeUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicWebUnmergeIntegrationTest.java"
       ],
       "checks": [
@@ -20310,11 +20310,11 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateController.java": {
       "reason": "Pins #6139/#6271 on Update Record: over-long alert, custom fields and waiting-list note are refused before any write (note only when a list is chosen), and an omitted custom select keeps its stored value while an explicit or empty selection is saved.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20328,7 +20328,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/DocumentReviewServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/documentManager/DocumentReviewAtomicAuditIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocumentControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20379,11 +20379,11 @@
         "T24"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocumentController.java": {
       "reason": "Pins the edit/review save contract: POST only, stale content or metadata refused with a visible conflict, atomic replacement-file publication and cleanup, and rollback-aware error mapping (#6135, #3027).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2ActionAtomicUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocumentControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocumentControllerAtomicUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentReviewPersistenceIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
@@ -20395,10 +20395,10 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtmlController.java": {
       "reason": "Pins the HTML-document/link action: POST only, session-actor attribution with posted reviewer fields discarded, saves through DocumentReviewService, and no request-bindable server file fields (#6135, #2212).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtmlControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/security/UploadActionBindingSecurityUnitTest.java"
       ],
@@ -20410,10 +20410,10 @@
         "T24"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageController.java": {
       "reason": "Pins the inbox failing visibly (HTTP 500, no partial category totals) when counts cannot be populated, and flagging a separate completeness notice when document rows were omitted (#6135).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java"
       ],
       "checks": [
@@ -20424,10 +20424,10 @@
         "T22"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreviewController.java": {
       "reason": "Pins the document preview returning its eForm render errors in the viewer's language with unchanged error codes, English by default (#6162).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMessageUnitTest.java"
       ],
       "checks": [
@@ -20438,10 +20438,10 @@
         "T30"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/RemoveUnavailableHrm2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/RemoveUnavailableHrmController.java": {
       "reason": "Pins that removing unavailable HRM attachments needs authorization and POST, answers 409/403/500 without a success body on refusal or transaction failure, and succeeds only after the service completes (#6135).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/RemoveUnavailableHrm2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/RemoveUnavailableHrmControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
       "checks": [
@@ -20452,7 +20452,7 @@
         "T11"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchCodeSearch2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/DxResearchCodeSearchController.java": {
       "reason": "Pins dxResearch code search refusing a caller without _dxresearch read with SecurityException before any search handler runs, while granted callers still get the payload (#6225).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/DxResearchSiblingAuthorizationUnitTest.java"
@@ -20464,7 +20464,7 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchLoadQuickListItems2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/DxResearchLoadQuickListItemsController.java": {
       "reason": "Pins the quick-list items route refusing a caller without _dxresearch read with SecurityException and no session writes, while granted callers still load the list (#6225).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/DxResearchSiblingAuthorizationUnitTest.java"
@@ -20489,10 +20489,10 @@
         "T24"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
-      "reason": "Pins AddEForm2Action reporting its operation-specific PDF failures and warnings in the page's language (#6162).",
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEFormController.java": {
+      "reason": "Pins AddEFormController reporting its operation-specific PDF failures and warnings in the page's language (#6162).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2ActionPdfWarningTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/actions/AddEFormControllerPdfWarningTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormSavedRenderResponseUnitTest.java"
       ],
       "checks": [
@@ -20503,11 +20503,11 @@
         "T30"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/eform/actions/HtmlEdit2Action.java": {
-      "reason": "Pins that HtmlEdit2Action exposes no Struts-bindable file setter, and keeps its POST-only/write-privilege boundary (#2212).",
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/HtmlEditController.java": {
+      "reason": "Pins that HtmlEditController exposes no Struts-bindable file setter, and keeps its POST-only/write-privilege boundary (#2212).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/security/UploadActionBindingSecurityUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/eform/actions/HtmlEdit2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/eform/actions/HtmlEditControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20517,7 +20517,7 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/eform/actions/ManageEForm2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/ManageEFormController.java": {
       "reason": "Pins the eForm import page showing a safe translated error, without server paths or forged log lines, when the uploaded ZIP cannot be read or fails with I/O errors.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/eform/actions/ManageEFormImportErrorsUnitTest.java"
@@ -20542,7 +20542,7 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUploadController.java": {
       "reason": "Pins eForm image upload replacing a file atomically without losing its permissions/attributes, refusing unwritable or non-preservable targets, and not being undone by an overlapping import rollback (#6290).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/eform/EFormImagePublicationOwnershipUnitTest.java",
@@ -20640,10 +20640,10 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/email/action/EmailCompose2Action.java": {
-      "reason": "Pins EmailCompose2Action deleting a failed compose window's prepared attachments (refused later type, missing privilege, staging failure) and restoring the draft, while keeping them when compose succeeds (#6130).",
+    "src/main/java/io/github/carlos_emr/carlos/email/action/EmailComposeController.java": {
+      "reason": "Pins EmailComposeController deleting a failed compose window's prepared attachments (refused later type, missing privilege, staging failure) and restoring the draft, while keeping them when compose succeeds (#6130).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/email/action/EmailCompose2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/action/EmailComposeControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20652,10 +20652,10 @@
         "T29"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/email/admin/ManageEmailsController.java": {
       "reason": "Pins Manage Emails answering Resolve with a resolvedLogId acknowledgement and refusing to resolve or copy an unconfirmed delivery, so the unconfirmed outcome is retained and explained (#6229, #6313).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmailsControllerUnitTest.java",
         "scripts/admin-email-config-playwright-checks.js",
         "scripts/manage-emails-resolve.test.js"
       ],
@@ -20726,7 +20726,7 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationHrmDetach2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationHrmDetachController.java": {
       "reason": "Pins the HRM detach endpoint refusing GET with 405, detaching the selected stored HRM links on an authorized POST (204) without losing the clinician's unsaved form draft, and being registered as a GET-rejecting mutator (#6134).",
       "tests": [
         "scripts/consultation-correctness-playwright-checks.js",
@@ -20782,7 +20782,7 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphAction22Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphController.java": {
       "reason": "Pins the measurement graph action answering 503/422/500 through the failure page, sending image headers only after a successful render, refusing raw lab sources without lab read, and drawing charts with reference ranges, daily replacement and medication rows correctly (#5853).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java",
@@ -20797,7 +20797,7 @@
         "T22"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMsg2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMsgController.java": {
       "reason": "Pins the encounter Messages popup URL keeping a provider display name intact (spaces, ampersands, non-ASCII) as one encoded userName query parameter (#6218).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMsgUrlUnitTest.java"
@@ -20810,7 +20810,7 @@
         "T29"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctSaveEncounter2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctSaveEncounterController.java": {
       "reason": "Pins every retired legacy encounter-editor save button answering 410 with the modern-chart message and touching no patient data, in the unit action tests and the two-patient browser check (#5897).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctSaveEncounterPatientIsolationUnitTest.java",
@@ -20826,10 +20826,10 @@
         "T22"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java": {
-      "reason": "Pins Fax2Action returning the incomplete-render approval message and the 'No fax was queued' preparation failure through EFormRenderMessage, without leaking renderer detail or queuing a fax (#6164). The third message (FAX_DOCUMENT_NOT_PREPARED) is covered only by the source-reading EFormRenderMessageUnitTest.",
+    "src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java": {
+      "reason": "Pins FaxController returning the incomplete-render approval message and the 'No fax was queued' preparation failure through EFormRenderMessage, without leaking renderer detail or queuing a fax (#6164). The third message (FAX_DOCUMENT_NOT_PREPARED) is covered only by the source-reading EFormRenderMessageUnitTest.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionIncompleteRenderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/FaxControllerIncompleteRenderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMessageUnitTest.java"
       ],
       "checks": [
@@ -20840,10 +20840,10 @@
         "T30"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFaxController.java": {
       "reason": "Pins Configure Fax clearing an account's polling backoff only after a successful save or a verified-and-persisted connection test, keeping a newer backoff from an in-flight probe, and reporting a failed reset in the save message (#6242).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFaxControllerUnitTest.java",
         "scripts/fax-config-state.test.js",
         "scripts/fax-configuration-save-playwright-checks.js"
       ],
@@ -20869,7 +20869,7 @@
         "T15"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmController.java": {
       "reason": "Pins the generic form action refusing every BCAR 2020 save, update, autosave and saveFormLetter submission with a failure result, no acknowledgement, audit or write (#6286). Verify separate Guide III and IV immunization notes through the locked append, exact reopen and rollback without changing the previous record.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020LegacySaveUnitTest.java",
@@ -20909,10 +20909,10 @@
         "T22"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUpload2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java": {
       "reason": "Pins the form XML/eForm archive import deleting its staged temp copy after success, refusal, exception and malformed archives, and keeping a successful import when cleanup fails (#6222).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUpload2ActionSecurityUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadControllerSecurityUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20967,7 +20967,7 @@
       "reason": "Pins resolve() returning the stored inboxDateSearchType, defaulting to serviceObservation for missing/null/empty and propagating DAO failures.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/inboxhub/InboxDateSearchServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21015,10 +21015,10 @@
         "T19"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/Update2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateController.java": {
       "reason": "Pins the MCEDT update queue: refusing a missing file, an unlisted resource or a lost resource list, replacing a repeated add, and after a send keeping refused/unmentioned updates queued while confirmed ones leave, with pending adds and retries surviving a concurrent or failed send.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/Update2ActionUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateControllerUploadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/security/UploadActionBindingSecurityUnitTest.java"
       ],
       "checks": [
@@ -21029,10 +21029,10 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java": {
       "reason": "Pins the MCEDT mailbox upload carrying every byte of a large outbox file, for single and multiple uploads, and failing rather than sending an empty upload when the file is missing.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2ActionOutboxReadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadControllerOutboxReadUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21054,10 +21054,10 @@
         "T33"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/ValidateSwipeCard2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/ValidateSwipeCardController.java": {
       "reason": "Pins swipe-card validation refusing GET/HEAD/PUT/DELETE/PATCH/OPTIONS and URL-carried (including percent-encoded) track data before any validation or disclosure, while a valid POST body still reaches the validator.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/mchcv/ValidateSwipeCard2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/mchcv/ValidateSwipeCardControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21185,7 +21185,7 @@
       "reason": "Pins email compose deleting the prepared temp attachments of a failed compose window (and of a type that fails part way), only inside the application temp tree, using the canonical checked path, and never touching stored documents.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/EmailComposeManagerDocumentAttachmentUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/email/action/EmailCompose2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/action/EmailComposeControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21199,7 +21199,7 @@
       "reason": "Pins the email outbox row being written as UNCONFIRMED with no error text before transport, and retained as such when the sender is interrupted before recording an outcome.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/EmailManagerOutboxUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmailsControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21263,10 +21263,10 @@
         "T18"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDF2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDFController.java": {
       "reason": "Pins Messenger attaching and previewing the patient's current chart notes and CPP as a chart print (privileges, 409 refusal, 413 byte caps against the other attached PDFs) and explaining a stale attachment selection (#6161, #6307).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDF2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDFControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachmentRefusalIntegrationTest.java",
         "scripts/messenger-pdf-attachments-server-render-playwright-checks.js"
       ],
@@ -21279,10 +21279,10 @@
         "T18"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessage2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageController.java": {
       "reason": "Pins Send and Archive archiving only the provider's own copy after a successful send, leaving the message in the inbox when the reply is refused, and showing every after-send failure (patient link, attachment cleanup, archive) including on a repeated submission (#6153).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessage2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageControllerTest.java",
         "scripts/messenger-send-archive.test.js",
         "scripts/messenger-reply-send-archive-playwright-checks.js"
       ],
@@ -21334,10 +21334,10 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPrevention2Action.java": {
-      "reason": "Pins an unchanged multiline dose edit persisting the original stored line endings through AddPrevention2Action, end to end in the browser (#6220).",
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionController.java": {
+      "reason": "Pins an unchanged multiline dose edit persisting the original stored line endings through AddPreventionController, end to end in the browser (#6220).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPrevention2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionControllerUnitTest.java",
         "scripts/prevention-dose-route-amendment-playwright-checks.js"
       ],
       "checks": [
@@ -21362,10 +21362,10 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyController.java": {
       "reason": "Pins the default document queue save creating the queue, its grantable _queue.<id> security object and the provider default under one lock with the persisted ID, refusing blank names and leaving the previous default on failure (#6243).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionDocQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueTransactionIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueServiceUnitTest.java"
       ],
@@ -21411,7 +21411,7 @@
       "reason": "Pins ClinicalReportManager answering null for an unknown or missing numerator/denominator id while still returning listed reports, so a stale Clinical Reports page no longer throws (#6180).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportManagerUnknownIdUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2ActionPostedValuesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerPostedValuesUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21420,10 +21420,10 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistory2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryController.java": {
       "reason": "Pins Clinical Reports history removal by report key, POST-only with 405 for GET/HEAD, idempotent repeats, last-report list drop, clear=yes and the append-versus-remove race (#6180).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistory2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
       "checks": [
@@ -21438,7 +21438,7 @@
       "reason": "Pins SQLDenominator logging an error with trace only for a real query failure and not for a configured report limit refusal, which the action logs once as a warning (#6236).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlJdbcUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21451,7 +21451,7 @@
       "reason": "Pins SQLNumerator logging an error with trace only for a real query failure and not for a configured report limit refusal, which the action logs once as a warning (#6236).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlJdbcUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21522,7 +21522,7 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/gate/ViewReportDaySheet2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ViewReportDaySheetController.java": {
       "reason": "Pins day-sheet acknowledgement requiring appointment write access while read-only previews, all-mode posts and filter posts need only the report read gate (#6294).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/gate/DaySheetAcknowledgementAuthorizationUnitTest.java"
@@ -21575,10 +21575,10 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFiles2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFilesController.java": {
       "reason": "Pins XLSX cells being restored to their raw text (no guard tab, still a string cell, not a formula) while CSV keeps its formula guard exactly and numeric detection keeps its legacy whitespace handling (#6250).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFiles2ActionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFilesControllerTest.java"
       ],
       "checks": [
         "java-all"
@@ -21587,7 +21587,7 @@
         "T17"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddGroup2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddGroupController.java": {
       "reason": "Pins Add Group returning the groups page with a validation message for blank, duplicate, oversized or control-character names, and still propagating unexpected failures (#6232).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java"
@@ -21599,7 +21599,7 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddToGroup2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddToGroupController.java": {
       "reason": "Pins adding templates to a group writing no membership when the group name is invalid or any selected id is malformed or not positive, and returning the validation message (#6232).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java"
@@ -21735,7 +21735,7 @@
       "reason": "Pins ServerTablePage: absent tablePage is page 0, 1-9 ASCII digits are read, anything else is rejected, publish() exposes page, context-path action, method and a copied parameter map.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/ServerTablePageUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEdit2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditControllerUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
       "checks": [
@@ -21765,7 +21765,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/SpecialistContactEditPersisterUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/Contact2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ContactControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -21802,7 +21802,7 @@
         "T21"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLAdd2WaitingList2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLAdd2WaitingListController.java": {
       "reason": "Pins #6141: a direct POST of a waiting-list note over the column limit is answered 400 with the limit message and writes nothing, while a note that fills the column is saved whole.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLWaitingListNoteLengthActionUnitTest.java"
@@ -21814,11 +21814,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLSetupDisplayWaitingList2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLSetupDisplayWaitingListController.java": {
       "reason": "Pins #6141/#6139: an over-long note on the waiting-list page is refused with 400 and no row changes, the page receives the message plus the typed note and date, and a note that fills the column saves whole.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLWaitingListNoteLengthActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLMutation2ActionsTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLMutationControllersTest.java"
       ],
       "checks": [
         "java-all"
@@ -21987,10 +21987,10 @@
       ]
     },
     "src/main/resources/MessageResources_mcedt.properties": {
-      "reason": "MCEDT update refusal and partial-send messages exist in the bundle with the three-argument partial placeholders Update2Action supplies",
+      "reason": "MCEDT update refusal and partial-send messages exist in the bundle with the three-argument partial placeholders UpdateController supplies",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/MessageResourcesMcedtBundleUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/Update2ActionUploadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateControllerUploadUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -22071,7 +22071,7 @@
     "src/main/webapp/WEB-INF/classes/struts-document.xml": {
       "reason": "Pins the new documentManager/removeUnavailableHrm route: the mapped action refuses GET/HEAD with 405 and unauthorised callers with 403, removes only through the service on POST, and in a packaged browser GET gives 405, a tokenless POST 403 and a confirmed POST detaches only the missing HRM relationship (#6135).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/RemoveUnavailableHrm2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/RemoveUnavailableHrmControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/mvc/PageRouteTableUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
         "scripts/consultation-unavailable-hrm-playwright-checks.js"
@@ -22317,7 +22317,7 @@
       "reason": "Pins Manage Emails cards for an UNCONFIRMED delivery showing the reconcile explanation and offering neither Resolve nor Copy, via the fragment the status search renders (#6313).",
       "tests": [
         "scripts/admin-email-config-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmailsControllerUnitTest.java"
       ],
       "checks": [
         "packaged-full",
@@ -22675,7 +22675,7 @@
       "reason": "Renders the professional contact editor after a refused stale specialist edit and shows the localized contact.specialist.editRefused alert (en, fr-CA), posts specialistEditVersion back, takes contactType from the action's attribute over an empty parameter and keeps the typed entries with a multi-line address in a textarea; an unknown, compound or empty stored province stays the only selected option while a new contact starts from the clinic region (#6134).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/web/ProfessionalContactEditorJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/Contact2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ContactControllerUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
       "checks": [
@@ -22694,7 +22694,7 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/MasterRecordEditPageJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/DemographicChartScriptletEncodingUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/DemographicCustomFieldSelectUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -22756,7 +22756,7 @@
       "reason": "Renders the swipe-card page and verifies #6224: Validate posts the card track in the request body, never the URL, and the parsed card is rendered; the Validate action requires _demographic read, refuses a non-POST request (405, Allow: POST) and a track in the query string or a malformed track (400) before validating, and gives the page the parsed card and the validator's verdict for a track posted in the body.",
       "tests": [
         "scripts/patient-swipe-card-search-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/integration/mchcv/ValidateSwipeCard2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/mchcv/ValidateSwipeCardControllerUnitTest.java"
       ],
       "checks": [
         "packaged-full",
@@ -22773,7 +22773,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/AddEditHtmlDocumentJspIntegrationTest.java",
         "scripts/document-html-reviewer.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtmlControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/documentManager/AddEditHtmlDocumentJspRegressionTest.java",
         "scripts/document-add-link-playwright-checks.js"
       ],
@@ -22810,7 +22810,7 @@
       "reason": "The Edit Document popup posts the content and metadata revisions DocumentReviewService.baseline read; when the stored source cannot be read it shows the localized sourceUnavailable alert and disables Reviewed and the replacement file input while metadata stays editable; after a refused save it echoes the posted revisions, attribute-encoded, without reading a new baseline; errors render as spans, not <font>; and its Reviewed handler submits only after validation, otherwise leaving review intent off.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/EditDocumentJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocumentControllerUnitTest.java",
         "scripts/document-reviewer.test.js",
         "scripts/document-review-attestation-playwright-checks.js",
         "scripts/document-edit-replace-file-playwright-checks.js"
@@ -23042,7 +23042,7 @@
         "src/test/java/io/github/carlos_emr/carlos/fax/EFormMissingContentJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMessageUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderCompletenessReportUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionIncompleteRenderUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/FaxControllerIncompleteRenderUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -23139,10 +23139,10 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/messenger/SentMessage.jsp": {
-      "reason": "The rendered Messenger sent page shows exactly the patient-link, attachment-cleanup or archive-failed warning (role=alert, bundle text in English and French) that MsgCreateMessage2Action reports, none when every after-send step succeeded or the flags are false, and keeps the recipient list HTML-encoded in the confirmation.",
+      "reason": "The rendered Messenger sent page shows exactly the patient-link, attachment-cleanup or archive-failed warning (role=alert, bundle text in English and French) that MsgCreateMessageController reports, none when every after-send step succeeded or the flags are false, and keeps the recipient list HTML-encoded in the confirmation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/SentMessageJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessage2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageControllerTest.java",
         "scripts/messenger-reply-send-archive-playwright-checks.js"
       ],
       "checks": [
@@ -23159,7 +23159,7 @@
       "reason": "Pins the Messenger Attach Patient chooser listing demographic, currentEncounter, encounter (only with a legacy record) and prescriptions by key, previewing and attaching the current-encounter chart print (#6161).",
       "tests": [
         "scripts/messenger-pdf-attachments-server-render-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDF2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDFControllerUnitTest.java"
       ],
       "checks": [
         "packaged-full",
@@ -23176,7 +23176,7 @@
       "reason": "The classic inbox index renders the documents-incomplete warning once, as a role=alert banner above the inbox in the page's language (English, French), when inboxDocumentsIncomplete is TRUE, and none when it is FALSE or absent. Rendered with the attribute set by the test: prepareForIndexPage, the only route to this page, never sets it.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/inbox/DmsInboxManageViewModelCleanRoomUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -23324,7 +23324,7 @@
       "tests": [
         "scripts/prevention-dose-route-amendment-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/prevention/PreventionDoseRedisplayUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPrevention2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionControllerUnitTest.java"
       ],
       "checks": [
         "packaged-full",
@@ -23420,7 +23420,7 @@
       "reason": "Packaged manual check renders the real default-document-queue picker and asserts a queue named with &amp; and <b> markup appears literally, then creates and refuses queues through the page (#6243, #6008).",
       "tests": [
         "scripts/provider-document-queue-security-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionDocQueueUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java"
       ],
       "checks": [
         "manual-provider-document-queue-security",
@@ -23437,8 +23437,8 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportsJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportsLinksJspRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2ActionPostedValuesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistory2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerPostedValuesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -23553,7 +23553,7 @@
       "reason": "Pins Inbox Hub preview mode surfacing the documents-incomplete notice when an unavailable document row is omitted, and still advancing to later valid documents (#6135).",
       "tests": [
         "scripts/inbox-failure-states-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhubControllerUnitTest.java"
       ],
       "checks": [
         "manual-inbox-failure-states",
@@ -23867,7 +23867,7 @@
     "src/main/java/io/github/carlos_emr/carlos/util/StringUtils.java": {
       "reason": "XML archive export respects dictionary limits counted in Unicode characters and preserves supplementary characters. Java tests parse the exported prescription.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42ActionDosageXmlUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportControllerDosageXmlUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/util/StringUtilsUnitTest.java"
       ],
       "checks": [
@@ -24137,11 +24137,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordController.java": {
       "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -24154,8 +24154,8 @@
     "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java": {
       "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -24165,11 +24165,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateController.java": {
       "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -24222,8 +24222,8 @@
       "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24238,9 +24238,9 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24253,9 +24253,9 @@
       "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24264,14 +24264,14 @@
         "T16"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbController.java": {
       "reason": "Verify the WCB correction preserves report data and fixed-width worker details while extracting billing phone digits.",
       "tests": [
         "scripts/billing-bc-wcb-links-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -24285,9 +24285,9 @@
       "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24311,11 +24311,11 @@
         "T16"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDoc2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDocController.java": {
       "reason": "Referral doctor entry and entity mapping checks cover validation and storage for the billing directory.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDoc2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDoc2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDocControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDocControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
       ],
       "checks": [
@@ -24326,12 +24326,12 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/OnAddEdit3rdAddr2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/OnAddEdit3rdAddrController.java": {
       "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24341,13 +24341,13 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBController.java": {
       "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24360,8 +24360,8 @@
       "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24371,12 +24371,12 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnThirdPartyAddressEdit2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnThirdPartyAddressEditController.java": {
       "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24491,8 +24491,8 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Billingreferral.java": {
       "reason": "Referral doctor entry and entity mapping checks cover validation and storage for the billing directory.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDoc2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDoc2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDocControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDocControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
       ],
       "checks": [
@@ -24533,7 +24533,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicArchive.java": {
       "reason": "The history reader distinguishes changed numbers from changed spelling. The field contract identifies historical contact data.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/Demographic2ActionAddressPhoneHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicControllerAddressPhoneHistoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java"
       ],
       "checks": [
@@ -24559,7 +24559,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExtArchive.java": {
       "reason": "The history reader distinguishes changed numbers from changed spelling. The field contract identifies historical contact data.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/Demographic2ActionAddressPhoneHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicControllerAddressPhoneHistoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java"
       ],
       "checks": [
@@ -24586,7 +24586,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/FaxJob.java": {
       "reason": "Fax queue and destination tests distinguish typed recipients from stored numbers before dispatch.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/FaxControllerQueueUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
       ],
@@ -24707,11 +24707,11 @@
         "T21"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManageController.java": {
       "reason": "Check the clinic editor through the registered phone writer and its form action. Exercise stale and matching clinic IDs through the full managed update.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManage2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManageControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -24721,10 +24721,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/commn/web/Demographic2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicController.java": {
       "reason": "History cases compare changes to the base or extension and ignore equivalent legacy spelling.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/Demographic2ActionAddressPhoneHistoryUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicControllerAddressPhoneHistoryUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24733,10 +24733,10 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceController.java": {
       "reason": "The demographic extension endpoint tests cover its write boundary for keyed contact data.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24746,7 +24746,7 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/commn/web/SearchDemographicAutoComplete2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/SearchDemographicAutoCompleteController.java": {
       "reason": "Patient lookup tests cover access filtering and searchable complete 310 service numbers.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/web/SearchDemographicPatientLockUnitTest.java",
@@ -24760,10 +24760,10 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/commn/web/SitesManage2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/SitesManageController.java": {
       "reason": "Check phone handling on site administration writes and site persistence.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitesManage2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitesManageControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/SiteDaoIntegrationTest.java"
       ],
       "checks": [
@@ -25232,12 +25232,12 @@
         "T10"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddController.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordControllerSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
       ],
       "checks": [
@@ -25248,12 +25248,12 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditController.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordControllerSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
       ],
       "checks": [
@@ -25267,9 +25267,9 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditVersion.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordControllerSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
       ],
       "checks": [
@@ -25283,9 +25283,9 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhoneForm.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordControllerSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
       ],
       "checks": [
@@ -25299,9 +25299,9 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordControllerSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
       ],
       "checks": [
@@ -25312,10 +25312,10 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddInstitution2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddInstitutionController.java": {
       "reason": "Directory creation tests exercise the consultation institution contact writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitution2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitutionControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
       ],
       "checks": [
@@ -25325,10 +25325,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialist2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialistController.java": {
       "reason": "Check specialist contact form validation and its registered writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWrites2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWritesControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -25341,8 +25341,8 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFaxForm.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25356,8 +25356,8 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25368,11 +25368,11 @@
         "T15"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestController.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25386,8 +25386,8 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtil.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25398,7 +25398,7 @@
         "T15"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContacts2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContactsController.java": {
       "reason": "Exercise the chart contact panel and verify that its heading and tooltip preserve a ten-digit extension.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContactsPhoneUnitTest.java",
@@ -25424,10 +25424,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxesController.java": {
       "reason": "Check fax account administration and handling of the submitted number.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxesControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -25439,7 +25439,7 @@
     "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxCoverForm.java": {
       "reason": "Fax queue and destination tests distinguish typed recipients from stored numbers before dispatch.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/FaxControllerQueueUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
       ],
@@ -25453,7 +25453,7 @@
     "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxRecipient.java": {
       "reason": "Fax queue and destination tests distinguish typed recipients from stored numbers before dispatch.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/FaxControllerQueueUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
       ],
@@ -25484,7 +25484,7 @@
     "src/main/java/io/github/carlos_emr/carlos/fax/dto/FaxJobParams.java": {
       "reason": "Fax queue and destination tests distinguish typed recipients from stored numbers before dispatch.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/action/Fax2ActionQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/action/FaxControllerQueueUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java"
       ],
@@ -25571,7 +25571,7 @@
       "reason": "Require explicit SRFax selection and reserve retired lines even if another account shares a line.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFaxControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java"
       ],
       "checks": [
@@ -25585,7 +25585,7 @@
       "reason": "Require explicit SRFax selection and reserve retired lines even if another account shares a line.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFaxControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java"
       ],
       "checks": [
@@ -25651,7 +25651,7 @@
       "reason": "Verify that only the SRFax client is available and that legacy accounts are refused.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFaxControllerUnitTest.java",
         "scripts/consultation-fax-account-transport-playwright-checks.js"
       ],
       "checks": [
@@ -25666,7 +25666,7 @@
       "reason": "Verify that only the SRFax client is available and that legacy accounts are refused.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFaxControllerUnitTest.java",
         "scripts/consultation-fax-account-transport-playwright-checks.js"
       ],
       "checks": [
@@ -26052,7 +26052,7 @@
     "src/main/java/io/github/carlos_emr/carlos/managers/ProviderManager2.java": {
       "reason": "Check provider contact preference submission and contact property persistence. Concurrent duplicate-setting edits require additional manager-level verification.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/model/PropertyPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOIntegrationTest.java"
       ],
@@ -26112,7 +26112,7 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
@@ -26129,7 +26129,7 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
@@ -26309,7 +26309,7 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
@@ -26785,10 +26785,10 @@
         "T21"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewController.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -26805,7 +26805,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -26822,7 +26822,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModel.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -26839,7 +26839,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssembler.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -26856,7 +26856,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/review/package-info.java": {
       "reason": "Review action checks exercise the authorized view and the native DAO cases exercise review data extraction.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDaoMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
@@ -26883,10 +26883,10 @@
         "T05"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacyController.java": {
       "reason": "Check the pharmacy management action and its contact validation call.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacyControllerTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -26901,7 +26901,7 @@
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -26916,7 +26916,7 @@
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -26927,10 +26927,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceController.java": {
       "reason": "Check the user preference save route and confirm it delegates contact validation through the inventoried writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreference2ActionPasswordPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceControllerPasswordPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -26943,7 +26943,7 @@
     "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java": {
       "reason": "Provider fax submission exercises the checked update route and its writer registration.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -26953,10 +26953,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumController.java": {
       "reason": "Provider fax submission exercises the checked update route and its writer registration.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -26966,10 +26966,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNum2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumController.java": {
       "reason": "Provider telephone submission exercises the contact editor validation route.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27085,7 +27085,7 @@
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicExtConverter.java": {
       "reason": "Check keyed cell reads and writes and preservation of non-contact keys. A dedicated XML response fixture for the extension converter remains separate.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/model/DemographicExtPhoneUnitTest.java"
       ],
@@ -27359,7 +27359,7 @@
     "src/main/webapp/WEB-INF/classes/struts-admin.xml": {
       "reason": "Exercise review page authorization, chart permission boundaries and POST requirements for state changes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
       "checks": [
@@ -27484,7 +27484,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/clinicAdmin.jsp": {
       "reason": "Check the clinic controls and contact validation on save.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManage2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManageControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27499,7 +27499,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp": {
       "reason": "Verify the configured fax controls and the management action.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxesControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27514,7 +27514,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/phoneReview.jsp": {
       "reason": "Check authorization and the template view model for the administrator phone review page. JSP compilation checks the template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
       "checks": [
@@ -27529,8 +27529,8 @@
     "src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp": {
       "reason": "Check provider editor contact markers and both registration writer paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -27546,8 +27546,8 @@
     "src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp": {
       "reason": "Check provider editor contact markers and both registration writer paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -27563,8 +27563,8 @@
     "src/main/webapp/WEB-INF/jsp/admin/providerupdate.jsp": {
       "reason": "Check provider editor contact markers and both registration writer paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -27580,8 +27580,8 @@
     "src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp": {
       "reason": "Check provider editor contact markers and both registration writer paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -27597,7 +27597,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/sitesAdminDetail.jsp": {
       "reason": "Check site administration contact controls and the corresponding action.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitesManage2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitesManageControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27612,7 +27612,7 @@
     "src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf": {
       "reason": "Check the administrator access required by the review page linked from the administration menu. Menu navigation still requires browser verification.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReview2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewViewModelAssemblerUnitTest.java"
       ],
       "checks": [
@@ -27627,7 +27627,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp": {
       "reason": "Check the billing referral editor controls and the checked write action.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDoc2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDocControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27643,8 +27643,8 @@
       "reason": "Both billing address editors share contact validation. Check the JSP wiring and both provincial submission paths.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ThirdPartyAddressEditJspRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -27659,8 +27659,8 @@
       "reason": "Both billing address editors share contact validation. Check the JSP wiring and both provincial submission paths.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ThirdPartyAddressEditJspRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEdit2ActionPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEdit2ActionPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -27689,8 +27689,8 @@
     "src/main/webapp/WEB-INF/jsp/demographic/add-form-personal.jsp": {
       "reason": "Verify the add-patient controls and the registration submission path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordControllerSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27705,8 +27705,8 @@
     "src/main/webapp/WEB-INF/jsp/demographic/add.jsp": {
       "reason": "Verify the add-patient controls and the registration submission path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordControllerSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27721,7 +27721,7 @@
     "src/main/webapp/WEB-INF/jsp/demographic/addEditContact.jsp": {
       "reason": "Verify personal contact fields and the checked contact submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/Contact2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ContactControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27859,7 +27859,7 @@
     "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp": {
       "reason": "Check institution contact declarations and the consultation configuration writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitution2ActionPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitutionControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27874,7 +27874,7 @@
     "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp": {
       "reason": "Check specialist editor contact declarations and the configuration save path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWrites2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWritesControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27933,7 +27933,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp": {
       "reason": "Verify the preference fax control declaration and the preference writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreference2ActionPasswordPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceControllerPasswordPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27948,7 +27948,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/providerFax.jsp": {
       "reason": "Check provider fax form markers and server-side postback.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27963,7 +27963,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/providerPhone.jsp": {
       "reason": "Check provider phone form markers and server-side postback.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNum2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28010,7 +28010,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp": {
       "reason": "Check override controls and appointment card contact selection.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2ActionAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContactUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -28026,7 +28026,7 @@
     "src/main/webapp/WEB-INF/jsp/rx/ManagePharmacy2.jsp": {
       "reason": "Check the pharmacy contact controls and the pharmacy management submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacyControllerTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28307,7 +28307,7 @@
       "reason": "The printed pages of BC-AR 2020 moved to its carlos-forms package and this file was removed. The pages must not return, and Print must say that they are not installed.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR20202ActionPatientAccessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020ControllerPatientAccessUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28459,7 +28459,7 @@
         "T40"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmForm2Action.java": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormController.java": {
       "reason": "Verify that a Vascular Tracker save responds only after the form and its selected measurements commit. Check stale and refused requests, rollback, and ordinary submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FrmVtSaveIntegrityIntegrationTest.java"
@@ -28998,7 +28998,7 @@
       "reason": "Refuses legacy Rourke saves with HTTP 503 storage advice when required tables are unavailable.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionPostGuardUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmControllerPostGuardUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -29011,7 +29011,7 @@
       "reason": "Maps legacy form save refusals to fixed HTTP statuses and headers without logging PHI.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionPostGuardUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmControllerPostGuardUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -29089,7 +29089,7 @@
       "reason": "The printed pages of BC-AR 2020 moved to its carlos-forms package and this file was removed. The pages must not return, and Print must say that they are not installed.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR20202ActionPatientAccessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020ControllerPatientAccessUnitTest.java"
       ],
       "checks": [
         "java-all"

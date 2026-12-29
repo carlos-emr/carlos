@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The agreement is written unencoded because it is markup. Administration can publish it,
  * and the login page shows it before sign-in, so writing the raw file text there would let an
  * {@code _admin} account run script on the login page. The sanitizer itself is covered by
- * {@code UploadLoginText2ActionUnitTest}; this pins the pages to it.</p>
+ * {@code UploadLoginTextControllerUnitTest}; this pins the pages to it.</p>
  *
  * @since 2026-10-22
  */

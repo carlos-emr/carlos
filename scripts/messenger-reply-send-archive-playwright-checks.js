@@ -7,7 +7,7 @@
  *
  * WHY THIS CHECK EXISTS. Send and Archive does two things from one click on the compose page (CreateMessage.jsp
  * sendAndArchive): it submits the reply once with archiveAfterSend=1 and the server-supplied original message ID, and
- * the server archives that message only after the reply is sent (MsgCreateMessage2Action, #6042). The page used to
+ * the server archives that message only after the reply is sent (MsgCreateMessageController, #6042). The page used to
  * archive it first with a background POST to messenger/DisplayMessages, so a refused reply left the message archived
  * with no reply, and a clinician who closed the window found it in the archive unanswered.
  *

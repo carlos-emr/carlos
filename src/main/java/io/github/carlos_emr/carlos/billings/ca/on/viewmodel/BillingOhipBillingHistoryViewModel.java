@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipBillingHistoryViewModelAssembler#assemble}
  * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOB2View2Action})
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOB2ViewController})
  * and exposed to the JSP as request attribute {@code ob2Model}.</p>
  *
  * <p>Eliminates the 6 inline {@code SpringUtils.getBean} lookups the JSP

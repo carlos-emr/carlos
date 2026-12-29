@@ -37,7 +37,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  * URL normalization and stored-HTML generation for Document Manager "Add Link" documents.
  *
  * <p>An Add Link document is stored as a small HTML page in {@code document.docxml} and served
- * back through {@code ManageDocument2Action} as stored HTML. The URL the user typed therefore ends
+ * back through {@code ManageDocumentController} as stored HTML. The URL the user typed therefore ends
  * up inside markup that the browser executes, so it must be restricted to web schemes and encoded
  * for the context it lands in.</p>
  *

@@ -32,7 +32,7 @@
  * coverage:
  *
  *   1. Reprinting a historical script must not write a second prescription and
- *      must not re-sign the one being reprinted. RxViewScript2Action used to
+ *      must not re-sign the one being reprinted. RxViewScriptController used to
  *      infer "already persisted" from a uniform script_no on the session stash
  *      and would call saveScript again (a duplicate prescription and duplicate
  *      drugs rows), or stamp whatever script number the stash happened to

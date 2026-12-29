@@ -33,7 +33,7 @@
 
     The original scriptlet-heavy page exceeded the JVM 65,535-byte method-code
     limit when JSPC generated its _jspService method. The page implementation now
-    lives behind DemographicEdit2Action and the split /WEB-INF/jsp/demographic/edit*.jsp
+    lives behind DemographicEditController and the split /WEB-INF/jsp/demographic/edit*.jsp
     fragments, so this legacy target stays tiny for JSP precompilation while
     preserving request parameters for older results that still resolve here.
 

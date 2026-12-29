@@ -30,7 +30,7 @@
 --%>
 <%-- Modifications by CARLOS Contributors, 2026. --%>
 <%-- add.jsp - Add Patient Demographic Form (Master Page)
-    Served by DemographicAdd2Action. Split into fragments to avoid JVM VerifyError.
+    Served by DemographicAddController. Split into fragments to avoid JVM VerifyError.
     @since 2026-04-04
 --%>
 <%@ page import="java.util.*" %>
@@ -72,7 +72,7 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
-<%-- Retrieve variables from request attributes (set by DemographicAdd2Action) --%>
+<%-- Retrieve variables from request attributes (set by DemographicAddController) --%>
 <%
     String curUser_no = (String) request.getAttribute("curUser_no");
     CarlosProperties oscarProps = (CarlosProperties) request.getAttribute("oscarProps");

@@ -5,7 +5,7 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -48,11 +48,11 @@ class EFormImageUploadFilesystemIntegrationTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),new LoggedInInfo());
         var security=mock(SecurityInfoManager.class);registerMock(SecurityInfoManager.class,security);
         when(security.hasPrivilege(any(),eq("_admin.eform"),eq("w"),isNull())).thenReturn(true);
-        try(var servlet=mockStatic(CurrentRequest.class);var folders=mockStatic(ImageUpload2Action.class)) {
+        try(var servlet=mockStatic(CurrentRequest.class);var folders=mockStatic(ImageUploadController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            folders.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
-            var action=new ImageUpload2Action();action.setImage(upload.toFile());action.setImageFileName("owned.png");
+            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            var action=new ImageUploadController();action.setImage(upload.toFile());action.setImageFileName("owned.png");
             assertEquals(allowed?"success":"error",action.execute());
             assertEquals(allowed?"uploaded":null,request.getAttribute("status"));
             assertEquals(!allowed,!action.getActionErrors().isEmpty());

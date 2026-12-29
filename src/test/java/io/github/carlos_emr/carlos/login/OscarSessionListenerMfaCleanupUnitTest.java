@@ -73,21 +73,21 @@ class OscarSessionListenerMfaCleanupUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should clear Fax2Action's per-session claimed-fax-file-paths lock when session is destroyed")
-    void shouldClearFax2ActionSessionLock_whenSessionIsDestroyed() {
+    @DisplayName("should clear FaxController's per-session claimed-fax-file-paths lock when session is destroyed")
+    void shouldClearFaxControllerSessionLock_whenSessionIsDestroyed() {
         MockHttpSession session = new MockHttpSession();
         // Populate the per-session lock registry the same way a real fax preview/queue request
         // would.
-        io.github.carlos_emr.carlos.fax.action.Fax2Action.registerClaimedFaxFilePathsLockForTest(session.getId());
+        io.github.carlos_emr.carlos.fax.action.FaxController.registerClaimedFaxFilePathsLockForTest(session.getId());
         try {
             new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
 
             // Cleared, not left to accumulate for the life of the JVM once the session that owned
             // it is gone.
-            assertThat(io.github.carlos_emr.carlos.fax.action.Fax2Action
+            assertThat(io.github.carlos_emr.carlos.fax.action.FaxController
                     .hasClaimedFaxFilePathsLockForTest(session.getId())).isFalse();
         } finally {
-            io.github.carlos_emr.carlos.fax.action.Fax2Action.clearClaimedFaxFilePathsLockForSession(session.getId());
+            io.github.carlos_emr.carlos.fax.action.FaxController.clearClaimedFaxFilePathsLockForSession(session.getId());
         }
     }
 

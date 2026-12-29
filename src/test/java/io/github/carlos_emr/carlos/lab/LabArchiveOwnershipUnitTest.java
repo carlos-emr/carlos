@@ -65,7 +65,7 @@ class LabArchiveOwnershipUnitTest {
             paths.when(() -> PathValidationUtils.validatePath(anyString(), any(File.class))).thenReturn(existing.toFile());
             files.when(() -> Files.newOutputStream(existing, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE))
                     .thenThrow(new AccessDeniedException("synthetic open failure"));
-            Class<?> action = Class.forName("io.github.carlos_emr.carlos.lab.ca." + packageName + ".LabUpload2Action");
+            Class<?> action = Class.forName("io.github.carlos_emr.carlos.lab.ca." + packageName + ".LabUploadController");
             Object result = ReflectionTestUtils.invokeMethod(action, "saveFile", new ByteArrayInputStream(new byte[]{1}), "synthetic.hl7");
             assertThat(result).isNull();
             files.verify(() -> Files.deleteIfExists(any(Path.class)), never());

@@ -162,7 +162,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
 
         attemptId = persistStagedSignIn(clinician);
         cliniciansSession.setAttribute(OneIdAuthorizationFlowService.SESSION_STAGED_LINK_ATTEMPT_ID, attemptId);
-        cliniciansSession.setAttribute(OneIdLinkStart2Action.SESSION_LOCAL_REAUTH_AT, NOW.minusSeconds(60));
+        cliniciansSession.setAttribute(OneIdLinkStartController.SESSION_LOCAL_REAUTH_AT, NOW.minusSeconds(60));
     }
 
     @Test
@@ -413,7 +413,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.grantOnly("_oneid.use", "w");
             page.request.setSession(cliniciansSession);
             page.request.setParameter(FormSubmissionGuard.PARAMETER, token);
-            OneIdLinkConfirm2Action action = confirmAction(page);
+            OneIdLinkConfirmController action = confirmAction(page);
             action.setDecision("confirm");
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(page.response.getStatus()).isEqualTo(303);
@@ -421,8 +421,8 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
         }
     }
 
-    private OneIdLinkConfirm2Action confirmAction(OneIdActionScenario page) {
-        return new OneIdLinkConfirm2Action(
+    private OneIdLinkConfirmController confirmAction(OneIdActionScenario page) {
+        return new OneIdLinkConfirmController(
                 page.securityInfoManager, OneIdActionScenario.ontario(), loader, flowService, linkService,
                 auditService);
     }
@@ -457,7 +457,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
         try {
             page.signInAs(user);
             page.grantOnly("_admin.oneid.recovery", "w");
-            assertThat(new OneIdAdminRecovery2Action(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
+            assertThat(new OneIdAdminRecoveryController(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
                     linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService,
                     new OneIdAccountNameResolver(securityDao, providerDao))
                     .execute()).isEqualTo(PageSupport.SUCCESS);

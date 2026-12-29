@@ -45,7 +45,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         try (var servlet = mockStatic(CurrentRequest.class);
              var factory = mockStatic(Factory.class)) {
             var first = new EctDisplayLabAction2();
-            var second = new EctDisplayLabAction22Action();
+            var second = new EctDisplayLabController();
             assertThat(first.getServiceDate(null, null)).isNull();
             assertThat(second.getServiceDate(null, null)).isNull();
             var snapshot = mock(Factory.MappingSnapshot.class);
@@ -184,7 +184,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         lab.segmentID = "42";
         try (var factory = mockStatic(Factory.class)) {
             assertThat(new EctDisplayLabAction2.ServiceDateLoader(lab).determineResultDate(null)).isNull();
-            assertThat(new EctDisplayLabAction22Action.ServiceDateLoader(lab).determineResultDate(null)).isNull();
+            assertThat(new EctDisplayLabController.ServiceDateLoader(lab).determineResultDate(null)).isNull();
             factory.verifyNoInteractions();
         }
     }
@@ -198,7 +198,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         try (var factory = mockStatic(Factory.class)) {
             factory.when(() -> Factory.getHandler("42")).thenReturn(handler);
             assertThat(new EctDisplayLabAction2.ServiceDateLoader(lab).determineResultDate(null)).isNotNull();
-            assertThat(new EctDisplayLabAction22Action.ServiceDateLoader(lab).determineResultDate(null)).isNotNull();
+            assertThat(new EctDisplayLabController.ServiceDateLoader(lab).determineResultDate(null)).isNotNull();
             factory.verify(() -> Factory.getHandler("42"), times(2));
         }
     }

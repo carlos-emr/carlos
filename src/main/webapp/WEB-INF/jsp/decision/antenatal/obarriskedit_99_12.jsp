@@ -39,9 +39,9 @@
       configuration rather than per-patient data.
 
     Flow:
-      GET  -> decision/antenatal/obarriskedit_99_12 (ViewDecision2Action, _form r)
+      GET  -> decision/antenatal/obarriskedit_99_12 (ViewDecisionController, _form r)
       POST -> decision/antenatal/SaveAntenatalRiskConfig
-              (SaveAntenatalRiskConfig2Action, _form w plus _admin w or _admin.misc w)
+              (SaveAntenatalRiskConfigController, _form w plus _admin w or _admin.misc w)
       Persistence lives entirely in that action; this page performs no writes.
 
     Request attributes (set by the save action on its "input" result):

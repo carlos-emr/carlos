@@ -23,10 +23,10 @@
 <%--
     dbUpdateINRbilling.jsp (WEB-INF view)
 
-    View fragment for InrBillingRecordUpdate2Action.
+    View fragment for InrBillingRecordUpdateController.
     Renders success/failure confirmation and closes the popup.
 
-    Request Attributes (set by InrBillingRecordUpdate2Action):
+    Request Attributes (set by InrBillingRecordUpdateController):
     - errorCode (String): validation error messages (empty = no error)
     - inraction (String): the action performed ("update" or "delete")
     - billinginr_no (String): the billing record number

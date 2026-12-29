@@ -28,7 +28,7 @@
 
 --%>
 <%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelect2Action.Member" %>
+<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelectController.Member" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

@@ -27,7 +27,7 @@
 --%>
 <%--
     billingCannotDelete.jsp (view) - Ontario billing cannot-delete response.
-    Rendered by BillingDeleteWithoutNo2Action and BillingDeleteNoAppt2Action when
+    Rendered by BillingDeleteWithoutNoController and BillingDeleteNoApptController when
     the billing record has already been submitted to the insurer.
     @since 2026
 --%>

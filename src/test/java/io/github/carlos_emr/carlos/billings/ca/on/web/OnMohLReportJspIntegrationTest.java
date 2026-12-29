@@ -215,7 +215,7 @@ class OnMohLReportJspIntegrationTest {
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
-            assertThat(new OnMohLReport2Action(security, validator, new OnMohLReportViewModelAssembler(validator)).execute())
+            assertThat(new OnMohLReportController(security, validator, new OnMohLReportViewModelAssembler(validator)).execute())
                     .isEqualTo(PageSupport.SUCCESS);
         }
         List<String> attributes = Collections.list(request.getAttributeNames());

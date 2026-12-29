@@ -799,7 +799,7 @@
                     <%-- Startup lot lookup runs before CSRFGuard's asynchronous form injection. --%>
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <%-- One rendering saves once (issue #4410): a double click or slow-response re-click
-                         repeats this token and AddPrevention2Action answers the repeat from the first save. --%>
+                         repeats this token and AddPreventionController answers the repeat from the first save. --%>
                     <input type="hidden" name="<%= PreventionSubmissionGuard.PARAMETER %>" value="<carlos:encode value='<%= PreventionSubmissionGuard.issue(session, demographic_no, id) %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="prevention" value="<carlos:encode value='<%= prevention != null ? prevention : "" %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographic_no != null ? demographic_no : "" %>' context="htmlAttribute"/>"/>
@@ -1643,7 +1643,7 @@
                         Consent ispaConsent = consentDao.findByDemographicAndConsentType(Integer.parseInt(demographic_no), "dhir_ispa_consent");
                         Consent nonIspaConsent = consentDao.findByDemographicAndConsentType(Integer.parseInt(demographic_no), "dhir_non_ispa_consent");
 
-                        // Match AddPrevention2Action's consent check for the selected vaccine.
+                        // Match AddPreventionController's consent check for the selected vaccine.
                         CVCImmunization selectedVaccine = StringUtils.isBlank(snomedId) ? null
                                 : cvcImmunizationDao.findBySnomedConceptId(snomedId);
                         boolean ispa = selectedVaccine != null && selectedVaccine.isIspa();

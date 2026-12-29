@@ -51,7 +51,7 @@ class ClientImageUploadJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(Integer.valueOf(PATIENT)))).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(ClientImage2Action.class, ClientImage2Action::new)
+                .controller(ClientImageController.class, ClientImageController::new)
                 .grantRole("doctor", "x", security)
                 .bean(ClientImageManager.class, IMAGES)
                 .start();

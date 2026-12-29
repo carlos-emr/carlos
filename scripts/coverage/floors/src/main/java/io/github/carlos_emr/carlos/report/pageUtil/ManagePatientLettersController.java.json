@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ManagePatientLettersController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 101,
+    "lines": 87.8048780487805,
+    "instructions": 87.6470588235294,
+    "branches": 90.0,
+    "sourceBlob": "5ade22e128119c697bf54ccf09c1814856b518ea"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

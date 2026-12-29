@@ -320,7 +320,7 @@ async function clickDemographicReportLink(context, reportIndexPage, label) {
 // Clicks a query-form submit control and confirms both that the page comes
 // back clean and that the schedule-shell top-nav (#logoutButton) survived the
 // POST/forward. Shared by the Run/Save/Load Query checks below, which all
-// round-trip through the same RptDemographicReport2Action forward and must
+// round-trip through the same RptDemographicReportController forward and must
 // all preserve the scheduleNav=1 hidden field the same way.
 async function submitQueryFormAndAssertNavBarSurvives(reportPage, submitLabel, buttonName) {
   // The form's onsubmit="return checkQuery();" blocks submission (via alert())

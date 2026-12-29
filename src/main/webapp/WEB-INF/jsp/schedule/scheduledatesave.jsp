@@ -30,7 +30,7 @@
 --%>
 
 <%--
-    Result page of schedule/DateSave (ScheduleDateSave2Action). The action validates the
+    Result page of schedule/DateSave (ScheduleDateSaveController). The action validates the
     command, replaces the provider's override for the date in one transaction and updates the
     session caches after it commits (#5297); this page only refreshes the calendar and closes
     the popup.

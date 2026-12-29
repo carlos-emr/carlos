@@ -21,7 +21,7 @@ after(async () => { await browser?.close(); });
  * Opens a chart on the editor of note `before` and then a new note, or the saved note 501 when `saved` is set. `fields`
  * answers each request for the opened note's fields, the last one for all further ones.
  *
- * The stand-in server refuses drafts as CaseManagementEntry2Action does. The request for a note's fields also opens the
+ * The stand-in server refuses drafts as CaseManagementEntryController does. The request for a note's fields also opens the
  * note on the server and takes the lock of a new one; until that request is handled (`open`), a draft of the note is
  * refused, as a lost lock when a new note was open before and without that word otherwise.
  */

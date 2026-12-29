@@ -85,10 +85,10 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonPostRequests_withMethodNotAllowedBeforePrivilegeOrDao(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
         List<PageSupport> actions = List.of(
-                new RBTAddGroup2Action(),
-                new RBTAddToGroup2Action(),
-                new RBTRemoveFromGroup2Action(),
-                new RBTDeleteGroup2Action());
+                new RBTAddGroupController(),
+                new RBTAddToGroupController(),
+                new RBTRemoveFromGroupController(),
+                new RBTDeleteGroupController());
 
         for (PageSupport action : actions) {
             response.reset();
@@ -104,10 +104,10 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)).thenReturn(false);
 
         for (PageSupport action : List.of(
-                new RBTAddGroup2Action(),
-                new RBTAddToGroup2Action(),
-                new RBTRemoveFromGroup2Action(),
-                new RBTDeleteGroup2Action())) {
+                new RBTAddGroupController(),
+                new RBTAddToGroupController(),
+                new RBTRemoveFromGroupController(),
+                new RBTDeleteGroupController())) {
             assertThatThrownBy(() -> action.getClass().getMethod("execute").invoke(action))
                     .hasCauseInstanceOf(SecurityException.class);
         }
@@ -120,16 +120,16 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("groupName", "FAKE-RBT-GROUP");
         request.setParameter("tid", "15");
 
-        assertThat(new RBTAddGroup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new RBTAddGroupController().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).addTemplateToGroup(loggedInInfo, "FAKE-RBT-GROUP", 0);
 
-        assertThat(new RBTAddToGroup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new RBTAddToGroupController().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).addTemplateToGroup(loggedInInfo, "FAKE-RBT-GROUP", 15);
 
-        assertThat(new RBTRemoveFromGroup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new RBTRemoveFromGroupController().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).remTemplateFromGroup(loggedInInfo, "FAKE-RBT-GROUP", 15);
 
-        assertThat(new RBTDeleteGroup2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new RBTDeleteGroupController().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).delTemplateGroup(loggedInInfo, "FAKE-RBT-GROUP");
     }
 }

@@ -27,7 +27,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 
 /**
  * A bill correction that {@link BillingCorrectionService} refused for a reason the user can act
- * on. {@code UpdateBillingOnCorrection2Action} answers it with HTTP 409 and
+ * on. {@code UpdateBillingOnCorrectionController} answers it with HTTP 409 and
  * {@code billingCorrectionRefused.jsp}, which shows the reason's bundle message; every other
  * {@link BillingValidationException} still reaches the {@code billing-on} global exception
  * mapping.

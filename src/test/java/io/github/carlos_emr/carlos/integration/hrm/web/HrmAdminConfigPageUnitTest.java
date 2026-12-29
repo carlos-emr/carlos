@@ -130,7 +130,7 @@ class HrmAdminConfigPageUnitTest {
     private Document fetchPage(Outcome outcome, int newReports, boolean enabled, String next) throws Exception {
         String page = "/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp";
         try (JspRenderServer server = JspRenderServer.builder(directory).jsp(page).start()) {
-            return server.render(page, request -> request.setAttribute(ViewFetchHrmReports2Action.VIEW_MODEL_ATTR,
+            return server.render(page, request -> request.setAttribute(ViewFetchHrmReportsController.VIEW_MODEL_ATTR,
                     new HrmFetchReportsViewModel(outcome, newReports, "FAKE time", enabled, 30, "FAKE last", next)))
                     .assertOk().document();
         }
@@ -183,7 +183,7 @@ class HrmAdminConfigPageUnitTest {
 
     private Document render(HrmAdminConfigViewModel model) throws Exception {
         try (JspRenderServer server = JspRenderServer.builder(directory).jsp(PAGE).start()) {
-            return server.render(PAGE, request -> request.setAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR, model))
+            return server.render(PAGE, request -> request.setAttribute(ViewHrmConfigController.VIEW_MODEL_ATTR, model))
                     .assertOk().document();
         }
     }

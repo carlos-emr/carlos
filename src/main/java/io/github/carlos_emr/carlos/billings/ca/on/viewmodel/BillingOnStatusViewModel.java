@@ -22,7 +22,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
-import io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action;
+import io.github.carlos_emr.carlos.commn.web.BillingInvoiceController;
 
 
 import java.util.Collections;
@@ -33,7 +33,7 @@ import java.util.Map;
  * Immutable view model for {@code billingONStatus.jsp}.
  *
  * <p>Populated by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnStatus2Action}
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnStatusController}
  * and exposed as request attribute {@code statusModel}. Captures the request
  * parameter echoes + default-value resolution together with all rendering data
  * (provider list, multisite site/provider options, billing forms, visit
@@ -268,7 +268,7 @@ public final class BillingOnStatusViewModel {
     public String getEndDateMinus90() { return endDateMinus90; }
 
     /** Most invoices one list print accepts; the page checks the selection against it before posting. */
-    public int getMaxInvoicesPerListPrint() { return BillingInvoice2Action.MAX_INVOICES_PER_LIST_PRINT; }
+    public int getMaxInvoicesPerListPrint() { return BillingInvoiceController.MAX_INVOICES_PER_LIST_PRINT; }
 
     public List<ProviderOption> getProviders() { return providers; }
     /** Aggregated multisite slice — primary internal storage. */

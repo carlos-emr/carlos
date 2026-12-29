@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
  * rows, and the cascading header / ext updates. These writes
  * (item-payment delete, payment.remove, header.merge, ext payment-key update,
  * ext refund-key update) used to live inline in
- * {@code BillingOnPayments2Action.deletePayment} with no @Transactional
+ * {@code BillingOnPaymentsController.deletePayment} with no @Transactional
  * boundary — a mid-sequence failure left the header `paid` total stale, the
  * item-payment allocations orphaned, and the ext keys out of sync with the
  * underlying payment table.
@@ -261,7 +261,7 @@ public class BillingPaymentDeletionService {
      * Distinct exception so the calling action can render the up-to-date
      * payment list (a likely concurrent-edit / stale-page scenario) rather
      * than the generic failure page that any other DAO error would produce.
-     * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action#deletePayment()}
+     * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController#deletePayment()}
      * catches this explicitly.
      */
     public static class PaymentNotFoundException extends RuntimeException {

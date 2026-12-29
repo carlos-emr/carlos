@@ -75,7 +75,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return new ViewTicklerDemoMain2Action().execute();
+        return new ViewTicklerDemoMainController().execute();
     }
 
     private void lockPatientSeven() {

@@ -167,8 +167,8 @@ class DhdrSettingsActionsUnitTest {
     @DisplayName("admin/dhdr/settings")
     class View {
 
-        private final ViewDhdrSettings2Action action =
-                new ViewDhdrSettings2Action(security, availabilityResolver, timeoutResolver, assembler);
+        private final ViewDhdrSettingsController action =
+                new ViewDhdrSettingsController(security, availabilityResolver, timeoutResolver, assembler);
 
         static Stream<DhdrAvailability> ontarioStates() {
             return Stream.of(DhdrAvailability.schemaNotReady(), DhdrAvailability.disabled(settings(3L)),
@@ -294,7 +294,7 @@ class DhdrSettingsActionsUnitTest {
                 mock(DhdrSettingsValidator.class, delegatesTo(new DhdrSettingsValidator()));
         private final DhdrSettingsPersister persister = mock(DhdrSettingsPersister.class);
         private final DhdrSearchService searchService = mock(DhdrSearchService.class);
-        private final SaveDhdrSettings2Action action = new SaveDhdrSettings2Action(security, availabilityResolver,
+        private final SaveDhdrSettingsController action = new SaveDhdrSettingsController(security, availabilityResolver,
                 validator, persister, timeoutResolver, searchService, assembler);
 
         static Stream<RuntimeException> staleRowFailures() {
@@ -450,7 +450,7 @@ class DhdrSettingsActionsUnitTest {
             posting(form);
             when(persister.save(any(), any())).thenThrow(new IllegalStateException(FAILURE_TEXT));
 
-            try (LogCapture capture = LogCapture.forLogger(SaveDhdrSettings2Action.class)) {
+            try (LogCapture capture = LogCapture.forLogger(SaveDhdrSettingsController.class)) {
                 assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
                 assertThat(capture.events()).singleElement().extracting(event -> event.getLevel())

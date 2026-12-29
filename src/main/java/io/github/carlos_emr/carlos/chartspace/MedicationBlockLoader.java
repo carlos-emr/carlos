@@ -35,7 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRxController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
@@ -46,7 +46,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 /**
  * Data logic of the ChartSpace Medications block (#4349).
  *
- * <p>Lists what the legacy eChart's Medications box lists ({@link EctDisplayRx2Action}): the
+ * <p>Lists what the legacy eChart's Medications box lists ({@link EctDisplayRxController}): the
  * patient's unique prescriptions, active ones first, without archived ones or ones hidden from the
  * chart summary. The colour rules of that box become flags on each item, so the page can style them
  * and still say them in text.</p>
@@ -108,7 +108,7 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
 
         List<Prescription> drugs = new ArrayList<>(uniquePrescriptions.apply(demographicNo));
         // The legacy box's order: active first, each group as listed.
-        EctDisplayRx2Action.stablePartitionActiveFirst(drugs);
+        EctDisplayRxController.stablePartitionActiveFirst(drugs);
 
         long now = System.currentTimeMillis();
         List<Prescription> listed = new ArrayList<>();
@@ -129,7 +129,7 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
 
     /**
      * As the legacy box: a provider whose CPP preferences are on sees the dates they chose after
-     * each medication's name ({@link EctDisplayRx2Action#preferenceDates}). Those dates are optional:
+     * each medication's name ({@link EctDisplayRxController#preferenceDates}). Those dates are optional:
      * if the preferences or an imported medication's dates cannot be read, the list is still shown,
      * without dates, rather than the whole box failing.
      *
@@ -148,7 +148,7 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
             Locale locale = info.getLocale() != null ? info.getLocale() : Locale.getDefault();
             List<String> dates = new ArrayList<>(drugs.size());
             for (Prescription drug : drugs) {
-                dates.add(EctDisplayRx2Action.preferenceDates(medicationDates, drug, locale, prefs).strip());
+                dates.add(EctDisplayRxController.preferenceDates(medicationDates, drug, locale, prefs).strip());
             }
             return dates;
         } catch (RuntimeException failure) {
@@ -160,7 +160,7 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
         }
     }
 
-    /** The legacy box's colour rules ({@code EctDisplayRx2Action.getClassColour}) as flags. */
+    /** The legacy box's colour rules ({@code EctDisplayRxController.getClassColour}) as flags. */
     static MedicationBlockDto.Item toItem(Prescription drug, long now) {
         return toItem(drug, now, "");
     }

@@ -127,7 +127,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         "");
         when(assembler.assemble(actor, 17, "Immunizations", "", "")).thenReturn(model);
         var action =
-                new ViewCdsSourceFields2Action(
+                new ViewCdsSourceFieldsController(
                         new CdsWebService(access), assembler, securityInfoManager);
         action.setDemographicNo(17);
         action.setCategory("Immunizations");
@@ -146,7 +146,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         when(assembler.assemble(actor, 17, "Immunizations", "", ""))
                 .thenThrow(new SecurityException("chart denied"));
         var action =
-                new ViewCdsSourceFields2Action(
+                new ViewCdsSourceFieldsController(
                         new CdsWebService(access), assembler, securityInfoManager);
         action.setDemographicNo(17);
         action.setCategory("Immunizations");
@@ -181,7 +181,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         org.mockito.ArgumentMatchers.same(field),
                         org.mockito.ArgumentMatchers.any());
         var action =
-                new CdsSourceFieldContent2Action(
+                new CdsSourceFieldContentController(
                         new CdsWebService(access), source, securityInfoManager);
         action.setDemographicNo(17);
         action.setCategory("Immunizations");
@@ -204,14 +204,14 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRejectUnsafeMethods_withoutAnyMutationDependency(String method) throws Exception {
         request.setMethod(method);
-        var upload = new CdsUpload2Action(new CdsWebService(access), uploads, securityInfoManager);
+        var upload = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
         assertThat(upload.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(uploads, imports);
         response = new MockHttpServletResponse();
         PageRequests.response(response);
         var control =
-                new CdsImportControl2Action(
+                new CdsImportControlController(
                         new CdsWebService(access), imports, securityInfoManager);
         assertThat(control.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -220,7 +220,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         PageRequests.response(response);
         var submissions = mock(CdsUploadSubmissionService.class);
         var submit =
-                new SubmitCdsImport2Action(
+                new SubmitCdsImportController(
                         new CdsWebService(access), submissions, securityInfoManager);
         assertThat(submit.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -257,7 +257,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         org.mockito.ArgumentMatchers.any()))
                 .thenReturn(job);
         var action =
-                new SubmitCdsImport2Action(
+                new SubmitCdsImportController(
                         new CdsWebService(access), submissions, securityInfoManager);
         action.setUploadId("22222222-2222-4222-8222-222222222222");
         action.setSourceNamespace("clinic");
@@ -293,7 +293,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("path", "/private/source.xml");
         var submissions = mock(CdsUploadSubmissionService.class);
-        new SubmitCdsImport2Action(new CdsWebService(access), submissions, securityInfoManager)
+        new SubmitCdsImportController(new CdsWebService(access), submissions, securityInfoManager)
                 .execute();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(submissions);
@@ -304,7 +304,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         var assembler = mock(CdsImportViewModelAssembler.class);
         assertThat(
-                        new ViewCdsImport2Action(
+                        new ViewCdsImportController(
                                         new CdsWebService(access), assembler, securityInfoManager)
                                 .execute())
                 .isEqualTo(PageSupport.NONE);
@@ -322,7 +322,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                                 .CdsImportViewModel.class);
         when(assembler.assemble(actor)).thenReturn(model);
         assertThat(
-                        new ViewCdsImport2Action(
+                        new ViewCdsImportController(
                                         new CdsWebService(access), assembler, securityInfoManager)
                                 .execute())
                 .isEqualTo(PageSupport.SUCCESS);
@@ -346,7 +346,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
             request.setMethod("POST");
             request.setContentType(type);
             var action =
-                    new CdsUpload2Action(new CdsWebService(access), uploads, securityInfoManager);
+                    new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
             action.setOperation("chunk");
             action.execute();
             org.mockito.Mockito.verify(uploads)
@@ -374,7 +374,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         // U+0131 is a dotless i, which String.equalsIgnoreCase takes for the i of "application".
         request.setMethod("POST");
         request.setContentType(type);
-        var action = new CdsUpload2Action(new CdsWebService(access), uploads, securityInfoManager);
+        var action = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
         action.setOperation("chunk");
         action.execute();
         assertThat(response.getStatus()).isEqualTo(415);
@@ -392,7 +392,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldRefuseDuplicateAndUnknownParameters_withoutUploadWrites() throws Exception {
         request.setMethod("POST");
         request.addParameter("operation", "begin", "finish");
-        var action = new CdsUpload2Action(new CdsWebService(access), uploads, securityInfoManager);
+        var action = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
         action.setOperation("begin");
         action.execute();
         assertThat(response.getStatus()).isEqualTo(400);
@@ -482,7 +482,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         when(imports.summary(actor, run))
                 .thenThrow(new AssertionError("separate summary snapshot"));
         var action =
-                new CdsImportStatus2Action(
+                new CdsImportStatusController(
                         new CdsWebService(access), imports, uploads, securityInfoManager);
         action.setRunId(run);
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -504,7 +504,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedBackgroundFlags_beforeReadingJobData(String flag) throws Exception {
         request.addParameter("autoRefresh", flag);
         var action =
-                new CdsImportStatus2Action(
+                new CdsImportStatusController(
                         new CdsWebService(access), imports, uploads, securityInfoManager);
         action.setRunId("11111111-1111-4111-8111-111111111111");
         action.execute();
@@ -515,7 +515,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectRepeatedBackgroundFlags_beforeReadingJobData() throws Exception {
         request.addParameter("autoRefresh", "true", "false");
-        new CdsImportStatus2Action(new CdsWebService(access), imports, uploads, securityInfoManager)
+        new CdsImportStatusController(new CdsWebService(access), imports, uploads, securityInfoManager)
                 .execute();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(imports, uploads);
@@ -526,7 +526,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.getSession().invalidate();
         request.setSession(null);
-        new CdsUpload2Action(new CdsWebService(access), uploads, securityInfoManager).execute();
+        new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager).execute();
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(uploads);
         assertThat(response.getContentAsString()).doesNotContain("Exception", "java.");
@@ -536,7 +536,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldReturnRequiredReportError_withoutAcceptingAPathParameter() throws Exception {
         request.addParameter("path", "/private/secret");
         var report =
-                new CdsImportReport2Action(new CdsWebService(access), imports, securityInfoManager);
+                new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
         report.setRunId("11111111-1111-4111-8111-111111111111");
         report.setType("event");
         report.execute();
@@ -561,7 +561,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("type", "units");
         when(imports.report(actor, run, "units")).thenReturn(file);
         var report =
-                new CdsImportReport2Action(new CdsWebService(access), imports, securityInfoManager);
+                new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
         report.setRunId(run);
         report.setType("units");
         report.execute();
@@ -595,7 +595,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
             when(imports.report(actor, run, "units"))
                     .thenThrow(new SecurityException("private ownership detail"));
         var report =
-                new CdsImportReport2Action(new CdsWebService(access), imports, securityInfoManager);
+                new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
         report.setRunId(run);
         report.setType("units");
         report.execute();
@@ -625,7 +625,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                                                 "frames",
                                                 java.util.List.of("Known#method:12")))));
         var action =
-                new CdsImportDiagnostic2Action(
+                new CdsImportDiagnosticController(
                         new CdsWebService(access), imports, securityInfoManager);
         action.setRunId(run);
         action.setDiagnosticId(7L);
@@ -642,7 +642,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldRefuseEvidencePathInjection_andUnsafeMethodBeforeEvidenceReads() throws Exception {
         request.addParameter("path", "/private/secret");
         var action =
-                new CdsImportDiagnostic2Action(
+                new CdsImportDiagnosticController(
                         new CdsWebService(access), imports, securityInfoManager);
         action.setRunId("11111111-1111-4111-8111-111111111111");
         action.setDiagnosticId(7L);

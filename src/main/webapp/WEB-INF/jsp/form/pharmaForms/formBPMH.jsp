@@ -155,7 +155,7 @@
     <!--  HEADING  -->
     <!-- FORM BEGIN -->
     <form action="${pageContext.request.contextPath}/formBPMH" method="post">
-        <%-- BpmhFormRetrieve2Action binds its bean as "form": every posted field is form.<property>. --%>
+        <%-- BpmhFormRetrieveController binds its bean as "form": every posted field is form.<property>. --%>
         <input type="hidden" name="form.demographicNo" id="demographicNo" value="${carlos:forHtmlAttribute(bpmh.demographicNo)}"/>
         <input type="hidden" name="form.formId" id="formId" value="${carlos:forHtmlAttribute(bpmh.formId)}"/>
         <c:if test="${not empty bpmhSubmissionToken}">

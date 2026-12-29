@@ -75,7 +75,7 @@ class OnRaSettlementServiceUnitTest {
     @Test
     void shouldThrowAndDoNothing_whenRaNoIsNull() {
         // The legacy boolean-return contract was silently ignored by both
-        // ViewOnGenRaSettle2Action and ViewOnGenRaSettle352Action, so a null
+        // ViewOnGenRaSettleController and ViewOnGenRaSettle35Controller, so a null
         // raNo produced "Settle complete" with no rows actually settled.
         // Throwing BillingValidationException routes the failure to the
         // action's exception mapping and renders the validation page.

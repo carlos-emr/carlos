@@ -52,7 +52,7 @@
  * gate, but there are explicit legacy exceptions where the URL contract kept a
  * {@code View} prefix around a POST-gated mutation. {@code *Save2Action} /
  * {@code Update*2Action} names are always mutation gates (POST-only). The
- * bare-no-prefix {@code *2Action} (e.g. {@code BatchBill2Action}) is a
+ * bare-no-prefix {@code *2Action} (e.g. {@code BatchBillController}) is a
  * historical inconsistency.</p>
  *
  * <h2>What does <em>not</em> belong here</h2>

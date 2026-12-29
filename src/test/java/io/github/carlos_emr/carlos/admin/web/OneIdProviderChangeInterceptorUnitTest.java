@@ -9,7 +9,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.admin.gate.ViewProviderSearchResults2Action;
+import io.github.carlos_emr.carlos.admin.gate.ViewProviderSearchResultsController;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
@@ -73,7 +73,7 @@ class OneIdProviderChangeInterceptorUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(classes = {ProviderUpdate2Action.class, ProviderRole2Action.class})
+    @ValueSource(classes = {ProviderUpdateController.class, ProviderRoleController.class})
     void shouldTellOneIdAfterTheResultPage_whenTheActionScheduledAChange(Class<? extends PageSupport> controller)
             throws Exception {
         MockHttpServletResponse response = answer(controller, this::scheduleAChange);
@@ -87,7 +87,7 @@ class OneIdProviderChangeInterceptorUnitTest {
 
     @Test
     void shouldSendNothing_whenTheActionScheduledNoChange() throws Exception {
-        answer(ProviderUpdate2Action.class, () -> PageSupport.NONE);
+        answer(ProviderUpdateController.class, () -> PageSupport.NONE);
 
         verifyNoInteractions(page, lifecycle);
     }
@@ -96,7 +96,7 @@ class OneIdProviderChangeInterceptorUnitTest {
     void shouldStillTellOneId_whenTheResultPageFailsPartWay() throws Exception {
         doThrow(new IllegalStateException("page failed")).when(page).write();
 
-        MockHttpServletResponse response = answer(ProviderUpdate2Action.class, this::scheduleAChange);
+        MockHttpServletResponse response = answer(ProviderUpdateController.class, this::scheduleAChange);
 
         assertThat(response.getStatus()).isEqualTo(500);
         verify(lifecycle).onProviderOrRoleChanged(PROVIDER_NO, ADMIN_NO, "192.0.2.10");
@@ -108,7 +108,7 @@ class OneIdProviderChangeInterceptorUnitTest {
                 .when(lifecycle).onProviderOrRoleChanged(any(), any(), any());
 
         try (LogCapture log = LogCapture.forLogger(OneIdProviderChangeInterceptor.class)) {
-            MockHttpServletResponse response = answer(ProviderUpdate2Action.class, this::scheduleAChange);
+            MockHttpServletResponse response = answer(ProviderUpdateController.class, this::scheduleAChange);
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(log.messages()).singleElement().satisfies(message -> assertThat(message)
@@ -121,7 +121,7 @@ class OneIdProviderChangeInterceptorUnitTest {
     void shouldSendNothing_whenOneIdIsNotWired() throws Exception {
         scheduleAChange();
 
-        end(new OneIdProviderChangeInterceptor(() -> null, () -> null), ProviderUpdate2Action.class);
+        end(new OneIdProviderChangeInterceptor(() -> null, () -> null), ProviderUpdateController.class);
 
         assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
     }
@@ -131,7 +131,7 @@ class OneIdProviderChangeInterceptorUnitTest {
         var smartRevocation = mock(SmartGrantRevocationCollaborator.class);
         scheduleAChange();
 
-        end(new OneIdProviderChangeInterceptor(() -> null, () -> smartRevocation), ProviderUpdate2Action.class);
+        end(new OneIdProviderChangeInterceptor(() -> null, () -> smartRevocation), ProviderUpdateController.class);
 
         verify(smartRevocation).revokeByProviderNo(PROVIDER_NO, "PROVIDER_OR_ROLE_CHANGED");
     }
@@ -144,7 +144,7 @@ class OneIdProviderChangeInterceptorUnitTest {
             return null;
         }).when(page).write();
 
-        answer(ProviderRole2Action.class, this::scheduleAChange);
+        answer(ProviderRoleController.class, this::scheduleAChange);
 
         verify(page).write();
         verifyNoInteractions(lifecycle);
@@ -182,7 +182,7 @@ class OneIdProviderChangeInterceptorUnitTest {
         // The servlet's own refusals never reach the action.
         request.addHeader("Sec-Fetch-Site", "cross-site");
 
-        MockHttpServletResponse response = answer(ProviderUpdate2Action.class, this::scheduleAChange);
+        MockHttpServletResponse response = answer(ProviderUpdateController.class, this::scheduleAChange);
 
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(page, lifecycle);
@@ -194,10 +194,10 @@ class OneIdProviderChangeInterceptorUnitTest {
         scheduleAChange();
 
         // A page that the result page includes before it writes.
-        end(interceptor, ViewProviderSearchResults2Action.class);
+        end(interceptor, ViewProviderSearchResultsController.class);
         verifyNoInteractions(lifecycle);
 
-        end(interceptor, ProviderUpdate2Action.class);
+        end(interceptor, ProviderUpdateController.class);
         verify(lifecycle).onProviderOrRoleChanged(PROVIDER_NO, ADMIN_NO, "192.0.2.10");
     }
 

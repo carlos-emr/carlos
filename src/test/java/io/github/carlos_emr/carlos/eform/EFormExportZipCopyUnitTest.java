@@ -5,7 +5,7 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -105,9 +105,9 @@ class EFormExportZipCopyUnitTest {
             assertThat(entries).isEqualTo(3);
         }
         List<EForm> saved = new ArrayList<>();
-        try (var imageFolder = mockStatic(ImageUpload2Action.class);
+        try (var imageFolder = mockStatic(ImageUploadController.class);
              var forms = mockStatic(EFormUtil.class)) {
-            imageFolder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(invocation -> {
                 saved.add(invocation.getArgument(0));
                 return "synthetic-fixture";
@@ -153,9 +153,9 @@ class EFormExportZipCopyUnitTest {
                 return read;
             }
         };
-        try (var imageFolder = mockStatic(ImageUpload2Action.class);
+        try (var imageFolder = mockStatic(ImageUploadController.class);
              var forms = mockStatic(EFormUtil.class)) {
-            imageFolder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
             assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(failing)).isInstanceOf(IOException.class);
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)), never());
         }

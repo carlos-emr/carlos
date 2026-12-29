@@ -50,7 +50,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class);
              var session = mockStatic(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
              var data = mockStatic(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class);
-             var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ReportStatusUpdate2Action.class)) {
+             var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ReportStatusUpdateController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
@@ -65,7 +65,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                     169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null))
                     .thenReturn(new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
                             0, java.util.List.of(169)));
-            var action = new ReportStatusUpdate2Action();
+            var action = new ReportStatusUpdateController();
             String result = operation.equals("ack-response") ? action.executemain() : action.addComment();
             assertThat(result).isEqualTo(persistenceFails ? "failure" : PageSupport.NONE);
             if (operation.equals("ack-response")) {
@@ -102,7 +102,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
                 MockedStatic<io.github.carlos_emr.carlos.utility.LoggedInInfo> session = mockStatic(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
                 MockedStatic<io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData> data = mockStatic(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class);
-                var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ReportStatusUpdate2Action.class)) {
+                var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ReportStatusUpdateController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
@@ -119,7 +119,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                         return new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
                                 2, java.util.List.of(168,169));
                     });
-            assertThat(new ReportStatusUpdate2Action().executemain()).isEqualTo(mutationFails ? "failure" : failureStage == 0 ? PageSupport.NONE : PageSupport.SUCCESS);
+            assertThat(new ReportStatusUpdateController().executemain()).isEqualTo(mutationFails ? "failure" : failureStage == 0 ? PageSupport.NONE : PageSupport.SUCCESS);
             if (failureStage == 0) {
                 var result = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
                 assertThat(result.path("clearedCount").asInt()).isEqualTo(2);
@@ -155,7 +155,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                 var response = new MockHttpServletResponse();
                 servlet.when(CurrentRequest::getResponse).thenReturn(response);
                 request.removeParameter("method");
-                ReportStatusUpdate2Action status = new ReportStatusUpdate2Action();
+                ReportStatusUpdateController status = new ReportStatusUpdateController();
                 String result = switch (entrypoint) {
                     case 0 -> status.execute();
                     case 1 -> {
@@ -164,7 +164,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                     }
                     case 2 -> status.executemain();
                     case 3 -> status.addComment();
-                    default -> new ReportMacro2Action().execute();
+                    default -> new ReportMacroController().execute();
                 };
                 assertThat(result).as("entrypoint %s result", entrypoint).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).as("entrypoint %s status", entrypoint).isEqualTo(405);

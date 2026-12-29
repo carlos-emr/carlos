@@ -65,10 +65,10 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         macro.putObject("acknowledge").put("comment", "PRIVATE_CLINICAL_COMMENT");
         try (var servlet = mockStatic(CurrentRequest.class);
              var session = mockStatic(LoggedInInfo.class);
-             var logs = LogCapture.forLogger(ReportMacro2Action.class)) {
+             var logs = LogCapture.forLogger(ReportMacroController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var outcome = new ReportMacro2Action().runMacroOutcome(macro, request);
+            var outcome = new ReportMacroController().runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
             assertThat(outcome.acknowledged()).isFalse();
             org.mockito.Mockito.verifyNoInteractions(ticklers, links);
@@ -134,7 +134,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class);
              var session = mockStatic(LoggedInInfo.class);
              var routing = mockStatic(CommonLabResultData.class);
-             var logs = LogCapture.forLogger(ReportMacro2Action.class)) {
+             var logs = LogCapture.forLogger(ReportMacroController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
@@ -142,7 +142,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new CommonLabResultData.ReportChainUpdate(3, java.util.List.of(121,122,123)));
             logActionMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString(), anyString(), any(), any()))
                     .thenThrow(new IllegalStateException("PRIVATE_AUDIT_MESSAGE", new IllegalArgumentException("PRIVATE_AUDIT_CAUSE")));
-            assertThat(new ReportMacro2Action().execute()).isEqualTo(ReportMacro2Action.NONE);
+            assertThat(new ReportMacroController().execute()).isEqualTo(ReportMacroController.NONE);
             var json = mapper.readTree(response.getContentAsString());
             assertThat(json.path("success").asBoolean()).isTrue();
             assertThat(json.path("acknowledged").asBoolean()).isEqualTo(acknowledge);
@@ -184,10 +184,10 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         macro.putObject("tickler").put("taskAssignedTo", "999998").put("message", "fixture tickler");
         try (var servlet = mockStatic(CurrentRequest.class);
              var session = mockStatic(LoggedInInfo.class);
-             var logs = LogCapture.forLogger(ReportMacro2Action.class)) {
+             var logs = LogCapture.forLogger(ReportMacroController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var outcome = new ReportMacro2Action().runMacroOutcome(macro, request);
+            var outcome = new ReportMacroController().runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
             verify(ticklers, never()).persist(any(Tickler.class));
             verify(links, never()).syncAttachments(any(), any(), any());
@@ -219,10 +219,10 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class);
              var session = mockStatic(LoggedInInfo.class);
              var routing = mockStatic(CommonLabResultData.class);
-             var logs = LogCapture.forLogger(ReportMacro2Action.class)) {
+             var logs = LogCapture.forLogger(ReportMacroController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var outcome = new ReportMacro2Action().runMacroOutcome(macro, request);
+            var outcome = new ReportMacroController().runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
             assertThat(outcome.acknowledged()).isFalse();
             // The attachment is validated before the acknowledgement touches the routing rows.
@@ -267,7 +267,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             routing.when(() -> CommonLabResultData.updateReviewedReportStatus(456, info, 'A', "reviewed", "DOC", false, null))
                     .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(456)));
-            var outcome = new ReportMacro2Action().runMacroOutcome(macro, request);
+            var outcome = new ReportMacroController().runMacroOutcome(macro, request);
             assertThat(outcome.success()).isTrue();
             assertThat(outcome.acknowledged()).isTrue();
             assertThat(outcome.clearedCount()).isEqualTo(1);
@@ -306,7 +306,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
              var routing = mockStatic(CommonLabResultData.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var outcome = new ReportMacro2Action().runMacroOutcome(macro, request);
+            var outcome = new ReportMacroController().runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
             assertThat(outcome.acknowledged()).isFalse();
             routing.verify(() -> CommonLabResultData.acknowledgeReport(anyInt(), anyString(), any(), any(), anyBoolean(), any()), never());
@@ -333,7 +333,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
              var session = mockStatic(LoggedInInfo.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var outcome = new ReportMacro2Action().runMacroOutcome(macro, request);
+            var outcome = new ReportMacroController().runMacroOutcome(macro, request);
             assertThat(outcome.success()).isFalse();
             verify(ticklers, never()).persist(any(Tickler.class));
             verify(links, never()).requireAttachable(any(), any(), any());
@@ -414,7 +414,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             routing.when(() -> CommonLabResultData.updateReviewedReportStatus(eq(123), eq(info), eq('A'), any(), eq(labType), anyBoolean(), any()))
                     .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(123)));
-            assertThat(new ReportMacro2Action().runMacroOutcome(macro, request).success()).isTrue();
+            assertThat(new ReportMacroController().runMacroOutcome(macro, request).success()).isTrue();
         }
         return info;
     }

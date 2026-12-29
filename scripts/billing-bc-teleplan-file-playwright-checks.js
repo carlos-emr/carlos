@@ -57,7 +57,7 @@ const CLAIMS = [
 ];
 const TOTAL = '79.50';
 const SEQUENCE = 'teleplan_sequence';
-// H, the month code, yyMMdd_HHmmss and the 3-digit batch number (GenerateTeleplanFile2Action), plus .html for the report.
+// H, the month code, yyMMdd_HHmmss and the 3-digit batch number (GenerateTeleplanFileController), plus .html for the report.
 const BATCH_FILE = /^H[0-9A-Z]\d{6}_\d{6}_\d{3}(\.html)?$/;
 
 /** The step labels; one place, so the script and the manifest agree. */

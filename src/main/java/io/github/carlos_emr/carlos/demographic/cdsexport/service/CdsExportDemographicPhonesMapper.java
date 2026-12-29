@@ -122,7 +122,7 @@ public final class CdsExportDemographicPhonesMapper {
             mark(row, fields, "hidden", Outcome.OPERATIONAL, "", "EXACT_VISIBLE_NATIVE_PROPERTY");
             if (key == null || !KEYS.containsKey(key)) {
                 String value = row.fields().get("value");
-                // DemographicUpdate2Action saves one row for every key the Master Record form
+                // DemographicUpdateController saves one row for every key the Master Record form
                 // lists (DemographicEditVersion.editedExtensionKeys()), with a NULL or empty
                 // value for each field left blank. An empty row states no patient fact, so its
                 // key is accounted for here.

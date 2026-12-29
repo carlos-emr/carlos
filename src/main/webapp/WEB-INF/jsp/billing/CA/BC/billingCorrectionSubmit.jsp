@@ -10,7 +10,7 @@
 --%>
 <%--
     billingCorrectionSubmit.jsp (view) - BC billing correction result page.
-    Displayed after BillingCorrectionSubmit2Action (BC) completes the correction.
+    Displayed after BillingCorrectionSubmitController (BC) completes the correction.
     @since 2026
 --%>
 <!DOCTYPE html>

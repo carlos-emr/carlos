@@ -10,20 +10,20 @@ ChartSpace is an opt-in chart shell. A **layout** describes where boxes and head
 flowchart TD
     Entry[IncomingEncounter] --> Choice{Route and provider preference}
     Choice --> Legacy[Legacy eChart]
-    Choice --> Live[ViewChartSpaceAction]
+    Choice --> Live[ViewChartSpaceController]
     Live --> Check[Patient and program checks]
     Check --> Layout[ChartSpaceLayoutService]
-    Template[ViewChartSpaceTemplateAction] --> Layout
+    Template[ViewChartSpaceTemplateController] --> Layout
     Layout --> Model[ChartSpaceViewModelAssembler]
     Model --> JSP[chartSpace.jsp with csPage]
     JSP --> Shell[chartspace.js]
-    Shell -->|Live| Block[ChartSpaceBlockAction]
+    Shell -->|Live| Block[ChartSpaceBlockController]
     Block --> Resolver[Block loader or validated widget type]
     Resolver --> DTO[Block DTO and status]
     Shell -->|Live| Notes[Legacy notes frame]
     Shell -->|Template| Sample[Invented rows and placeholders]
     Shell --> Editor[Layout editor]
-    Editor --> Write[ChartSpaceLayoutAction]
+    Editor --> Write[ChartSpaceLayoutController]
     Write --> Validate[Layout service and validator]
     Validate -->|Check| Preview[Current chart window]
     Validate -->|Save or reset| Store[Provider or clinic storage]
@@ -37,7 +37,7 @@ Paths below start in the [Java package](../../src/main/java/io/github/carlos_emr
 
 | Change | Start here | Contract to keep |
 | --- | --- | --- |
-| Entry and exit | `ChartViewRoute`, `ViewChartSpaceAction` | Preserve appointment, encounter and signed window context. Keep `chartView=legacy` on the explicit return link. |
+| Entry and exit | `ChartViewRoute`, `ViewChartSpaceController` | Preserve appointment, encounter and signed window context. Keep `chartView=legacy` on the explicit return link. |
 | Page composition | `ChartSpaceViewModelAssembler`, `ChartSpaceViewModel` | One request attribute `csPage`. Shared display fields plus a live `chart` or a `sample`. EL renders the model. No persistence or service lookup in the JSP. |
 | Header | `ChartSpaceHeaderItem`, `ChartSpaceHeaderViewModelAssembler`, `chartspace-header.js` | Send the selected patient fields as text and optional links. Additional fields require an authorized request. Keep sample values in `ChartSpaceSamplePatient`. |
 | Configuration | `ChartSpaceLayoutService`, `ChartSpaceLayoutValidator`, `ChartSpacePreset` | The server validates version 2, resolves precedence and owns writes. See [configuration](configuration.md#which-layout-wins). |

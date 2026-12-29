@@ -51,7 +51,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
  * {@link MSPReconcile#updateStat(String, String)}: the status a remittance record gives a BC claim.
  *
  * <p>An uploaded MSP remittance calls it once per claim record: an S01 paid line with SETTLED, an S03
- * refusal with REFUSED (genTA.jsp, GenTa2Action). The status chain had no REFUSED branch, so a refused
+ * refusal with REFUSED (genTA.jsp, GenTaController). The status chain had no REFUSED branch, so a refused
  * claim was saved with an empty status (issue #4933).</p>
  *
  * <p>MSPReconcile builds its own {@code new BillingHistoryDAO()}, which archives through plain JDBC, so

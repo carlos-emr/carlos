@@ -74,7 +74,7 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         }).when(bills).merge(any());
         if(failure.equals("cleanup-refused")) request.setParameter("billStatus_old","B");
         var props=mock(CarlosProperties.class);when(props.getProperty("isNewONbilling","")).thenReturn("false");
-        var action=new BillingOnSave2Action(security,mock(UserPropertyDAO.class),bills,service,
+        var action=new BillingOnSaveController(security,mock(UserPropertyDAO.class),bills,service,
                 mock(BillingCorrectionRecordService.class),transactions);
         try(var servlet=mockStatic(CurrentRequest.class);var properties=mockStatic(CarlosProperties.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);

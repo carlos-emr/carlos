@@ -55,11 +55,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionController;
 
 /**
  * Unit tests for {@link BillingOnCorrectionViewModelAssembler}, the read-side
- * extracted from {@link BillingCorrection2Action} so the action stays a
+ * extracted from {@link BillingCorrectionController} so the action stays a
  * mutation-only gate. Same site-access/team/multisite logic as the
  * pre-extraction {@code buildModel} method, now with package-private mock
  * injection on the assembler instead of static SpringUtils registration.

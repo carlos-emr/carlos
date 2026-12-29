@@ -118,7 +118,7 @@ class PregnancyTransactionIntegrationTest {
             PageRequests.open(request, response);
             List<?> patientsBefore = patientRows();
             try {
-                Pregnancy2Action action = new Pregnancy2Action();
+                PregnancyController action = new PregnancyController();
                 String result = action.execute();
                 // This calls the controller only. Native Playwright verifies that the page servlet
                 // turns a successful commit into an actual HTTP 302 redirect.

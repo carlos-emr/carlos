@@ -30,7 +30,7 @@
 --%>
 <%--
     Legacy encounter concurrency recovery page. Displays the encounter text the refused save
-    submitted (the unsavedEncounter request attribute set by EctSaveEncounter2Action) as encoded,
+    submitted (the unsavedEncounter request attribute set by EctSaveEncounterController) as encoded,
     soft-wrapped text for the authorized user to recover without adding line breaks. It used to
     show the login-wide EctSessionBean's text, which follows whichever chart was entered last in
     any window (issue #4673). No request parameters; requires the authenticated session and

@@ -43,7 +43,7 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * <p>4f6f848e7ca3 (#6135) made the editor post the stored document's content and metadata
  * revisions, read from {@link DocumentReviewService#baseline} when it opens a document and echoed
- * from the request when AddEditHtml2Action sends the form back with errors, so the save it
+ * from the request when AddEditHtmlController sends the form back with errors, so the save it
  * finally makes is checked against what the clinician saw. Reviewed is disabled when no content
  * baseline can be read, and it now validates and confirms before submitting. Before #6336 the
  * packaged document-add-link check exercised the inputs only indirectly, by saving successfully,
@@ -139,7 +139,7 @@ class AddEditHtmlDocumentJspIntegrationTest {
                 .parameter("metadataRevision", postedMetadata)
                 .render(request -> {
                     signIn(request);
-                    // What AddEditHtml2Action sets when the description is missing.
+                    // What AddEditHtmlController sets when the description is missing.
                     Hashtable<String, String> errors = new Hashtable<>();
                     errors.put("descmissing", "dms.error.descriptionInvalid");
                     request.setAttribute("linkhtmlerrors", errors);
@@ -205,7 +205,7 @@ class AddEditHtmlDocumentJspIntegrationTest {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), provider);
     }
 
-    /** The form AddEditHtml2Action.submittedForm() rebuilds from the refused POST. */
+    /** The form AddEditHtmlController.submittedForm() rebuilds from the refused POST. */
     private static AddEditDocument2Form submittedForm() {
         AddEditDocument2Form form = new AddEditDocument2Form();
         form.setFunction("demographic");

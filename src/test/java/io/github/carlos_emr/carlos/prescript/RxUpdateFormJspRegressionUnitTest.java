@@ -63,7 +63,7 @@ class RxUpdateFormJspRegressionUnitTest {
 
         // The form posts to a concrete URL without a query string, so the drug id travels as a
         // hidden input; without it the POST had no id and the update failed (#3908). The gate
-        // (ViewUpdateForm2Action) loads the drug, authorises it against its own patient and
+        // (ViewUpdateFormController) loads the drug, authorises it against its own patient and
         // changes it, so the page never reads the drug by a request id itself.
         assertThat(jsp)
                 .contains("<input type=\"hidden\" name=\"id\" value=\"<carlos:encode value='<%= id %>' context=\"htmlAttribute\"/>\"/>")

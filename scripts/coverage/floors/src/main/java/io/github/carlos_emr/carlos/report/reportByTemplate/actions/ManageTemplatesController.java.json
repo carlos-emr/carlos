@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ManageTemplatesController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 92.16,
+    "instructions": 93.31,
+    "branches": 82.5,
+    "sourceBlob": "d5792ca95242c990863c73174484ab33a7d7684c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

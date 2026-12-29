@@ -56,7 +56,7 @@ async function workflow(s) {
   // pinning steps let them through and the LAST step lists them (a deliberate refusal is a 403).
   const errorGates = [];
   // Login/route pairs the role matrix authorizes, so they are not pinned as refusals: the seeded doctor role holds
-  // _admin.flowsheet r, which ViewAdmin2Action and the Administration index gate both accept (Manage Flowsheets
+  // _admin.flowsheet r, which ViewAdminController and the Administration index gate both accept (Manage Flowsheets
   // opens read-only for it, #4623).
   const authorized = new Set();
   const get = (who, route) => probe(who === 'full' ? s.context : sessions[who].context, urlFor(config, route));

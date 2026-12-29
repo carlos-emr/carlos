@@ -33,7 +33,7 @@
     delivered-to provider: at HL7 upload, at manual lab Patient Match, and at HRM patient
     assignment. eDocuments are not affected. See docs/provider-linking-rules.md.
 
-    Reached only through ProviderLinkingRules2Action (_admin read), which publishes:
+    Reached only through ProviderLinkingRulesController (_admin read), which publishes:
       providerLinkingRulesEnabled  - current state
       providerLinkingRulesCanWrite - whether the viewer holds _admin write
       providerLinkingRulesSaved    - true right after a save (post/redirect/get)

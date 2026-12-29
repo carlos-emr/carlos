@@ -4,7 +4,7 @@
 // "Discon", which stops a drug for a clinical reason).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ type a name ▸ Custom Drug ▸ Instructions ▸
 // Save Only ▸ the drug's "Del" link in the profile (ListDrugs.jsp ▸ SearchDrug3.jsp Delete2 ▸ confirm ▸
-// POST rx/deleteRx?parameterValue=Delete2, RxDeleteRx2Action.Delete2), then
+// POST rx/deleteRx?parameterValue=Delete2, RxDeleteRxController.Delete2), then
 //   1. dismissing the confirm sends nothing and keeps the drug current;
 //   2. a GET of the same request is refused (405) and keeps the drug current;
 //   3. accepting it posts the delete with the page's CSRF token, archives the drug with the reason "deleted"

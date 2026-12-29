@@ -188,7 +188,7 @@ async function workflow(s) {
     legacyIds[shortcut.key] = seedLegacyShortcutAllergy(s, shortcut, reactions[`${shortcut.key}Legacy`]);
   }
   const all = Object.values(reactions);
-  // With this preference on, the allergy check answers only the most severe match (RxShowAllergy2Action).
+  // With this preference on, the allergy check answers only the most severe match (RxShowAllergyController).
   const highestOnly = sql.value("SELECT `value` FROM SystemPreferences WHERE name='rx_show_highest_allergy_warning'") === 'true';
   if (highestOnly) console.log('    (rx_show_highest_allergy_warning is on: each step expects only the most severe match)');
 

@@ -194,7 +194,7 @@ class ServerTablePageJspIntegrationTest {
                 .isEqualTo(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH).getString("table.msg.emptyList"));
     }
 
-    /** Renders the referral directory as {@code BillingreferralEdit2Action} leaves it for a GET search. */
+    /** Renders the referral directory as {@code BillingreferralEditController} leaves it for a GET search. */
     private static JspRenderServer.RenderedPage render(QueryPage<ProfessionalSpecialist> page,
             Map<String, String[]> parameters) throws Exception {
         return render(page, parameters, "/admin/ManageBillingReferral", "get");

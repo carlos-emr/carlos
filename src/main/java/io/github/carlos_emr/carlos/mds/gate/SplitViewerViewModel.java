@@ -24,7 +24,7 @@
 package io.github.carlos_emr.carlos.mds.gate;
 
 /**
- * Immutable MVC ViewModel exposed by {@link ViewSplit2Action} for {@code Split.jsp}.
+ * Immutable MVC ViewModel exposed by {@link ViewSplitController} for {@code Split.jsp}.
  *
  * @param documentId stringified positive document identifier
  * @param pageCount non-negative page count ({@code 0} when unavailable)

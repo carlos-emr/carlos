@@ -32,7 +32,7 @@
               overlay per page. No PDF is parsed in the browser and no PDF library is
               loaded, so a crafted inbound fax cannot reach a client-side parser.
 
-    Reached : documentManager/AnnotateDocument (AnnotateDocument2Action), which enforces
+    Reached : documentManager/AnnotateDocument (AnnotateDocumentController), which enforces
               _edoc write and circle-of-care before this page renders.
 
     Posts   : documentManager/SaveAnnotatedDocument as JSON with the CSRF-TOKEN header.

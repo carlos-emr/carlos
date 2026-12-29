@@ -253,7 +253,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * A graph request as PrintPDF2Action forwards it: one graph layout file from the image
+     * A graph request as PrintPDFController forwards it: one graph layout file from the image
      * directory, the plot attributes EFormPrintPDFUtil.getFrmRourkeGraph supplies, and one
      * measurement to plot. Values are synthetic.
      */
@@ -312,7 +312,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should plot a two-page growth graph on both pages of the clinic's own chart")
     void shouldPlotBothPages_withTheClinicsOwnTwoPageChart() throws Exception {
-        // The request a growth form's script posts and PrintPDF2Action forwards.
+        // The request a growth form's script posts and PrintPDFController forwards.
         String chart = "FakeGrowthChart";
         writeTwoPageLayouts(imageDirectoryWithTemplate("consult"), chart);
         allowRead("123");

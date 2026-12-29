@@ -2,7 +2,7 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
@@ -39,8 +39,8 @@ class EFormImportDefensiveMetadataUnitTest {
                 return form;
             }
         };
-        try (var folder = mockStatic(ImageUpload2Action.class)) {
-            folder.when(ImageUpload2Action::getImageFolder).thenReturn(images.toFile());
+        try (var folder = mockStatic(ImageUploadController.class)) {
+            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
             assertThat(importer.importForm(new ByteArrayInputStream(bytes.toByteArray())))
                     .singleElement().asString().contains(missingName ? "no form name" : "no form filename");
         }

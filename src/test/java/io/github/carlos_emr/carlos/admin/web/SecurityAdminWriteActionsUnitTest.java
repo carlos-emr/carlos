@@ -93,21 +93,21 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
 
     static Stream<Arguments> writeActions() {
         return Stream.of(
-            Arguments.of("SecurityAddSecurity2Action",
-                    (Function<CarlosMethodSecurity, PageSupport>) SecurityAddSecurity2Action::new),
-            Arguments.of("SecurityUpdate2Action",
+            Arguments.of("SecurityAddSecurityController",
+                    (Function<CarlosMethodSecurity, PageSupport>) SecurityAddSecurityController::new),
+            Arguments.of("SecurityUpdateController",
                     (Function<CarlosMethodSecurity, PageSupport>) methodSecurity ->
-                            new SecurityUpdate2Action(methodSecurity, mock(SecurityRecordUpdateService.class),
+                            new SecurityUpdateController(methodSecurity, mock(SecurityRecordUpdateService.class),
                                     mock(UserAdminTargetValidator.class)))
         );
     }
 
     static Stream<Arguments> springWiredActions() {
         return Stream.of(
-            Arguments.of("SecurityAddSecurity2Action",
-                    (Supplier<PageSupport>) SecurityAddSecurity2Action::new),
-            Arguments.of("SecurityUpdate2Action",
-                    (Supplier<PageSupport>) SecurityUpdate2Action::new)
+            Arguments.of("SecurityAddSecurityController",
+                    (Supplier<PageSupport>) SecurityAddSecurityController::new),
+            Arguments.of("SecurityUpdateController",
+                    (Supplier<PageSupport>) SecurityUpdateController::new)
         );
     }
 

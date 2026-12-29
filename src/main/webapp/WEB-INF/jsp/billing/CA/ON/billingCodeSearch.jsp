@@ -32,7 +32,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    // ViewBillingCodeSearch2Action enforces _billing r and assembles the
+    // ViewBillingCodeSearchController enforces _billing r and assembles the
     // view model with the BillingServiceDao lookup + nameF validation
     // the JSP body used to perform inline. Defensive fallback: empty stub
     // if forwarded here without the canonical action.

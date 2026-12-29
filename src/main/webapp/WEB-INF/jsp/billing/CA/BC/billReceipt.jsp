@@ -77,7 +77,7 @@
     boolean hasAdjustments = false;
     String color = "", colorflag = "";
     BillingHistoryDAO dao = new BillingHistoryDAO();
-    // This request's invoice (BillingView2Action), never the one viewed last in any window (#4673).
+    // This request's invoice (BillingViewController), never the one viewed last in any window (#4673).
     BillingViewBean bean = (BillingViewBean) request.getAttribute("billingViewBean");
     request.setAttribute("paymentTypes", bean.getPaymentTypes());
     DemographicData demoData = new DemographicData();

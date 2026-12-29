@@ -86,17 +86,17 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Clean-room unit tests for {@link OceanEReferralAttachment2Action} and {@link NoteManager}.
+ * Clean-room unit tests for {@link OceanEReferralAttachmentController} and {@link NoteManager}.
  *
  * @since 2026-12-19
  */
 @Tag("unit")
 @Tag("cleanroom")
-@DisplayName("Batch 8b2 OceanEReferralAttachment2Action and NoteManager clean-room tests")
+@DisplayName("Batch 8b2 OceanEReferralAttachmentController and NoteManager clean-room tests")
 class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
 
     @Nested
-    @DisplayName("OceanEReferralAttachment2Action")
+    @DisplayName("OceanEReferralAttachmentController")
     class OceanEReferralAttachmentTests {
 
         @Test
@@ -125,8 +125,8 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            OceanEReferralAttachment2Action action =
-                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
+            OceanEReferralAttachmentController action =
+                    new OceanEReferralAttachmentController(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);
@@ -178,7 +178,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);
                 current.when(CurrentRequest::getResponse).thenReturn(resp);
-                assertThat(new OceanEReferralAttachment2Action(
+                assertThat(new OceanEReferralAttachmentController(
                         sec, mock(DocumentAttachmentManager.class), dao, ownership,
                         mock(PlatformTransactionManager.class)).execute())
                         .isEqualTo(PageSupport.NONE);
@@ -218,7 +218,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);
                 current.when(CurrentRequest::getResponse).thenReturn(resp);
-                new OceanEReferralAttachment2Action(sec, mock(DocumentAttachmentManager.class), dao, ownership,
+                new OceanEReferralAttachmentController(sec, mock(DocumentAttachmentManager.class), dao, ownership,
                         mock(PlatformTransactionManager.class)).execute();
             }
 
@@ -271,7 +271,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);
                 current.when(CurrentRequest::getResponse).thenReturn(resp);
-                var action = new OceanEReferralAttachment2Action(
+                var action = new OceanEReferralAttachmentController(
                         sec, mock(DocumentAttachmentManager.class), dao, ownership, transactions);
                 if (auditFails) {
                     assertThatThrownBy(action::execute).hasMessage("audit unavailable");
@@ -322,8 +322,8 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            OceanEReferralAttachment2Action action =
-                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
+            OceanEReferralAttachmentController action =
+                    new OceanEReferralAttachmentController(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);
@@ -359,8 +359,8 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
                 LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
                 MockHttpServletResponse resp = new MockHttpServletResponse();
 
-                OceanEReferralAttachment2Action action =
-                        new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
+                OceanEReferralAttachmentController action =
+                        new OceanEReferralAttachmentController(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
                 try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                     current.when(CurrentRequest::getRequest).thenReturn(req);
@@ -396,8 +396,8 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            OceanEReferralAttachment2Action action =
-                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
+            OceanEReferralAttachmentController action =
+                    new OceanEReferralAttachmentController(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);
@@ -434,8 +434,8 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            OceanEReferralAttachment2Action action =
-                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, transactions);
+            OceanEReferralAttachmentController action =
+                    new OceanEReferralAttachmentController(sec, docMgr, dao, ownership, transactions);
 
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);
@@ -487,8 +487,8 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            OceanEReferralAttachment2Action action =
-                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
+            OceanEReferralAttachmentController action =
+                    new OceanEReferralAttachmentController(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);
@@ -523,8 +523,8 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
             MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            OceanEReferralAttachment2Action action =
-                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
+            OceanEReferralAttachmentController action =
+                    new OceanEReferralAttachmentController(sec, docMgr, dao, ownership, mock(PlatformTransactionManager.class));
 
             try (MockedStatic<CurrentRequest> current = mockStatic(CurrentRequest.class)) {
                 current.when(CurrentRequest::getRequest).thenReturn(req);

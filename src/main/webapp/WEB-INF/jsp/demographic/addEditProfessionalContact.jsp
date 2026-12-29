@@ -31,7 +31,7 @@
 
 <%--
     Add/edit form for a professional contact, shown in the search popup's window.
-    Features: saves through Contact2Action saveProContact, then hands the saved
+    Features: saves through ContactController saveProContact, then hands the saved
     contact back to the opener.
     Parameters: contactType is 2 for an external professional contact or 3 for a
     professional specialist; pcontact.id edits an existing contact. The hand-back

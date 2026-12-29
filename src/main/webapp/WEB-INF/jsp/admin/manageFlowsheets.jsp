@@ -32,7 +32,7 @@
     Purpose: administer system and uploaded measurement flowsheet definitions.
     Features: list definitions and their triggers, enable/disable and download definitions,
     and display escaped upload errors once before removing the session flash message.
-    Access: ManageFlowsheets2Action is the only route here. It admits read on _admin, _admin.misc
+    Access: ManageFlowsheetsController is the only route here. It admits read on _admin, _admin.misc
     or _admin.flowsheet, checked one object at a time, and publishes its write decision as the
     flowsheetWriteAccess request attribute (issue #4623). Read opens the list with the Edit link
     of the clinic's own definitions; the enable/disable links and the custom flowsheet upload are rendered only when the
@@ -68,7 +68,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Flowsheet" %>
 
 
-<%-- Enable/disable mutations are handled by ManageFlowsheets2Action (PRG pattern). --%>
+<%-- Enable/disable mutations are handled by ManageFlowsheetsController (PRG pattern). --%>
 
 
 <html>

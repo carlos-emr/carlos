@@ -44,8 +44,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProvider2Action;
-import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurity2Action;
+import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProviderController;
+import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurityController;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -54,14 +54,14 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.web.GroupPreference2Action;
+import io.github.carlos_emr.carlos.commn.web.GroupPreferenceController;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
-import io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action;
-import io.github.carlos_emr.carlos.security.MfaActions2Action;
+import io.github.carlos_emr.carlos.provider.web.ProviderPropertyController;
+import io.github.carlos_emr.carlos.security.MfaController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -137,7 +137,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("ProviderRole2Action server-side validation")
+    @DisplayName("ProviderRoleController server-side validation")
     class ProviderRoleValidation {
 
         @BeforeEach
@@ -153,7 +153,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("roleNew", "doctor");
             when(targetValidator.mayAdministerProvider(actor, "999998")).thenReturn(false);
 
-            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController action = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -168,7 +168,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
             when(targetValidator.mayAssignRole(actor, "admin")).thenReturn(false);
 
-            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController action = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -182,7 +182,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("providerId", "protected");
             request.setParameter("roleNew", "doctor");
             when(targetValidator.mayAdministerProvider(actor, "protected")).thenReturn(false);
-            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager);
+            ProviderRoleController action = new ProviderRoleController(securityInfoManager);
 
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -200,7 +200,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             existing.setRoleName("doctor");
             when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(true);
             when(secuserroleDao.findById(Integer.MAX_VALUE)).thenReturn(existing);
-            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController action = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
 
             request.setParameter("roleId", " 2147483647 ");
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -226,7 +226,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             other.setRoleName("nurse");
             when(secuserroleDao.findById(77)).thenReturn(other);
 
-            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController action = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -240,7 +240,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("roleId", "not-a-number");
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
 
-            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController action = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -261,13 +261,13 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             owned.setRoleName("doctor");
             when(secuserroleDao.findById(77)).thenReturn(owned);
 
-            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController action = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
 
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
-        void shouldCoverRoleIdNullMissingAndUnassignableExistingBranches_inProviderRole2Action() throws Exception {
+        void shouldCoverRoleIdNullMissingAndUnassignableExistingBranches_inProviderRoleController() throws Exception {
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
 
             // Non-primary unassignable target role -> SecurityException
@@ -275,7 +275,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("providerId", "200");
             request.setParameter("roleNew", "admin");
             when(targetValidator.mayAssignRole(actor, "admin")).thenReturn(false);
-            ProviderRole2Action badNewRole = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController badNewRole = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
             assertThatThrownBy(badNewRole::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -287,18 +287,18 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("roleNew", "doctor");
             request.setParameter("roleId", "   ");
             when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Add never reads the row's roleId, so a row that no longer exists does not refuse it
             request.setParameter("roleId", "999");
             when(secuserroleDao.findById(999)).thenReturn(null);
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Missing roleId row on Delete -> 400
             request.setParameter("submit", "Delete");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -311,7 +311,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             nullNameRole.setRoleName(null);
             when(secuserroleDao.findById(88)).thenReturn(nullNameRole);
             request.setParameter("roleId", "88");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Owned role row holding unassignable admin role -> SecurityException
@@ -321,7 +321,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             privilegedExisting.setRoleName("admin");
             when(secuserroleDao.findById(89)).thenReturn(privilegedExisting);
             request.setParameter("roleId", "89");
-            ProviderRole2Action privAction = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController privAction = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
             assertThatThrownBy(privAction::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -346,18 +346,18 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("roleOld", "doctor");
 
             request.setParameter("submit", "Add");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
             verify(secuserroleDao, never()).findById(90);
 
             request.setParameter("submit", "Delete");
-            assertThatThrownBy(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao)::execute)
+            assertThatThrownBy(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao)::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
             request.removeParameter("submit");
             request.setParameter("buttonUpdate", "Update");
-            assertThatThrownBy(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao)::execute)
+            assertThatThrownBy(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao)::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
@@ -381,24 +381,24 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // A French page labels the button "Ajouter" and still posts Add: the row is not read.
             request.addPreferredLocale(java.util.Locale.FRENCH);
             request.setParameter("submit", "Add");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
             verify(secuserroleDao, never()).findById(90);
 
             // The label itself is no word the page posts: the row is checked.
             request.setParameter("submit", "Ajouter");
-            assertThatThrownBy(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao)::execute)
+            assertThatThrownBy(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao)::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
             // Without a roleId there is no row to check.
             request.setParameter("roleId", "");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
-        void shouldRejectMixedOrBlankMutationIntentsAndMissingRoleId_inProviderRole2Action() throws Exception {
+        void shouldRejectMixedOrBlankMutationIntentsAndMissingRoleId_inProviderRoleController() throws Exception {
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
             when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
             when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(true);
@@ -410,7 +410,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("buttonUpdate", "Update");
             request.setParameter("providerId", "999");
             request.setParameter("roleNew", "admin");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -420,7 +420,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.removeAllParameters();
             request.setParameter("buttonSetPrimaryRole", "Update Primary");
             request.setParameter("submit", "Add");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -429,7 +429,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             request.removeAllParameters();
             request.setParameter("buttonSetPrimaryRole", "   ");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -440,7 +440,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("buttonUpdate", "Update");
             request.setParameter("providerId", "200");
             request.setParameter("roleNew", "doctor");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -451,7 +451,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("submit", "Delete");
             request.setParameter("providerId", "200");
             request.setParameter("roleId", "99999999999");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -464,7 +464,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             tenDigitRole.setRoleName("doctor");
             when(secuserroleDao.findById(1234567890)).thenReturn(tenDigitRole);
             request.setParameter("roleId", "1234567890");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Non-positive ("0") and sub-'0' ("/") roleId -> 400
@@ -472,7 +472,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                 response = new MockHttpServletResponse();
                 servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
                 request.setParameter("roleId", badRoleId);
-                assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                         .isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
@@ -484,7 +484,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.addPreferredLocale(java.util.Locale.FRENCH);
             request.setParameter("submit", "Delete");
             request.setParameter("providerId", "200");
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -494,7 +494,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("primaryRoleProvider", "999");
             request.setParameter("primaryRoleRole", "doctor");
             when(targetValidator.mayAdministerProvider(actor, "999")).thenReturn(false);
-            ProviderRole2Action outOfScopePrimary = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            ProviderRoleController outOfScopePrimary = new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao);
             assertThatThrownBy(outOfScopePrimary::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -507,18 +507,18 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(nullLocaleReq.getParameter("providerId")).thenReturn("200");
             when(nullLocaleReq.getParameter("roleNew")).thenReturn("doctor");
             servletCtx.when(CurrentRequest::getRequest).thenReturn(nullLocaleReq);
-            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+            assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
             servletCtx.when(CurrentRequest::getRequest).thenReturn(request);
         }
 
         @Test
-        void shouldValidateTenDigitKeywordAndRejectInvalidKeyword_inViewSecurityUpdateSecurity2Action() throws Exception {
+        void shouldValidateTenDigitKeywordAndRejectInvalidKeyword_inViewSecurityUpdateSecurityController() throws Exception {
             request.setMethod("GET");
             request.setParameter("keyword", "1234567890");
             when(targetValidator.mayAdministerLogin(actor, 1234567890)).thenReturn(false);
 
-            ViewSecurityUpdateSecurity2Action outOfScopeTenDigit = new ViewSecurityUpdateSecurity2Action();
+            ViewSecurityUpdateSecurityController outOfScopeTenDigit = new ViewSecurityUpdateSecurityController();
             assertThatThrownBy(outOfScopeTenDigit::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -529,7 +529,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                 response = new MockHttpServletResponse();
                 servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
                 request.setParameter("keyword", badKeyword);
-                assertThat(new ViewSecurityUpdateSecurity2Action().execute()).isEqualTo(PageSupport.NONE);
+                assertThat(new ViewSecurityUpdateSecurityController().execute()).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
         }
@@ -549,8 +549,8 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("provider_no", "200");
             request.setParameter("sites", new String[]{"1", "2"});
 
-            ProviderAddARecord2Action addAction = new ProviderAddARecord2Action(securityInfoManager, targetValidator);
-            ProviderUpdate2Action updateAction = new ProviderUpdate2Action(securityInfoManager, targetValidator);
+            ProviderAddARecordController addAction = new ProviderAddARecordController(securityInfoManager, targetValidator);
+            ProviderUpdateController updateAction = new ProviderUpdateController(securityInfoManager, targetValidator);
 
             assertThatThrownBy(addAction::execute)
                     .isInstanceOf(SecurityException.class)
@@ -569,12 +569,12 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             request.setMethod("GET");
             request.setParameter("keyword", "42");
-            assertThatThrownBy(() -> new ViewSecurityUpdateSecurity2Action().execute())
+            assertThatThrownBy(() -> new ViewSecurityUpdateSecurityController().execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
             request.setParameter("keyword", "999998");
-            assertThatThrownBy(() -> new ViewProviderUpdateProvider2Action().execute())
+            assertThatThrownBy(() -> new ViewProviderUpdateProviderController().execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
@@ -586,9 +586,9 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(securityManager.find(actor, 42)).thenReturn(adminSec);
 
             request.setMethod("POST");
-            request.setParameter("method", MfaActions2Action.METHOD_RESET_MFA);
+            request.setParameter("method", MfaController.METHOD_RESET_MFA);
             request.setParameter("securityId", "42");
-            MfaActions2Action mfaAction = new MfaActions2Action(
+            MfaController mfaAction = new MfaController(
                     securityManager, securityInfoManager, revocations, targetValidator);
 
             assertThatThrownBy(mfaAction::execute)
@@ -605,7 +605,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("data", new String[]{"1"});
             request.setParameter("provider_no1", "300");
 
-            AdminSaveMyGroup2Action action = new AdminSaveMyGroup2Action(securityInfoManager, targetValidator);
+            AdminSaveMyGroupController action = new AdminSaveMyGroupController(securityInfoManager, targetValidator);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -614,12 +614,12 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // In-scope site member -> SUCCESS
             when(targetValidator.sharesActiveSiteWith(actor, "200")).thenReturn(true);
             request.setParameter("provider_no1", "200");
-            assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new AdminSaveMyGroupController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Null data parameter under site-scoped actor -> SUCCESS
             request.removeAllParameters();
-            assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new AdminSaveMyGroupController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -633,7 +633,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             // ProviderUpdate out-of-scope target provider -> SecurityException
             request.setParameter("provider_no", "999");
-            ProviderUpdate2Action outOfScopeUpdate = new ProviderUpdate2Action(securityInfoManager, targetValidator);
+            ProviderUpdateController outOfScopeUpdate = new ProviderUpdateController(securityInfoManager, targetValidator);
             assertThatThrownBy(outOfScopeUpdate::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -641,13 +641,13 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // Invalid site identifier -> 400 on both ProviderAdd and ProviderUpdate
             request.setParameter("provider_no", "200");
             request.setParameter("sites", new String[]{"not-a-number"});
-            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             response = new MockHttpServletResponse();
             servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -655,30 +655,30 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletCtx.when(CurrentRequest::getResponse).thenReturn(response);
             request.setParameter("sites", new String[]{"1"});
-            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Null sites under site-scoped multisite -> SUCCESS on both
             request.removeParameter("sites");
-            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Multisite enabled + non-site-scoped actor -> skips site validation on both
             when(targetValidator.isSiteScoped(actor)).thenReturn(false);
-            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Multisite disabled -> skips site validation on both
             CarlosProperties.getInstance().setProperty("multisites", "off");
-            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute())
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -687,27 +687,27 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "r", null)).thenReturn(true);
             when(targetValidator.mayAdministerLogin(actor, Integer.MAX_VALUE)).thenReturn(true);
             request.setParameter("keyword", Integer.toString(Integer.MAX_VALUE));
-            assertThat(new ViewSecurityUpdateSecurity2Action().execute()).isEqualTo("success");
+            assertThat(new ViewSecurityUpdateSecurityController().execute()).isEqualTo("success");
             assertThat(request.getAttribute("securityEditId")).isEqualTo(Integer.MAX_VALUE);
             verify(targetValidator).mayAdministerLogin(actor, Integer.MAX_VALUE);
         }
 
         @Test
-        void shouldRequireFullAdminWriteAndPostForSave_inGroupPreference2Action() {
+        void shouldRequireFullAdminWriteAndPostForSave_inGroupPreferenceController() {
             MyGroupDao myGroupDao = createAndRegisterMock(MyGroupDao.class);
             when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
 
             request.setMethod("POST");
             request.setParameter("method", "save");
-            GroupPreference2Action blocked = new GroupPreference2Action();
+            GroupPreferenceController blocked = new GroupPreferenceController();
             assertThatThrownBy(blocked::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin)");
 
             when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
             request.setMethod("GET");
-            GroupPreference2Action getSave = new GroupPreference2Action();
+            GroupPreferenceController getSave = new GroupPreferenceController();
             assertThat(getSave.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verifyNoInteractions(myGroupDao);
@@ -715,7 +715,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("ProviderProperty2Action lab privileges, site filtering, and JSP encoding (#6811)")
+    @DisplayName("ProviderPropertyController lab privileges, site filtering, and JSP encoding (#6811)")
     class ProviderPreferencesHardening {
 
         private UserPropertyDAO userPropertyDAO;
@@ -738,7 +738,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(actor, "_lab", "r", null)).thenReturn(false);
             when(securityInfoManager.hasPrivilege(actor, "_lab", "w", null)).thenReturn(false);
 
-            ProviderProperty2Action action = new ProviderProperty2Action();
+            ProviderPropertyController action = new ProviderPropertyController();
             action.init();
 
             assertThatThrownBy(action::viewLabRecall)
@@ -767,7 +767,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             shared.setStatus("1");
             when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(List.of(shared));
 
-            ProviderProperty2Action action = new ProviderProperty2Action();
+            ProviderPropertyController action = new ProviderPropertyController();
             action.init();
 
             assertThat(action.viewLabRecall()).isEqualTo("genLabRecallPrefs");
@@ -786,7 +786,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null))
                     .thenThrow(new IllegalStateException("privilege lookup failed"));
 
-            ProviderProperty2Action action = new ProviderProperty2Action();
+            ProviderPropertyController action = new ProviderPropertyController();
             action.init();
 
             // A failed lookup must not read as "not site-restricted" and offer every provider.
@@ -805,7 +805,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldEnforceSiteScopedTicklerAssigneeAndNullDropdownFallback_inProviderProperty2Action() {
+        void shouldEnforceSiteScopedTicklerAssigneeAndNullDropdownFallback_inProviderPropertyController() {
             when(securityInfoManager.hasPrivilege(actor, "_pref", "r", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(true);
@@ -817,7 +817,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             shared.setStatus("1");
             when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(List.of(shared));
 
-            ProviderProperty2Action action = new ProviderProperty2Action();
+            ProviderPropertyController action = new ProviderPropertyController();
             action.init();
 
             // execute() with unknown method (non-mutating fallback to view) and null method
@@ -870,7 +870,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldEnforceSiteScopeAcrossSelectedGroups_inGroupPreference2Action() {
+        void shouldEnforceSiteScopeAcrossSelectedGroups_inGroupPreferenceController() {
             io.github.carlos_emr.carlos.commn.dao.MyGroupDao myGroupDao =
                     createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MyGroupDao.class);
             when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
@@ -892,7 +892,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("method", "save");
             request.setParameter("chosenForm", "ON");
             request.setParameter("data", new String[]{"G_NULL", "G1"});
-            GroupPreference2Action crossSiteAction = new GroupPreference2Action();
+            GroupPreferenceController crossSiteAction = new GroupPreferenceController();
             assertThatThrownBy(crossSiteAction::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -905,7 +905,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(myGroupDao.getGroupByGroupNo("G_OK")).thenReturn(List.of(inSite));
             when(myGroupDao.getGroupByGroupNo("")).thenReturn(List.of(clearedRow));
             request.setParameter("data", new String[]{"G_OK", ""});
-            assertThat(new GroupPreference2Action().execute()).isEqualTo("saved");
+            assertThat(new GroupPreferenceController().execute()).isEqualTo("saved");
             verify(myGroupDao).merge(inSite);
             verify(myGroupDao).merge(clearedRow);
             assertThat(inSite.getDefaultBillingForm()).isEqualTo("ON");
@@ -916,7 +916,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                     new io.github.carlos_emr.carlos.commn.model.MyGroup();
             when(myGroupDao.getGroupByGroupNo("G_NULLID")).thenReturn(List.of(nullIdRow));
             request.setParameter("data", new String[]{"G_NULLID"});
-            GroupPreference2Action nullIdAction = new GroupPreference2Action();
+            GroupPreferenceController nullIdAction = new GroupPreferenceController();
             assertThatThrownBy(nullIdAction::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -924,7 +924,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // Non-site-scoped actor bypasses site filter
             when(targetValidator.isSiteScoped(actor)).thenReturn(false);
             request.setParameter("data", new String[]{"G_OK"});
-            assertThat(new GroupPreference2Action().execute()).isEqualTo("saved");
+            assertThat(new GroupPreferenceController().execute()).isEqualTo("saved");
         }
     }
 }

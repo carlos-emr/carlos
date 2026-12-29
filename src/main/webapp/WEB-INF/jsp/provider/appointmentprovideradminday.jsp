@@ -2635,7 +2635,7 @@
      * Builds the addappointment URL pre-filled with slot coordinates.
      * Uses bFirstDisp=true and year/month/day parameters to match the standard
      * schedule slot link format used throughout the schedule view. The target
-     * is the ViewAppointmentWrite2Action gate — do not reintroduce a direct
+     * is the ViewAppointmentWriteController gate — do not reintroduce a direct
      * addappointment.jsp reference (the JSP lives under /WEB-INF/jsp/).
      * Patient name is resolved server-side via demographic_no (no name PHI
      * transmitted through the URL).

@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Regression coverage for schedule provider-group creation gates, and for the Delete of
- * Search/Edit/Delete Groups, which {@link AdminNewGroup2Action} performs (issue #4515).
+ * Search/Edit/Delete Groups, which {@link AdminNewGroupController} performs (issue #4515).
  *
  * @since 2026-05-21
  */
@@ -84,8 +84,8 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator.class, targetValidator);
     }
 
-    private AdminNewGroup2Action newGroupAction() {
-        return new AdminNewGroup2Action(mockSecurityInfoManager, membershipService);
+    private AdminNewGroupController newGroupAction() {
+        return new AdminNewGroupController(mockSecurityInfoManager, membershipService);
     }
 
     @Test
@@ -119,7 +119,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         verifySecurityCheck(SCHEDULE_GROUP_CREATE_OBJECT, "w");
         // Opening the form is not a delete.
         verifyNoInteractions(membershipService);
-        assertThat(mockRequest.getAttribute(AdminNewGroup2Action.MEMBERS_DELETED_ATTRIBUTE)).isNull();
+        assertThat(mockRequest.getAttribute(AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -127,7 +127,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     void shouldRejectView_whenGroupCreatePrivilegeMissing() {
         denyPrivilege(SCHEDULE_GROUP_CREATE_OBJECT, "w");
 
-        AdminNewGroup2Action action = newGroupAction();
+        AdminNewGroupController action = newGroupAction();
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining(SCHEDULE_GROUP_CREATE_OBJECT);
@@ -149,7 +149,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         verify(membershipService).deleteSelectedMembers(same(mockLoggedInInfo), posted.capture());
         // The whole form is handed over; the service, not the action, ignores the control fields.
         assertThat(posted.getValue()).containsKeys("PWa1b2c3d4999998", "submit", "CSRF-TOKEN");
-        assertThat(mockRequest.getAttribute(AdminNewGroup2Action.MEMBERS_DELETED_ATTRIBUTE)).isEqualTo(1);
+        assertThat(mockRequest.getAttribute(AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE)).isEqualTo(1);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         verifySecurityCheck(SCHEDULE_GROUP_CREATE_OBJECT, "w");
     }
@@ -167,7 +167,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(membershipService);
-        assertThat(mockRequest.getAttribute(AdminNewGroup2Action.MEMBERS_DELETED_ATTRIBUTE)).isNull();
+        assertThat(mockRequest.getAttribute(AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -178,7 +178,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         mockRequest.addParameter("PWa1b2c3d4999998", "PWa1b2c3d4");
         mockRequest.addParameter("submit", "Delete");
 
-        AdminNewGroup2Action action = newGroupAction();
+        AdminNewGroupController action = newGroupAction();
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining(SCHEDULE_GROUP_CREATE_OBJECT);
@@ -195,7 +195,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         assertThat(newGroup)
                 .doesNotContain("getParameterNames")
                 .doesNotContain("deleteGroupMember")
-                .contains("AdminNewGroup2Action.MEMBERS_DELETED_ATTRIBUTE")
+                .contains("AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE")
                 // The deletion notice has no group name field; onload focus must not throw on it.
                 .contains("var groupName = document.UPDATEPRE && document.UPDATEPRE.mygroup_no;");
         assertThat(groupList)
@@ -209,7 +209,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         denyPrivilege(SCHEDULE_GROUP_CREATE_OBJECT, "w");
         mockRequest.setMethod("POST");
 
-        AdminSaveMyGroup2Action action = new AdminSaveMyGroup2Action();
+        AdminSaveMyGroupController action = new AdminSaveMyGroupController();
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining(SCHEDULE_GROUP_CREATE_OBJECT);
@@ -220,7 +220,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     void shouldReturnSuccess_whenSavingWithPost() throws Exception {
         mockRequest.setMethod("POST");
 
-        assertThat(executeAction(new AdminSaveMyGroup2Action())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(new AdminSaveMyGroupController())).isEqualTo(PageSupport.SUCCESS);
 
         verifySecurityCheck(SCHEDULE_GROUP_CREATE_OBJECT, "w");
     }
@@ -230,7 +230,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     void shouldReturn405_whenSavingWithGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        assertThat(executeAction(new AdminSaveMyGroup2Action())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(new AdminSaveMyGroupController())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
         // Security is checked before method validation so unauthorized callers do not learn route behavior.

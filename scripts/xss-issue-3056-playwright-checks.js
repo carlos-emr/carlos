@@ -5,7 +5,7 @@
  *   - #2766 providerSignature.jsp: literal encoding of stored provider signature via EnterSignature
  *   - #2775 providerAddress.jsp: htmlAttribute & html encoding via EditAddress
  *   - #2773 HelpHtmlSanitizer + mainMenu.jsp + resourcebaseurl.jsp: stripping active HTML/JS while keeping rich formatting
- *   - #2778 ProviderView2Action (/saveWorkView): GET 405, invalid view_name 400, allowlisted tickler persistence only
+ *   - #2778 ProviderViewController (/saveWorkView): GET 405, invalid view_name 400, allowlisted tickler persistence only
  *   - #2776 preference_action.jsp (/provider/ViewPreferenceAction): POST without provider_no returns 400
  *   - #2426 demographicswipe.jsp (/demographic/ValidateSwipeCard): encoding parsed track fields & the values Confirm passes to Attach()
  *   - #5837 formGrowth0_36.jsp: htmlAttribute encoding across saved form fields & clean Save/reopen round-trip
@@ -211,7 +211,7 @@ async function workflow(s) {
       }
     });
 
-    await s.step('#2778 ProviderView2Action enforces POST, rejects invalid view_name, and allowlists keys', async () => {
+    await s.step('#2778 ProviderViewController enforces POST, rejects invalid view_name, and allowlists keys', async () => {
       const saveWorkUrl = h.appUrl(config.baseUrl, '/saveWorkView');
       const getResp = await throwawayContext.request.get(
         `${saveWorkUrl}?view_name=tickler&ticklerview=C`,

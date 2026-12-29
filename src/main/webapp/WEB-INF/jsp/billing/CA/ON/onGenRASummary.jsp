@@ -32,7 +32,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Data assembly + RaHeader audit merge run in ViewOnGenRaSummary2Action via
+<%-- Data assembly + RaHeader audit merge run in ViewOnGenRaSummaryController via
      OnRaSummaryViewModelAssembler. The view model is stashed on the request as
      ${model}; this JSP only renders. The "no rano" early return in the legacy
      JSP becomes a no-op render. --%>

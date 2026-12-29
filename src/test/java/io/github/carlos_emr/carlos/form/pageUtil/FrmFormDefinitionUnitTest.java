@@ -74,7 +74,7 @@ class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FrmForm2Action action = new FrmForm2Action();
+            FrmFormController action = new FrmFormController();
             action.setValue("formName", "Fixture");
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
@@ -95,7 +95,7 @@ class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             Vector<EctMeasurementTypesBean> definitions = ReflectionTestUtils.invokeMethod(
-                    new FrmForm2Action(), "loadMeasurementTypes", "Fixture");
+                    new FrmFormController(), "loadMeasurementTypes", "Fixture");
             assertThat(definitions).hasSize(1);
             assertThat(definitions.firstElement().getValidationRules()).hasSize(1);
         }

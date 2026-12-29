@@ -62,7 +62,7 @@ import static org.mockito.Mockito.when;
  * <p>Spring's {@code @Transactional} rollback is AOP-driven and not
  * exercisable on a plain {@code new …()} instance — that boundary is
  * covered by the action-level integration test for
- * {@code BillingDocumentErrorReportUpload2Action}. Here we only verify
+ * {@code BillingDocumentErrorReportUploadController}. Here we only verify
  * the in-loop branching that the service unit-owns.</p>
  *
  * @since 2026-04-30

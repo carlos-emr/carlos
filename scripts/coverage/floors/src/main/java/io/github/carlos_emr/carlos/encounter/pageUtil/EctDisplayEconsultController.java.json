@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEconsultController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 81,
+    "lines": 97.53086419753086,
+    "instructions": 99.17355371900827,
+    "branches": 100.0,
+    "sourceBlob": "79ec2b797a803c05b2cb47c3063ecf686a821393"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

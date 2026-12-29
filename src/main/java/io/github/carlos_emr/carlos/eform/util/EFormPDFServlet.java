@@ -145,7 +145,7 @@ public class EFormPDFServlet extends HttpServlet {
             java.io.IOException {
 
         // This servlet is mapped at /eform/createpdf in web.xml, so it is reachable by direct URL
-        // independently of PrintPDF2Action — the only route that forwards here. LoginFilter covers
+        // independently of PrintPDFController — the only route that forwards here. LoginFilter covers
         // authentication, but until now nothing checked AUTHORIZATION: any authenticated user could
         // generate a PDF for any demographic. Scoped to the requested patient, matching the check
         // the calling action now performs.

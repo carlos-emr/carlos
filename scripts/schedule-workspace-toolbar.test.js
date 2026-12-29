@@ -4,7 +4,7 @@
  *
  * Schedule Workspace (#7452): the toolbar's date arithmetic and the addresses it builds. The
  * quick-navigation buttons must land on the same day the legacy schedule's buttons do, and the
- * calendar popup must accept the address it is given (ViewShareCalendarPopup2Action).
+ * calendar popup must accept the address it is given (ViewShareCalendarPopupController).
  */
 'use strict';
 const test = require('node:test');
@@ -102,7 +102,7 @@ test('scheduleUrl opens the same view without choosing a schedule, and names the
   assert.match(url({mode: 'timeline'}), /&mode=timeline$/);
 });
 
-// The calendar popup's own checks (ViewShareCalendarPopup2Action.isValidQueryTail).
+// The calendar popup's own checks (ViewShareCalendarPopupController.isValidQueryTail).
 const SAFE_KEY = /^[A-Za-z0-9_.-]+$/;
 const SAFE_VALUE = /^[A-Za-z0-9_.,:+/%-]*$/;
 function acceptedTail(tail) {

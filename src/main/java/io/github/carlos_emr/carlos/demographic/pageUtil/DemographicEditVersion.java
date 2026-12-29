@@ -44,7 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 /**
  * The version of a patient record that a Master Record edit form was rendered from (issue #4225).
  *
- * <p>The edit form posts every field, and {@link DemographicUpdate2Action} used to write all of
+ * <p>The edit form posts every field, and {@link DemographicUpdateController} used to write all of
  * them back, so a form opened before another user's save silently put that user's changes back
  * (a cleared phone number), or, for a patient whose extension rows did not exist yet, inserted
  * them a second time and failed. The form now carries {@link #of this fingerprint} of the
@@ -129,7 +129,7 @@ public final class DemographicEditVersion {
             Demographic::getDemographicNo, Demographic::getLastUpdateUser, Demographic::getLastUpdateDate,
             Demographic::getPrefName);
 
-    /** The extension keys every edit form writes, in the order {@link DemographicUpdate2Action} saves them. */
+    /** The extension keys every edit form writes, in the order {@link DemographicUpdateController} saves them. */
     private static final List<String> BASE_EXTENSION_KEYS = List.of(
             "demo_cell", "phone_preference", "aboriginal", "hPhoneExt", "wPhoneExt", "cytolNum", "ethnicity", "area");
 

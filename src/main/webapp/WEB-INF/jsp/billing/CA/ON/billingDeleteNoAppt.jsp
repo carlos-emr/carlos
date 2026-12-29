@@ -28,7 +28,7 @@
 <%--
     billingDeleteNoAppt.jsp (view) - Ontario billing deletion result (no appointment).
     Displays success and closes the popup with BroadcastChannel refresh.
-    Rendered by BillingDeleteNoAppt2Action.
+    Rendered by BillingDeleteNoApptController.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>

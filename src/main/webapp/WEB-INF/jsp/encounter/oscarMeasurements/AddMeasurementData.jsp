@@ -582,7 +582,7 @@
                                         //    against the current rule, so re-submitting it would fail again.
                                         // Re-saving it would also duplicate an old reading as new data, so no hidden
                                         // inputValue-* carries it. An empty inputValue-* is skipped by
-                                        // EctMeasurements2Action, so nothing is saved unless a current option is chosen.
+                                        // EctMeasurementsController, so nothing is saved unless a current option is chosen.
                                         if (legacyValue) { %>
                                     <option value="<carlos:encode value='<%= val %>' context="htmlAttribute"/>" selected disabled><carlos:encode value='<%= val %>' context="html"/>
                                     </option>
@@ -649,7 +649,7 @@
              controls. Never touch a hidden input: a disabled control is left out of the submission,
              and the hidden inputs carry what Delete needs -- CSRFGuard's CSRF-TOKEN (without it
              DeleteData2 answers 403, issue #4715), deleteCheckbox (the reading) and demographicNo
-             (which makes EctDeleteData2Action check the reading belongs to this chart's patient).
+             (which makes EctDeleteDataController check the reading belongs to this chart's patient).
              CSRFGuard's observer adds CSRF-TOKEN as soon as a script after the form has run, so it
              may or may not exist yet when this block runs; sparing every hidden input does not
              depend on that order. Fieldsets are skipped as well: disabling one disables every

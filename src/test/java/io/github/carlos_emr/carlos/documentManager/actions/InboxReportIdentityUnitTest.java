@@ -24,7 +24,7 @@ class InboxReportIdentityUnitTest {
     void shouldPreserveEachVersion_whenAccessionIsShared() {
         var original = row("HL7", "10", "shared");
         var correction = row("HL7", "20", "shared");
-        assertThat(DmsInboxManage2Action.preserveSelectedReports(List.of(original, correction)))
+        assertThat(DmsInboxManageController.preserveSelectedReports(List.of(original, correction)))
                 .containsExactly(original, correction);
     }
 
@@ -32,7 +32,7 @@ class InboxReportIdentityUnitTest {
     void shouldKeepSourceIdentities_whenNumericIdsOverlap() {
         var hl7 = row("HL7", "10", "shared");
         var legacy = row("CML", "10", "shared");
-        assertThat(DmsInboxManage2Action.preserveSelectedReports(List.of(hl7, legacy)))
+        assertThat(DmsInboxManageController.preserveSelectedReports(List.of(hl7, legacy)))
                 .containsExactly(hl7, legacy);
     }
 
@@ -40,7 +40,7 @@ class InboxReportIdentityUnitTest {
     void shouldDeduplicateRoutingCopies_withoutCollapsingOtherVersions() {
         var original = row("HL7", "10", "shared");
         var correction = row("HL7", "20", "shared");
-        assertThat(DmsInboxManage2Action.preserveSelectedReports(List.of(original, original, correction)))
+        assertThat(DmsInboxManageController.preserveSelectedReports(List.of(original, original, correction)))
                 .containsExactly(original, correction);
     }
 
@@ -49,7 +49,7 @@ class InboxReportIdentityUnitTest {
         var first = row("CML", "10", "");
         var second = row("CML", "20", null);
         var document = row("DOC", "10", "null");
-        assertThat(DmsInboxManage2Action.preserveSelectedReports(List.of(first, second, document)))
+        assertThat(DmsInboxManageController.preserveSelectedReports(List.of(first, second, document)))
                 .containsExactly(first, second, document);
     }
 
@@ -62,7 +62,7 @@ class InboxReportIdentityUnitTest {
         when(first.getDateObj()).thenReturn(java.sql.Date.valueOf("2026-01-01"));
         when(duplicate.getDateObj()).thenReturn(java.sql.Date.valueOf("2026-02-01"));
         when(reused.getDateObj()).thenReturn(java.sql.Date.valueOf("2026-08-01"));
-        assertThat(DmsInboxManage2Action.preserveSelectedReports(List.of(first, duplicate, reused, undated)))
+        assertThat(DmsInboxManageController.preserveSelectedReports(List.of(first, duplicate, reused, undated)))
                 .containsExactly(undated, reused, first);
     }
 
@@ -72,7 +72,7 @@ class InboxReportIdentityUnitTest {
         var older = row("CML", "20", "shared");
         when(newer.getDateObj()).thenReturn(java.sql.Date.valueOf("2026-02-01"));
         when(older.getDateObj()).thenReturn(java.sql.Date.valueOf("2026-01-01"));
-        assertThat(DmsInboxManage2Action.preserveSelectedReports(List.of(newer, older)))
+        assertThat(DmsInboxManageController.preserveSelectedReports(List.of(newer, older)))
                 .containsExactly(newer);
     }
 
@@ -81,7 +81,7 @@ class InboxReportIdentityUnitTest {
         var undated = row("CML", "10", "shared");
         var dated = row("CML", "20", "shared");
         when(dated.getDateObj()).thenReturn(java.sql.Date.valueOf("2026-01-01"));
-        assertThat(DmsInboxManage2Action.preserveSelectedReports(List.of(undated, dated)))
+        assertThat(DmsInboxManageController.preserveSelectedReports(List.of(undated, dated)))
                 .containsExactly(dated, undated);
     }
 }

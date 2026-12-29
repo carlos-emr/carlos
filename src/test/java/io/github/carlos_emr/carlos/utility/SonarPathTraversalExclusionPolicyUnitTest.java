@@ -104,7 +104,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
      */
     private static final Map<String, String> CALLER_VALIDATED = Map.of(
             "documentManager/IncomingDocumentPublication.java",
-            "ManageDocument2Action and IncomingDocUtil validate both paths (validateChildPath, validatePath)"
+            "ManageDocumentController and IncomingDocUtil validate both paths (validateChildPath, validatePath)"
                     + " before calling move(); the class Javadoc makes that the caller's contract");
 
     /** A call to (or static import of) a PathValidationUtils helper, not a mention in a comment. */
@@ -265,10 +265,10 @@ class SonarPathTraversalExclusionPolicyUnitTest {
 
     @ParameterizedTest(name = "safe fixture {0}")
     @ValueSource(strings = {
-            "eform/actions/DisplayImage2Action.java",
-            "documentManager/actions/ManageDocument2Action.java",
+            "eform/actions/DisplayImageController.java",
+            "documentManager/actions/ManageDocumentController.java",
             "lab/ca/all/util/Utilities.java",
-            "integration/mcedt/mailbox/Upload2Action.java",
+            "integration/mcedt/mailbox/UploadController.java",
             "billings/ca/on/service/OnMohFileTransferService.java",
             "utility/PathValidationUtils.java"})
     @DisplayName("should keep known PathValidationUtils-guarded files quiet")

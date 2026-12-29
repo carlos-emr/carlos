@@ -25,7 +25,7 @@
     Render the "staleRefused" result inside ticklerEdit.jsp's hidden iframe. The
     edit form carries the version of the tickler it was rendered from
     (TicklerEditVersion). When another user completed, deleted, reassigned or
-    commented on the task after the popup was opened, EditTickler2Action writes
+    commented on the task after the popup was opened, EditTicklerController writes
     nothing and sets HTTP 409 before dispatching this result.
 
     Features:

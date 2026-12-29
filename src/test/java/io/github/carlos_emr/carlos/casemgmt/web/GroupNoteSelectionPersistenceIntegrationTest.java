@@ -107,7 +107,7 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
                 ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",groups);
 
                 ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
-                var action=new GroupNoteSelect2Action();
+                var action=new GroupNoteSelectController();
                 assertThat(action.save()).isEqualTo("none");entityManager.flush();entityManager.clear();
                 if(denied) {
                     assertThat(response.getStatus()).isEqualTo(403);
@@ -120,7 +120,7 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
                     assertThat(groups.findLinksByNoteId(other.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(303);
                     request.removeParameter("group_client_id");
                     response.reset();
-                    assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");entityManager.flush();entityManager.clear();
+                    assertThat(new GroupNoteSelectController().save()).isEqualTo("none");entityManager.flush();entityManager.clear();
                     assertThat(response.getStatus()).isEqualTo(303);
                     assertThat(groups.findLinksByNoteId(source.getId().intValue())).isEmpty();
                     assertThat(groups.findLinksByNoteId(other.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(303);

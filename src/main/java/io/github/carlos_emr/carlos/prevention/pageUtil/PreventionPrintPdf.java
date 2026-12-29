@@ -71,7 +71,7 @@ import org.apache.commons.lang3.StringUtils;
  * values read from the chart: the browser only chooses which prevention types to print. Status
  * codes are mapped to human-readable labels.</p>
  *
- * @see PreventionPrint2Action
+ * @see PreventionPrintController
  * @see PreventionPrintLoader
  * @see HeaderPageEvent
  * @since 2007-03-14

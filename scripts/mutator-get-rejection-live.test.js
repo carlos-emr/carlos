@@ -41,9 +41,9 @@ test('every class the contract registers resolves to at least one route', () => 
 });
 
 test('a controller resolves to its own addresses', () => {
-  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action'),
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.SecurityDeleteController'),
     ['admin/SecurityDelete']);
-  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2Action'),
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController'),
     ['admin/clinicNbrManage']);
   assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.NoSuchController'), []);
 });
@@ -57,25 +57,24 @@ test('the parser fails loudly if the contract block is renamed', () => {
 });
 
 test('a mutator registered through a String constant is driven like a quoted one', () => {
-  // The contract names the two ChartSpace mutators once, as constants, and calls
-  // them *Action. Reading only quoted *2Action names dropped both routes while the
-  // count assertions above still passed.
+  // The contract names the two ChartSpace mutators once, as constants. Reading only
+  // quoted names dropped both routes while the count assertions above still passed.
   const classes = unconditionalMutatorClasses();
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutAction'));
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoAction'));
+  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutController'));
+  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoController'));
   const routes = mutatorRoutes().routes.map((entry) => entry.route);
   assert.ok(routes.includes('encounter/chartspace/layout'));
   assert.ok(routes.includes('encounter/chartspace/photo'));
 
   const synthetic = [
-    'private static final String SAVE = "io.example.Save2Action";',
+    'private static final String SAVE = "io.example.SaveController";',
     'static Stream<Arguments> unconditionalMutators() { return Stream.of(',
     '  Arguments.of(SAVE, "_pref", "w"),',
-    '  Arguments.of("io.example.Drop2Action", "_admin", "w"));',
+    '  Arguments.of("io.example.DropController", "_admin", "w"));',
     '}',
     'private static final Set<String> CONDITIONAL_MUTATORS = Set.of(SAVE);',
   ].join('\n');
-  assert.deepEqual(unconditionalMutatorClasses(synthetic), ['io.example.Save2Action', 'io.example.Drop2Action']);
+  assert.deepEqual(unconditionalMutatorClasses(synthetic), ['io.example.SaveController', 'io.example.DropController']);
 });
 
 test('a registration the parser cannot resolve fails instead of being skipped', () => {
@@ -91,23 +90,23 @@ test('a registration the parser cannot resolve fails instead of being skipped', 
 test('the conditional list is read to its end, past comments that contain ");"', () => {
   const { conditionalMutatorClasses } = require('./lib/mutator-routes');
   const synthetic = [
-    'private static final String LATER = "io.example.Later2Action";',
+    'private static final String LATER = "io.example.LaterController";',
     'private static final Set<String> CONDITIONAL_MUTATORS = Set.of(',
-    '    "io.example.First2Action",',
-    '    // GET renders the editor (view); only a POST saves -- see Later2Action.',
+    '    "io.example.FirstController",',
+    '    // GET renders the editor (view); only a POST saves -- see LaterController.',
     '    /* a block comment ); too */',
-    '    "io.example.Second2Action",',
+    '    "io.example.SecondController",',
     '    LATER);',
   ].join('\n');
   assert.deepEqual(conditionalMutatorClasses(synthetic),
-    ['io.example.First2Action', 'io.example.Second2Action', 'io.example.Later2Action']);
+    ['io.example.FirstController', 'io.example.SecondController', 'io.example.LaterController']);
 
   // The real list: every quoted entry between the declaration and the next set.
   const block = CONTRACT.slice(
     CONTRACT.indexOf('private static final Set<String> CONDITIONAL_MUTATORS'),
     CONTRACT.indexOf('private static final Set<String> NON_MUTATOR_GATES'),
   ).replace(/\/\/[^\n]*/g, '');
-  const quoted = [...block.matchAll(/"([a-zA-Z0-9_.]+Action)"/g)].map((found) => found[1]);
+  const quoted = [...block.matchAll(/"([a-zA-Z0-9_.]+(?:Controller|Action))"/g)].map((found) => found[1]);
   assert.deepEqual(conditionalMutatorClasses().slice().sort(), quoted.slice().sort());
 });
 
@@ -123,7 +122,7 @@ test('only unconditional mutators are driven', () => {
     CONTRACT.indexOf('private static final Set<String> CONDITIONAL_MUTATORS'),
     CONTRACT.indexOf('private static final Set<String> NON_MUTATOR_GATES'),
   );
-  const conditional = [...conditionalBlock.matchAll(/"([a-zA-Z0-9_.]+2Action)"/g)].map((found) => found[1]);
+  const conditional = [...conditionalBlock.matchAll(/"([a-zA-Z0-9_.]+(?:Controller|Action))"/g)].map((found) => found[1]);
   assert.ok(conditional.length > 0, 'the contract must still have a conditional list for this to mean anything');
   for (const name of conditional) {
     assert.ok(!classes.includes(name), `${name} is conditional and must not be driven without mutation intent`);
@@ -148,7 +147,7 @@ test('405 is what the contract actually does, not a guess', () => {
   // And the actions really answer that way rather than throwing.
   const action = fs.readFileSync(path.join(
     __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'appointment',
-    'pageUtil', 'AppointmentAddRecord2Action.java',
+    'pageUtil', 'AppointmentAddRecordController.java',
   ), 'utf8');
   assert.match(action, /sendError\(HttpServletResponse\.SC_METHOD_NOT_ALLOWED, "POST required"\)/);
 });
@@ -280,6 +279,6 @@ test('the province predicate is the interceptor\'s own', () => {
 });
 
 test('the demographic merge resolves to admin/MergeRecords instead of the view gate', () => {
-  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action'),
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController'),
     ['admin/MergeRecords']);
 });

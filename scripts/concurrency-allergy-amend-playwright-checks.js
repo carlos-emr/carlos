@@ -5,7 +5,7 @@
  *
  * User path (both sessions of the shared test login): Schedule > Search > Master Record > E-Chart >
  * Allergies > the allergy's modify (pencil) link > change the severity > Add Allergy. An amendment is
- * "add a replacement, archive the original" (RxAddAllergy2Action, allergyToArchive). Session A and
+ * "add a replacement, archive the original" (RxAddAllergyController, allergyToArchive). Session A and
  * session B both open the allergy list while the original is active. A amends it (severity 1); B,
  * whose list still shows the original as active, amends it too (severity 3).
  *
@@ -107,7 +107,7 @@ async function workflow(s) {
     const count = sql.value(active);
     h.assert(count === '1',
       `After two sessions amended the same allergy the chart carries ${count} active allergies with the same description and different severities. `
-      + 'RxAddAllergy2Action only checks that allergyToArchive belongs to the patient, not that it is still active, so the stale amendment adds a '
+      + 'RxAddAllergyController only checks that allergyToArchive belongs to the patient, not that it is still active, so the stale amendment adds a '
       + 'second active row and archiving the already-archived original is a silent no-op.');
   });
 }

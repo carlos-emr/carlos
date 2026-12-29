@@ -181,7 +181,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         distinct.forEach((name, values) -> parameters.put(name, new String[]{values.get(0), values.get(0), values.get(1)}));
         parameters.put("hC", new String[]{"red", "red", "blue"});
         parameters.put("filter", new String[]{"active", "active", "signed"});
-        Map<String, List<String>> result = queryParameters(EctDisplayAction.buildReloadUrl(
+        Map<String, List<String>> result = queryParameters(EctDisplayController.buildReloadUrl(
                 "/carlos/encounter/displayMeasurements", parameters));
         distinct.forEach((name, values) -> assertThat(result.get(name)).as(name).containsExactlyElementsOf(values));
         assertThat(result.get("hC")).containsExactly("red", "red", "blue");
@@ -471,7 +471,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         when(privilegeDao.findByObjectNames(List.of("_measurements"))).thenReturn(List.of(measRow));
         when(security.hasPrivilege(login, "_measurements", "r", "101")).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        try (var logs = LogCapture.forLogger(EctDisplayAction.class)) {
+        try (var logs = LogCapture.forLogger(EctDisplayController.class)) {
             RecordingDisplay action = execute(request, response);
 
             assertThat(action.result).isEqualTo("success");
@@ -514,11 +514,11 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
                      (mock, context) -> when(mock.hasReadAccess(anyString(), anyString())).thenReturn(true))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            EctDisplayAction action = switch (command) {
-                case "forms" -> new EctDisplayForm2Action();
-                case "eforms" -> new EctDisplayEForm2Action();
-                case "docs" -> new EctDisplayDocs2Action();
-                case "msgs" -> new EctDisplayMsg2Action();
+            EctDisplayController action = switch (command) {
+                case "forms" -> new EctDisplayFormController();
+                case "eforms" -> new EctDisplayEFormController();
+                case "docs" -> new EctDisplayDocsController();
+                case "msgs" -> new EctDisplayMsgController();
                 default -> throw new AssertionError(command);
             };
 
@@ -576,11 +576,11 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("cmd", "eConsult");
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var servlet = mockStatic(CurrentRequest.class);
-             var logs = LogCapture.forLogger(EctDisplayAction.class)) {
+             var logs = LogCapture.forLogger(EctDisplayController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new EctDisplayEconsult2Action().execute()).isEqualTo(shown ? "success" : "none");
+            assertThat(new EctDisplayEconsultController().execute()).isEqualTo(shown ? "success" : "none");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsString()).isEmpty();
@@ -734,7 +734,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute("eChartID")).isEqualTo("202");
     }
 
-    private static final class RecordingDisplay extends EctDisplayAction {
+    private static final class RecordingDisplay extends EctDisplayController {
         EctSessionBean loaded;
         LoggedInInfo loadedLogin;
         String loadedRoleNames;

@@ -23,7 +23,7 @@
 
     Purpose:
         Scriptlet-free MVC shell for the CARLOS clinical document and lab inbox.
-        Consumes the immutable InboxIndexViewModel prepared by DmsInboxManage2Action.
+        Consumes the immutable InboxIndexViewModel prepared by DmsInboxManageController.
 
     @since 2026-12-19
 --%>

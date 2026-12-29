@@ -393,7 +393,7 @@ async function workflow(s) {
 
   if (PIN === 'billing') {
     // Pinned to finding 228. The appointment edit, the status link and the chart's legacy encounter save archive the
-    // appointment BEFORE changing its status; the Ontario bill save (BillingOnSave2Action >
+    // appointment BEFORE changing its status; the Ontario bill save (BillingOnSaveController >
     // BillingClaimSubmissionService.updateApptStatus > BillingOnLookupService.updateApptStatus) archives the
     // appointment before it sets Billed (fixed for #4589).
     await s.step('an Ontario OHIP bill saved from the To Do appointment writes the claim and marks the appointment Billed (B)', async () => {

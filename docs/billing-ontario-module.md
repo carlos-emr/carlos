@@ -148,7 +148,7 @@ shared cross-province billing entry router lives at `billings/ca/pageUtil`
 ```
 src/main/java/io/github/carlos_emr/carlos/billings/
 ├── ca/
-│   ├── pageUtil/                          ← cross-province router (Billing2Action)
+│   ├── pageUtil/                          ← cross-province router (BillingController)
 │   ├── bc/                                ← BC implementation (out of scope)
 │   └── on/                                ← Ontario implementation (this doc)
 │       ├── BillingAmounts.java              top-level utility (legacy BigDecimal money bridges)
@@ -180,11 +180,11 @@ Class and member names use Java-style acronym casing:
 
 | Official/domain term | Identifier form | Example |
 |---|---|---|
-| Ontario / ON | `On` | `ViewBillingOn2Action` |
+| Ontario / ON | `On` | `ViewBillingOnController` |
 | OHIP | `Ohip` | `OhipClaimFileService` |
 | RA / remittance advice | `Ra` | `BillingOnRaService` |
 | MOH | `Moh` | `MoveMohFiles2Action` |
-| INR | `Inr` | `InrBillingUpdate2Action` |
+| INR | `Inr` | `InrBillingUpdateController` |
 | GST | `Gst` | `GstSettingsService` (shared CA service) |
 | MRI | `Mri` | `BillingOnMriViewModel` |
 | EDT / OBEC | `Edt`, `Obec` | `BillingEdtObecOutputSpecificationParser` |
@@ -233,7 +233,7 @@ only when nothing more specific applies.
 
 | Role | Suffix | Examples in this module |
 |---|---|---|
-| HTTP entry point | `*2Action` | `BillingOnSave2Action`, `ViewBillingOnReview2Action` |
+| HTTP entry point | `*2Action` | `BillingOnSaveController`, `ViewBillingOnReviewController` |
 | View-model builder | `*ViewModelAssembler` | `BillingOnFormViewModelAssembler`, `BillingOnCorrectionViewModelAssembler` |
 | Immutable presentation DTO | `*ViewModel` | `BillingOnFormViewModel`, `BillingOnStatusViewModel` |
 | Typed write/validation input | `*Command` | `BillingCorrectionSubmitCommand`, `BillingSpecialistClaimCommand` |
@@ -319,25 +319,25 @@ pattern:
 ```
 GET/POST /carlos/billing?billRegion=ON&demographic_no=…
   │
-  ├─► Billing2Action (ca.pageUtil) ◄── tiny router, no province imports
+  ├─► BillingController (ca.pageUtil) ◄── tiny router, no province imports
   │     ├── _billing r privilege check
   │     ├── reads request param billRegion (falls back to billregion property)
   │     └── returns "ON" or "BC"
   │
   ├─► result name="ON"  type="chain"  →  billing/CA/ON/billingView
-  │     └── ViewBillingOn2Action  →  /WEB-INF/jsp/billing/CA/ON/billingON.jsp
+  │     └── ViewBillingOnController  →  /WEB-INF/jsp/billing/CA/ON/billingON.jsp
   │
   └─► result name="BC"  type="chain"  →  billing/CA/BC/billingSetup
-        └── BillingBCSetup2Action   →  /WEB-INF/jsp/billing/CA/BC/billingBC.jsp
+        └── BillingBCSetupController   →  /WEB-INF/jsp/billing/CA/BC/billingBC.jsp
 ```
 
 Why the router lives at `ca.pageUtil` and not `ca.bc.pageUtil`: the cross-
 province decision must not have BC-specific imports. The dedicated BC
 setup action carries the BC-only coupling (`BillingSessionBean`,
 `BillingGuidelines`, `BillingCreateBilling2Form`), and the ON path chains
-through its own `ViewBillingOn2Action`.
+through its own `ViewBillingOnController`.
 
-Region resolution rules (`Billing2Action.execute`):
+Region resolution rules (`BillingController.execute`):
 
 1. If `billRegion` request parameter is present and non-empty, use it.
 2. Otherwise, fall back to the `billregion` value stored in
@@ -455,7 +455,7 @@ posts (issue #4538). Its three callers:
   database returns an appointment's claims in no set order, so checking only
   the last one is not enough).
 - The replace step when a corrected bill is saved
-  (`BillingDeleteWithBillNo2Action`) — `unbillClaim` on the claim the form
+  (`BillingDeleteWithBillNoController`) — `unbillClaim` on the claim the form
   names in `billNo_old`, and only that claim. Under new Ontario billing the
   legacy `billing` table is never searched by appointment for a claim to
   replace: its ids are not claim ids, and appointment `0` (a bill made without
@@ -637,7 +637,7 @@ them when changing the code around them.
   missing payment produces no deletion entry. When the first payment carries
   the invoice's Bill-To, Remit-To, total, physician or GST fields, deleting
   that payment preserves those invoice fields and removes its receipt details.
-- **The payments window records each payment once.** `BillingOnPayments2Action`
+- **The payments window records each payment once.** `BillingOnPaymentsController`
   issues a `BILLING_ON_PAYMENT` submission token bound to the invoice and claims
   it on save, so a repeated Save (or Save then Save & settle) of one rendering
   writes nothing more and is answered `{"ret":0}`. The correction-page endpoint
@@ -888,17 +888,17 @@ Every billing entry point is a `*2Action` extending `org.apache.struts2
 .ActionSupport`. The ON actions in `web/` follow a
 consistent shape:
 
-`ViewBillingOnReview2Action` is the canonical shape — the example below is the
-real source, lightly trimmed (see `web/ViewBillingOnReview2Action.java`):
+`ViewBillingOnReviewController` is the canonical shape — the example below is the
+real source, lightly trimmed (see `web/ViewBillingOnReviewController.java`):
 
 ```java
-public class ViewBillingOnReview2Action extends ActionSupport {
+public class ViewBillingOnReviewController extends ActionSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingOnReviewDiagPersister dxPersister;
     private final BillingOnReviewViewModelAssembler assembler;
 
-    public ViewBillingOnReview2Action(SecurityInfoManager securityInfoManager,
+    public ViewBillingOnReviewController(SecurityInfoManager securityInfoManager,
                                        BillingOnReviewDiagPersister dxPersister,
                                        BillingOnReviewViewModelAssembler assembler) {
         this.securityInfoManager = securityInfoManager;
@@ -941,7 +941,7 @@ Notes on this template:
 
 - Review2Action is **POST-only** because it triggers a clinical-write side
   effect (`BillingOnReviewDiagPersister`). Read-only actions
-  (e.g., `ViewBillingOn2Action`) accept GET/HEAD/POST instead and emit
+  (e.g., `ViewBillingOnController`) accept GET/HEAD/POST instead and emit
   `Allow: "GET, HEAD, POST"`.
 - The null-session guard runs **before** `hasPrivilege` because
   `SecurityInfoManagerImpl.hasPrivilege` dereferences `loggedInInfo` and
@@ -1028,7 +1028,7 @@ All Ontario billing action mappings live in
 Each JSP-backed page has exactly one ViewModelAssembler and one ViewModel:
 
 ```
-ViewBillingOnReview2Action          ← gate
+ViewBillingOnReviewController          ← gate
   └─► BillingOnReviewViewModelAssembler  ← composes data
         └─► BillingOnReviewViewModel ← immutable record consumed by the JSP
               └─► billingONReview.jsp
@@ -1215,7 +1215,7 @@ void tearDown() throws Exception {
 }
 ```
 
-`Billing2ActionUnitTest` is a good template — it exercises the privilege
+`BillingControllerUnitTest` is a good template — it exercises the privilege
 gate, the region-resolution matrix, and the null-safe `CarlosProperties`
 fallback.
 
@@ -1291,7 +1291,7 @@ Things this module would benefit from but which are not yet done:
 
 <a id="remaining-method-dispatch-cleanup"></a>
 - **Remaining method-dispatch cleanup.** Active method-param dispatch remains
-  in `BatchBill2Action`, `ManageCss2Action`, and `BillingOnPayments2Action`;
+  in `BatchBillController`, `ManageCssController`, and `BillingOnPaymentsController`;
   keep new routes single-purpose and track any explicit exceptions in code
   review.
 - **JSP guardrail.** `scripts/lint/check-jsp-size.sh` fails CI on any JSP

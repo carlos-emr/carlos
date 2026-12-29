@@ -56,8 +56,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * The real {@code drugReason} read plan against the pinned physical schema, with reasons written
  * exactly as CARLOS writes them: persisted through {@link DrugReasonDao#addNewDrugReason} as
- * {@code RxReason2Action} and {@code RxWriteScript2Action} do, and archived through a merge as
- * {@code RxReason2Action.archiveReason} does. Covers the patient scope (archived rows kept, other
+ * {@code RxReasonController} and {@code RxWriteScriptController} do, and archived through a merge as
+ * {@code RxReasonController.archiveReason} does. Covers the patient scope (archived rows kept, other
  * charts excluded), large comments, the ownership refusals, and the real captured values through
  * the medication mappers into a schema-valid ProblemCode and reasons residual.
  */

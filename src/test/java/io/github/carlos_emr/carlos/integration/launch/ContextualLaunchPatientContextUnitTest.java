@@ -22,7 +22,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsEndpointResolver;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
@@ -31,7 +31,7 @@ import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchReques
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
-import io.github.carlos_emr.carlos.integration.launch.web.EConsultResume2Action;
+import io.github.carlos_emr.carlos.integration.launch.web.EConsultResumeController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchContext;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayRequest;
@@ -253,7 +253,7 @@ class ContextualLaunchPatientContextUnitTest {
         try {
             PageRequests.request(request);
             PageRequests.response(new MockHttpServletResponse());
-            assertThat(new EConsultResume2Action(securityInfoManager, launchService).execute()).isEqualTo("success");
+            assertThat(new EConsultResumeController(securityInfoManager, launchService).execute()).isEqualTo("success");
         } finally {
             PageRequests.clear();
         }
@@ -329,7 +329,7 @@ class ContextualLaunchPatientContextUnitTest {
         try {
             PageRequests.request(request);
             PageRequests.response(response);
-            EConsult2Action action = new EConsult2Action(securityInfoManager, launchService, demographicDao);
+            EConsultController action = new EConsultController(securityInfoManager, launchService, demographicDao);
             action.setDemographicNo(String.valueOf(demographicNo));
             action.execute();
         } finally {

@@ -3,7 +3,7 @@
 // consultation-appointment-time: the consultation request's appointment time around noon and midnight, and in
 // the printed referral.
 // The form shows one 24-hour time box (#appointmentTimeDisplay); its script (syncTimeToHiddenFields) posts the
-// time as a 12-hour hour, a minute and AM/PM, EctConsultationFormRequest2Action turns that back into a 24-hour
+// time as a 12-hour hour, a minute and AM/PM, EctConsultationFormRequestController turns that back into a 24-hour
 // time, EctConsultationFormRequestUtil splits the saved time into 12-hour parts again, and the reopened form
 // (initAppointmentTimeDisplay) and the PDF (ConsultationPDFCreator) are built from those parts.
 // User path: Schedule ▸ Consultations ▸ the patient's referral ▸ Appointment Date and Time ▸ Update, then

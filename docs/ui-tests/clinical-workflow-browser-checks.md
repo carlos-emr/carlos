@@ -65,7 +65,7 @@ typing the address:
   which is the gap described below.
 - **The prevention recall report has exactly one UI entry**, the Preventions link on
   the report index. Driving it from there is what notices the link disappearing. It
-  also has a second trap: `PreventionReport2Action` returns the untouched form unless
+  also has a second trap: `PreventionReportController` returns the untouched form unless
   `patientSet` parses to a positive id, so picking a screening type and a date runs
   nothing and the page comes back looking the same either way. The check seeds a saved
   demographic query (`demographicQueryFavourites`) naming one patient the Flu rule must
@@ -78,7 +78,7 @@ alone rather than covered through an address only a test would know.
 That corollary is also why the **clinical flowsheet** (`ViewTemplateFlowSheet`, and
 the `ViewAddMeasurementData` popup hanging off it) gets no check here, and it is worth
 recording why rather than leaving it looking like an oversight.
-`EctDisplayMeasurements2Action` builds the eChart navbar's flowsheet items from
+`EctDisplayMeasurementsController` builds the eChart navbar's flowsheet items from
 `getUniveralFlowsheets()`, then removes `diab3` unless `new_flowsheet_enabled` is
 true. Of the flowsheet XML files `applicationContext.xml` injects, `diab3`
 (`diabetesQueensFlowsheet.xml`) is the only `universal="true"` one, and the package

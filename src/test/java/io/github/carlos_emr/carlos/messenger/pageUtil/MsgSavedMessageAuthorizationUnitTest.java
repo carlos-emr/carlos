@@ -238,8 +238,8 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
 
-        String result = "dedicated".equals(route) ? new MsgDisplayDemographicMessages2Action().execute()
-                : new MsgDisplayMessages2Action().execute();
+        String result = "dedicated".equals(route) ? new MsgDisplayDemographicMessagesController().execute()
+                : new MsgDisplayMessagesController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -257,7 +257,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         var bean = new MsgSessionBean();
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
-        var action = new MsgDisplayDemographicMessages2Action();
+        var action = new MsgDisplayDemographicMessagesController();
         action.setMessageNo(new String[]{"100", "999"});
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -280,7 +280,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         var bean = new MsgSessionBean();
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
-        var action = new MsgDisplayDemographicMessages2Action();
+        var action = new MsgDisplayDemographicMessagesController();
         action.setMessageNo(new String[]{"100"});
 
         if (writable) {
@@ -308,10 +308,10 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     private String execute(String operation) throws Exception {
         if ("view".equals(operation)) {
             request.addParameter("messageID", "100");
-            return new MsgViewMessage2Action().execute();
+            return new MsgViewMessageController().execute();
         }
         request.addParameter(operation, "1");
-        var action = new MsgHandleMessages2Action();
+        var action = new MsgHandleMessagesController();
         action.setMessageNo("100");
         return action.execute();
     }

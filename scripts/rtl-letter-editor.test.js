@@ -405,5 +405,5 @@ test('the addressee search says so when the user may not search for consultants'
 });
 
 test('the addressee search asks for a route that exists', () => {
-  assert.match(pageRoute('/eform/searchLetterAddressee').controller, /\.LetterAddresseeSearch2Action$/);
+  assert.match(pageRoute('/eform/searchLetterAddressee').controller, /\.LetterAddresseeSearchController$/);
 });

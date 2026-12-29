@@ -52,7 +52,7 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionController;
 
 /**
  * Assembles {@link BillingOnCorrectionViewModel} for
@@ -61,7 +61,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
  * other refactored ON billing page (form, status, review, shortcutPg1).
  *
  * <p>Pure read: privilege flags + DAO lookups → DTO. Mutation logic stays in
- * {@link BillingCorrection2Action}; this assembler is invoked from the action
+ * {@link BillingCorrectionController}; this assembler is invoked from the action
  * before any save/update branch decides what to return.</p>
  *
  * <p>Two responsibilities live here:</p>

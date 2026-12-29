@@ -68,7 +68,7 @@ class ProviderTextLimitsJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(LINK_PAGE)
                 .file(LINK_ROUTE, "<% pageContext.forward(\"/quickLink\"); %>")
-                .controller(ProEditSignature2Action.class, ProEditSignature2Action::new)
+                .controller(ProEditSignatureController.class, ProEditSignatureController::new)
                 .servlet("/quickLink", new HttpServlet() {
                     @Override
                     protected void service(HttpServletRequest request, HttpServletResponse response)

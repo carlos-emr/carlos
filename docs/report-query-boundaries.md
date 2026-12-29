@@ -143,7 +143,7 @@ the fixed query contract: changing its query to a fixed typed selection would
 silently change the report. A present override that is unreadable or not a regular
 file now fails explicitly, as do override compilation/query/export failures;
 there is no automatic fallback after an override fails. Its SQL is never executed
-through the clinical EntityManager. `printLabDaySheet2Action` owns no JDBC resources.
+through the clinical EntityManager. `PrintLabDaySheetController` owns no JDBC resources.
 Other configured-report boundaries and Query by Example's restricted account are
 unchanged.
 

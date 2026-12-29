@@ -62,10 +62,10 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     enum Route {
-        DEMOGRAPHIC(PrintDemoLabel2Action::new),
-        ADDRESS(PrintDemoAddressLabel2Action::new),
-        CHART(PrintDemoChartLabel2Action::new),
-        CLIENT_LAB(PrintClientLabLabel2Action::new);
+        DEMOGRAPHIC(PrintDemoLabelController::new),
+        ADDRESS(PrintDemoAddressLabelController::new),
+        CHART(PrintDemoChartLabelController::new),
+        CLIENT_LAB(PrintClientLabLabelController::new);
 
         private final Supplier<PageSupport> action;
         Route(Supplier<PageSupport> action) { this.action = action; }

@@ -47,7 +47,7 @@ class AppointmentStatusJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(AppointmentStatus2Action.class, () -> new AppointmentStatus2Action(security, STATUSES))
+                .controller(AppointmentStatusController.class, () -> new AppointmentStatusController(security, STATUSES))
                 .grantRole("admin", "x", security)
                 .start();
     }

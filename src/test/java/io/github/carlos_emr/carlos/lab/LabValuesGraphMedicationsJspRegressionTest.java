@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * #6325 review: the lab graph page lists the patient's prescriptions, which needs the prescription read
- * right on that patient. The view gate decides ({@code ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED}); the page
+ * right on that patient. The view gate decides ({@code ViewLabValuesGraphController.MEDICATIONS_ALLOWED}); the page
  * must keep the prescription query, the picker and the drugs on the graph image inside that decision.
  * A source-pattern guard, because the repository has no JSP render test for this page.
  */
@@ -57,7 +57,7 @@ class LabValuesGraphMedicationsJspRegressionTest {
     void shouldReadTheGatesDecision_fromTheRequestAttribute() throws IOException {
         String page = page();
 
-        assertThat(page).contains("ViewLabValuesGraph2Action.MEDICATIONS_ALLOWED");
+        assertThat(page).contains("ViewLabValuesGraphController.MEDICATIONS_ALLOWED");
         assertThat(page).contains("boolean medicationsAllowed");
     }
 

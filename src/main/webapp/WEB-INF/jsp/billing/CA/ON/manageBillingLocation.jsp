@@ -29,7 +29,7 @@
 <!DOCTYPE html>
 <%--
     manageBillingLocation.jsp (view) - Ontario billing clinic-location admin.
-    Rendered by ManageBillingLocation2Action which:
+    Rendered by ManageBillingLocationController which:
       - enforces _admin.billing w
       - on `submit=Delete` (POST), removes the named clinic location
       - resolves the location list + the three echoed parameters into

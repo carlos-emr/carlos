@@ -120,7 +120,7 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
             });
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            ManageDocument2Action action = new ManageDocument2Action();
+            ManageDocumentController action = new ManageDocumentController();
             if (ajax) action.documentUpdateAjax(); else action.documentUpdate();
             return response;
         }

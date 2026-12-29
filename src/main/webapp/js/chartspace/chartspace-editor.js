@@ -208,7 +208,7 @@
     function saveParams(scope, layout) {
       return versioned({ method: 'save', scope: scope, layout: layout });
     }
-    // The template editor (ViewChartSpaceTemplateAction). Opened from a chart (from=echart), its
+    // The template editor (ViewChartSpaceTemplateController). Opened from a chart (from=echart), its
     // changes are for that chart only: the server checks each one (method=check) and stores nothing,
     // the chart shows it (its ChartSpace.applyLayout) until it opens another patient, and "Save"
     // stores it as the provider's own layout.

@@ -51,7 +51,7 @@
       - prevResultDesc  (String, optional) result description passed through to the entry form
 
     Security:
-      - Served through the ViewAddPreventionDataDisambiguate2Action gate
+      - Served through the ViewAddPreventionDataDisambiguateController gate
       - Requires '_prevention' read privilege; redirects to securityError if absent
 
     @since 2018-06-01 (BIS transfer work), popupLink.js About/License fix 2026-08-31

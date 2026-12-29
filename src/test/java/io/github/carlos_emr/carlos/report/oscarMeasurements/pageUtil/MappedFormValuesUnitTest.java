@@ -109,10 +109,10 @@ class MappedFormValuesUnitTest {
         Path dir = Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "report",
                 "oscarMeasurements", "pageUtil");
         for (String action : new String[] {
-                "RptSelectCDMReport2Action.java",
-                "RptInitializePatientsMetGuidelineCDMReport2Action.java",
-                "RptInitializePatientsInAbnormalRangeCDMReport2Action.java",
-                "RptInitializeFrequencyOfRelevantTestsCDMReport2Action.java"}) {
+                "RptSelectCDMReportController.java",
+                "RptInitializePatientsMetGuidelineCDMReportController.java",
+                "RptInitializePatientsInAbnormalRangeCDMReportController.java",
+                "RptInitializeFrequencyOfRelevantTestsCDMReportController.java"}) {
             assertThat(Files.readString(dir.resolve(action), StandardCharsets.UTF_8))
                     .as(action)
                     .contains("MappedFormValues.get(request, key)");

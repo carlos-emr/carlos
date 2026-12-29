@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The BC MSP remittance summary report (REP_MSPREMSUM, issue #4895): every sub-report
- * {@code CreateBillingReport2Action} loads for it is shipped and allow-listed, and is a parameter the
+ * {@code CreateBillingReportController} loads for it is shipped and allow-listed, and is a parameter the
  * report templates declare. It used to load an "orphan adjustments" sub-report that was never committed,
  * and the report answered HTTP 500.
  */
@@ -53,7 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BcRemittanceSummaryReportRegressionTest {
 
     private static final Path ACTION = Path.of(
-            "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java");
+            "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReportController.java");
     private static final Path DOCUMENT_CREATOR = Path.of("src/main/java/io/github/carlos_emr/OscarDocumentCreator.java");
     private static final Path REPORTS = Path.of("src/main/resources/oscar/oscarBilling/ca/bc/reports");
     private static final Pattern CONFIG = Pattern.compile("reportCfg\\.setProperty\\((?:MSPReconcile\\.)?\"?(\\w+)\"?,\\s*\"([^\"]+)\"\\)");
@@ -142,7 +142,7 @@ class BcRemittanceSummaryReportRegressionTest {
     private static void assertFilledTimeout(String jrxml, int expectedSeconds) throws Exception {
         var compiled = net.sf.jasperreports.engine.JasperCompileManager.compileReport(
                 new java.io.ByteArrayInputStream(jrxml.getBytes(StandardCharsets.UTF_8)));
-        CreateBillingReport2Action.withDefaultQueryTimeout(compiled);
+        CreateBillingReportController.withDefaultQueryTimeout(compiled);
         var recordedTimeout = new java.util.concurrent.atomic.AtomicInteger(-1);
         try (java.sql.Connection raw = java.sql.DriverManager.getConnection("jdbc:h2:mem:bcRemitTimeout_" + expectedSeconds)) {
             java.sql.Connection spyConn = (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(

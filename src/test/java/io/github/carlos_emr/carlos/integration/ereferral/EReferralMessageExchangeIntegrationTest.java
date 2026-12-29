@@ -53,11 +53,11 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrec
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
@@ -3022,7 +3022,7 @@ class EReferralMessageExchangeIntegrationTest {
 
     private MockHttpServletResponse decide(
             String decision, LocalDateTime correctionReceived, Object contentApplied) throws Exception {
-        var action = new ReconcileEReferralCorrection2Action(
+        var action = new ReconcileEReferralCorrectionController(
                 security, availability, requestDao, messaging, audit, mock(EReferralWorkflowService.class));
         action.setServiceRequestId(SR);
         action.setDecision(decision);
@@ -3034,7 +3034,7 @@ class EReferralMessageExchangeIntegrationTest {
     }
 
     private MockHttpServletRequest openDetails() throws Exception {
-        var action = new ViewEReferralDetail2Action(
+        var action = new ViewEReferralDetailController(
                 security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao,
                 configDao, new SdcQuestionnaireService());
         action.setServiceRequestId(SR);
@@ -3060,7 +3060,7 @@ class EReferralMessageExchangeIntegrationTest {
 
     /** Presses Revoke and returns the page that follows. */
     private String revokeOnPage() throws Exception {
-        var action = new RevokeEReferralRequest2Action(security, availability, requestDao, revocation);
+        var action = new RevokeEReferralRequestController(security, availability, requestDao, revocation);
         action.setServiceRequestId(SR);
         MockHttpServletResponse response = new MockHttpServletResponse();
         run(action, new MockHttpServletRequest("POST", "/ereferral/revokeRequest"), response);
@@ -3071,7 +3071,7 @@ class EReferralMessageExchangeIntegrationTest {
 
     /** Presses "Convert to eReferral". */
     private void convertOnPage() throws Exception {
-        var action = new ConvertEConsultToReferral2Action(security, availability, requestDao,
+        var action = new ConvertEConsultToReferralController(security, availability, requestDao,
                 new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock));
         action.setServiceRequestId(SR);
         run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());

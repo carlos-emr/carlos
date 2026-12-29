@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  * Pins the typed-exception contract on
  * {@link BatchBillingRemovalService#removeAll}.
  *
- * <p>Pre-fix the loop ran inline in {@code BatchBill2Action} and called
+ * <p>Pre-fix the loop ran inline in {@code BatchBillController} and called
  * {@code .get(0)} unconditionally — an empty lookup NPE'd. Post-fix the
  * service throws {@link BatchBillingRemovalService.RemovalRowMissingException}
  * carrying the offending {@link BatchBillingRemovalService.Row}, which the

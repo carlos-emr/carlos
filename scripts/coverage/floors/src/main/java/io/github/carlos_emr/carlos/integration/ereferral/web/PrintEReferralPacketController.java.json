@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/PrintEReferralPacketController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 72.32704402515724,
+    "branches": 46.666666666666664,
+    "sourceBlob": "52661a9a715b6310d7d78b7c4451ef082f807fb0"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

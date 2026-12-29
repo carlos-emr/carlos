@@ -310,7 +310,7 @@ async function workflow(s) {
   });
 
   // ---- Finding 168: a failure after the eForm is stored was reported as a replay -----------------
-  // AddEForm2Action used to answer every RuntimeException after the eForm is committed with the replay 409
+  // AddEFormController used to answer every RuntimeException after the eForm is committed with the replay 409
   // (eform.submitUnavailable); since #4424 it answers 409 eform.submitSavedStepIncomplete, naming the step.
   // Add to Documents moves the PDF into the document store, which DocumentManagerImpl.moveDocument refuses
   // without `_edoc` x.

@@ -56,7 +56,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Clean-room unit tests for {@link ViewSplit2Action}, {@link SplitViewerViewModel},
+ * Clean-room unit tests for {@link ViewSplitController}, {@link SplitViewerViewModel},
  * and the scriptlet-free {@code Split.jsp} view contracts.
  *
  * @since 2026-12-19
@@ -142,10 +142,10 @@ class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("queueID", "3");
         request.setParameter("demoName", "FAKE, Patient");
 
-        ViewSplit2Action action = new ViewSplit2Action(securityInfoManager, documentDao);
+        ViewSplitController action = new ViewSplitController(securityInfoManager, documentDao);
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
-        SplitViewerViewModel vm = (SplitViewerViewModel) request.getAttribute(ViewSplit2Action.VIEW_MODEL_ATTRIBUTE);
+        SplitViewerViewModel vm = (SplitViewerViewModel) request.getAttribute(ViewSplitController.VIEW_MODEL_ATTRIBUTE);
         assertThat(vm).isNotNull();
         assertThat(vm.documentId()).isEqualTo("42");
         assertThat(vm.pageCount()).isEqualTo(4);

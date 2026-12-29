@@ -5,7 +5,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurements2Action;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,7 +45,7 @@ class ProcessMeasurementsSubmissionJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(EctMeasurements2Action.class, EctMeasurements2Action::new)
+                .controller(EctMeasurementsController.class, EctMeasurementsController::new)
                 .grantRole("doctor", "x", security)
                 .start();
     }

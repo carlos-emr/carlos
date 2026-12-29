@@ -32,11 +32,11 @@ import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutbound
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettingsController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
@@ -348,14 +348,14 @@ class EReferralSettingsUnitTest {
         List<EReferralMessageLog> rows = new ArrayList<>();
         doAnswer(call -> rows.add(call.getArgument(0))).when(messageLogDao).persist(any());
 
-        var send = new SendEReferralMessage2Action(
+        var send = new SendEReferralMessageController(
                 security, availability, configDao, requestDao, communicationDao, messageLogDao, clock);
         send.setServiceRequestId("fake-sr");
         send.setMessageText("FAKE message");
         run(send, "POST", "/ereferral/sendMessage");
         assertThat(rows).hasSize(queued).allMatch(EReferralSettingsUnitTest::isQueued);
 
-        var convert = new ConvertEConsultToReferral2Action(security, availability, requestDao,
+        var convert = new ConvertEConsultToReferralController(security, availability, requestDao,
                 new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, auditService, clock));
         convert.setServiceRequestId("fake-sr");
         run(convert, "POST", "/ereferral/convertToReferral");
@@ -453,7 +453,7 @@ class EReferralSettingsUnitTest {
     @Test
     void shouldSayMessageWasNotQueued_whenRequeueingIsRefused() throws Exception {
         when(security.hasPrivilege(any(), eq("_admin.ereferral"), any(), isNull())).thenReturn(true);
-        var requeue = new RequeueEReferralMessage2Action(security, availability,
+        var requeue = new RequeueEReferralMessageController(security, availability,
                 new EReferralRetryWorkerService(availability, configDao, messageLogDao, auditService, clock));
         requeue.setMessageLogId(5L);
 
@@ -547,7 +547,7 @@ class EReferralSettingsUnitTest {
         return EReferralMessageLog.OUTCOME_RETRY_PENDING.equals(row.getOutcome()) && row.getNextRetryAt() != null;
     }
 
-    private static void enterAddress(SaveEReferralSettings2Action action, String field, String address) {
+    private static void enterAddress(SaveEReferralSettingsController action, String field, String address) {
         switch (field) {
             case "fhirBaseUrl" -> action.setFhirBaseUrl(address);
             case "pccgEndpointUrl" -> action.setPccgEndpointUrl(address);
@@ -578,13 +578,13 @@ class EReferralSettingsUnitTest {
         return texts;
     }
 
-    private String save(Consumer<SaveEReferralSettings2Action> entries) throws Exception {
+    private String save(Consumer<SaveEReferralSettingsController> entries) throws Exception {
         return save(envelope, entries);
     }
 
-    private String save(SmartKeyEnvelopeService envelopeService, Consumer<SaveEReferralSettings2Action> entries)
+    private String save(SmartKeyEnvelopeService envelopeService, Consumer<SaveEReferralSettingsController> entries)
             throws Exception {
-        var action = new SaveEReferralSettings2Action(security, availability, configDao, messageLogDao,
+        var action = new SaveEReferralSettingsController(security, availability, configDao, messageLogDao,
                 new EReferralPartnerCredentialService(vaultDao, envelopeService, clock), new SmartOriginValidator(),
                 auditService, clock);
         entries.accept(action);
@@ -596,7 +596,7 @@ class EReferralSettingsUnitTest {
             "saved,FAKE,-", "other,1,-"})
     @DisplayName("should tell the page which button led to it")
     void shouldReportOutcome_forKnownParameters(String name, String value, String messageKey) throws Exception {
-        assertThat(run(new ViewEReferralSettings2Action(security, availability, configDao, messageLogDao,
+        assertThat(run(new ViewEReferralSettingsController(security, availability, configDao, messageLogDao,
                 new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET",
                 "/admin/ereferral/viewSettings", name, value)).isEqualTo("success");
 
@@ -604,7 +604,7 @@ class EReferralSettingsUnitTest {
     }
 
     private String view() throws Exception {
-        return run(new ViewEReferralSettings2Action(security, availability, configDao, messageLogDao,
+        return run(new ViewEReferralSettingsController(security, availability, configDao, messageLogDao,
                 new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET", "/admin/ereferral/viewSettings");
     }
 

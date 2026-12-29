@@ -30,7 +30,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCo
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -121,7 +121,7 @@ class CdsMedicationRenewalActionUnitTest {
                                     RxRequestedPatientAccess.resolveForWrite(
                                             security, request, "_rx", "w"))
                     .thenReturn(bean);
-            var action = new RxRePrescribe2Action();
+            var action = new RxRePrescribeController();
             action.setDrugList("6,7");
             String outcome =
                     switch (operation) {

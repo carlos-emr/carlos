@@ -23,7 +23,7 @@
 --%>
 <%--
   Purpose: Scriptlet-free administration page for managing clinic RMA NBR codes.
-  Paired action: ViewClinicNbrManage2Action populates clinicNbrManageViewModel, roleName, pageLang.
+  Paired action: ViewClinicNbrManageController populates clinicNbrManageViewModel, roleName, pageLang.
   Mutation endpoint: POST /admin/clinicNbrManage via external CSP-safe script js/clinic-nbr-manage.js.
   @since 2026-12-19
 --%>

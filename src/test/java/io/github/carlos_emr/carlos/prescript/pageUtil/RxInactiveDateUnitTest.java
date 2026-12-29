@@ -18,13 +18,13 @@ import static org.mockito.Mockito.*;
 class RxInactiveDateUnitTest extends CarlosWebTestBase {
     private RxDrugRef drugref;
 
-    private RxSearchDrug2Action action() {
+    private RxSearchDrugController action() {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         mockRequest.setParameter("method", "inactiveDate");
         mockRequest.setParameter("din", "02245547");
         mockRequest.setParameter("id", "rx-row");
-        RxSearchDrug2Action action = new RxSearchDrug2Action();
+        RxSearchDrugController action = new RxSearchDrugController();
         drugref = mock(RxDrugRef.class);
         ReflectionTestUtils.setField(action, "drugref", drugref);
         return action;
@@ -35,7 +35,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldReturnCalendarDate_whenProductIsInactive() throws Exception {
-        RxSearchDrug2Action action = action();
+        RxSearchDrugController action = action();
         Vector<Object> dates = new Vector<>();
         dates.add(java.sql.Date.valueOf("2018-07-24"));
         when(drugref.getInactiveDate("02245547")).thenReturn(dates);
@@ -47,7 +47,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldReportCheckedWithoutDate_whenLookupSucceedsWithNoRows() throws Exception {
-        RxSearchDrug2Action action = action();
+        RxSearchDrugController action = action();
         String rowId = "</script><script>alert(1)</script>\n\"";
         mockRequest.setParameter("id", rowId);
         when(drugref.getInactiveDate("02245547")).thenReturn(new Vector<>());
@@ -60,7 +60,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldReturn503WithoutSensitiveDetails_whenRemoteLookupFails() throws Exception {
-        RxSearchDrug2Action action = action();
+        RxSearchDrugController action = action();
         when(drugref.getInactiveDate("02245547")).thenThrow(new Exception("sensitive remote detail"));
         action.execute();
         assertThat(mockResponse.getStatus()).isEqualTo(503);
@@ -69,7 +69,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldReportUnknownStatus_whenRemoteResultMalformed() throws Exception {
-        RxSearchDrug2Action action = action();
+        RxSearchDrugController action = action();
         Vector<Object> dates = new Vector<>();
         dates.add("unexpected value");
         when(drugref.getInactiveDate("02245547")).thenReturn(dates);
@@ -79,7 +79,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldReturnForbiddenWithoutDrugrefCall_whenReadDenied() throws Exception {
-        RxSearchDrug2Action action = action();
+        RxSearchDrugController action = action();
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(403);

@@ -130,7 +130,7 @@ public final class LegacyMeasurementHistory {
      * initiated it.</p>
      *
      * <p><strong>The gate is deliberately weaker than the route it replaces.</strong>
-     * {@code EctSetupDisplayHistory2Action:58} demands {@code _measurement} <em>write</em>; all three
+     * {@code EctSetupDisplayHistoryController:58} demands {@code _measurement} <em>write</em>; all three
      * call sites here demand {@code read}. That is a considered choice, not an oversight: requiring
      * write to look at a chart is stricter than read-only access to the data warrants, and the legacy
      * route's own {@code "w"} on a read-only view is itself questionable. Anyone tightening this to

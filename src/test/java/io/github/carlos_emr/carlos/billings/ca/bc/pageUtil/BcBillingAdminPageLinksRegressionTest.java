@@ -168,7 +168,7 @@ class BcBillingAdminPageLinksRegressionTest {
         gates.forEach((gate, page) -> {
             PageRoutes.Route route = PageRoutes.of("/billing/CA/BC/" + gate);
             assertThat(route.controller())
-                    .isEqualTo("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil." + gate + "2Action");
+                    .isEqualTo("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil." + gate + "Controller");
             assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp");
         });
     }

@@ -55,7 +55,7 @@ import java.util.OptionalInt;
  * </ol>
  *
  * <p>The last check reproduces the eChart entry policy of
- * {@code EctIncomingEncounter2Action}: the restriction is on by default and only
+ * {@code EctIncomingEncounterController}: the restriction is on by default and only
  * the literal {@code "true"} disables it. Unlike the eChart, which forwards to
  * {@code domain-error.jsp}, ChartSpace throws {@link SecurityException} (the
  * decision is the same, only the failure surface differs).</p>
@@ -170,7 +170,7 @@ public class ChartSpaceRequestValidator {
             throw new SecurityException("patient record access denied");
         }
 
-        // Same policy as EctIncomingEncounter2Action: active unless explicitly set to "true".
+        // Same policy as EctIncomingEncounterController: active unless explicitly set to "true".
         Validated validated = new Validated(loggedInInfo, demographicNo.getAsInt());
         if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))) {
             requireNotesInProgramDomain(validated);
@@ -180,7 +180,7 @@ public class ChartSpaceRequestValidator {
 
     /**
      * The program-domain check the legacy readers of encounter-note text make whatever
-     * {@code program_domain.show_echart} says ({@code CaseManagementView2Action.viewNotesOpt},
+     * {@code program_domain.show_echart} says ({@code CaseManagementViewController.viewNotesOpt},
      * {@code view} and {@code viewNote}): that property lets the chart open, never the notes. A
      * ChartSpace read that returns note text calls this after {@link #validatePostedRead}.
      *

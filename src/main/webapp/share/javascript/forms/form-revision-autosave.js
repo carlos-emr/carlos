@@ -296,7 +296,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         SavedFormRevision.verify(result, snapshot.expected, snapshot.endpoint);
         if (result.formId <= Number(snapshot.expected.get('formId'))) throw new Error('Superseded revision');
         // Legacy Save omits the appointment on its verified redirect. Keep subsequent
-        // measurements linked to the original encounter, as FormForwardNamed2Action does.
+        // measurements linked to the original encounter, as FormForwardNamedController does.
         const appointment = snapshot.params.get('appointmentNo');
         if (result.action === 'save' && /^[1-9]\d{0,8}$/.test(appointment)) {
             const target = new URL(result.redirect, location.origin);

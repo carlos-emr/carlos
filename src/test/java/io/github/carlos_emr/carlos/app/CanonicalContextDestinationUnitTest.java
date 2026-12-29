@@ -53,10 +53,10 @@ import org.springframework.mock.web.MockServletContext;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.login.Login2Action;
-import io.github.carlos_emr.carlos.login.Logout2Action;
+import io.github.carlos_emr.carlos.login.LogoutController;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
-import io.github.carlos_emr.carlos.login.gate.BaseLoginPageView2Action;
+import io.github.carlos_emr.carlos.login.gate.BaseLoginPageViewController;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
 import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -69,8 +69,8 @@ import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
  * Verifies canonical context-path handling and safe local destination resolution across
  * {@link ContainerRequestPath} and the 9 context-derived destination components:
  * {@link UnauthenticatedRejectionResolver}, {@link LoginFilter}, {@link UserActivityFilter},
- * {@link Login2Action}, {@link BaseLoginPageView2Action},
- * {@link AuthorizeResource}, {@link LogoutBroadcastFilter}, and {@link Logout2Action}.
+ * {@link Login2Action}, {@link BaseLoginPageViewController},
+ * {@link AuthorizeResource}, {@link LogoutBroadcastFilter}, and {@link LogoutController}.
  *
  * @since 2026-12-06
  */
@@ -227,7 +227,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should use canonical context path in BaseLoginPageView2Action and SelectFacility2Action")
+    @DisplayName("should use canonical context path in BaseLoginPageViewController and SelectFacility2Action")
     void shouldUseConfiguredContext_inLoginGateActions() throws Exception {
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
@@ -235,7 +235,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         request.setContextPath("//evil.example");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        BaseLoginPageView2Action gate = new BaseLoginPageView2Action() {
+        BaseLoginPageViewController gate = new BaseLoginPageViewController() {
             @Override
             protected String requiredSessionAttribute() {
                 return "user";
@@ -328,8 +328,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should use canonical context path for cookie deletion in Logout2Action")
-    void shouldUseConfiguredContext_inLogout2Action() throws Exception {
+    @DisplayName("should use canonical context path for cookie deletion in LogoutController")
+    void shouldUseConfiguredContext_inLogoutController() throws Exception {
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "POST", "/carlos/logout");
@@ -341,7 +341,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(request);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            Logout2Action action = new Logout2Action();
+            LogoutController action = new LogoutController();
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             List<String> paths = java.util.Arrays.stream(response.getCookies())

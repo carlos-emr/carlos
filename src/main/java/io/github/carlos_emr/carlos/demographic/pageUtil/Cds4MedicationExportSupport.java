@@ -33,7 +33,7 @@ import java.math.BigDecimal;
 
 /**
  * Schema-safe medication dose, quantity, and directions fallback writers for legacy OntarioMD CDS 4
- * demographic exports ({@link DemographicExportAction42Action}).
+ * demographic exports ({@link DemographicExportController}).
  *
  * <p>Enforces ISMP-safe plain decimal formatting (no trailing zeros, leading zero for fractions),
  * omits structured dosage when no verified administered dose unit is present or when the unit

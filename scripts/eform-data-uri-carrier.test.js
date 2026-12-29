@@ -26,7 +26,7 @@
  *
  * eform_floating_toolbar.js moves signature-pad data URIs out of an eForm's author-named fields into
  * the one argument the WAF exempts (carlos-data-uri) and leaves carlos-data-uri:<n> behind;
- * AddEForm2Action restores them through EFormDataUriCarrier. The shared case file makes both sides
+ * AddEFormController restores them through EFormDataUriCarrier. The shared case file makes both sides
  * decide every value the same way (EFormDataUriCarrierUnitTest reads it too). The real browser paths
  * (formdata event, legacy temporary inputs) are driven in Chromium by eform-toolbar-browser-check.js.
  */

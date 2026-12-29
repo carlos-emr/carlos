@@ -53,8 +53,8 @@
 <%@ page
         import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.providers.data.ProviderData, io.github.carlos_emr.carlos.entities.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReportController" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.model.BillActivity" %>
@@ -101,23 +101,23 @@
     BillActivityDAO billActDAO = new BillActivityDAO();
     List billList = billActDAO.getBillactivityByYear(Integer.parseInt(thisyear));
 
-    // GenerateTeleplanFile2Action.publishPageScopes says what this caller may be offered; with no
+    // GenerateTeleplanFileController.publishPageScopes says what this caller may be offered; with no
     // attribute the page offers nothing. A site- or team-restricted caller is offered only what
     // the generator, DownloadBilling and Send accept from it.
     BcTeleplanAccessValidator.Scope noScope =
             new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of());
     BcTeleplanAccessValidator.Scope readScope = (BcTeleplanAccessValidator.Scope)
-            request.getAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE);
+            request.getAttribute(ViewBillingTeleplanGroupReportController.SCOPE_ATTRIBUTE);
     if (readScope == null) {
         readScope = noScope;
     }
     BcTeleplanAccessValidator.Scope generateScope = (BcTeleplanAccessValidator.Scope)
-            request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+            request.getAttribute(ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
     if (generateScope == null) {
         generateScope = noScope;
     }
     boolean canGenerateAll = Boolean.TRUE.equals(
-            request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE));
+            request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE));
 
     // List a batch only when the caller may download one of its files, link only those files,
     // and offer Send only for a claim file whose every practitioner the caller may generate for.
@@ -340,7 +340,7 @@
             <option value="all">All Providers</option>
             <% } %>
             <%
-                for (ProviderData provider : GenerateTeleplanFile2Action.selectedProviders("all")) {
+                for (ProviderData provider : GenerateTeleplanFileController.selectedProviders("all")) {
                     // Offer only practitioner numbers the generator accepts for this caller.
                     if (!generateScope.permitsOhipNo(provider.getOhip_no())) {
                         continue;

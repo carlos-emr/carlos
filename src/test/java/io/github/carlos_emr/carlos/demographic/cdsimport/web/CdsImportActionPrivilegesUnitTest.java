@@ -55,16 +55,16 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
 
     static Stream<Arguments> actions() {
         return Stream.of(
-                Arguments.of(CdsUpload2Action.class, "POST", true),
-                Arguments.of(CdsImportControl2Action.class, "POST", true),
-                Arguments.of(SubmitCdsImport2Action.class, "POST", true),
-                Arguments.of(CdsImportStatus2Action.class, "GET", true),
-                Arguments.of(CdsImportDiagnostic2Action.class, "GET", true),
-                Arguments.of(CdsImportReport2Action.class, "GET", true),
-                Arguments.of(ViewCdsImport2Action.class, "GET", true),
-                Arguments.of(LegacyCdsImportLog2Action.class, "GET", true),
-                Arguments.of(ViewCdsSourceFields2Action.class, "GET", false),
-                Arguments.of(CdsSourceFieldContent2Action.class, "GET", false));
+                Arguments.of(CdsUploadController.class, "POST", true),
+                Arguments.of(CdsImportControlController.class, "POST", true),
+                Arguments.of(SubmitCdsImportController.class, "POST", true),
+                Arguments.of(CdsImportStatusController.class, "GET", true),
+                Arguments.of(CdsImportDiagnosticController.class, "GET", true),
+                Arguments.of(CdsImportReportController.class, "GET", true),
+                Arguments.of(ViewCdsImportController.class, "GET", true),
+                Arguments.of(LegacyCdsImportLogController.class, "GET", true),
+                Arguments.of(ViewCdsSourceFieldsController.class, "GET", false),
+                Arguments.of(CdsSourceFieldContentController.class, "GET", false));
     }
 
     @AfterEach

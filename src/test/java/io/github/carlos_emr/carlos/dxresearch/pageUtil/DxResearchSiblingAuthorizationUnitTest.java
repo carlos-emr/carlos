@@ -34,7 +34,7 @@ import static org.mockito.Mockito.*;
 @Execution(ExecutionMode.SAME_THREAD)
 class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
     private AutoCloseable replaceSecurity(boolean items, SecurityInfoManager security) throws Exception {
-        Class<?> type = items ? dxResearchLoadQuickListItems2Action.class : dxResearchCodeSearch2Action.class;
+        Class<?> type = items ? DxResearchLoadQuickListItemsController.class : DxResearchCodeSearchController.class;
         Field field = type.getDeclaredField("securityInfoManager");
         field.setAccessible(true);
         Object previous = field.get(null);
@@ -44,11 +44,11 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
 
     private PageSupport action(boolean items) {
         if (items) {
-            var action = new dxResearchLoadQuickListItems2Action();
+            var action = new DxResearchLoadQuickListItemsController();
             action.setQuickListName("FAKE sibling");
             return action;
         }
-        return new dxResearchCodeSearch2Action();
+        return new DxResearchCodeSearchController();
     }
 
     @ParameterizedTest

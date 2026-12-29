@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEFormController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -37,9 +37,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Data logic of the ChartSpace eForms block (#4349).
  *
- * <p>Lists what the legacy eChart's eForms box lists ({@link EctDisplayEForm2Action}): the patient's
+ * <p>Lists what the legacy eChart's eForms box lists ({@link EctDisplayEFormController}): the patient's
  * current eForms (the newest 100, as the legacy box caps them), without the ones whose role type
- * the user's roles may not see ({@link EctDisplayEForm2Action#filterRoles}, the same check with the
+ * the user's roles may not see ({@link EctDisplayEFormController#filterRoles}, the same check with the
  * same provider number and live active roles) and without superseded copies of "show latest only"
  * forms. Each row is "Form: subject", dated by the form date, opening the saved eForm.</p>
  *
@@ -132,7 +132,7 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
                 return forms.stream().filter(form -> form.getRoleType() == null || form.getRoleType().isEmpty())
                         .toList();
             }
-            return EctDisplayEForm2Action.filterRoles(forms, providerNo,
+            return EctDisplayEFormController.filterRoles(forms, providerNo,
                     OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, login));
         }
 

@@ -50,7 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
-import io.github.carlos_emr.carlos.commn.web.Contact2Action;
+import io.github.carlos_emr.carlos.commn.web.ContactController;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
@@ -124,7 +124,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
  *       roster status code the bundle does not know as the stored code.</li>
  * </ul>
  *
- * <p>The request holds what {@code DemographicEdit2Action} sets (its lines 351-426), with its DAOs
+ * <p>The request holds what {@code DemographicEditController} sets (its lines 351-426), with its DAOs
  * and managers as mocks. The configuration is the bundled {@code carlos.properties}, with the keys
  * these assertions depend on pinned on the shared {@code CarlosProperties} for this class and their
  * raw values put back afterwards, as other tests of that singleton do: the three custom fields
@@ -133,7 +133,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
  * search route {@code ViewZdemographicFullTitleSearch} (a page controller) and the two
  * health-care-team fragments, which load their own data.</p>
  *
- * <p>The webapp loader gives {@code Contact2Action} and {@code demographic.pageUtil.Util}
+ * <p>The webapp loader gives {@code ContactController} and {@code demographic.pageUtil.Util}
  * fixture-local copies of their static DAOs. {@code OtherIdManager} is called only for
  * {@code meditech_id}, which is pinned off so these pages never initialise it.</p>
  */
@@ -241,7 +241,7 @@ class MasterRecordEditPageJspIntegrationTest {
         when(schedules.getOccupiedMinutes(eq(PROVIDER), any(java.util.Date.class))).thenReturn(new BitSet());
 
         server = JspRenderServer.builder(directory)
-                .isolateClass(Contact2Action.class)
+                .isolateClass(ContactController.class)
                 .isolateClass(Util.class)
                 .jsp(PAGE)
                 .file("/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp", "<div id=\"stand-in-health-care-team\"></div>\n")
@@ -261,7 +261,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 .bean(ScheduleManager.class, schedules)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
                 .bean(ProgramManager.class, servicePrograms())
-                // Contact2Action's nine static fields.
+                // ContactController's nine static fields.
                 .bean(ContactDao.class, contacts)
                 .bean(ProfessionalContactDao.class, mock(ProfessionalContactDao.class))
                 .bean(DemographicContactDao.class, demographicContacts)
@@ -775,7 +775,7 @@ class MasterRecordEditPageJspIntegrationTest {
             prepareMasterRecord(request);
             Demographic patient = (Demographic) request.getAttribute("demographic");
             change.accept(patient);
-            // As DemographicEdit2Action resolves the country on offer.
+            // As DemographicEditController resolves the country on offer.
             request.setAttribute("selectedCountry", COUNTRIES.stream()
                     .filter(country -> country.countryId().equals(patient.getCountryOfOrigin())).findFirst().orElse(null));
         }).assertOk().document();
@@ -834,7 +834,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 .document();
     }
 
-    /** The session a doctor's login leaves, and the request DemographicEdit2Action builds for this patient. */
+    /** The session a doctor's login leaves, and the request DemographicEditController builds for this patient. */
     private static void prepareMasterRecord(HttpServletRequest request) {
         prepareMasterRecord(request, pages);
     }
@@ -893,7 +893,7 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("doctors", doctors);
         request.setAttribute("nurses", nurses);
         request.setAttribute("midwifes", midwifes);
-        // The five care-team lists, built as DemographicEdit2Action builds them (#7003). Every
+        // The five care-team lists, built as DemographicEditController builds them (#7003). Every
         // provider assigned here is in its list, so the record lookup is never consulted.
         request.setAttribute("mrpOptions", CareTeamProviderOptions.of(doctors, patient.getProviderNo(), no -> null));
         request.setAttribute("nurseOptions", CareTeamProviderOptions.of(nurses, cust.getNurse(), no -> null));
@@ -920,7 +920,7 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("lookupListManager", mock(LookupListManager.class));
         request.setAttribute("consentTypes", List.of());
         request.setAttribute("patientConsents", List.of());
-        // DemographicEdit2Action derives the referral doctor from family_doctor and the rest from demographiccust.
+        // DemographicEditController derives the referral doctor from family_doctor and the rest from demographiccust.
         request.setAttribute("rd", REFERRAL_NAME);
         request.setAttribute("rdohip", REFERRAL_NO);
         request.setAttribute("family_doc", "");
@@ -1035,7 +1035,7 @@ class MasterRecordEditPageJspIntegrationTest {
         return extensions;
     }
 
-    /** An external personal contact; Contact2Action.fillContactNames takes its name from ContactDao. */
+    /** An external personal contact; ContactController.fillContactNames takes its name from ContactDao. */
     private static DemographicContact contact() {
         DemographicContact contact = new DemographicContact();
         contact.setDemographicNo(Integer.parseInt(PATIENT));

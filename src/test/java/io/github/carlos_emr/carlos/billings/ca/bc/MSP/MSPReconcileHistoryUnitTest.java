@@ -218,7 +218,7 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         // The reader the Payments/Refunds PDFs and CSVs use.
         var reader = spy(new MSPReconcile(true));
         doReturn(new Provider()).when(reader).getProvider(anyString(), anyInt());
-        // GenTa2Action stores every S04 (held) remittance line with an empty paid amount and no adjustment.
+        // GenTaController stores every S04 (held) remittance line with an empty paid amount and no adjustment.
         when(billingmasterDao.findBcPayments(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean()))
                 .thenReturn(List.of(paymentRow("", "", "", ""), paymentRow("       ", "", "", ""), paymentRow(null, "", "", ""),
                         paymentRow("001250", "", "", ""), paymentRow("0000000", "", "", ""), paymentRow("12.5", "", "", "")));

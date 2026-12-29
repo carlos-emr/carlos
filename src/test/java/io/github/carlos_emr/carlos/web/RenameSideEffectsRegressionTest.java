@@ -81,7 +81,7 @@ class RenameSideEffectsRegressionTest {
         assertThat(read(JSP.resolve("encounter/immunization/Schedule.jsp"))).contains(reader);
         assertThat(read(JSP.resolve("encounter/immunization/config/ImmunizationSetDisplay.jsp"))).contains(reader);
         String writer = read(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveSchedule2Action.java"));
+                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveScheduleController.java"));
         assertThat(writer).contains("cell.setAttribute(\"provider\", provider);").contains("cell.removeAttribute(\"providers\");")
                 .doesNotContain("cell.setAttribute(\"providers\"");
     }

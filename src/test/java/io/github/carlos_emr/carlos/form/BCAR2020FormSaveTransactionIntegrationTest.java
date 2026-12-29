@@ -218,7 +218,7 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            FrmBCAR20202Action action = new FrmBCAR20202Action();
+            FrmBCAR2020Controller action = new FrmBCAR2020Controller();
             assertThatThrownBy(action::save).isInstanceOf(IllegalStateException.class);
             assertThat(response.isCommitted()).isFalse();
             assertThat(response.getRedirectedUrl()).isNull();
@@ -261,7 +261,7 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            FrmBCAR20202Action action = new FrmBCAR20202Action();
+            FrmBCAR2020Controller action = new FrmBCAR2020Controller();
             assertThat(action.saveAndExit()).isEqualTo("exit");
             assertThat(committed[0]).isTrue();
             committed[0] = false;

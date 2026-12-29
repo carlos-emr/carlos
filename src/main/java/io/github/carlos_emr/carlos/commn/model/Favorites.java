@@ -37,7 +37,7 @@ import jakarta.persistence.Table;
 
 /**
  * A second mapping of the {@code favorites} table, kept for the callers that read and copy a provider's favourites
- * with the table's own column names ({@code CopyFavorites2Action}, {@code FavoritesDao}). {@link Favorite} is the
+ * with the table's own column names ({@code CopyFavoritesController}, {@code FavoritesDao}). {@link Favorite} is the
  * mapping the Rx favourite editor writes through; the two describe the same row.
  *
  * <p>Every {@code NOT NULL} column that has no database default has to be mapped here, because an insert through

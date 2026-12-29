@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
-import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReport2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
 
 @DisplayName("Ontario billing routes")
 @Tag("unit")
@@ -66,11 +66,11 @@ class OntarioBillingRoutesTest {
     @MethodSource("failuresForTheOperator")
     @DisplayName("should show the billing page that says what to do instead of the general error page")
     void shouldShowItsBillingErrorPage_forAFailureTheOperatorCanActOn(Exception failure, String page) throws Exception {
-        String address = PageRoutes.of(OnMohLReport2Action.class).getFirst().address();
-        OnMohLReport2Action controller = mock(OnMohLReport2Action.class);
+        String address = PageRoutes.of(OnMohLReportController.class).getFirst().address();
+        OnMohLReportController controller = mock(OnMohLReportController.class);
         when(controller.execute()).thenThrow(failure);
 
-        try (PageServletFixture pages = PageServletFixture.with(OnMohLReport2Action.class, () -> controller)) {
+        try (PageServletFixture pages = PageServletFixture.with(OnMohLReportController.class, () -> controller)) {
             MockHttpServletRequest request = pages.signedIn("GET", address);
             MockHttpServletResponse response = pages.send(request);
 

@@ -52,7 +52,7 @@
 <%@page
         import="java.util.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.report.data.*, io.github.carlos_emr.carlos.demographic.pageUtil.*" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.Util" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportAction42Action" %>
+<%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportController" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.PGPEncrypt" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.DemographicSets" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
@@ -558,13 +558,13 @@
 
 
                 <fmt:message key="demographic.demographicexport.exporttemplate"/><br>
-                <%-- Only templates in DemographicExportAction42Action.SUPPORTED_TEMPLATES may be
+                <%-- Only templates in DemographicExportController.SUPPORTED_TEMPLATES may be
                      offered here. The E2E option was removed because the action never had a working
                      implementation for it (GitHub issue #3405);
-                     DemographicExportAction42ActionTemplateValidationUnitTest fails the build if
+                     DemographicExportControllerTemplateValidationUnitTest fails the build if
                      select drifts from the supported set. --%>
                 <select style="width: 189px" name="template">
-                    <option value="<%=DemographicExportAction42Action.CMS4%>">EMR DM 5.0</option>
+                    <option value="<%=DemographicExportController.CMS4%>">EMR DM 5.0</option>
                 </select>
 
                 <br>

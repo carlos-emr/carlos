@@ -68,7 +68,7 @@
             </tr>
         </table>
         <%
-            // All business logic (duplicate check, insert/restore) is handled by LotNrAddRecord2Action.
+            // All business logic (duplicate check, insert/restore) is handled by LotNrAddRecordController.
             // This JSP only displays the outcome and navigation links.
             String resultMsg = (String) request.getAttribute("resultMsg");
             String prevention = (String) request.getAttribute("prevention");

@@ -37,7 +37,7 @@ async function verifyActiveRxServerLog(reader, session, rx, { timeout = 5000, in
   const deadline = Date.now() + timeout;
   do {
     const events = splitLogEvents(reader.since(mark));
-    if (events.some(event => event.level === 'WARN' && /RxWriteScript2Action/.test(event.logger)
+    if (events.some(event => event.level === 'WARN' && /RxWriteScriptController/.test(event.logger)
       && / - listPreviousInstructions: invalid randomId\s*$/.test(event.text))) return;
     if (Date.now() >= deadline) break;
     await new Promise(resolve => setTimeout(resolve, interval));

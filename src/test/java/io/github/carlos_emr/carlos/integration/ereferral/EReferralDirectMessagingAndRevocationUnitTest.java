@@ -72,12 +72,12 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppoin
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownload2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
-import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacket2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -2415,7 +2415,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     private MockHttpServletRequest showDetail(String srId) throws Exception {
-        var action = new ViewEReferralDetail2Action(
+        var action = new ViewEReferralDetailController(
                 securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao,
                 new SdcQuestionnaireService());
@@ -2430,7 +2430,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(access.hasPrivilegeOrThrow(any(), any(), any())).thenReturn(true);
         when(access.isAllowedAccessToPatientRecord(any())).thenReturn(true);
         when(securityInfoManager.readOnlySnapshot(any(), any())).thenReturn(access);
-        return show(new ViewEReferralWorkqueue2Action(
+        return show(new ViewEReferralWorkqueueController(
                 securityInfoManager, onAvailability, requestDao, communicationDao,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class)), "/ereferral/viewWorkqueue");
     }
@@ -2438,7 +2438,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private void convert(String srId) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
-        var action = new ConvertEConsultToReferral2Action(securityInfoManager, onAvailability, requestDao,
+        var action = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, requestDao,
                 new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock));
         action.setServiceRequestId(srId);
         assertThat(run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"))).isEqualTo("none");
@@ -2772,7 +2772,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private MockHttpServletResponse convert(String srId, int convertedRows) throws Exception {
         when(requestDao.convertToReferralIfActive(anyString(), any(), any())).thenReturn(convertedRows);
         configDao.findSingleton().orElseThrow().setPccgEndpointUrl(PARTNER_ADDRESS);
-        var action = new ConvertEConsultToReferral2Action(securityInfoManager, onAvailability, requestDao,
+        var action = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, requestDao,
                 new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock));
         action.setServiceRequestId(srId);
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -3055,11 +3055,11 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     /** The text a clinician reads on the details page and in each of the two PDFs. */
     private List<String> readCopies(String srId, ConsultationRequestDao consultations, Path directory)
             throws Exception {
-        var packet = new PrintEReferralPacket2Action(securityInfoManager, onAvailability, requestDao, qrDao,
+        var packet = new PrintEReferralPacketController(securityInfoManager, onAvailability, requestDao, qrDao,
                 new SdcQuestionnaireService(), new EReferralPdfComposer());
         packet.setConsultationRequestDao(consultations);
         packet.setServiceRequestId(srId);
-        var summary = new EReferralPdfDownload2Action(onAvailability, requestDao, qrDao,
+        var summary = new EReferralPdfDownloadController(onAvailability, requestDao, qrDao,
                 new SdcQuestionnaireService(), new EReferralPdfComposer(), securityInfoManager);
         summary.setConsultationRequestDao(consultations);
         summary.setServiceRequestId(srId);
@@ -3068,7 +3068,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private String readDetailPage(String srId, ConsultationRequestDao consultations, Path directory)
             throws Exception {
-        var action = new ViewEReferralDetail2Action(
+        var action = new ViewEReferralDetailController(
                 securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao,
                 new SdcQuestionnaireService());
@@ -3493,7 +3493,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
         // Closed chart on a revoked referral must throw SecurityException (403) before 409 revoked check.
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
-        var closedAction = new ConvertEConsultToReferral2Action(securityInfoManager, onAvailability, requestDao,
+        var closedAction = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, requestDao,
                 new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock));
         closedAction.setServiceRequestId(srId);
         org.assertj.core.api.Assertions.assertThatThrownBy(
@@ -3518,7 +3518,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         transaction.setTransactionManager(txManager);
         transaction.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
         factory.addAdvice(transaction);
-        var okAction = new ConvertEConsultToReferral2Action(securityInfoManager, onAvailability, requestDao,
+        var okAction = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, requestDao,
                 (EReferralWorkflowService) factory.getProxy());
         okAction.setServiceRequestId(srId);
         assertThat(run(okAction, new MockHttpServletRequest("POST", "/ereferral/convertToReferral")))

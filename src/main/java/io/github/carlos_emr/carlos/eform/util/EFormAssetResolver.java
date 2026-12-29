@@ -31,7 +31,7 @@ import java.util.Set;
 /**
  * Finds the file that an eForm names in a folder of its own below the eForm image folder, for
  * example {@code clinic/visit.png}. A name without a folder stays with
- * {@link io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action#getImageFile}.
+ * {@link io.github.carlos_emr.carlos.eform.actions.DisplayImageController#getImageFile}.
  *
  * <p>Every part of the name is checked by itself. The folders are then opened one inside the other
  * without following links, so that a folder exchanged for a link meanwhile cannot lead outside.</p>

@@ -94,7 +94,7 @@ class DmsQueueFilingPersistenceIntegrationTest extends CarlosTestBase {
                 return applicationContext.getBean(type);
             });
             servlet.when(CurrentRequest::getRequest).thenReturn(request); servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new DmsInboxManage2Action().updateDocStatusInQueue(); return response;
+            new DmsInboxManageController().updateDocStatusInQueue(); return response;
         }
     }
 

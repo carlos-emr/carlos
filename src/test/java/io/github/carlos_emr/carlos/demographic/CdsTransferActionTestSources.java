@@ -16,7 +16,7 @@ final class CdsTransferActionTestSources {
         var files = new java.util.ArrayList<Path>();
         for (String direction : List.of("cdsimport", "cdsexport")) {
             try (var paths = Files.list(base.resolve(direction).resolve("web"))) {
-                files.addAll(paths.filter(path -> path.getFileName().toString().endsWith("2Action.java"))
+                files.addAll(paths.filter(path -> path.getFileName().toString().endsWith("Controller.java"))
                         .filter(Files::isRegularFile).toList());
             }
         }

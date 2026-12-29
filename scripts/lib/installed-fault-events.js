@@ -16,7 +16,7 @@ const cppCauses = ['org.springframework.dao.DataAccessResourceFailureException',
   'org.hibernate.exception.JDBCConnectionException', 'java.sql.SQLTransientConnectionException'];
 const types = {
   'upload.PhsStarHandler': {role: 'invalid-lab-parser', message: 'Unexpected error.:', causes: labCauses},
-  'pageUtil.InsideLabUpload2Action': {role: 'invalid-lab-upload', message: 'Error occurred while processing uploaded lab file:',
+  'pageUtil.InsideLabUploadController': {role: 'invalid-lab-upload', message: 'Error occurred while processing uploaded lab file:',
     causes: ['java.lang.RuntimeException', ...labCauses]},
   'mvc.IncidentLog': {role: 'cpp-rollback', causes: cppCauses},
 };

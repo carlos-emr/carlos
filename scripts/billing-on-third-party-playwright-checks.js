@@ -26,7 +26,7 @@
  *
  * An alpha tester on 2026.08.0-alpha10 hit "CARLOS Error: 500" when switching
  * the bill type on the Ontario bill form. billingON.jsp rebuilt its own
- * navigation query string WITHOUT billRegion, and Billing2Action's fall-back
+ * navigation query string WITHOUT billRegion, and BillingController's fall-back
  * read a holder nothing populated, so the router answered "BC" and handed an
  * Ontario request to billingBC.jsp -- which queries the BC-only billingvisit
  * table. The bill entry was lost with the 500. The same release prefixed the

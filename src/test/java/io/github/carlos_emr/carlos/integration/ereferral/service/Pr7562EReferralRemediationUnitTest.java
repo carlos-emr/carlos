@@ -40,7 +40,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
@@ -52,11 +52,11 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcPatientPopulationContext;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
-import io.github.carlos_emr.carlos.integration.launch.web.EConsultResume2Action;
+import io.github.carlos_emr.carlos.integration.launch.web.EConsultResumeController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
@@ -440,7 +440,7 @@ class Pr7562EReferralRemediationUnitTest {
             // The local conversion is recorded, but no delivery can be queued for a relative route.
             MockHttpServletResponse r1 = new MockHttpServletResponse();
             PageRequests.response(r1);
-            ConvertEConsultToReferral2Action conv = new ConvertEConsultToReferral2Action(
+            ConvertEConsultToReferralController conv = new ConvertEConsultToReferralController(
                     sec, onAvail, reqDao, workflow);
             conv.setServiceRequestId("FAKE-sr-mut");
             conv.execute();
@@ -454,10 +454,10 @@ class Pr7562EReferralRemediationUnitTest {
             assertThat(history.getValue().getNextRetryAt()).isNull();
             org.mockito.Mockito.clearInvocations(msgLogDao);
 
-            // ReconcileEReferralCorrection2Action runs locked TX and skips staging for non-https URL.
+            // ReconcileEReferralCorrectionController runs locked TX and skips staging for non-https URL.
             MockHttpServletResponse r2 = new MockHttpServletResponse();
             PageRequests.response(r2);
-            ReconcileEReferralCorrection2Action rec = new ReconcileEReferralCorrection2Action(sec, onAvail, reqDao,
+            ReconcileEReferralCorrectionController rec = new ReconcileEReferralCorrectionController(sec, onAvail, reqDao,
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
                     null, workflow);
             reqRow.beginCorrectionReview();
@@ -480,7 +480,7 @@ class Pr7562EReferralRemediationUnitTest {
             MockHttpServletResponse r3 = new MockHttpServletResponse();
             PageRequests.response(r3);
             EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
-            SendEReferralMessage2Action send = new SendEReferralMessage2Action(
+            SendEReferralMessageController send = new SendEReferralMessageController(
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock);
             send.setTransactionManager(txMgr);
             send.setServiceRequestId("FAKE-sr-mut");
@@ -546,13 +546,13 @@ class Pr7562EReferralRemediationUnitTest {
         PageRequests.request(req);
         try {
             PageRequests.response(resp1);
-            EConsult2Action econsult = new EConsult2Action(sec, launch, bcAvail);
+            EConsultController econsult = new EConsultController(sec, launch, bcAvail);
             econsult.setDemographicNo("1001");
             econsult.execute();
             assertThat(resp1.getStatus()).isEqualTo(404);
 
             PageRequests.response(resp2);
-            EConsultResume2Action resume = new EConsultResume2Action(sec, launch, bcAvail);
+            EConsultResumeController resume = new EConsultResumeController(sec, launch, bcAvail);
             resume.execute();
             assertThat(resp2.getStatus()).isEqualTo(404);
         } finally {
@@ -562,7 +562,7 @@ class Pr7562EReferralRemediationUnitTest {
     }
 
     @Test
-    void shouldHandleMissingServiceInvalidParamsAndLazyWiring_onEConsult2Action() throws Exception {
+    void shouldHandleMissingServiceInvalidParamsAndLazyWiring_onEConsultController() throws Exception {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo clinician = fakeClinician(42, "999998");
         when(sec.hasPrivilege(clinician, SmartPrivileges.CON, "r", null)).thenReturn(true);
@@ -578,14 +578,14 @@ class Pr7562EReferralRemediationUnitTest {
             // Invalid demographicNo -> 400
             MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
             PageRequests.response(badDemoResp);
-            EConsult2Action badDemo = new EConsult2Action(sec, null, onAvail);
+            EConsultController badDemo = new EConsultController(sec, null, onAvail);
             badDemo.setDemographicNo("not-a-number");
             badDemo.execute();
             assertThat(badDemoResp.getStatus()).isEqualTo(400);
 
             // Missing per-patient _demographic/_con privilege -> SecurityException
             when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
-            EConsult2Action deniedChart = new EConsult2Action(sec, null, onAvail);
+            EConsultController deniedChart = new EConsultController(sec, null, onAvail);
             deniedChart.setDemographicNo("1001");
             assertThatThrownBy(deniedChart::execute).isInstanceOf(SecurityException.class);
 
@@ -595,7 +595,7 @@ class Pr7562EReferralRemediationUnitTest {
             when(sec.isAllowedAccessToPatientRecord(clinician, 1001)).thenReturn(true);
             MockHttpServletResponse unavailResp = new MockHttpServletResponse();
             PageRequests.response(unavailResp);
-            EConsult2Action unavail = new EConsult2Action(sec, null, onAvail);
+            EConsultController unavail = new EConsultController(sec, null, onAvail);
             unavail.setDemographicNo("1001");
             unavail.execute();
             assertThat(unavailResp.getStatus()).isEqualTo(503);
@@ -615,7 +615,7 @@ class Pr7562EReferralRemediationUnitTest {
                 when(lazyLaunch.prepareLaunch(any(), eq(clinician), any()))
                         .thenReturn(io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult.unavailable("UNAVAILABLE"));
 
-                EConsult2Action lazyAction = new EConsult2Action();
+                EConsultController lazyAction = new EConsultController();
                 // Launch bean must NOT have been fetched during constructor.
                 springUtils.verify(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ContextualLaunchService.class), never());
                 lazyAction.setDemographicNo("1001");

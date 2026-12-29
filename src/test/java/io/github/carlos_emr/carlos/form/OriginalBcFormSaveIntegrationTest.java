@@ -151,7 +151,7 @@ class OriginalBcFormSaveIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            String outcome = new Frm2Action().execute();
+            String outcome = new FrmController().execute();
             String next = response.getRedirectedUrl() == null ? response.getForwardedUrl() : response.getRedirectedUrl();
             return next == null ? outcome : next;
         }

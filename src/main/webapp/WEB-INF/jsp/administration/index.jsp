@@ -379,7 +379,7 @@
                     </div>
                 </security:oscarSec>
 
-                <%-- Assign Role/Rights to Object writes, so its card follows ProviderPrivilege2Action:
+                <%-- Assign Role/Rights to Object writes, so its card follows ProviderPrivilegeController:
                      write on _admin or on _admin.userAdmin, checked one object at a time (a combined
                      tag keeps one privilege per role). Read alone would offer a card that answers 403. --%>
                 <c:set var="canAssignRoleRights" value="${false}" />

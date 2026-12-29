@@ -4,14 +4,14 @@
  * eForm floating toolbar "Add to Documents": save the filled eForm and file its PDF as an eDocument.
  *
  * User path: Schedule ▸ Master Record ▸ E-Chart ▸ eForms "+" (Add eForm list) ▸ the owned eForm ▸
- * Subject and a field ▸ toolbar "Add to Documents" (#remoteSaveEdocumentButton, AddEForm2Action
+ * Subject and a field ▸ toolbar "Add to Documents" (#remoteSaveEdocumentButton, AddEFormController
  * saveAsEdoc) ▸ E-Chart ▸ Documents (the patient's eDocument report) ▸ the new document.
  * Asserts against MariaDB and the document store: the eForm instance is saved (eform_data subject
  * and form_data, eform_values field), one document row (doctype eForm, the subject as description,
  * application/pdf, active, filed under the patient in ctl_document, responsible provider), a stored
  * file in the document directory that is a real PDF carrying the eForm's text, and that the E-Chart
  * Documents report lists the filed document and opens it. The save's result page replaces the form and
- * closes its window, so the same page cannot be submitted a second time from the UI (AddEForm2Action's
+ * closes its window, so the same page cannot be submitted a second time from the UI (AddEFormController's
  * "same form, not saved" guard is dead code); a second fill is a new instance and is not asserted here.
  * Fixtures: one marker-named eForm template, the owned synthetic patient. Cleanup deletes the saved
  * instance, the document row, its ctl_document link, its stored file and the template, and asserts it.

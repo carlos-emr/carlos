@@ -42,7 +42,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Favorites" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.DoseText" %>
 <%
-    // CopyFavorites2Action authorizes the source and prepares this model before rendering.
+    // CopyFavoritesController authorizes the source and prepares this model before rendering.
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
     String providerNo = (String) request.getAttribute("providerNo");
     boolean share = Boolean.TRUE.equals(request.getAttribute("shareFavorites"));

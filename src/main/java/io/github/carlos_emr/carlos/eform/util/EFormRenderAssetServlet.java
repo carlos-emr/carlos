@@ -24,7 +24,7 @@
 package io.github.carlos_emr.carlos.eform.util;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
+import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -82,7 +82,7 @@ public final class EFormRenderAssetServlet extends HttpServlet {
     @Override
     @SuppressFBWarnings(
             value = "PATH_TRAVERSAL_IN",
-            justification = "Filename validated via PathValidationUtils.validatePathComponent and confined via DisplayImage2Action.getImageFile before opening")
+            justification = "Filename validated via PathValidationUtils.validatePathComponent and confined via DisplayImageController.getImageFile before opening")
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         try {
@@ -135,7 +135,7 @@ public final class EFormRenderAssetServlet extends HttpServlet {
             }
 
             // Step 5: Directory-confined resolution, existence & zero-byte invariant (404), MIME
-            File assetFile = DisplayImage2Action.getImageFile(validatedFileName);
+            File assetFile = DisplayImageController.getImageFile(validatedFileName);
             if (assetFile == null
                     || !assetFile.exists()
                     || !assetFile.isFile()
@@ -154,7 +154,7 @@ public final class EFormRenderAssetServlet extends HttpServlet {
             setAssetHeaders(response, resolvedType.get(), validatedFileName);
 
             // Step 6: Direct file-open sink alongside PathValidationUtils validation
-            // nosemgrep: semgrep.carlos.httpservlet-path-traversal -- assetFile is the file that DisplayImage2Action.getImageFile confined to the image folder, from a validated single name
+            // nosemgrep: semgrep.carlos.httpservlet-path-traversal -- assetFile is the file that DisplayImageController.getImageFile confined to the image folder, from a validated single name
             try (InputStream stream = Files.newInputStream(assetFile.toPath())) {
                 stream.transferTo(response.getOutputStream());
             }

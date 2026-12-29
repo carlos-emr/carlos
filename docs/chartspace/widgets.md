@@ -75,7 +75,7 @@ In `chartspace-widgets.js` the existing Latest result entry is one line.
 
 The arguments identify the options list, settings field and whether choices are multiple. `row` supplies the standard `cs.rowBlock(id)` factory, builds settings and refreshes measurement widgets with the Measurements box. Use `row('measurements', 'mtypes', true)` for multiple codes or `row('eforms', 'eforms', true)` for numeric form IDs.
 
-For a genuinely new picker, extend `ChartSpaceWidgetOptionsAction` and its tests. Return value/label DTOs without exposing persistence objects. Add picker behavior only if the current single- or multiple-choice controls cannot express the setting.
+For a genuinely new picker, extend `ChartSpaceWidgetOptionsController` and its tests. Return value/label DTOs without exposing persistence objects. Add picker behavior only if the current single- or multiple-choice controls cannot express the setting.
 
 For a custom renderer implement `create(cs, id, options, refresh, refit)`. Follow [the standard row block](../../src/main/webapp/js/chartspace/chartspace-rows.js) for `id`, `batchable`, `load`, `toViewModel` and `render`. Use `refreshWith` for dependent data, `available(options)` for a deployment requirement and `settings(picked)` for submitted choices. Use `external` only for a toolbar that supplies its own content, such as Ocean. A clinical widget must participate in the normal definition checks. Load a separate script before the shell in the JSP only when its implementation needs one.
 

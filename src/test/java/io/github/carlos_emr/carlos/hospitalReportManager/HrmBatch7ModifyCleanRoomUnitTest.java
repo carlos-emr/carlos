@@ -60,7 +60,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProv
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
-import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModify2Action;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -87,7 +87,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.apache.logging.log4j.core.LogEvent;
 
 /**
- * Clean-room unit tests covering all 11 operations of {@link HrmReportModify2Action} and
+ * Clean-room unit tests covering all 11 operations of {@link HrmReportModifyController} and
  * {@link HrmReportMutationService}, including {@link TransactionDefinition#ISOLATION_READ_COMMITTED},
  * lock-scoped authorization, ownership checks, code-point validation, and error contracts.
  *
@@ -115,7 +115,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     private PlatformTransactionManager transactionManager;
     private List<Integer> observedIsolations;
     private HrmReportMutationService mutationService;
-    private HrmReportModify2Action action;
+    private HrmReportModifyController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<CurrentRequest> servletActionContextMock;
@@ -158,7 +158,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
                 hrmProviderRoutingService,
                 mrpRoutingService,
                 transactionManager);
-        action = new HrmReportModify2Action(securityInfoManager, mutationService);
+        action = new HrmReportModifyController(securityInfoManager, mutationService);
 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");

@@ -13,7 +13,7 @@
  * The menu entry exists only with multisites=on (admin.jsp and administration/leftNav.jspf);
  * without it the check SKIPs, as on the Ontario and BC demo installs (multisites=off).
  * Finding 276 (#4700, fixed by #4875): Save used to fail because the detail form posted site.* fields
- * that SitesManage2Action did not bind, the list's name link was a GET with method=update that the
+ * that SitesManageController did not bind, the list's name link was a GET with method=update that the
  * GET guard refuses, and the edit form showed no stored values.
  * Fixtures: one owned site named with the run marker, removed in cleanup (with any providersite
  * link to it) and verified gone. No other site is read or changed.

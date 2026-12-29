@@ -185,7 +185,7 @@ public class ChartSpaceNoteSearchLoader {
      * @param loggedIn  the signed-in provider
      * @param patient   the patient's demographic number
      * @param userRole  the login's live active role names, comma-separated
-     *                  ({@code CaseManagementView2Action.resolveLiveRoleCsv}). They are set on the
+     *                  ({@code CaseManagementViewController.resolveLiveRoleCsv}). They are set on the
      *                  criteria as the legacy note list sets them, but the note selection does not read
      *                  them (it filters by program and by the role of each note), so here they only
      *                  separate cache entries.

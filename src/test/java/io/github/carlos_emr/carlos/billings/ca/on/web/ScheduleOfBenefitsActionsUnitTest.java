@@ -120,8 +120,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         when(feeScheduleImportService.preview(any(), any()))
                 .thenReturn(new FeeScheduleImportResult(List.of(change), Collections.emptyList(), false));
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -148,8 +148,8 @@ class ScheduleOfBenefitsActionsUnitTest {
                         List.of(new FeeScheduleAppliedChange("A001A", new BigDecimal("33.70"))),
                         Collections.emptyList()));
 
-        ScheduleOfBenefitsUpdate2Action action =
-                new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUpdateController action =
+                new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat((List) request.getAttribute("changes")).singleElement()
@@ -164,8 +164,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -177,8 +177,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        ScheduleOfBenefitsUpdate2Action action =
-                new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUpdateController action =
+                new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -196,8 +196,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         when(feeScheduleImportService.preview(any(), any()))
                 .thenThrow(new RuntimeException("boom"));
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
         assertThat(action.execute()).isEqualTo("exception");
@@ -213,8 +213,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         when(feeScheduleImportService.preview(any(), any()))
                 .thenThrow(new RuntimeException("boom"));
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
         assertThat(action.execute()).isEqualTo("exception");
@@ -233,8 +233,8 @@ class ScheduleOfBenefitsActionsUnitTest {
                                 1, "bad", "serviceCode", "Invalid fee schedule line")),
                         false));
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
         assertThat(action.execute()).isEqualTo("exception");
@@ -247,8 +247,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         writeGoodAndBadLines();
         request.setParameter("showNewCodes", "on");
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, new FeeScheduleImportService(billingServiceDao));
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, new FeeScheduleImportService(billingServiceDao));
         attachUpload(action);
 
         assertThat(action.execute()).isEqualTo("exception");
@@ -265,8 +265,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         writeGoodAndBadLines();
         request.setParameter("forceUpdate", "on");
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, new FeeScheduleImportService(billingServiceDao));
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, new FeeScheduleImportService(billingServiceDao));
         attachUpload(action);
 
         assertThat(action.execute()).isEqualTo("exception");
@@ -286,8 +286,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         when(feeScheduleImportService.preview(any(), any()))
                 .thenReturn(new FeeScheduleImportResult(Collections.emptyList(), Collections.emptyList(), true));
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
         attachUpload(action);
 
         assertThat(action.execute()).isEqualTo("forceUpdate");
@@ -297,7 +297,7 @@ class ScheduleOfBenefitsActionsUnitTest {
 
     @Test
     void shouldGiveLineNumbersAsText_whenThePreviewNamesLines() {
-        List<Map<String, String>> views = ScheduleOfBenefitsUpload2Action.lineErrorViews(List.of(
+        List<Map<String, String>> views = ScheduleOfBenefitsUploadController.lineErrorViews(List.of(
                 new FeeScheduleValidationError(0, "", "stream", "file could not be read"),
                 new FeeScheduleValidationError(1186, "raw", "line", "bad fee"),
                 new FeeScheduleValidationError(5, "raw", "line", null)));
@@ -313,8 +313,8 @@ class ScheduleOfBenefitsActionsUnitTest {
     void shouldRouteUploadGetToView_whenLegacyUrlIsOpened() throws Exception {
         request.setMethod("GET");
 
-        ScheduleOfBenefitsUpload2Action action =
-                new ScheduleOfBenefitsUpload2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUploadController action =
+                new ScheduleOfBenefitsUploadController(securityInfoManager, feeScheduleImportService);
 
         assertThat(action.execute()).isEqualTo("view");
         verify(feeScheduleImportService, org.mockito.Mockito.never()).preview(any(), any());
@@ -325,8 +325,8 @@ class ScheduleOfBenefitsActionsUnitTest {
         request.setMethod("GET");
         request.setParameter("change", "A001A|33.70|20260428|99999999|Minor assessment");
 
-        ScheduleOfBenefitsUpdate2Action action =
-                new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUpdateController action =
+                new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -346,8 +346,8 @@ class ScheduleOfBenefitsActionsUnitTest {
                         List.of(new FeeScheduleAppliedChange("A001A", new BigDecimal("33.70"))),
                         Collections.emptyList()));
 
-        ScheduleOfBenefitsUpdate2Action action =
-                new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUpdateController action =
+                new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat((List) request.getAttribute("changes")).singleElement()
@@ -362,8 +362,8 @@ class ScheduleOfBenefitsActionsUnitTest {
                 "not-a-valid-submitted-value",
                 "A001A|33.70|20260428|99999999|Minor assessment");
 
-        ScheduleOfBenefitsUpdate2Action action =
-                new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUpdateController action =
+                new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("changes")).isEqualTo(List.of());
@@ -374,8 +374,8 @@ class ScheduleOfBenefitsActionsUnitTest {
 
     @Test
     void shouldNotCallApplyService_whenNoChangesSubmitted() throws Exception {
-        ScheduleOfBenefitsUpdate2Action action =
-                new ScheduleOfBenefitsUpdate2Action(securityInfoManager, feeScheduleImportService);
+        ScheduleOfBenefitsUpdateController action =
+                new ScheduleOfBenefitsUpdateController(securityInfoManager, feeScheduleImportService);
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applySelected(any());
@@ -392,7 +392,7 @@ class ScheduleOfBenefitsActionsUnitTest {
                         + "00000000000" + "00000000000" + "\n");
     }
 
-    private void attachUpload(ScheduleOfBenefitsUpload2Action action) {
+    private void attachUpload(ScheduleOfBenefitsUploadController action) {
         UploadedFile file = mock(UploadedFile.class);
         when(file.isFile()).thenReturn(true);
         when(file.getContent()).thenReturn(uploadFile.toFile());

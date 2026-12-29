@@ -112,12 +112,12 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchServi
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController;
+import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController;
+import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController;
 import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -660,12 +660,12 @@ class Pr7562SmartFhirRemediationUnitTest {
         assertThat(existingCfg.isSmartEnabled()).isFalse();
         assertThat(existingCfg.getFhirBaseUrl()).isNull();
 
-        // M-4: Editing metadata of a disabled client via SaveSmartClient2Action preserves enabled=false!
+        // M-4: Editing metadata of a disabled client via SaveSmartClientController preserves enabled=false!
         MockHttpServletRequest saveReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/saveClient");
         saveReq.setContextPath("/carlos");
         saveReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse saveResp = new MockHttpServletResponse();
-        SaveSmartClient2Action saveAction = new SaveSmartClient2Action(sec, adminSvc);
+        SaveSmartClientController saveAction = new SaveSmartClientController(sec, adminSvc);
         saveAction.setActionMode("save");
         saveAction.setClientId(CLIENT_ID);
         saveAction.setDisplayName("FAKE Updated Name");
@@ -682,7 +682,7 @@ class Pr7562SmartFhirRemediationUnitTest {
             // Unknown actionMode -> 400.
             MockHttpServletResponse badModeResp = new MockHttpServletResponse();
             PageRequests.response(badModeResp);
-            SaveSmartClient2Action badMode = new SaveSmartClient2Action(sec, adminSvc);
+            SaveSmartClientController badMode = new SaveSmartClientController(sec, adminSvc);
             badMode.setActionMode("bogus");
             badMode.execute();
             assertThat(badModeResp.getStatus()).isEqualTo(400);
@@ -690,26 +690,26 @@ class Pr7562SmartFhirRemediationUnitTest {
             // Toggle without enabled -> 400.
             MockHttpServletResponse noEnabledResp = new MockHttpServletResponse();
             PageRequests.response(noEnabledResp);
-            SaveSmartClient2Action noEnabled = new SaveSmartClient2Action(sec, adminSvc);
+            SaveSmartClientController noEnabled = new SaveSmartClientController(sec, adminSvc);
             noEnabled.setActionMode("toggle");
             noEnabled.setClientId(CLIENT_ID);
             noEnabled.execute();
             assertThat(noEnabledResp.getStatus()).isEqualTo(400);
         });
 
-        // M-5: RotateSmartSigningKey2Action rejects missing actionMode or blank deactivateKid with 400 without rotating!
+        // M-5: RotateSmartSigningKeyController rejects missing actionMode or blank deactivateKid with 400 without rotating!
         MockHttpServletRequest rotReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/rotateKey");
         rotReq.setContextPath("/carlos");
         rotReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse rotResp = new MockHttpServletResponse();
         withCurrentRequest(rotReq, rotResp, () -> {
-            RotateSmartSigningKey2Action missingMode = new RotateSmartSigningKey2Action(sec, adminSvc);
+            RotateSmartSigningKeyController missingMode = new RotateSmartSigningKeyController(sec, adminSvc);
             missingMode.execute();
             assertThat(rotResp.getStatus()).isEqualTo(400);
 
             MockHttpServletResponse blankKidResp = new MockHttpServletResponse();
             PageRequests.response(blankKidResp);
-            RotateSmartSigningKey2Action blankKid = new RotateSmartSigningKey2Action(sec, adminSvc);
+            RotateSmartSigningKeyController blankKid = new RotateSmartSigningKeyController(sec, adminSvc);
             blankKid.setActionMode("deactivate");
             blankKid.setDeactivateKid("   ");
             blankKid.execute();
@@ -717,13 +717,13 @@ class Pr7562SmartFhirRemediationUnitTest {
         });
         verify(keyDao, never()).persist(any());
 
-        // M-12b: SaveSmartConfig2Action POST enable/disable/400/405/403 paths.
+        // M-12b: SaveSmartConfigController POST enable/disable/400/405/403 paths.
         MockHttpServletRequest cfgReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/saveConfig");
         cfgReq.setContextPath("/carlos");
         cfgReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse cfgResp = new MockHttpServletResponse();
         withCurrentRequest(cfgReq, cfgResp, () -> {
-            SaveSmartConfig2Action cfgAction = new SaveSmartConfig2Action(sec, adminSvc);
+            SaveSmartConfigController cfgAction = new SaveSmartConfigController(sec, adminSvc);
             cfgAction.setSmartEnabled(true);
             cfgAction.setFhirBaseUrl(BASE_FHIR_URL);
             cfgAction.execute();
@@ -732,7 +732,7 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             MockHttpServletResponse badCfgResp = new MockHttpServletResponse();
             PageRequests.response(badCfgResp);
-            SaveSmartConfig2Action badCfg = new SaveSmartConfig2Action(sec, adminSvc);
+            SaveSmartConfigController badCfg = new SaveSmartConfigController(sec, adminSvc);
             badCfg.setSmartEnabled(true);
             badCfg.setFhirBaseUrl("http://bad.example.test/fhir/r4");
             badCfg.execute();
@@ -743,11 +743,11 @@ class Pr7562SmartFhirRemediationUnitTest {
             MockHttpServletResponse getResp = new MockHttpServletResponse();
             PageRequests.request(getReq);
             PageRequests.response(getResp);
-            new SaveSmartConfig2Action(sec, adminSvc).execute();
+            new SaveSmartConfigController(sec, adminSvc).execute();
             assertThat(getResp.getStatus()).isEqualTo(405);
         });
 
-        // M-6: Blank clientId rejected with 400 in CreateSmartLaunch2Action & SmartEhrLaunchService, and valid clientId audited!
+        // M-6: Blank clientId rejected with 400 in CreateSmartLaunchController & SmartEhrLaunchService, and valid clientId audited!
         SmartPlatformConfig okCfg = new SmartPlatformConfig();
         okCfg.setSmartEnabled(true);
         okCfg.setFhirBaseUrl(BASE_FHIR_URL);
@@ -795,7 +795,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         session.setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse launchResp = new MockHttpServletResponse();
         withCurrentRequest(launchReq, launchResp, () -> {
-            CreateSmartLaunch2Action launchAction = new CreateSmartLaunch2Action(sec, launchSvc);
+            CreateSmartLaunchController launchAction = new CreateSmartLaunchController(sec, launchSvc);
             launchAction.setDemographicNo(1001);
             launchAction.setClientId("   ");
             launchAction.execute();
@@ -1130,7 +1130,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         adminSvc.savePlatformConfig(admin, false, "https://" + "a".repeat(520) + "/fhir/r4");
         assertThat(badUrlCfg.getFhirBaseUrl()).isNull();
 
-        // CreateSmartLaunch2Action: missing patient privilege (SecurityException), blank issuer (503), protocol error (404).
+        // CreateSmartLaunchController: missing patient privilege (SecurityException), blank issuer (503), protocol error (404).
         MockHttpServletRequest launchReq = new MockHttpServletRequest("POST", "/carlos/smart/createLaunch");
         launchReq.setSecure(true);
         var sess = launchReq.getSession(true);
@@ -1146,34 +1146,34 @@ class Pr7562SmartFhirRemediationUnitTest {
                 .thenThrow(new SmartProtocolException(404, "not_found", "Disabled"));
         withCurrentRequest(launchReq, new MockHttpServletResponse(), () -> {
             when(sec.hasPrivilege(admin, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
-            CreateSmartLaunch2Action deniedAct = new CreateSmartLaunch2Action(sec, mockLaunchSvc);
+            CreateSmartLaunchController deniedAct = new CreateSmartLaunchController(sec, mockLaunchSvc);
             deniedAct.setDemographicNo(1001);
             assertThatThrownBy(deniedAct::execute).isInstanceOf(SecurityException.class);
 
             when(sec.hasPrivilege(admin, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
             MockHttpServletResponse r503 = new MockHttpServletResponse();
             PageRequests.response(r503);
-            CreateSmartLaunch2Action blankAct = new CreateSmartLaunch2Action(sec, mockLaunchSvc);
+            CreateSmartLaunchController blankAct = new CreateSmartLaunchController(sec, mockLaunchSvc);
             blankAct.setDemographicNo(1001);
             blankAct.execute();
             assertThat(r503.getStatus()).isEqualTo(503);
 
             MockHttpServletResponse r404 = new MockHttpServletResponse();
             PageRequests.response(r404);
-            CreateSmartLaunch2Action errAct = new CreateSmartLaunch2Action(sec, mockLaunchSvc);
+            CreateSmartLaunchController errAct = new CreateSmartLaunchController(sec, mockLaunchSvc);
             errAct.setDemographicNo(1001);
             errAct.execute();
             assertThat(r404.getStatus()).isEqualTo(404);
         });
 
-        // RotateSmartSigningKey2Action: rotate+deactivateKid->400, valid rotate->303, IllegalArgumentException->400, missing privilege->SecurityException.
+        // RotateSmartSigningKeyController: rotate+deactivateKid->400, valid rotate->303, IllegalArgumentException->400, missing privilege->SecurityException.
         MockHttpServletRequest rotReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/rotateKey");
         rotReq.setContextPath("/carlos");
         rotReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         withCurrentRequest(rotReq, new MockHttpServletResponse(), () -> {
             MockHttpServletResponse clashResp = new MockHttpServletResponse();
             PageRequests.response(clashResp);
-            RotateSmartSigningKey2Action clash = new RotateSmartSigningKey2Action(sec, adminSvc);
+            RotateSmartSigningKeyController clash = new RotateSmartSigningKeyController(sec, adminSvc);
             clash.setActionMode("rotate");
             clash.setAlgorithm("ES384");
             clash.setDeactivateKid("FAKE-kid-1");
@@ -1182,7 +1182,7 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             MockHttpServletResponse okRotResp = new MockHttpServletResponse();
             PageRequests.response(okRotResp);
-            RotateSmartSigningKey2Action okRot = new RotateSmartSigningKey2Action(sec, adminSvc);
+            RotateSmartSigningKeyController okRot = new RotateSmartSigningKeyController(sec, adminSvc);
             okRot.setActionMode("rotate");
             okRot.setAlgorithm("ES384");
             okRot.execute();
@@ -1191,14 +1191,14 @@ class Pr7562SmartFhirRemediationUnitTest {
 
             MockHttpServletResponse badAlgResp = new MockHttpServletResponse();
             PageRequests.response(badAlgResp);
-            RotateSmartSigningKey2Action badAlg = new RotateSmartSigningKey2Action(sec, adminSvc);
+            RotateSmartSigningKeyController badAlg = new RotateSmartSigningKeyController(sec, adminSvc);
             badAlg.setActionMode("rotate");
             badAlg.setAlgorithm("HS256");
             badAlg.execute();
             assertThat(badAlgResp.getStatus()).isEqualTo(400);
 
             when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(false);
-            RotateSmartSigningKey2Action noPriv = new RotateSmartSigningKey2Action(sec, adminSvc);
+            RotateSmartSigningKeyController noPriv = new RotateSmartSigningKeyController(sec, adminSvc);
             assertThatThrownBy(noPriv::execute).isInstanceOf(SecurityException.class);
         });
 

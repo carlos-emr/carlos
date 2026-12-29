@@ -5,7 +5,7 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsultController;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * The ChartSpace eConsult box: the eConsult reports imported for the patient, as the legacy box
- * lists them ({@link EctDisplayEconsult2Action}), newest first. A row opens the report. The Documents
+ * lists them ({@link EctDisplayEconsultController}), newest first. A row opens the report. The Documents
  * box leaves these reports to this one for every reader who gets it, so the two change together.
  *
  * <p>The legacy box's launch links are not reproduced: a ChartSpace box holds records.</p>
@@ -43,14 +43,14 @@ public class EconsultBlockLoader implements ChartSpaceBlockLoader {
 
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
-        if (!EctDisplayEconsult2Action.canReadReports(securityInfoManager, info, String.valueOf(demographicNo))) {
+        if (!EctDisplayEconsultController.canReadReports(securityInfoManager, info, String.valueOf(demographicNo))) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         List<RowBlockDto.Row> rows = new ArrayList<>();
-        for (Document report : EctDisplayEconsult2Action.newestFirst(
+        for (Document report : EctDisplayEconsultController.newestFirst(
                 consultationManager.getEconsultDocuments(info, demographicNo))) {
-            rows.add(new RowBlockDto.Row(EctDisplayEconsult2Action.reportTitle(report), "",
-                    RowBlockDto.isoDay(EctDisplayEconsult2Action.reportDate(report)), "",
+            rows.add(new RowBlockDto.Row(EctDisplayEconsultController.reportTitle(report), "",
+                    RowBlockDto.isoDay(EctDisplayEconsultController.reportDate(report)), "",
                     "/documentManager/ManageDocument?method=display&doc_no=" + report.getDocumentNo(), List.of()));
         }
         return RowBlockDto.of(rows);

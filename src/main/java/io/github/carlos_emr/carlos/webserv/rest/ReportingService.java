@@ -102,7 +102,7 @@ public class ReportingService extends AbstractServiceImpl {
     /**
      * Security objects gating this service's three sub-resources. They are deliberately
      * distinct: demographic-set queries belong to the general reporting module ({@code _report},
-     * matching {@code DemographicSetEdit2Action}); the eForm report tool is an admin utility
+     * matching {@code DemographicSetEditController}); the eForm report tool is an admin utility
      * ({@code _admin.eformreporttool}, already enforced by {@code EFormReportToolManager} — the
      * checks here are defense-in-depth at the REST entry point); and prevention reports belong to
      * the prevention module ({@code _prevention}, matching the page that hosts them,

@@ -69,8 +69,8 @@ session alive. Its rules (issue #5305):
 
 ### Components
 
-#### `SessionHeartbeat2Action`
-- Location: `io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action`
+#### `SessionHeartbeatController`
+- Location: `io.github.carlos_emr.carlos.status.action.SessionHeartbeatController`
 - Returns `{"valid": true}` or `{"valid": false}`; for a session past its inactivity limit the filters answer `{"valid": false, "idle": true}`. A valid session awaiting facility selection also returns `"facilitySelectionPending": true`.
 - Called with `?autoRefresh=true` to bypass `UserActivityFilter` activity tracking
 - Added to LoginFilter's `EXEMPT_URLS` (accessible without auth) and `EXEMPT_URLS_FOR_REQUEST_TIMEOUT` (doesn't reset inactivity timer)
@@ -187,7 +187,7 @@ A session the container itself has ended answers `{"valid": false}`: that window
 
 - Heartbeat interval: 60 seconds per window
 - With 10 open windows: ~10 additional requests/minute to the server
-- `SessionHeartbeat2Action` is extremely lightweight (no Spring beans, no business logic)
+- `SessionHeartbeatController` is extremely lightweight (no Spring beans, no business logic)
 - Comparable to existing `tabAlertsRefresh.jsp` polling already in the application
 - Logout script buffering is limited to authenticated or session-establishing HTML responses.
   Anonymous login/error pages, `/library/`, `/share/`, AJAX, JSON, and binary responses avoid

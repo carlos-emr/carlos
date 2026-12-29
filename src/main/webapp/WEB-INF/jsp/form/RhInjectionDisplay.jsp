@@ -56,7 +56,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
-    // The panel of a saved RH form: the injections recorded against its workflow. The ViewForm2Action gate checks
+    // The panel of a saved RH form: the injections recorded against its workflow. The ViewFormController gate checks
     // _form read for demographicNo, so only preventions of that patient are listed; a workflow id names a row of
     // the shared workflow table and is not, on its own, proof of whose chart this is. Every stored value is
     // encoded: the panel stayed empty until #4992, so its raw output was never reached.

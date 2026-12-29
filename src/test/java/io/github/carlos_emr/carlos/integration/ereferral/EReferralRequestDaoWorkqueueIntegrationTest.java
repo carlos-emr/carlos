@@ -40,7 +40,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -211,7 +211,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         save("FAKE-completed", 1, "Completed", 100);
         save("FAKE-revoked", 1, EReferralRequest.STATUS_REVOKED, 101);
         save("FAKE-revoked-by-partner", 1, "revoked", 102);
-        ViewEReferralWorkqueue2Action all = queue();
+        ViewEReferralWorkqueueController all = queue();
         all.setIncludeClosed(true);
 
         MockHttpServletRequest first = open(all);
@@ -230,11 +230,11 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-one-" + i, 1, "active", i);
             save("FAKE-other-" + i, 4, "active", i);
         }
-        ViewEReferralWorkqueue2Action one = queue();
+        ViewEReferralWorkqueueController one = queue();
         one.setDemographicNo("1");
 
         MockHttpServletRequest first = open(one);
-        ViewEReferralWorkqueue2Action next = after(first, false);
+        ViewEReferralWorkqueueController next = after(first, false);
         next.setDemographicNo("1");
         MockHttpServletRequest second = open(next);
 
@@ -270,7 +270,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             "open_2026-12-01T09:00_1' OR 1=1"})
     @DisplayName("should refuse a page position that no page handed out")
     void shouldRefusePage_forMalformedPosition(String position) throws Exception {
-        ViewEReferralWorkqueue2Action action = queue();
+        ViewEReferralWorkqueueController action = queue();
         action.setAfter(position);
         MockHttpServletResponse response = new MockHttpServletResponse();
         bind(response);
@@ -288,7 +288,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
 
         assertThat(idsOf(open(queue()))).containsExactly("FAKE-allowed");
 
-        ViewEReferralWorkqueue2Action single = queue();
+        ViewEReferralWorkqueueController single = queue();
         single.setDemographicNo("2");
         bind(new MockHttpServletResponse());
         org.assertj.core.api.Assertions.assertThatThrownBy(single::execute)
@@ -310,7 +310,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     @DisplayName("should refuse non-blank invalid demographicNo with 400 instead of listing all patients")
     void shouldRefuseWorkqueue_whenDemographicNoIsInvalid(String badDemographicNo) throws Exception {
         save("FAKE-open", 1, "active", 0);
-        ViewEReferralWorkqueue2Action action = queue();
+        ViewEReferralWorkqueueController action = queue();
         action.setDemographicNo(badDemographicNo);
         MockHttpServletResponse response = new MockHttpServletResponse();
         bind(response);
@@ -319,19 +319,19 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
-    private ViewEReferralWorkqueue2Action queue() {
-        return new ViewEReferralWorkqueue2Action(security, ontario, requestDao,
+    private ViewEReferralWorkqueueController queue() {
+        return new ViewEReferralWorkqueueController(security, ontario, requestDao,
                 mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class), demographicDao);
     }
 
-    private ViewEReferralWorkqueue2Action after(MockHttpServletRequest page, boolean includeClosed) {
-        ViewEReferralWorkqueue2Action next = queue();
+    private ViewEReferralWorkqueueController after(MockHttpServletRequest page, boolean includeClosed) {
+        ViewEReferralWorkqueueController next = queue();
         next.setIncludeClosed(includeClosed);
         next.setAfter((String) page.getAttribute("ereferralNextAfter"));
         return next;
     }
 
-    private MockHttpServletRequest open(ViewEReferralWorkqueue2Action action) throws Exception {
+    private MockHttpServletRequest open(ViewEReferralWorkqueueController action) throws Exception {
         MockHttpServletRequest request = bind(new MockHttpServletResponse());
         assertThat(action.execute()).isEqualTo("success");
         return request;

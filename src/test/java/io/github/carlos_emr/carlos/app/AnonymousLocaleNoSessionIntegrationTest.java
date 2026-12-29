@@ -26,8 +26,8 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
-import io.github.carlos_emr.carlos.login.gate.ViewPublicPage2Action;
-import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
+import io.github.carlos_emr.carlos.login.gate.ViewPublicPageController;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeatController;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -89,7 +89,7 @@ class AnonymousLocaleNoSessionIntegrationTest {
     @BeforeAll
     static void startServer() throws Exception {
         server = PageTomcat.in(directory).listener(SessionCounterListener.class)
-                .controllers(SessionHeartbeat2Action.class, ViewPublicPage2Action.class)
+                .controllers(SessionHeartbeatController.class, ViewPublicPageController.class)
                 .servlet("logout", new PlainPage("logout-ok"), PageRoutes.of("/logoutPage").page("success"))
                 .servlet("loginfailed", new PlainPage("loginfailed-ok"), PageRoutes.of("/loginfailed").page("success"))
                 .start();

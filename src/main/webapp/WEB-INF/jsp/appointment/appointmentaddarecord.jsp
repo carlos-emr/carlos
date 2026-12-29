@@ -29,7 +29,7 @@
 
 --%>
 <%--
-    View for AppointmentAddRecord2Action.
+    View for AppointmentAddRecordController.
     Renders the result of an appointment creation.
 
     Request attributes (set by action):

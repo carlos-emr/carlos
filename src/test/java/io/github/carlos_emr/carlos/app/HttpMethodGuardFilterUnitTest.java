@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
+import io.github.carlos_emr.carlos.flowsheet.FlowsheetController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -328,7 +328,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should pass through GET to CreateDate (dual-purpose schedule action)")
         void shouldPassThrough_forGetToCreateDateAction() throws Exception {
             // CreateDate starts with "create" (a mutator prefix) but serves month-
-            // navigation reloads on GET (bFirstDisp=0). ScheduleCreateDate2Action
+            // navigation reloads on GET (bFirstDisp=0). ScheduleCreateDateController
             // enforces POST internally for real mutations (bFirstDisp=null|"1").
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/schedule/CreateDate");
@@ -382,7 +382,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should pass through GET to the BC reprocessBill route, which opens Bill Status and the adjust bill page")
         void shouldPassThrough_forGetToBcReprocessBillOpenAction() throws Exception {
-            // BillingReProcessBill2Action itself answers 405 to a GET carrying billCheck or billingmasterNo (#4343).
+            // BillingReProcessBillController itself answers 405 to a GET carrying billCheck or billingmasterNo (#4343).
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/billing/CA/BC/reprocessBill");
             when(request.getParameter("method")).thenReturn(null);
@@ -398,7 +398,7 @@ class HttpMethodGuardFilterUnitTest {
         void shouldPassThrough_forGetToAddRelationAction() throws Exception {
             // AddRelation starts with "add" (a mutator prefix) but the "Add Relation" popup
             // (edit-view.jsp) opens it via GET with only `demo` to render the contact-search
-            // form. AddDemographicRelationship2Action only persists when linkingDemo+relation
+            // form. AddDemographicRelationshipController only persists when linkingDemo+relation
             // are present, and rejects that case unless the request is POST.
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/demographic/AddRelation");
@@ -413,7 +413,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should pass through GET to the RH form's injection editor view")
         void shouldPassThrough_forGetToRhInjectionEditor() throws Exception {
-            // form/addRhInjection starts with "add" but is a ViewForm2Action wildcard view: the RH
+            // form/addRhInjection starts with "add" but is a ViewFormController wildcard view: the RH
             // form's Add Injection opens it with GET, and the injection is stored by the editor's
             // POST to prevention/AddPrevention (#4992).
             when(request.getMethod()).thenReturn("GET");
@@ -833,10 +833,10 @@ class HttpMethodGuardFilterUnitTest {
 
         // Note: the former appointmentcontrol dispatcher route has been removed.
         // Edit/add appointment flows now target their final action endpoints directly.
-        // (ViewAppointment2Action gate). The public JSP path returns 404 at the
+        // (ViewAppointmentController gate). The public JSP path returns 404 at the
         // servlet layer before this filter ever sees it, so the prior test was
         // exercising a dead URL. End-to-end coverage of the gated action path lives in
-        // ViewAppointment2ActionTest.
+        // ViewAppointmentControllerTest.
 
         @Test
         @DisplayName("should block GET to PreventionManager.jsp with formAction=update")
@@ -926,7 +926,7 @@ class HttpMethodGuardFilterUnitTest {
     class MismatchedActionNames {
 
         @Test
-        @DisplayName("should block GET to billingAddCode (BillingAddCode2Action)")
+        @DisplayName("should block GET to billingAddCode (BillingAddCodeController)")
         void shouldBlock_forGetToBillingAddCode() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/billing/CA/BC/billingAddCode");
@@ -939,7 +939,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to rbtAddToGroup (RBTAddToGroup2Action)")
+        @DisplayName("should block GET to rbtAddToGroup (RBTAddToGroupController)")
         void shouldBlock_forGetToRbtAddToGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/actions/rbtAddToGroup");
@@ -952,7 +952,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to ReportReassign (ReportReassign2Action)")
+        @DisplayName("should block GET to ReportReassign (ReportReassignController)")
         void shouldBlock_forGetToReportReassign() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarMDS/ReportReassign");
@@ -965,7 +965,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to Forward (ReportReassign2Action lab forwarding)")
+        @DisplayName("should block GET to Forward (ReportReassignController lab forwarding)")
         void shouldBlock_forGetToForward() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/lab/CA/ALL/Forward");
@@ -983,7 +983,7 @@ class HttpMethodGuardFilterUnitTest {
     class AbbreviatedPrefixes {
 
         @Test
-        @DisplayName("should block GET to delGroup (DeleteGroup2Action)")
+        @DisplayName("should block GET to delGroup (DeleteGroupController)")
         void shouldBlock_forGetToDelGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/eforms/delGroup");
@@ -996,7 +996,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to DelService (EctConDeleteServices2Action)")
+        @DisplayName("should block GET to DelService (EctConDeleteServicesController)")
         void shouldBlock_forGetToDelService() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/encounter/DelService");
@@ -1009,7 +1009,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to remFromGroup (RBTRemoveFromGroup2Action)")
+        @DisplayName("should block GET to remFromGroup (RBTRemoveFromGroupController)")
         void shouldBlock_forGetToRemFromGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/actions/remFromGroup");
@@ -1042,7 +1042,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should pass through GET to the Report by Template download, a read of a kept result")
         void shouldPassThrough_forGetToReportByTemplateDownload() throws Exception {
-            // GenerateOutFiles2Action only reads the result kept for the session (registered as a read gate in
+            // GenerateOutFilesController only reads the result kept for the session (registered as a read gate in
             // MutatorActionGetRejectionContractUnitTest); it answers 405 itself to methods other than GET/POST.
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/generateOutFilesAction");
@@ -1366,7 +1366,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         static java.util.stream.Stream<String> flowsheetWrites() {
-            return Flowsheet2Action.MUTATING_METHODS.stream().sorted();
+            return FlowsheetController.MUTATING_METHODS.stream().sorted();
         }
 
         @ParameterizedTest

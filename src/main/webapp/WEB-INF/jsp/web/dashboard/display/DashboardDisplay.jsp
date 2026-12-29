@@ -34,7 +34,7 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%-- Access is enforced by DisplayDashboard2Action (_dashboardDisplay read) before this view is forwarded to.
+<%-- Access is enforced by DisplayDashboardController (_dashboardDisplay read) before this view is forwarded to.
      The former oscarSec block here redirected users who HELD _dashboardDisplay write (no reverse),
      so it refused exactly the people the action had admitted. --%>
 

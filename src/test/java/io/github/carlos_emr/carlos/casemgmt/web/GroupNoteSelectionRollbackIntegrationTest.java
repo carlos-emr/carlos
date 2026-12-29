@@ -140,9 +140,9 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
                     ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",observed);
 
                     ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
-                    if(interleave)assertThatThrownBy(()->new GroupNoteSelect2Action().save()).isInstanceOf(SecurityException.class)
+                    if(interleave)assertThatThrownBy(()->new GroupNoteSelectController().save()).isInstanceOf(SecurityException.class)
                             .hasMessage("Existing group recipient is not writable");
-                    else assertThatThrownBy(()->new GroupNoteSelect2Action().save()).isInstanceOf(IllegalStateException.class)
+                    else assertThatThrownBy(()->new GroupNoteSelectController().save()).isInstanceOf(IllegalStateException.class)
                             .hasMessage("Owned group replacement rollback probe");
                 } finally {
                     ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);

@@ -93,7 +93,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
                         "RA import failed \u2014 see server log for details.", "table.report-print-table",
                         request -> {
                             request.setAttribute("onGenRAModel", OnRaViewModel.builder().build());
-                            // What ViewGenRa2Action sets when OnRaImportService reports a failed import.
+                            // What ViewGenRaController sets when OnRaImportService reports a failed import.
                             request.setAttribute("raImportFailed", Boolean.TRUE);
                         },
                         request -> request.setAttribute("onGenRAModel", OnRaViewModel.builder().build()))),
@@ -296,7 +296,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     void shouldEncodeTheStoredName_whenTheInboxAlreadyHeldADifferentReport() throws Exception {
         JspRenderServer.RenderedPage page = server.render(PAGES + "billingEAreport.jsp", request -> {
             request.setAttribute("ReportName", "Claim File Rejection Report");
-            // What BillingDocumentErrorReportUpload2Action sets when the inbox name held another file.
+            // What BillingDocumentErrorReportUploadController sets when the inbox name held another file.
             request.setAttribute("reportInboxNameTaken", "<img src=x>X1234.001");
         }).assertOk();
 

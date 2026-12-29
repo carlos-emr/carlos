@@ -6,7 +6,7 @@
  *
  * User path: Schedule > Search > Master Record > E-Chart > Allergies > the allergy's modify (pencil)
  * link > change the severity and reaction > Add Allergy. An amendment adds a replacement and archives
- * the original (RxAddAllergy2Action, allergyToArchive).
+ * the original (RxAddAllergyController, allergyToArchive).
  *
  * Asserted, in one login with two allergy windows open on the same patient:
  *   1. Window B opens the amendment form for the allergy and types a change. Window A amends the same

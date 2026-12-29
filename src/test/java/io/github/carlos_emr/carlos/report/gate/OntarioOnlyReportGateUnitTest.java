@@ -25,8 +25,8 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.pageUtil.Obec2Action;
-import io.github.carlos_emr.carlos.report.pageUtil.RptFluBilling2Action;
+import io.github.carlos_emr.carlos.report.pageUtil.ObecController;
+import io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -96,44 +96,44 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("ViewReport2Action.ontarioOnly should return 404 under BC billing profile")
+    @DisplayName("ViewReportController.ontarioOnly should return 404 under BC billing profile")
     void shouldReturn404_whenViewReportOntarioOnlyRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = new ViewReport2Action().ontarioOnly();
+        String result = new ViewReportController().ontarioOnly();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("ViewReport2Action.ontarioOnly should succeed under ON billing profile")
+    @DisplayName("ViewReportController.ontarioOnly should succeed under ON billing profile")
     void shouldReturnSuccess_whenViewReportOntarioOnlyRequestedInOntarioRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "ON");
 
-        String result = new ViewReport2Action().ontarioOnly();
+        String result = new ViewReportController().ontarioOnly();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 
     @Test
-    @DisplayName("RptFluBilling2Action should return 404 under BC billing profile")
+    @DisplayName("RptFluBillingController should return 404 under BC billing profile")
     void shouldReturn404_whenRptFluBillingRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = new RptFluBilling2Action().execute();
+        String result = new RptFluBillingController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("Obec2Action should return 404 under BC billing profile")
+    @DisplayName("ObecController should return 404 under BC billing profile")
     void shouldReturn404_whenObecRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = new Obec2Action().execute();
+        String result = new ObecController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

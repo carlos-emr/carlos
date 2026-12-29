@@ -267,27 +267,27 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
         PageRequests.response(response);
         switch (page) {
             case WORKQUEUE -> {
-                var action = new ViewEReferralWorkqueue2Action();
+                var action = new ViewEReferralWorkqueueController();
                 action.setDemographicNo(patient);
                 action.execute();
             }
             case DETAILS -> {
-                var action = new ViewEReferralDetail2Action();
+                var action = new ViewEReferralDetailController();
                 action.setServiceRequestId(serviceRequestId);
                 action.execute();
             }
             case PACKET -> {
-                var action = new PrintEReferralPacket2Action();
+                var action = new PrintEReferralPacketController();
                 action.setServiceRequestId(serviceRequestId);
                 action.execute();
             }
             case SUMMARY -> {
-                var action = new EReferralPdfDownload2Action();
+                var action = new EReferralPdfDownloadController();
                 action.setServiceRequestId(serviceRequestId);
                 action.execute();
             }
             case MESSAGE -> {
-                var action = new SendEReferralMessage2Action(security, mockOf(SmartFeatureAvailability.class),
+                var action = new SendEReferralMessageController(security, mockOf(SmartFeatureAvailability.class),
                         mockOf(EReferralConfigDao.class), requestDao, communicationDao,
                         mockOf(EReferralMessageLogDao.class), Clock.systemUTC());
                 action.setServiceRequestId(serviceRequestId);

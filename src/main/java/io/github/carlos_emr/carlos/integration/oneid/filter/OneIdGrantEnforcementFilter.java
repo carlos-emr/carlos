@@ -110,7 +110,7 @@ public class OneIdGrantEnforcementFilter implements Filter {
         }
 
         // ALLOW or HEARTBEAT_INVALIDATED (where session is already invalidated so
-        // SessionHeartbeat2Action returns 200 {"valid":false} and broadcasts logout).
+        // SessionHeartbeatController returns 200 {"valid":false} and broadcasts logout).
         chain.doFilter(httpReq, httpResp);
     }
 

@@ -5,7 +5,7 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
-import io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action;
+import io.github.carlos_emr.carlos.report.pageUtil.PrintLabDaySheetController;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -33,9 +33,9 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
             application.registerBean(SecurityInfoManager.class, () -> security);
             application.registerBean(FixedDaySheetReportService.class, () -> service);
             application.refresh();
-            var pages = PageServletFixture.createContext(new MockServletContext(), application, List.of(printLabDaySheet2Action.class));
-            var action = pages.getBean(printLabDaySheet2Action.class);
-            assertThat(action).isNotSameAs(pages.getBean(printLabDaySheet2Action.class));
+            var pages = PageServletFixture.createContext(new MockServletContext(), application, List.of(PrintLabDaySheetController.class));
+            var action = pages.getBean(PrintLabDaySheetController.class);
+            assertThat(action).isNotSameAs(pages.getBean(PrintLabDaySheetController.class));
             assertThat(org.springframework.test.util.ReflectionTestUtils.getField(action, "reportService")).isSameAs(service);
             assertThat(org.springframework.test.util.ReflectionTestUtils.getField(action, "securityInfoManager")).isSameAs(security);
         }
@@ -67,7 +67,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
+            assertThat(new PrintLabDaySheetController(security, service).execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -83,10 +83,10 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
         try (var servlet = mockStatic(CurrentRequest.class);
-             var logs = LogCapture.forLogger(printLabDaySheet2Action.class)) {
+             var logs = LogCapture.forLogger(PrintLabDaySheetController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
+            assertThat(new PrintLabDaySheetController(security, service).execute()).isEqualTo("none");
             assertThat(logs.events()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(503);
@@ -108,7 +108,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         try (var context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new printLabDaySheet2Action(security, service);
+            var action = new PrintLabDaySheetController(security, service);
             if (!allowed) {
                 assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
                 verifyNoInteractions(service);

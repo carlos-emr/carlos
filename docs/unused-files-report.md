@@ -290,7 +290,7 @@ admin/migrateToNewContacts.jsp              # One-time migration tool (only self
 admin/populateProgramAccess.jsp             # One-time migration tool (only self-referencing form action)
 admin/providerAudit.jsp                     # Provider audit (no references)
 admin/upgradeRosterData.jsp                 # One-time migration tool (only self-referencing form action)
-admin/viewFax.jsp                           # Old fax viewer (no references; "viewFax" in ManageFaxes2Action is a method name)
+admin/viewFax.jsp                           # Old fax viewer (no references; "viewFax" in ManageFaxesController is a method name)
 ```
 
 ### billing/ (21 files) — Old billing JSPs

@@ -349,7 +349,7 @@
 <header class="cs-header" id="cs-header">
     <c:if test="${not empty csPage.sample}">
         <%-- The layout editor's controls (chartspace-editor.js), only in the template editor
-             (ViewChartSpaceTemplateAction): a chart's "Edit layout" opens that editor rather than
+             (ViewChartSpaceTemplateController): a chart's "Edit layout" opens that editor rather than
              editing in place. Always here at the top of the patient bar, never among its items. --%>
         <div id="cs-edit-bar" class="cs-edit-bar cs-edit-only">
         <button type="button" id="cs-layout-done" class="btn btn-primary btn-sm"><carlos:encode value="${csEdit_doneEditing}"/></button>

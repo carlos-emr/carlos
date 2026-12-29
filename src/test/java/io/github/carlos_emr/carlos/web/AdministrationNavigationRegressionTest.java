@@ -120,7 +120,7 @@ class AdministrationNavigationRegressionTest {
             assertLinkGuardedBy(Files.readString(navFile), "/admin/GroupPreference", "_admin", "w");
         }
         assertThat(Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreference2Action.java")))
+                "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreferenceController.java")))
                 .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
     }
 
@@ -160,7 +160,7 @@ class AdministrationNavigationRegressionTest {
         assertThat(legacy.indexOf("<% } %>", link)).as("admin.jsp should close the flag test after the link")
                 .isPositive();
         assertThat(Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/appt/web/AppointmentType2Action.java")))
+                "src/main/java/io/github/carlos_emr/carlos/appt/web/AppointmentTypeController.java")))
                 .contains("hasPrivilege(loggedInInfo, \"_admin.schedule\", \"w\", null)")
                 .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
     }
@@ -226,7 +226,7 @@ class AdministrationNavigationRegressionTest {
     @Test
     @DisplayName("Manage Flowsheets link should follow the action's per-object read gate")
     void shouldGuardManageFlowsheetsLink_withPerObjectReadChecks() throws IOException {
-        // ManageFlowsheets2Action opens the list for read on any of these (issue #4623); the page
+        // ManageFlowsheetsController opens the list for read on any of these (issue #4623); the page
         // itself offers enable/disable and upload only to a writer.
         assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/ManageFlowsheets",
                 "canViewFlowsheets", "r", "_admin", "_admin.misc", "_admin.flowsheet");
@@ -244,7 +244,7 @@ class AdministrationNavigationRegressionTest {
     @Test
     @DisplayName("Document Description Template link should follow the page gate's per-object read rule")
     void shouldGuardDocumentDescriptionTemplateLink_withPerObjectReadChecks() throws IOException {
-        // DisplayDocumentDescriptionTemplate2Action opens the clinic-wide list for read on either
+        // DisplayDocumentDescriptionTemplateController opens the clinic-wide list for read on either
         // object (issue #5057); _admin.document gates nothing else, so the menu offers it alone too.
         assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/DisplayDocumentDescriptionTemplate?setDefault=true",
                 "canOpenDocumentDescriptionTemplates", "r", "_admin", "_admin.document");
@@ -265,7 +265,7 @@ class AdministrationNavigationRegressionTest {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp"));
         String gate = jsp.substring(0, jsp.indexOf("if (!authed)"));
 
-        // Deny by default; each object's write grant admits on its own, as in ProviderPrivilege2Action.
+        // Deny by default; each object's write grant admits on its own, as in ProviderPrivilegeController.
         assertThat(gate)
                 .contains("boolean authed = false;")
                 .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin\" rights=\"w\">")
@@ -282,10 +282,10 @@ class AdministrationNavigationRegressionTest {
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource({
-            "securitysearchrecordshtm.jsp, gate/ViewSecuritySearchRecordsHtm2Action.java",
-            "securitysearchresults.jsp, web/SecuritySearchResults2Action.java",
-            "providersearchrecordshtm.jsp, gate/ViewProviderSearchRecordsHtm2Action.java",
-            "providersearchresults.jsp, gate/ViewProviderSearchResults2Action.java"})
+            "securitysearchrecordshtm.jsp, gate/ViewSecuritySearchRecordsHtmController.java",
+            "securitysearchresults.jsp, web/SecuritySearchResultsController.java",
+            "providersearchrecordshtm.jsp, gate/ViewProviderSearchRecordsHtmController.java",
+            "providersearchresults.jsp, gate/ViewProviderSearchResultsController.java"})
     @DisplayName("User search pages should admit the same read grants as their actions")
     void shouldAdmitUserSearchPage_forReadOnEitherObject(String page, String action) throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page));
@@ -343,7 +343,7 @@ class AdministrationNavigationRegressionTest {
 
         // Everyone the Administration shell admits must be offered the link that opens it.
         String action = Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/administration/gate/ViewAdministrationIndex2Action.java"));
+                "src/main/java/io/github/carlos_emr/carlos/administration/gate/ViewAdministrationIndexController.java"));
         String admitted = action.substring(action.indexOf("ADMIN_PRIVS = {"), action.indexOf("};", action.indexOf("ADMIN_PRIVS = {")));
         Matcher objects = Pattern.compile("\"(_admin[^\"]*)\"").matcher(admitted);
         int count = 0;
@@ -355,7 +355,7 @@ class AdministrationNavigationRegressionTest {
                     .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
                             + Pattern.quote(objectName) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"\\$\\{true\\}\" />");
         }
-        assertThat(count).as("objects admitted by ViewAdministrationIndex2Action").isPositive();
+        assertThat(count).as("objects admitted by ViewAdministrationIndexController").isPositive();
 
         for (String page : List.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp",
                 "src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp")) {

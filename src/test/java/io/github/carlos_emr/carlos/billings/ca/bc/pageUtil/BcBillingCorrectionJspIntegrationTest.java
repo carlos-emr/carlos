@@ -70,7 +70,7 @@ class BcBillingCorrectionJspIntegrationTest {
         Document page = server.request(PAGE).parameter("billing_no", "40").render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-            request.setAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE, 40);
+            request.setAttribute(ViewBillingCorrectionController.INVOICE_NUMBER_ATTRIBUTE, 40);
         }).assertOk().document();
 
         assertThat(page.select("input[name=hin], input[name=xml_hin]").eachAttr("value"))

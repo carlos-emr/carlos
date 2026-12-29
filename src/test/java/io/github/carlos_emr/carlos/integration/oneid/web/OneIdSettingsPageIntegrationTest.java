@@ -384,7 +384,7 @@ class OneIdSettingsPageIntegrationTest {
         OneIdProfileRuntimeLoader active = new OneIdProfileRuntimeLoader(configDao, trustRoots, ontario,
                 cipher((byte) 7), null);
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            assertThat(new OneIdJwks2Action(ontario, active, keystoreAccess).execute()).isEqualTo("none");
+            assertThat(new OneIdJwksController(ontario, active, keystoreAccess).execute()).isEqualTo("none");
             return JWKSet.parse(scenario.response.getContentAsString()).getKeys().stream().map(JWK::getKeyID).toList();
         }
     }
@@ -440,7 +440,7 @@ class OneIdSettingsPageIntegrationTest {
             when(scenario.securityInfoManager.hasPrivilege(
                     scenario.loggedInInfo, "_admin.oneid.config", "w", null)).thenReturn(true);
             fields.forEach(field -> scenario.request.addParameter(field.key(), field.value()));
-            assertThat(new OneIdAdminSettings2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager,
+            assertThat(new OneIdAdminSettingsController(OneIdActionScenario.ontario(), scenario.securityInfoManager,
                     service, loader).execute()).isEqualTo("success");
             names = Collections.list(scenario.request.getAttributeNames());
         }

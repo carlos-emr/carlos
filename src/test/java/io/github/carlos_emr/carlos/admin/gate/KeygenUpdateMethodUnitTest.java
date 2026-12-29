@@ -50,7 +50,7 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "OPTIONS", "post", "PoSt"})
     void shouldRefuseUpdate_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
-        assertThat(new ViewKeygenUpdateMatchingProfessionalSpecialist2Action().execute()).isEqualTo("none");
+        assertThat(new ViewKeygenUpdateMatchingProfessionalSpecialistController().execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(security).hasPrivilege(user, "_admin", "w", null);
@@ -59,7 +59,7 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldForwardAuthorizedPost_toUpdateView() throws Exception {
         request.setMethod("POST");
-        assertThat(new ViewKeygenUpdateMatchingProfessionalSpecialist2Action().execute()).isEqualTo("success");
+        assertThat(new ViewKeygenUpdateMatchingProfessionalSpecialistController().execute()).isEqualTo("success");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -68,6 +68,6 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     void shouldKeepAdminWriteRequirement_forUpdate(String method) throws Exception {
         request.setMethod(method);
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> new ViewKeygenUpdateMatchingProfessionalSpecialist2Action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> new ViewKeygenUpdateMatchingProfessionalSpecialistController().execute()).isInstanceOf(SecurityException.class);
     }
 }

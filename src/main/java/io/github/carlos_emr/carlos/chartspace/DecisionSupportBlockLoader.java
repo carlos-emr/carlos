@@ -40,7 +40,7 @@ import java.util.List;
 /**
  * The ChartSpace Decision Support Alerts box (#4349): the warnings of the decision support
  * guidelines mapped to the signed-in provider, evaluated for the patient, as the legacy box shows
- * them ({@code EctDisplayDecisionSupportAlerts2Action}). A guideline switched off with the property
+ * them ({@code EctDisplayDecisionSupportAlertsController}). A guideline switched off with the property
  * {@code dsa.skip.<title with underscores>} is skipped. A failed evaluation is reported alongside
  * any warnings from other guidelines. A row is the guideline's title. The tooltip is the
  * warning's text, and the row opens the guideline's detail. Requires read of

@@ -89,7 +89,7 @@ class BcReconcileReportLinksUnitTest {
     void shouldLinkEveryReport_toTheActionsRouteUnderTheContextPath() throws IOException {
         String source = page();
         assertThat(CONTEXT_ROOT_BASE.matcher(source).find()).as("the page writes the context-root base").isTrue();
-        assertThat(PageRoutes.of(CreateBillingReport2Action.class)).extracting(PageRoutes.Route::address)
+        assertThat(PageRoutes.of(CreateBillingReportController.class)).extracting(PageRoutes.Route::address)
                 .containsExactly("/billing/CA/BC/createBillingReportAction");
 
         List<String> links = new ArrayList<>();

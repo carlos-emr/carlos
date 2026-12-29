@@ -489,7 +489,7 @@ async function workflow(s) {
       h.assert(sql.value(`SELECT COUNT(*) FROM patientLabRouting WHERE lab_type=${q(LAB_TYPE)} AND lab_no=${matchRecycled.id}`) === '0',
         'Matching the patient linked the report that recycled the accession number');
       // The match answers with a redirect to the chart that the popup's fetch() follows and window.close() then
-      // aborts (PatientMatch2Action, tracked with the matching popup's other quirks in
+      // aborts (PatientMatchController, tracked with the matching popup's other quirks in
       // gap-records-lab-patient-link-playwright-checks.js). It is the browser giving up that request, not a
       // failure of the match; excuse exactly that and nothing else.
       await page.waitForTimeout(1500);

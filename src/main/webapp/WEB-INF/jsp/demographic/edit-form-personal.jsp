@@ -105,7 +105,7 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
-<%-- Retrieve all variables from request attributes (set by DemographicEdit2Action) --%>
+<%-- Retrieve all variables from request attributes (set by DemographicEditController) --%>
 <%
     String demographic_no = (String) request.getAttribute("demographic_no");
     Demographic demographic = (Demographic) request.getAttribute("demographic");

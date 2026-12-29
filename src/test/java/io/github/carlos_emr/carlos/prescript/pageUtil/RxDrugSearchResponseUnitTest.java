@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
 class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     private final ObjectMapper json = new ObjectMapper();
     private final RxDrugRef catalogue = mock(RxDrugRef.class);
-    private RxSearchDrug2Action action;
+    private RxSearchDrugController action;
 
     @BeforeEach
     void prepareSearch() {
@@ -52,7 +52,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     private void startRequest() {
         mockResponse = new MockHttpServletResponse();
         setUpPageRequest();
-        action = new RxSearchDrug2Action();
+        action = new RxSearchDrugController();
         ReflectionTestUtils.setField(action, "drugref", catalogue);
     }
 

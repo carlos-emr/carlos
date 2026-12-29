@@ -31,7 +31,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Renders the professional contact editor, the {@code pForm} result of {@code demographic/Contact},
- * with the request {@link Contact2Action} leaves when it opens a contact and when it refuses a
+ * with the request {@link ContactController} leaves when it opens a contact and when it refuses a
  * stale or invalid specialist edit. 9c2014ef3867 (#6134) made the page carry
  * {@code specialistEditVersion} back to the server and show the localized
  * {@code contact.specialist.editRefused} alert on a refusal, take {@code contactType} from the
@@ -39,7 +39,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * textarea so its line breaks survive, and keep a stored province the list does not know (or a
  * compound one) as the selected option instead of silently picking another.
  *
- * <p>{@code Contact2ActionUnitTest} pins the attributes and the 409 status; the packaged
+ * <p>{@code ContactControllerUnitTest} pins the attributes and the 409 status; the packaged
  * consultation-correctness check saves through the page in Ontario but never reads the alert.
  * Before #6336 nothing rendered the refused form.</p>
  */
@@ -106,7 +106,7 @@ class ProfessionalContactEditorJspIntegrationTest {
         Document html = server.request(PAGE)
                 .parameter("contactType", String.valueOf(DemographicContact.TYPE_CONTACT))
                 .render(request -> {
-                    // What Contact2Action sets before showing an empty form.
+                    // What ContactController sets before showing an empty form.
                     request.setAttribute("region", "ON");
                     request.setAttribute("specialties", List.of());
                 })
@@ -179,7 +179,7 @@ class ProfessionalContactEditorJspIntegrationTest {
         contact.setLastName("FAKE-Contact");
         contact.setFirstName("FAKE-External");
 
-        // What Contact2Action.editHealthCareTeam sets for a role that is not the name of a specialty.
+        // What ContactController.editHealthCareTeam sets for a role that is not the name of a specialty.
         Document html = server.render(PAGE, request -> {
             request.setAttribute("pcontact", contact);
             request.setAttribute("specialties", List.of(specialty(12, "FAKE Dermatology"), specialty(64, "FAKE Cardiology")));
@@ -213,7 +213,7 @@ class ProfessionalContactEditorJspIntegrationTest {
     }
 
     /**
-     * The attributes Contact2Action.saveProContact sets before re-showing the form when
+     * The attributes ContactController.saveProContact sets before re-showing the form when
      * SpecialistContactEditPersister refuses the posted contact (stale version or bad address).
      */
     private static void refuseStaleSpecialistEdit(HttpServletRequest request) {

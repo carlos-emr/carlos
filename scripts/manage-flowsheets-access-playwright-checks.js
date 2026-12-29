@@ -7,7 +7,7 @@
  *
  * The seeded doctor role holds _admin.flowsheet READ only (database/mysql/migration/{on,bc}/V1.0.2).
  * The Administration left nav and manageFlowsheets.jsp admit that right, so the page has to open
- * for it; ManageFlowsheets2Action used to demand WRITE for every request and answered the link with
+ * for it; ManageFlowsheetsController used to demand WRITE for every request and answered the link with
  * HTTP 403. Viewing the list is a read; enabling or disabling a flowsheet, and uploading a custom
  * one, are writes.
  *

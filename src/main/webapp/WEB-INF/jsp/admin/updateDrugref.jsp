@@ -131,7 +131,7 @@
             }
 
             // Read on _admin / _admin.misc opens this page; only WRITE may start a rebuild.
-            // Set by ViewUpdateDrugref2Action from the same predicate RxUpdateDrugref2Action
+            // Set by ViewUpdateDrugrefController from the same predicate RxUpdateDrugrefController
             // enforces, so the two cannot drift apart.
             var canTriggerUpdate = ${canTriggerUpdate ? 'true' : 'false'};
 
@@ -140,7 +140,7 @@
                 // view-only administrator must never be offered a trigger the action will refuse
                 // with an HTML 500, and a future branch that forgets to check would reintroduce
                 // exactly that. This is presentation only -- the control is the refusal in
-                // RxUpdateDrugref2Action, which does not consult anything the browser sends.
+                // RxUpdateDrugrefController, which does not consult anything the browser sends.
                 if (id === 'updateButton' && (!canTriggerUpdate || updateRequestUncertain)) {
                     visible = false;
                 }
@@ -163,7 +163,7 @@
             }
 
             function renderVerify(json) {
-                // An all-null payload is RxUpdateDrugref2Action's unavailable fallback, not a
+                // An all-null payload is RxUpdateDrugrefController's unavailable fallback, not a
                 // database that has never been updated. Telling the operator to press Update
                 // when DrugRef cannot be reached invites a second run on top of one that may
                 // still be going, so the trigger is hidden until the status is definite.

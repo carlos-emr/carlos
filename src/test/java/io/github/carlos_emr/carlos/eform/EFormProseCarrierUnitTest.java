@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link EFormProseCarrier} and its cross-layer contract with
- * {@code eform_floating_toolbar.js}, {@code AddEForm2Action}, and ModSecurity rule 1168 (#7058).
+ * {@code eform_floating_toolbar.js}, {@code AddEFormController}, and ModSecurity rule 1168 (#7058).
  *
  * @since 2026-12-13
  */
@@ -249,7 +249,7 @@ class EFormProseCarrierUnitTest {
     }
 
     @Test
-    @DisplayName("should keep toolbar, AddEForm2Action, and WAF rule 1168 aligned and restore prose after data URIs")
+    @DisplayName("should keep toolbar, AddEFormController, and WAF rule 1168 aligned and restore prose after data URIs")
     void shouldKeepContractAligned_acrossToolbarActionAndWafRule() throws IOException {
         Path root = resolveProjectPath(Path.of("debian", "assets", "modsecurity",
                 "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf")).getParent().getParent().getParent().getParent();
@@ -263,7 +263,7 @@ class EFormProseCarrierUnitTest {
                 .contains("const MAX_VALUES = " + EFormProseCarrier.MAX_VALUES + ";");
 
         String action = Files.readString(root.resolve(Path.of("src", "main", "java", "io", "github",
-                "carlos_emr", "carlos", "eform", "actions", "AddEForm2Action.java")), StandardCharsets.UTF_8);
+                "carlos_emr", "carlos", "eform", "actions", "AddEFormController.java")), StandardCharsets.UTF_8);
         int dataUriIdx = action.indexOf("EFormDataUriCarrier.restore(");
         int proseIdx = action.indexOf("EFormProseCarrier.restore(");
         assertThat(dataUriIdx).isGreaterThan(0);

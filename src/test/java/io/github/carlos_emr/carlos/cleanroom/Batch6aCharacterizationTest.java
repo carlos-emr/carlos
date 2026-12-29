@@ -50,7 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.mds.gate.ViewSplit2Action;
+import io.github.carlos_emr.carlos.mds.gate.ViewSplitController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
@@ -352,12 +352,12 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("document", "42");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(false);
 
-        ViewSplit2Action missingPrivilegeAction = new ViewSplit2Action();
+        ViewSplitController missingPrivilegeAction = new ViewSplitController();
         assertThatThrownBy(missingPrivilegeAction::execute).isInstanceOf(SecurityException.class);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(true);
         request.setParameter("document", "0");
-        ViewSplit2Action invalidDocAction = new ViewSplit2Action();
+        ViewSplitController invalidDocAction = new ViewSplitController();
         assertThat(invalidDocAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -373,7 +373,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of());
         when(queueDocumentLinkDao.getQueueFromDocument(42)).thenReturn(List.of());
 
-        ViewSplit2Action allowedAction = new ViewSplit2Action();
+        ViewSplitController allowedAction = new ViewSplitController();
         assertThat(allowedAction.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     }

@@ -4,7 +4,7 @@
  *
  * The instruction, quantity and duration calculations in applyStagedInstructions,
  * applyQuantityEdit, applySubmittedQuantity, deriveDurationKeepingRecordedCourse
- * and deriveDurationFromQuantity adapt code from RxWriteScript2Action.java.
+ * and deriveDurationFromQuantity adapt code from RxWriteScriptController.java.
  * The same applies to the product field resets in clearSelectedProduct.
  *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.

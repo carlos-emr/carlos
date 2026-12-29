@@ -158,7 +158,7 @@ test('logout script rejects simultaneous file and journal configuration before s
 test('logout script checks journal delta with existing failure patterns and emits only metadata', () => {
   const secret = 'private patient detail';
   const h = scriptHarness({ capture: () => ({ __CURSOR: 's=1' }), readDelta: () => ({
-    text: `IllegalStateException: response committed ${secret}\nDmsInboxManage2Action`, entries: 1,
+    text: `IllegalStateException: response committed ${secret}\nDmsInboxManageController`, entries: 1,
   }) });
   h.checkLogDelta(h.captureLogSnapshot());
   assert.equal(h.findings.length, 1);

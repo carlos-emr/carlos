@@ -11,11 +11,11 @@ public final class OneIdWebActionFactory {
     private OneIdWebActionFactory() {
     }
 
-    public static OneIdDirectChallenge2Action directChallenge(
+    public static OneIdDirectChallengeController directChallenge(
             OneIdProfileRuntimeLoader profileLoader,
             OneIdDirectLoginService directLoginService,
             PrimarySessionCompletionService completionService) {
-        return new OneIdDirectChallenge2Action(
+        return new OneIdDirectChallengeController(
                 OneIdActionScenario.ontario(), profileLoader, directLoginService, completionService);
     }
 }

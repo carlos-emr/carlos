@@ -146,7 +146,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", "123")).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(false);
 
-        EctDisplayEpisode2Action action = new EctDisplayEpisode2Action();
+        EctDisplayEpisodeController action = new EctDisplayEpisodeController();
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -190,7 +190,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
     void shouldRejectPanelLoading_whenDemographicMissingForRebuild() throws Exception {
         request.setParameter("cmd", "episode");
 
-        EctDisplayEpisode2Action action = new EctDisplayEpisode2Action();
+        EctDisplayEpisodeController action = new EctDisplayEpisodeController();
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -230,7 +230,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-        boolean result = new EctDisplayEpisode2Action().getInfo(encounterSession(), request, dao);
+        boolean result = new EctDisplayEpisodeController().getInfo(encounterSession(), request, dao);
 
         assertThat(result).isTrue();
         assertThat(dao.getLeftHeading()).isEmpty();
@@ -251,7 +251,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(episodeDao.findAll(123)).thenReturn(List.of());
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
-        EctDisplayEpisode2Action action = org.mockito.Mockito.spy(new EctDisplayEpisode2Action());
+        EctDisplayEpisodeController action = org.mockito.Mockito.spy(new EctDisplayEpisodeController());
         org.mockito.Mockito.doReturn("Episode").when(action).getText(org.mockito.ArgumentMatchers.anyString());
 
         assertThat(action.getInfo(encounterSession(), request, dao)).isTrue();
@@ -266,7 +266,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 SecurityInfoManager.READ, "123")).thenReturn(false);
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-        boolean result = new EctDisplayDecisionSupportAlerts2Action().getInfo(encounterSession(), request, dao);
+        boolean result = new EctDisplayDecisionSupportAlertsController().getInfo(encounterSession(), request, dao);
 
         assertThat(result).isTrue();
         assertThat(dao.getLeftHeading()).isEmpty();
@@ -290,7 +290,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         EctSessionBean staleSession = encounterSession();
         staleSession.demographicNo = "999";
 
-        boolean result = new EctDisplayPregnancy2Action().getInfo(staleSession, request, dao);
+        boolean result = new EctDisplayPregnancyController().getInfo(staleSession, request, dao);
 
         assertThat(result).isTrue();
         assertThat(dao.getLeftHeading()).isEmpty();
@@ -310,7 +310,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefusePregnancyPanel_whenTheRequestOmitsPatientIdentity() {
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
-        EctDisplayPregnancy2Action action = new EctDisplayPregnancy2Action();
+        EctDisplayPregnancyController action = new EctDisplayPregnancyController();
         EctSessionBean session = encounterSession();
 
         assertThatThrownBy(() -> action.getInfo(session, request, dao))
@@ -332,14 +332,14 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({
-        "EctDisplayDecisionSupportAlerts2Action,global.decisionSupportAlerts",
-        "EctDisplayMeasurements2Action,encounter.Index.measurements",
-        "EctDisplayDx2Action,encounter.LeftNavBar.DxRegistry",
-        "EctDisplayIssues2Action,encounter.NavBar.unresolvedIssues",
-        "EctDisplayResolvedIssues2Action,encounter.NavBar.resolvedIssues"
+        "EctDisplayDecisionSupportAlertsController,global.decisionSupportAlerts",
+        "EctDisplayMeasurementsController,encounter.Index.measurements",
+        "EctDisplayDxController,encounter.LeftNavBar.DxRegistry",
+        "EctDisplayIssuesController,encounter.NavBar.unresolvedIssues",
+        "EctDisplayResolvedIssuesController,encounter.NavBar.resolvedIssues"
     })
     void shouldResolveReviewedHeadingKey_whenEachChangedPanelBuildsItsHeading(String type, String key) throws Exception {
-        var panelType = Class.forName(getClass().getPackageName() + "." + type).asSubclass(EctDisplayAction.class);
+        var panelType = Class.forName(getClass().getPackageName() + "." + type).asSubclass(EctDisplayController.class);
         var panel = mock(panelType, CALLS_REAL_METHODS);
         panel.securityInfoManager = securityInfoManager;
         doReturn(loggedInInfo).when(panel).getLoggedInInfo(request);
@@ -356,7 +356,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
     private static final class HeadingObserved extends AssertionError { }
 
-    private static final class RecordingDisplayAction extends EctDisplayAction {
+    private static final class RecordingDisplayAction extends EctDisplayController {
 
         private boolean invoked;
 
@@ -465,7 +465,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should gate EctDisplayMeasurements2Action flowsheets with optional per-flowsheet overrides")
+    @DisplayName("should gate EctDisplayMeasurementsController flowsheets with optional per-flowsheet overrides")
     @SuppressWarnings("deprecation")
     void shouldGateMeasurementsFlowsheets_withOptionalPerFlowsheetOverrides() {
         EctSessionBean bean = encounterSession();
@@ -529,7 +529,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                      (m, ctx) -> when(m.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
             cfgStatic.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
                     .thenReturn(config);
-            var spied = org.mockito.Mockito.spy(new EctDisplayMeasurements2Action());
+            var spied = org.mockito.Mockito.spy(new EctDisplayMeasurementsController());
             org.mockito.Mockito.doReturn("Tracker").when(spied).getText(org.mockito.ArgumentMatchers.anyString());
             assertThat(spied.getInfo(bean, request, dao)).isTrue();
             List<String> titles = new java.util.ArrayList<>();
@@ -581,7 +581,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         assertThat(action.getRoleNames(request)).isEqualTo("doctor,999998");
 
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        var blankCmdAction = new EctDisplayAction() {
+        var blankCmdAction = new EctDisplayController() {
             @Override
             public boolean getInfo(EctSessionBean bean, HttpServletRequest req, NavBarDisplayDAO dao) {
                 return true;

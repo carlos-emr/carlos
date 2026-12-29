@@ -226,7 +226,7 @@ async function workflow(s) {
         // A popup is relabelled to `label` in the same 'page' dispatch that wires it, before its
         // response arrives; an in-place navigation keeps the schedule's label until it commits.
         const forbidden = deferFailure(['role-throwaway-before', label], /\/administration(\?|$)/, 403, 'Schedule ▸ Administration is offered to a plain doctor '
-          + '(day-sheet gate includes _admin.flowsheet) but /administration answers 403 (ViewAdministrationIndex2Action omits it)');
+          + '(day-sheet gate includes _admin.flowsheet) but /administration answers 403 (ViewAdministrationIndexController omits it)');
         if (!forbidden) {
           await own.locator('#adminNav').waitFor({ state: 'attached', timeout: TIMEOUT });
           h.assert(await own.locator('#adminNav a[rel$="/admin/ProviderAddRole"]').count() === 0, 'A plain doctor was offered Add A Role');
@@ -310,8 +310,8 @@ async function workflow(s) {
   });
   // Each case gives a fresh role exactly these admin grants. Manage Flowsheets opens for read on
   // _admin, _admin.misc or _admin.flowsheet and offers its enable/disable form only to a writer
-  // (ManageFlowsheets2Action, issue #4623); Assign Role/Rights to Object opens for write on _admin or
-  // _admin.userAdmin (ProviderPrivilege2Action), but only _admin write may change its rows (#6860).
+  // (ManageFlowsheetsController, issue #4623); Assign Role/Rights to Object opens for write on _admin or
+  // _admin.userAdmin (ProviderPrivilegeController), but only _admin write may change its rows (#6860).
   // The mixed rows pin one-object-at-a-time checks: a combined oscarSec tag keeps ONE privilege per
   // role, so a read row could hide another's write.
   const grantCases = [

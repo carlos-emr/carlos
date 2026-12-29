@@ -48,7 +48,7 @@
     validates it against ChartSpacePreset and saves it with the Ocean switch in one transaction; an
     unknown value saves nothing (Ocean and calculator switches included) and shows csLayoutInvalid.
 
-    Gated on the general "_admin" privilege (see EchartDisplaySettings2Action for why
+    Gated on the general "_admin" privilege (see EchartDisplaySettingsController for why
     "_admin.encounter" is not used).
 
     @since 2026-09-18

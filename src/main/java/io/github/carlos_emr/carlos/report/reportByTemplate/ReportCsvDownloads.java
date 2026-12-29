@@ -33,7 +33,7 @@ import jakarta.servlet.http.HttpSessionBindingListener;
  *
  * <p>When a report runs, {@link #offer} takes each query's CSV off the request and keeps it for the user's
  * HTTP session under a random token; the result page carries only that token and which queries can be
- * downloaded. {@code GenerateOutFiles2Action} asks {@link #find} for one query's CSV by that token, for the same
+ * downloaded. {@code GenerateOutFilesController} asks {@link #find} for one query's CSV by that token, for the same
  * session and the same signed-in provider, and writes the file from it.</p>
  *
  * <p>Bounds, because every kept result is heap:</p>

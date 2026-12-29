@@ -21,14 +21,14 @@
   https://github.com/carlos-emr/carlos
 --%>
 <%--
-  The page on the way to eConsult. EConsult2Action (/econsult) shows it when ONE ID must be connected
+  The page on the way to eConsult. EConsultController (/econsult) shows it when ONE ID must be connected
   or its organization chosen (econsultResumeStatus), when the window has come back from ONE ID and
   can go on (status CONTINUE; the button asks /econsult for the launch, so nothing is prepared while
   the page waits), and when the patient could not be set in Ontario Health's context service or the
   clinician signed in without MFA (econsultErrorCategory says why, econsultMissingItems names what the
   chart, the user's own record or the server's settings lack). It names the patient. Its script notes
   the launch in the window before the window leaves for ONE ID.
-  EConsultResume2Action (/econsult/resume, where ONE ID returns the window) shows it with the status
+  EConsultResumeController (/econsult/resume, where ONE ID returns the window) shows it with the status
   CONNECTED and no patient: the script then sends the window back to its own patient's launch.
   @since 2026-12-21
 --%>

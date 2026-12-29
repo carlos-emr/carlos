@@ -33,7 +33,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    // BillingOB2View2Action enforces _billing r and assembles the view model
+    // BillingOB2ViewController enforces _billing r and assembles the view model
     // with the 6 DAO lookups the JSP body used to perform. "OB" = OHIP
     // Billing, not obstetric.
     BillingOhipBillingHistoryViewModel ob2Model = (BillingOhipBillingHistoryViewModel) request.getAttribute("ob2Model");

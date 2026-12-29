@@ -120,7 +120,7 @@ public final class EncounterPatientContext {
      * last clicked for any patient, so once another patient's appointment was opened, work in
      * this patient's window was tied to the other patient's visit (issue #4673). The day sheet
      * now files the appointment under the patient it is booked for
-     * ({@code ViewStoreApptInSession2Action}), and the ownership check here also covers an
+     * ({@code ViewStoreApptInSessionController}), and the ownership check here also covers an
      * appointment that was moved to another patient after it was opened.</p>
      *
      * @param request the request whose session holds this login's day-sheet appointments

@@ -33,15 +33,15 @@ class BcPrivateBillingStatementWiringUnitTest {
             new XmlBeanDefinitionReader(configured)
                     .loadBeanDefinitions(new FileSystemResource("src/main/resources/applicationContext.xml"));
             for (Class<?> collaborator
-                    : BcPrivateBillingStatement2Action.class.getConstructors()[0].getParameterTypes()) {
+                    : BcPrivateBillingStatementController.class.getConstructors()[0].getParameterTypes()) {
                 for (String name : configured.getBeanFactory().getBeanNamesForType(collaborator, true, false)) {
                     context.getBeanFactory().registerSingleton(name, mock(collaborator));
                 }
             }
-            context.register(BcPrivateBillingStatement2Action.class);
+            context.register(BcPrivateBillingStatementController.class);
             context.refresh();
 
-            assertThat(context.getBean(BcPrivateBillingStatement2Action.class)).isNotNull();
+            assertThat(context.getBean(BcPrivateBillingStatementController.class)).isNotNull();
         }
     }
 }

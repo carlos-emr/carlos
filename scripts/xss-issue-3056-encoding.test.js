@@ -51,8 +51,8 @@ test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and kee
   assert.doesNotMatch(month, /resourcehelpHtml|resource_helpHtml/);
 });
 
-test('#2778 ProviderView2Action isolates request state, enforces auth and POST in save(), and allowlists view params', () => {
-  const action = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderView2Action.java');
+test('#2778 ProviderViewController isolates request state, enforces auth and POST in save(), and allowlists view params', () => {
+  const action = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderViewController.java');
   assert.doesNotMatch(action, /\bprivate\s+HttpServlet(?:Request|Response)\b/);
   assert.match(action, /public String execute\(\)[^}]*\{\s*return save\(\);\s*\}/);
   assert.match(action, /public String save\(\)[\s\S]*securityInfoManager\.hasPrivilege\(loggedInInfo,\s*"_pref",\s*"w",\s*null\)/);
@@ -174,7 +174,7 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
 });
 
 test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OWASP/DOM protections', () => {
-  const userPref = read('src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java');
+  const userPref = read('src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceController.java');
   assert.match(userPref, /SafeEncode\.forHtmlAttribute/);
   assert.match(userPref, /SafeEncode\.forHtmlContent/);
 

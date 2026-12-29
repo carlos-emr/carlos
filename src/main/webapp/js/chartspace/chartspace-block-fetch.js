@@ -159,7 +159,7 @@
   }
 
   /**
-   * GET several blocks in one request (ChartSpaceBlockAction, ids=a,b,c): the page's first load
+   * GET several blocks in one request (ChartSpaceBlockController, ids=a,b,c): the page's first load
    * asks for its boxes in a few requests rather than one each. Always resolves: an object of block
    * id to that block's JSON, as fetchBlock would give it. A block the answer leaves out (an unknown
    * id) and every block of a request that failed, timed out or did not answer JSON is

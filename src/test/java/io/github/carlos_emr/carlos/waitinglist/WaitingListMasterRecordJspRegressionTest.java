@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Source-level guards for issue #4229: the Master Record pages must take waiting-list
- * availability from {@code DemographicEdit2Action} (and so from
+ * availability from {@code DemographicEditController} (and so from
  * {@link WaitingListAvailabilityService}) instead of re-deriving it, and the
  * waiting-list pages must encode list names, notes and dates they print.
  *

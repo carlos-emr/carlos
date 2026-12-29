@@ -212,7 +212,7 @@ public record DrugStrength(Float amount, String unit) {
     private static final Set<String> ACTIVITY_COMPONENT_UNITS = Set.of(
             "u", "iu", "kiu", "miu", "unit", "units", "international unit", "international units", "usp unit", "usp units", "pfu", "ffu", "cfu");
     private static final Pattern BASIS_WORD = Pattern.compile("(?:per|in|of|for|par|pour|dans|equivalent)(?=\\h|$)", UNIT_FLAGS);
-    private static final String COMPONENT_JOIN = " / "; // RxChooseDrug2Action.stageFromMonograph
+    private static final String COMPONENT_JOIN = " / "; // RxChooseDrugController.stageFromMonograph
     private static final Pattern INGREDIENT_LIST = Pattern.compile("(?:\\band\\b|,)\\s*+(\\p{L}++)", UNIT_FLAGS);
     private static final Set<String> NAME_QUALIFIERS = Set.of(
             "usp", "nf", "bp", "ep", "ph", "topical", "ophthalmic", "otic", "nasal", "oral", "rectal", "vaginal",

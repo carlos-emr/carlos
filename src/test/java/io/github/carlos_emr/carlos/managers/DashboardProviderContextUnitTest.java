@@ -8,8 +8,8 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DashboardDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboard2Action;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldown2Action;
+import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboardController;
+import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldownController;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DashboardBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -205,7 +205,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(dashboardRequest.getSession(), actor);
         request(dashboardRequest);
 
-        assertEquals("success", new DisplayDashboard2Action().execute());
+        assertEquals("success", new DisplayDashboardController().execute());
         Provider heading = provider == null ? loggedInProvider : selectedProvider;
         assertSame(heading, dashboardRequest.getAttribute("preferredProvider"));
         assertEquals(provider, dashboardRequest.getAttribute("dashboardProviderNo"));
@@ -219,7 +219,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         }
         request(drilldownRequest);
 
-        assertEquals("success", new DisplayDrilldown2Action().execute());
+        assertEquals("success", new DisplayDrilldownController().execute());
         assertSame(heading, drilldownRequest.getAttribute("preferredProvider"));
         assertEquals(provider, drilldownRequest.getAttribute("dashboardProviderNo"));
         if (provider == null) {
@@ -244,7 +244,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         var response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        assertEquals("none", new DisplayDashboard2Action().execute());
+        assertEquals("none", new DisplayDashboardController().execute());
         assertEquals(404, response.getStatus());
         assertNull(request.getAttribute("dashboard"));
     }

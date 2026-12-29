@@ -55,7 +55,7 @@ class BillingRefusalBundleTextUnitTest {
     private static final String PREFIX = "oscar.billing.CA.BC.billingBC.error.";
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pl", "pt_BR");
 
-    /** Every message Continue formats with getText (BillingCreateBilling2Action). */
+    /** Every message Continue formats with getText (BillingCreateBillingController). */
     private static final List<String> KEYS = List.of("startTimeNeeded", "startTimeandEndNeeded", "invaliddxcode",
             "invalidAge", "invalidSex", "invalidsvccode", "noMore00120", "codeLastBilled", "codeNeverBilled", "codeCond",
             "patientManagementCodesDayUsed", "patientManagementCodesYearUsed");

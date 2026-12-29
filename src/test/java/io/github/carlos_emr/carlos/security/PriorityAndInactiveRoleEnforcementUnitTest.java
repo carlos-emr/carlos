@@ -34,7 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEFormController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
@@ -45,7 +45,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Verifies that former 3-argument {@link OscarRoleObjectPrivilege#checkPrivilege} call sites
- * ({@code EFormUtil}, {@code EctDisplayEForm2Action}, restricted document queues) honor
+ * ({@code EFormUtil}, {@code EctDisplayEFormController}, restricted document queues) honor
  * priority-elevated {@code o} denials and per-provider {@code o} lockouts.
  *
  * @since 2026-12-05
@@ -93,7 +93,7 @@ class PriorityAndInactiveRoleEnforcementUnitTest extends CarlosUnitTestBase {
         restrictedForm.setId(10);
         restrictedForm.setRoleType("restricted");
 
-        List<EFormData> filtered = EctDisplayEForm2Action.filterRoles(
+        List<EFormData> filtered = EctDisplayEFormController.filterRoles(
                 List.of(restrictedForm), "doctor,restricted_group,999998");
 
         assertThat(filtered).isEmpty();

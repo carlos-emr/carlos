@@ -4,7 +4,7 @@
  * The removed demographic/Contact dispatch targets stay removed (issues #3509 and #4402).
  * User path: Schedule ▸ Search ▸ Master Record ▸ Contacts "Manage" (demographic/Contact?method=manage).
  *
- * Contact2Action used to route eight `method` values that no page sends: setEmergencyContact,
+ * ContactController used to route eight `method` values that no page sends: setEmergencyContact,
  * setDNC, setMRP, addPharmacy, removePharmacy, addPharmacyInfo, editPharmacyInfo and
  * savePharmacyInfo. The writers among them changed a patient's emergency-contact, consent and
  * most-responsible-provider flags and preferred pharmacies with no privilege check, and setDNC

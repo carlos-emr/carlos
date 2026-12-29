@@ -398,7 +398,7 @@ h.runCheck({
     console.log('  PASS  eval() removal, DOM iframe creation, and delegated immunization edit');
 
     // -------------------------------------------------------------------------
-    // 3. CSP: sandbox on ManageDocument2Action.display() and CalendarPopup write-back (#6631)
+    // 3. CSP: sandbox on ManageDocumentController.display() and CalendarPopup write-back (#6631)
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
     server = http.createServer((req, res) => {

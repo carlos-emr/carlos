@@ -44,7 +44,7 @@
  * signed or saved, so no casemgmt_note row is ever written.
  *
  * ONLY ITS OWN ROWS, AND ONLY WHEN IT CAN TELL WHICH THOSE ARE. The autosave
- * REPLACES the provider's draft for the patient (CaseManagementEntry2Action
+ * REPLACES the provider's draft for the patient (CaseManagementEntryController
  * .autosave() deletes by provider, patient and program before it inserts), and
  * opening the chart restores an existing draft into the textarea first. So if
  * the test provider already holds a draft for this patient, typing would fold
@@ -52,7 +52,7 @@
  * clinician's draft: the check refuses before it clicks, with a SKIP naming
  * the way out (another patient, or the draft signed or discarded). The lock
  * delete is scoped to THIS browser session: casemgmt_note_lock records the HTTP
- * session id that took the lock (CaseManagementEntry2Action.isNoteEdited), the
+ * session id that took the lock (CaseManagementEntryController.isNoteEdited), the
  * same id the JSESSIONID cookie carries, so the delete names that id together
  * with the test provider and the patient, and a lock any other session holds
  * on the same patient is left where it is. Cleanup runs through runCheck()'s

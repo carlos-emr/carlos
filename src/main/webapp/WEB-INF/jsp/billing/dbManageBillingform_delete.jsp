@@ -22,7 +22,7 @@
 <%--
     dbManageBillingform_delete.jsp (WEB-INF view)
 
-    View fragment for DbManageBillingformDelete2Action (root billing).
+    View fragment for DbManageBillingformDeleteController (root billing).
     Closes the popup and triggers a refresh on the opener.
 
     @since 2026-04-05

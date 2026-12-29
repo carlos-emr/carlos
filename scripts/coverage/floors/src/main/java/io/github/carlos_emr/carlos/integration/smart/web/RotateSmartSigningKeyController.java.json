@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RotateSmartSigningKeyController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.07843137254902,
+    "instructions": 97.1264367816092,
+    "branches": 83.33333333333333,
+    "sourceBlob": "25c6386f86c1bfd751a9602a924f4647f1762572"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

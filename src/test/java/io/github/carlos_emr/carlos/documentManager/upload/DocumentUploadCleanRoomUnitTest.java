@@ -53,8 +53,8 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
-import io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUpload2Action;
-import io.github.carlos_emr.carlos.documentManager.actions.ViewDocumentUploader2Action;
+import io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController;
+import io.github.carlos_emr.carlos.documentManager.actions.ViewDocumentUploaderController;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -79,8 +79,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Clean-room unit tests for {@link ViewDocumentUploader2Action},
- * {@link DocumentIntakeUpload2Action}, {@link DocumentUploadService}, and {@code documentUploader.jsp}.
+ * Clean-room unit tests for {@link ViewDocumentUploaderController},
+ * {@link DocumentIntakeUploadController}, {@link DocumentUploadService}, and {@code documentUploader.jsp}.
  *
  * @since 2026-12-19
  */
@@ -180,12 +180,12 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         folderProp.setValue("Fax");
         when(userPropertyDao.getProp("999998", UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER)).thenReturn(folderProp);
 
-        ViewDocumentUploader2Action action = new ViewDocumentUploader2Action(
+        ViewDocumentUploaderController action = new ViewDocumentUploaderController(
                 securityInfoManager, providerDao, queueDao, userPropertyDao);
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         DocumentUploaderViewModel vm =
-                (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploader2Action.VIEW_MODEL_ATTRIBUTE);
+                (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploaderController.VIEW_MODEL_ATTRIBUTE);
         assertThat(vm).isNotNull();
         assertThat(vm.selectedProviderNo()).isEqualTo("0");
         assertThat(vm.selectedQueueId()).isEqualTo(2);
@@ -208,10 +208,10 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(queueDao.getHashMapOfQueues()).thenReturn(queues);
         request.getSession().setAttribute("preferredQueue", "2");
 
-        new ViewDocumentUploader2Action(securityInfoManager, providerDao, queueDao, userPropertyDao).execute();
+        new ViewDocumentUploaderController(securityInfoManager, providerDao, queueDao, userPropertyDao).execute();
 
         DocumentUploaderViewModel vm =
-                (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploader2Action.VIEW_MODEL_ATTRIBUTE);
+                (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploaderController.VIEW_MODEL_ATTRIBUTE);
         assertThat(vm.queues()).extracting(DocumentUploaderViewModel.QueueOption::queueId)
                 .containsExactly(1, 3);
         assertThat(vm.selectedQueueId()).as("a queue the page does not offer is not preselected").isEqualTo(1);
@@ -224,12 +224,12 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(queueDao.getHashMapOfQueues()).thenReturn(new HashMap<>());
         request.getSession().setAttribute("preferredQueue", "not-a-number");
 
-        ViewDocumentUploader2Action action = new ViewDocumentUploader2Action(
+        ViewDocumentUploaderController action = new ViewDocumentUploaderController(
                 securityInfoManager, providerDao, queueDao, userPropertyDao);
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         DocumentUploaderViewModel vm =
-                (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploader2Action.VIEW_MODEL_ATTRIBUTE);
+                (DocumentUploaderViewModel) request.getAttribute(ViewDocumentUploaderController.VIEW_MODEL_ATTRIBUTE);
         assertThat(vm.selectedQueueId()).isEqualTo(1);
         assertThat(vm.uploadDestination()).isEqualTo(UserProperty.PENDINGDOCS);
         assertThat(vm.incomingFolder()).isEqualTo("Mail");
@@ -248,7 +248,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         existing.setValue(UserProperty.PENDINGDOCS);
         when(userPropertyDao.getProp("999998", UserProperty.UPLOAD_DOCUMENT_DESTINATION)).thenReturn(existing);
 
-        DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
+        DocumentIntakeUploadController action = new DocumentIntakeUploadController();
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
@@ -265,7 +265,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(badUpload.getContent()).thenReturn(new File("/etc/passwd"));
         when(badUpload.getOriginalName()).thenReturn("passwd.pdf");
 
-        DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
+        DocumentIntakeUploadController action = new DocumentIntakeUploadController();
         action.withUploadedFiles(List.of(badUpload));
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -292,7 +292,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
 
             UploadedFile uploaded = mockUploadedFile("filedata", stagedUpload.toFile(), "lab scan 1.pdf");
-            DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
+            DocumentIntakeUploadController action = new DocumentIntakeUploadController();
             action.withUploadedFiles(List.of(uploaded));
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -307,7 +307,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             // Second identical upload triggers CREATE_NEW collision error.
             response = new MockHttpServletResponse();
             servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            DocumentIntakeUpload2Action dupAction = new DocumentIntakeUpload2Action();
+            DocumentIntakeUploadController dupAction = new DocumentIntakeUploadController();
             dupAction.withUploadedFiles(List.of(uploaded));
             dupAction.execute();
             JsonNode dupRoot = JSON.readTree(response.getContentAsString());
@@ -330,7 +330,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             request.setParameter("queue", "1");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
 
-            DocumentIntakeUpload2Action nonPdfAction = new DocumentIntakeUpload2Action();
+            DocumentIntakeUploadController nonPdfAction = new DocumentIntakeUploadController();
             nonPdfAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "note.txt")));
             nonPdfAction.execute();
             assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
@@ -338,7 +338,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             response = new MockHttpServletResponse();
             servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            DocumentIntakeUpload2Action emptyAction = new DocumentIntakeUpload2Action();
+            DocumentIntakeUploadController emptyAction = new DocumentIntakeUploadController();
             emptyAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "empty.pdf")));
             emptyAction.execute();
             assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
@@ -363,7 +363,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_queue.9", "r", (String) null)).thenReturn(false);
 
-            DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
+            DocumentIntakeUploadController action = new DocumentIntakeUploadController();
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "report.pdf")));
             action.execute();
 
@@ -396,7 +396,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             request.setParameter("queue", "-1");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
 
-            DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
+            DocumentIntakeUploadController action = new DocumentIntakeUploadController();
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "orphan.pdf")));
             action.execute();
 
@@ -436,7 +436,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             request.setParameter("source", "scanner");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
 
-            DocumentIntakeUpload2Action action = new DocumentIntakeUpload2Action();
+            DocumentIntakeUploadController action = new DocumentIntakeUploadController();
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "scan.pdf")));
             action.execute();
 

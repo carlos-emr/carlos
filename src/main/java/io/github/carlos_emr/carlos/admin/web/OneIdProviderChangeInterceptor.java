@@ -137,7 +137,7 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
                                 Exception failure) {
         Object controller = ((HandlerMethod) handler).getBean();
         // Another page can be drawn inside the result page before that one has written.
-        if (controller instanceof ProviderUpdate2Action || controller instanceof ProviderRole2Action) {
+        if (controller instanceof ProviderUpdateController || controller instanceof ProviderRoleController) {
             sendPending(request);
         }
     }
@@ -178,7 +178,7 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
 
     /**
      * Looks up ONE ID's lifecycle service where ONE ID can run: an Ontario billing region with the
-     * service wired. {@code ProviderPrivilege2Action} uses the same lookup.
+     * service wired. {@code ProviderPrivilegeController} uses the same lookup.
      *
      * @return OneIdLifecycleInvalidationService the service, or {@code null} where ONE ID is off
      */

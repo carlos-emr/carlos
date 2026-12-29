@@ -142,7 +142,7 @@ class EctMeasurementsRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new EctMeasurements2Action().execute();
+            return new EctMeasurementsController().execute();
         }
     }
 }

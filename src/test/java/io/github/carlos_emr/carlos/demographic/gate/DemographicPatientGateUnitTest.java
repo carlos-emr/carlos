@@ -23,12 +23,12 @@ import static org.mockito.Mockito.when;
 class DemographicPatientGateUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({
-            "ViewDemographicAudit2Action,demographic_no,r",
-            "ViewDisplayHealthCareTeam2Action,demographicNo,r",
-            "ViewManageHealthCareTeam2Action,demographicNo,w",
-            "ViewDisplayFirstNationsModule2Action,demo,r",
-            "ViewManageFirstNationsModule2Action,demo,w",
-            "SaveDemographicAccessory2Action,demographic_no,w"
+            "ViewDemographicAuditController,demographic_no,r",
+            "ViewDisplayHealthCareTeamController,demographicNo,r",
+            "ViewManageHealthCareTeamController,demographicNo,w",
+            "ViewDisplayFirstNationsModuleController,demo,r",
+            "ViewManageFirstNationsModuleController,demo,w",
+            "SaveDemographicAccessoryController,demographic_no,w"
     })
     void shouldAuthorizeOnlyTheSelectedPatient_whenRenderingOrSaving(String type, String key, String operation) throws Exception {
         var request = new MockHttpServletRequest();

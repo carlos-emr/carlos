@@ -101,7 +101,7 @@
     RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
     request.setAttribute("patient", patient);
     LoggedInInfo allergyLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    // Inactivate, Reactivate and Modify post to RxDeleteAllergy2Action, which requires _allergy
+    // Inactivate, Reactivate and Modify post to RxDeleteAllergyController, which requires _allergy
     // update for this patient; the buttons follow that rule. The legacy _allergies object can
     // still withhold them: only when a row names this login's role or provider number does it
     // need delete, as the former SecurityManager.hasDeleteAccess check required.
@@ -450,7 +450,7 @@
             }
 
             <%-- The Penicillin and Sulfa shortcuts record an ATC class allergen (#4576): type 8 (ATC
-                 Class), no DrugRef id, and the class code, which RxAddReaction2Action carries onto the
+                 Class), no DrugRef id, and the class code, which RxAddReactionController carries onto the
                  dialogue form. They used to post fixed DrugRef ids, which name other products in
                  current DrugRef data. ID is sent empty, never 0: sendSearchRequest() reads ID=0 as a
                  free-text allergen and would not archive an active NKDA entry for it. --%>
@@ -814,7 +814,7 @@
                                                    onclick="addSulfonamideAllergy();" value="Sulfa"/>
                                         </td>
                                     </tr>
-                                    <%-- Set by RxAddAllergy2Action when a brand allergen was saved without its DrugRef
+                                    <%-- Set by RxAddAllergyController when a brand allergen was saved without its DrugRef
                                          identifiers (#4435). Only the literal "true" shows it; no request text is echoed. --%>
                                     <c:if test="${param.identifiersUnresolved eq 'true'}">
                                     <tr>

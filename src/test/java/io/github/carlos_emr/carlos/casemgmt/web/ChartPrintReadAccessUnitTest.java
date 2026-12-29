@@ -104,8 +104,8 @@ import static org.mockito.AdditionalMatchers.aryEq;
 @Tag("security")
 @Tag("casemgmt")
 class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
-    private CaseManagementEntry2Action entry;
-    private EChartPrint2Action fullChart;
+    private CaseManagementEntryController entry;
+    private EChartPrintController fullChart;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
@@ -195,8 +195,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        entry = new CaseManagementEntry2Action();
-        fullChart = new EChartPrint2Action();
+        entry = new CaseManagementEntryController();
+        fullChart = new EChartPrintController();
         entry.request = request;
         entry.response = response;
         fullChart.request = request;

@@ -58,7 +58,7 @@
 
     Security:
         - Requires authenticated provider session (checks session.user)
-        - Authorization checked in ProviderProperty2Action.saveLabMacroPrefs() for _lab WRITE privilege
+        - Authorization checked in ProviderPropertyController.saveLabMacroPrefs() for _lab WRITE privilege
         - All outputs escaped with OWASP Encoder (Encode.forHtmlAttribute, Encode.forHtml)
         - JSON parsing errors logged server-side and displayed to user with corrective instructions
         - Tickler assignments limited to active providers in system
@@ -177,7 +177,7 @@ var MSG_CONFIRM_DELETE_ALL = '<carlos:encode value='<%= (String) pageContext.get
  * Purpose:
  *     Converts form-based macro entries into JSON for submission to server.
  *     Called on form submission via onsubmit="return assembleJSON();" to validate
- *     and prepare data before posting to ProviderProperty2Action.saveLabMacroPrefs().
+ *     and prepare data before posting to ProviderPropertyController.saveLabMacroPrefs().
  *
  * Logic:
  *     1. If raw JSON editor is visible (not hidden), bypass form assembly and return

@@ -92,7 +92,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *       — dry-run preview ({@code eFlag="0"}).</li>
  *   <li>{@link BillingOnDiskService} — actual disk creation /
  *       regeneration ({@code eFlag="1"}).</li>
- *   <li>{@code ViewOnReportGeneration2Action} / {@code ViewOnReportRegeneration2Action}
+ *   <li>{@code ViewOnReportGenerationController} / {@code ViewOnReportRegenerationController}
  *       — gate actions for the two report-generation pages.</li>
  * </ul>
  *
@@ -1606,7 +1606,7 @@ public class OhipClaimFileService {
         String home_dir;
         home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
         // PathValidationUtils for consistency with the rest of the billing
-        // module (OnMohFiles2Action, BillingDocumentErrorReportUpload2Action).
+        // module (OnMohFilesController, BillingDocumentErrorReportUploadController).
         // The filenames here are server-derived (not user input) so the
         // immediate risk is low; the validation closes any path-traversal
         // hole that would surface if a future caller wired filename through

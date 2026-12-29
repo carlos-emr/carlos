@@ -254,7 +254,7 @@
             var replacesContent = Boolean(object.docFile && object.docFile.files && object.docFile.files.length);
             object.Submit.disabled = true;
             var ans = true;
-            // document.docdesc counts code points (utf8mb4), as Array.from does; AddEditDocument2Action
+            // document.docdesc counts code points (utf8mb4), as Array.from does; AddEditDocumentController
             // refuses a longer description too, and that is the check that holds.
             if (Array.from(object.docDesc.value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '')).length > <%= Document.DESCRIPTION_MAX_LENGTH %>) {
                 alert('${carlos:forJavaScript(msgDescriptionTooLongText)}');

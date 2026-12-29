@@ -147,7 +147,7 @@ public class FormPageAssembler {
         var notices = new ArrayList<OpenedForm.Notice>();
         if (view.equals("history") && opened.record() != null) notices.add(new OpenedForm.Notice("info", viewed(opened.record().edited(), texts)));
         notices.addAll(opened.notices());
-        data.set("notices", FormRouteAction.notices(notices, context));
+        data.set("notices", FormRouteController.notices(notices, context));
         OpenedForm.OfferedDraft draft = opened.draft();
         if (draft == null) data.putNull("draft");
         else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder())

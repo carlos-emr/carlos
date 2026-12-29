@@ -26,7 +26,7 @@
 
     Parameters:
         Reads only the "hrmAdminConfig" request attribute (HrmAdminConfigViewModel) populated by
-        ViewHrmConfig2Action or SaveHrmConfig2Action after Ontario and RBAC checks.
+        ViewHrmConfigController or SaveHrmConfigController after Ontario and RBAC checks.
 
     Security:
         Zero scriptlets. Every dynamic output is encoded with <carlos:encode> or

@@ -57,7 +57,7 @@ class AddSpecialistJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .controller(EctConAddSpecialist2Action.class, EctConAddSpecialist2Action::new)
+                .controller(EctConAddSpecialistController.class, EctConAddSpecialistController::new)
                 .grantRole("admin", "x", security)
                 .bean(ProfessionalSpecialistDao.class, SPECIALISTS)
                 .bean(ProfessionalSpecialistsManager.class, mock(ProfessionalSpecialistsManager.class))

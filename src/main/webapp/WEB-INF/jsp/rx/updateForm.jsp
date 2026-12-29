@@ -64,7 +64,7 @@
         <title>Drug Reason</title>
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
-        <%-- ViewUpdateForm2Action loads the drug, authorises its patient (read, or write for a POSTed
+        <%-- ViewUpdateFormController loads the drug, authorises its patient (read, or write for a POSTed
              update) and applies the change; this page only renders what it set (#3908). --%>
         <%
             Object drugIdAttribute = request.getAttribute("drugId");

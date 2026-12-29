@@ -103,7 +103,7 @@ async function workflow(s) {
 
   await s.step('an eForm export archive is imported as an eForm in the library', async () => {
     // Manage eForms ▸ the owned eForm's export link makes the archive; the template is then removed and
-    // Import Form Data restores it (FrmXmlUpload2Action recognises an eForm archive by its eform.properties).
+    // Import Form Data restores it (FrmXmlUploadController recognises an eForm archive by its eform.properties).
     const templateName = `${marker} Export`;
     s.cleanup(() => {
       sql.execute(`DELETE FROM eform WHERE form_name=${q(templateName)}`);

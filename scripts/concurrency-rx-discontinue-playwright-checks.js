@@ -96,7 +96,7 @@ async function workflow(s) {
     const notes = notesFor();
     h.assert(state === '1|doseChange' && notes === '1',
       `After two sessions discontinued the same drug it is archived as '${state.split('|')[1]}' with ${notes} chart note(s) (expected the first reason, one note). `
-      + 'RxDeleteRx2Action.Discontinue only checks the drug belongs to the patient, so the stale second discontinue overwrites archived_reason and archived_date '
+      + 'RxDeleteRxController.Discontinue only checks the drug belongs to the patient, so the stale second discontinue overwrites archived_reason and archived_date '
       + 'and files a second, contradictory discontinue note.');
   });
 }

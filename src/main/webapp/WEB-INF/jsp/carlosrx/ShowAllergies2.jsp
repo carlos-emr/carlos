@@ -90,7 +90,7 @@
     }
     request.setAttribute("patient", patient);
     LoggedInInfo allergyLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    // Inactivate, Reactivate and Modify post to RxDeleteAllergy2Action, which requires _allergy
+    // Inactivate, Reactivate and Modify post to RxDeleteAllergyController, which requires _allergy
     // update for this patient; the buttons follow that rule. The legacy _allergies object can
     // still withhold them: only when a row names this login's role or provider number does it
     // need delete, as the former SecurityManager.hasDeleteAccess check required.
@@ -420,7 +420,7 @@
             }
 
             <%-- The Penicillin and Sulfa shortcuts record an ATC class allergen (#4576): type 8 (ATC
-                 Class), no DrugRef id, and the class code, which RxAddReaction2Action carries onto the
+                 Class), no DrugRef id, and the class code, which RxAddReactionController carries onto the
                  dialogue form. The form checks for NKDA when the drug classification is known. --%>
             function addAtcClassAllergy(name, atc, buttonValue) {
                 $(".highLightButton").removeClass("highLightButton");

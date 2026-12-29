@@ -110,7 +110,7 @@ class EngineWiringUnitTest {
             Object instance = context.getAutowireCapableBeanFactory().autowire(Class.forName(action.getBeanClassName()), AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR, false);
             built.add(instance.getClass().getSimpleName());
         }
-        assertThat(built).contains("NativeForm2Action", "NativeFormSave2Action", "NativeFormDraft2Action", "NativeFormInvoke2Action", "NativeFormReport2Action",
-                "NativeFormAsset2Action", "NativeFormExport2Action");
+        assertThat(built).contains("NativeFormController", "NativeFormSaveController", "NativeFormDraftController", "NativeFormInvokeController", "NativeFormReportController",
+                "NativeFormAssetController", "NativeFormExportController");
     }
 }

@@ -56,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The CDS {@code DiabetesComplicationsScreening} element has a single neurological exam code
  * ({@code 67536-3}) and no free-text slot, so NRTF (128 Hz tuning fork) is exported as that code
  * plus a CARLOS {@code NewCategory} marker naming the screening's ordinal. These tests build
- * records the way {@link DemographicExportAction42Action} does, serialise and re-parse them through
+ * records the way {@link DemographicExportController} does, serialise and re-parse them through
  * XMLBeans, and resolve their ordinal markers with the shared mapping helper.</p>
  *
  * <p>Imported exams are compared <em>in screening order</em>, so a same-day FTLS/NRTF swap (the
@@ -238,7 +238,7 @@ class CdsNeurologicalExamUnitTest {
     @Test
     @DisplayName("should wire the NRTF marker into the CDS export action")
     void shouldUseNrtfMapping_inExportAction() throws Exception {
-        String export = Files.readString(PAGE_UTIL.resolve("DemographicExportAction42Action.java"), StandardCharsets.UTF_8);
+        String export = Files.readString(PAGE_UTIL.resolve("DemographicExportController.java"), StandardCharsets.UTF_8);
 
         assertThat(export)
                 .contains("meas.getType().equals(\"FTLS\")")

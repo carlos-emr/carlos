@@ -100,7 +100,7 @@ public class ConsultationEditSnapshotLoader {
         details.loadStoredRequest(info, requestId, stored, extras);
         details.editVersion = ConsultationEditVersion.of(stored, extras, active);
         if (form == null) form = new EctConsultationFormRequest2Form();
-        EctViewRequest2Action.fillStoredValues(info, form, stored, extras);
+        EctViewRequestController.fillStoredValues(info, form, stored, extras);
 
         var storedForms = active.stream().filter(row -> ConsultDocs.DOCTYPE_FORM.equals(row.getDocType())).toList();
         var storedHrms = active.stream().filter(row -> ConsultDocs.DOCTYPE_HRM.equals(row.getDocType())).toList();

@@ -59,7 +59,7 @@ class BcAccountReportsRegressionTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAccountReports.jsp");
     private static final Path ACTION =
-            Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java");
+            Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReportController.java");
     private static final Path REPORTS = Path.of("src/main/resources/oscar/oscarBilling/ca/bc/reports");
     /** The report templates may be loaded only from this allowlist. */
     private static final Path DOCUMENT_CREATOR = Path.of("src/main/java/io/github/carlos_emr/OscarDocumentCreator.java");
@@ -148,7 +148,7 @@ class BcAccountReportsRegressionTest {
         assertThat(read(PAGE)).contains(
                 "<form action=\"<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction\" method=\"post\">");
         assertThat(PageRoutes.of("/billing/CA/BC/createBillingReportAction").controllerType())
-                .isEqualTo(CreateBillingReport2Action.class);
+                .isEqualTo(CreateBillingReportController.class);
     }
 
     @Test

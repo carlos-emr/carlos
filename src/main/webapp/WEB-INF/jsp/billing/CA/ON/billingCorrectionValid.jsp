@@ -29,7 +29,7 @@
     billingCorrectionValid.jsp (view) - Ontario billing correction
     defensive fallback view.
 
-    BillingCorrectionValid2Action handles the heavy lifting:
+    BillingCorrectionValidController handles the heavy lifting:
       - enforces _billing w + POST-only
       - maps request parameters into typed correction commands
       - prepares reviewModel through the Spring service layer

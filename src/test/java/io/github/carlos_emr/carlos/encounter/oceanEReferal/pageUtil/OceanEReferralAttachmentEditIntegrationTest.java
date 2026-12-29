@@ -232,7 +232,7 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
             beans.when(() -> SpringUtils.getBean(AttachmentSelectionAccess.class)).thenReturn(access);
             current.when(CurrentRequest::getRequest).thenReturn(request);
             current.when(CurrentRequest::getResponse).thenReturn(response);
-            new OceanEReferralAttachment2Action(security, manager, batches, ownership, transactions).execute();
+            new OceanEReferralAttachmentController(security, manager, batches, ownership, transactions).execute();
         }
         return response;
     }

@@ -20,7 +20,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsPatientContext;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
@@ -241,7 +241,7 @@ class EConsultPatientContextMessageUnitTest {
     @DisplayName("should have a page and words in every language for both messages")
     void shouldHavePageAndWords_forBothMessages() throws Exception {
         PageRoutes.Route launch = PageRoutes.of("/econsult");
-        assertThat(launch.controllerType()).isEqualTo(EConsult2Action.class);
+        assertThat(launch.controllerType()).isEqualTo(EConsultController.class);
         assertThat(List.of("notLaunched", "stepUp", "chooseOrganisation", "continueLaunch"))
                 .allSatisfy(outcome -> assertThat(launch.page(outcome)).isEqualTo(PAGE));
         assertThat(Files.readString(Path.of("src/main/webapp" + PAGE)))
@@ -259,7 +259,7 @@ class EConsultPatientContextMessageUnitTest {
     }
 
     private String openFromChart() throws IOException {
-        EConsult2Action action = new EConsult2Action(securityInfoManager, launchService, demographicDao);
+        EConsultController action = new EConsultController(securityInfoManager, launchService, demographicDao);
         action.setDemographicNo("1001");
         action.setEncounterId("FAKE-e1");
         action.setServiceRequestId("FAKE-s1");

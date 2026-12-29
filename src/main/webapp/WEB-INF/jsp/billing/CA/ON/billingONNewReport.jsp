@@ -33,7 +33,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%-- Data assembly runs in ViewBillingOnNewReport2Action via
+<%-- Data assembly runs in ViewBillingOnNewReportController via
      BillingOnNewReportViewModelAssembler. The view model is stashed on the request
      as ${model}; this JSP only renders. The four inline JDBC queries (unbilled
      / billed / paid / unpaid) and the multisite + provider dropdown lookups

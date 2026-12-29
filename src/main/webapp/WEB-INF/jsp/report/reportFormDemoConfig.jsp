@@ -60,7 +60,7 @@
     String configTableName = request.getParameter("configTableName");
 //if(tableName==null) tableName = vecTableName.size() >= 1? (String)vecTableName.get(0) : "";
 
-    // Writes are handled exclusively in POST-only ReportFormDemoConfig2Action (#6628).
+    // Writes are handled exclusively in POST-only ReportFormDemoConfigController (#6628).
 
 // get display data
     Vector vecConfigField = new Vector();

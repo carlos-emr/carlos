@@ -14,8 +14,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulatio
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulation2Action;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnMri2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulationController;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnMriController;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -324,8 +324,8 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
         try (var properties = mockStatic(IsPropertiesOn.class); var current = mockStatic(CurrentRequest.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
             current.when(CurrentRequest::getRequest).thenReturn(request);
-            assertThat(new ViewBillingOhipSimulation2Action(security, simulation).execute()).isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ViewBillingOnMri2Action(security, generation).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ViewBillingOhipSimulationController(security, simulation).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ViewBillingOnMriController(security, generation).execute()).isEqualTo(PageSupport.SUCCESS);
         }
         var simulationView = (BillingOhipSimulationViewModel) request.getAttribute("simulationModel");
         var generationView = (BillingOnMriViewModel) request.getAttribute("mriModel");

@@ -12,10 +12,10 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.web.BillingONReview2Action;
-import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicLabelPrintSetting2Action;
-import io.github.carlos_emr.carlos.demographic.gate.ViewEnrollmentHistory2Action;
-import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearch2Action;
+import io.github.carlos_emr.carlos.commn.web.BillingONReviewController;
+import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicLabelPrintSettingController;
+import io.github.carlos_emr.carlos.demographic.gate.ViewEnrollmentHistoryController;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -23,8 +23,8 @@ import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerCommentDTO;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerListDTO;
-import io.github.carlos_emr.carlos.tickler.gate.ViewAddTickler2Action;
-import io.github.carlos_emr.carlos.tickler.pageUtil.TicklerList2Action;
+import io.github.carlos_emr.carlos.tickler.gate.ViewAddTicklerController;
+import io.github.carlos_emr.carlos.tickler.pageUtil.TicklerListController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,10 +69,10 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     }
     @AfterEach void closeStatics(){sessions.close();servlet.close();}
     private String execute(Route route)throws Exception{return switch(route){
-        case BILLING->new BillingONReview2Action().getDemographic();
-        case ENROLLMENT->new ViewEnrollmentHistory2Action().execute();
-        case LABEL->new ViewDemographicLabelPrintSetting2Action().execute();
-        case TICKLER_FORM->new ViewAddTickler2Action().execute();};}
+        case BILLING->new BillingONReviewController().getDemographic();
+        case ENROLLMENT->new ViewEnrollmentHistoryController().execute();
+        case LABEL->new ViewDemographicLabelPrintSettingController().execute();
+        case TICKLER_FORM->new ViewAddTicklerController().execute();};}
     private void selected(String patient){request.setParameter("demographicNo",patient);request.setParameter("demographic_no",patient);}
     private void locks(){when(security.isAllowedAccessToPatientRecord(user,7)).thenReturn(false);
         when(security.getSecurityObjects(user)).thenReturn(List.of(new Secobjprivilege("doctor","_eChart$7","|o|",0,"999998")));}
@@ -115,21 +115,21 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     }
     @Test void blankNativeTicklerAddStillOpensWithoutInventingAPatient()throws Exception{
         request.removeParameter("demographicNo");request.removeParameter("demographic_no");
-        assertThat(new ViewAddTickler2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewAddTicklerController().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
     }
     @ParameterizedTest @ValueSource(strings={"","0"})
     void neutralNativeTicklerSelectionRetainsTheEmptyForm(String selection)throws Exception{
-        selected(selection);assertThat(new ViewAddTickler2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        selected(selection);assertThat(new ViewAddTicklerController().execute()).isEqualTo(PageSupport.SUCCESS);
         verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());verifyNoInteractions(demographics,ticklers);
     }
     @ParameterizedTest @ValueSource(strings={"2147483648","-1","bad"})
     void invalidTicklerListIdentityIs400BeforeAnyDataRead(String selection)throws Exception{
-        selected(selection);new TicklerList2Action().execute();assertThat(response.getStatus()).isEqualTo(400);
+        selected(selection);new TicklerListController().execute();assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(ticklers,attachments);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
     }
     @Test void lockedExplicitTicklerListFailsBeforeCountsOrDtoAndCommentLoading()throws Exception{
-        locks();assertThat(new TicklerList2Action().execute()).isNull();assertThat(response.getStatus()).isEqualTo(403);
+        locks();assertThat(new TicklerListController().execute()).isNull();assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).doesNotContain("FAKE");verifyNoInteractions(ticklers,attachments);
     }
     @Test void allClientsSetsServerExclusionsBeforeCountsAndHidesAnyStaleDeniedDto()throws Exception{
@@ -143,7 +143,7 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
             assertThat(((CustomFilter)c.getArgument(1)).getExcludedDemographicNos()).containsExactly(7);return 2;});
         when(ticklers.getTicklerDTOs(eq(user),any(CustomFilter.class),eq(0),eq(25))).thenAnswer(c->{
             assertThat(((CustomFilter)c.getArgument(1)).getExcludedDemographicNos()).containsExactly(7);return List.of(hidden,open,unassigned);});
-        new TicklerList2Action().execute();assertThat(response.getStatus()).isEqualTo(200);
+        new TicklerListController().execute();assertThat(response.getStatus()).isEqualTo(200);
         JsonNode result=new ObjectMapper().readTree(response.getContentAsString());
         assertThat(result.get("recordsTotal").asInt()).isEqualTo(2);assertThat(result.get("data").size()).isEqualTo(2);
         assertThat(result.get("data").get(1).get("message").asText()).isEqualTo("FAKE-UNASSIGNED-TICKLER");
@@ -155,17 +155,17 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"Search","Search "})
     void bothNativeSearchViewsReceiveTheSameCanonicalExclusionsBeforeRendering(String view){
         locks();request.setParameter("displaymode",view);request.setParameter("keyword","");
-        assertThat(new DemographicSearch2Action().execute()).isEqualTo(view.endsWith(" ")?"apptResults":PageSupport.SUCCESS);
+        assertThat(new DemographicSearchController().execute()).isEqualTo(view.endsWith(" ")?"apptResults":PageSupport.SUCCESS);
         assertThat(PatientReadAccess.deniedPatientsFromRequest(request,security,user,"_demographic","r")).containsExactly(7);
         verify(security,times(1)).getSecurityObjects(user);
     }
     @Test void missingMetadataCannotSilentlyBecomeAnUnfilteredPatientSearch(){
         when(security.getSecurityObjects(user)).thenReturn(null);
-        assertThatThrownBy(()->new DemographicSearch2Action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->new DemographicSearchController().execute()).isInstanceOf(SecurityException.class);
     }
     @Test void missingTicklerSessionRetainsUnauthorizedJsonWithoutAnyDataReads()throws Exception{
         sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        new TicklerList2Action().execute();assertThat(response.getStatus()).isEqualTo(401);verifyNoInteractions(ticklers,attachments,security);
+        new TicklerListController().execute();assertThat(response.getStatus()).isEqualTo(401);verifyNoInteractions(ticklers,attachments,security);
     }
     @Test void forwardedNativeTicklerJspPreflightsBeforeReadingAnyPatient()throws Exception{
         String jsp=java.nio.file.Files.readString(java.nio.file.Path.of(System.getProperty("user.dir"),

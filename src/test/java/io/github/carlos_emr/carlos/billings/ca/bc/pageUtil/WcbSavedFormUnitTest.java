@@ -60,7 +60,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * A saved BC WCB form opens for viewing only (issue #4947). {@link WCBAction22Action#save()} always inserts a new
+ * A saved BC WCB form opens for viewing only (issue #4947). {@link WcbFormController#save()} always inserts a new
  * {@code wcb} row, so the page offered Save on a saved form and saving it stored a second copy; and a plain Save
  * redirected to the form page without naming the form it saved, which then failed.
  */
@@ -99,8 +99,8 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         servlet.close();
     }
 
-    private WCBAction22Action postedForm() {
-        WCBAction22Action action = new WCBAction22Action();
+    private WcbFormController postedForm() {
+        WcbFormController action = new WcbFormController();
         action.setDemographic_no("42");
         action.setW_duration("1");
         return action;

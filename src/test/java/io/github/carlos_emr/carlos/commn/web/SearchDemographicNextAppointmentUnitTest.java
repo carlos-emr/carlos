@@ -114,7 +114,7 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
     }
 
     private List<Map<String, Object>> search() throws Exception {
-        new SearchDemographicAutoComplete2Action().execute();
+        new SearchDemographicAutoCompleteController().execute();
         assertThat(response.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<>() { });
     }

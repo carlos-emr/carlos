@@ -33,8 +33,8 @@ import java.util.Set;
 /**
  * Version state of an {@code appointmentArchive} row. CARLOS copies the whole appointment into
  * {@code appointmentArchive} before every edit, status change, billing and deletion
- * ({@code AppointmentUpdateRecord2Action}, {@code EChartRevisionPersister},
- * {@code BillingOnLookupService}, {@code AppointmentDeleteRecord2Action} and others), so an
+ * ({@code AppointmentUpdateRecordController}, {@code EChartRevisionPersister},
+ * {@code BillingOnLookupService}, {@code AppointmentDeleteRecordController} and others), so an
  * ordinary chart gathers archive rows as soon as a patient is marked here or billed. An archive
  * row is a superseded version of the current appointment with the same number, or the last
  * version of an appointment that was deleted or moved to another chart. Neither is a booking:

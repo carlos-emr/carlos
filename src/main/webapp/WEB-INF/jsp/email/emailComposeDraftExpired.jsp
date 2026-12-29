@@ -25,7 +25,7 @@
     emailComposeDraftExpired.jsp — the eForm email window whose draft is gone.
 
     Purpose:
-      Shown by EmailCompose2Action.prepareComposeEFormMailer, with HTTP 410, when the window's
+      Shown by EmailComposeController.prepareComposeEFormMailer, with HTTP 410, when the window's
       one-time draft key finds no usable draft: it is missing, unknown, already used, or was dropped
       for a newer save (#4101). The eForm error page needs an eForm to show anything, so without one
       this window used to stay blank.
@@ -34,7 +34,7 @@
       Static text from the bundle and a Close button. It names no patient, eForm or draft key.
 
     Access control:
-      Reached only as an internal forward from EmailCompose2Action, which requires the _email write
+      Reached only as an internal forward from EmailComposeController, which requires the _email write
       privilege before it looks for a draft.
 
     @since 2026-10-08

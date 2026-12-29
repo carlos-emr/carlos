@@ -37,7 +37,7 @@
     session.invalidate() and cookie deletion are side effects that must
     not fire on a plain link click or browser pre-fetch (GET). A form
     POST keeps the HTTP method semantics correct and matches the
-    POST-only guard in Logout2Action.execute().
+    POST-only guard in LogoutController.execute().
 
     There is no fallback for no-JS environments: without JavaScript neither
     the BroadcastChannel broadcast nor the form POST occurs. The session
@@ -88,7 +88,7 @@
                     <c:otherwise>
                         <h1 class="login-card-title" role="status"><fmt:message key="oneid.logout.signingOut"/></h1>
                         <%-- POST to /logout rather than a GET redirect (window.location.href or meta
-                             refresh): Logout2Action is a mutating action (session invalidation, cookie
+                             refresh): LogoutController is a mutating action (session invalidation, cookie
                              deletion) and rejects non-POST requests with 405. --%>
                         <form id="logoutForm" action="${pageContext.request.contextPath}/logout" method="post">
                             <noscript>

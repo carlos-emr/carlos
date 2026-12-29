@@ -83,7 +83,7 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
  }
  @AfterEach void close(){for(MockedStatic<?> m:new MockedStatic<?>[]{waitingLists,otherIds,sessions,servlet})if(m!=null)m.close();}
  private void refused(boolean update,String field,String value)throws Exception{
-  request.setParameter(field,value);lastResult=update?new AppointmentUpdateRecord2Action().execute():new AppointmentAddRecord2Action().execute();
+  request.setParameter(field,value);lastResult=update?new AppointmentUpdateRecordController().execute():new AppointmentAddRecordController().execute();
   assertThat(response.getStatus()).as("explicit native length refusal for %s",field).isEqualTo(400);
   verify(appointments,never()).persist(any());verify(appointments,never()).merge(any());verifyNoInteractions(archives,events);otherIds.verifyNoInteractions();
   assertThat(request.getParameter(field)).isEqualTo(value);assertThat(request.getAttribute("success")).isNull();
@@ -93,21 +93,21 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
  @Test void updateRefusesTwoHundredFiftySixCharacterNameBeforeArchiving()throws Exception{refused(true,"keyword","N".repeat(256));}
  @Test void updateRefusesEightyOneCharacterReasonBeforeArchiving()throws Exception{refused(true,"reason","R".repeat(81));}
  @Test void addPreservesLastCharacterOfFullLogicalReasonWithPostedCrLf()throws Exception{
-  String logical="R".repeat(78)+"\nZ";request.setParameter("reason",logical.replace("\n","\r\n"));new AppointmentAddRecord2Action().execute();
+  String logical="R".repeat(78)+"\nZ";request.setParameter("reason",logical.replace("\n","\r\n"));new AppointmentAddRecordController().execute();
   assertThat(written.get().getReason()).isEqualTo(logical).endsWith("Z");
  }
  @Test void updatePreservesLastCharacterOfFullLogicalNotesWithPostedCrLf()throws Exception{
-  String logical="N".repeat(253)+"\nZ";request.setParameter("notes",logical.replace("\n","\r\n"));new AppointmentUpdateRecord2Action().execute();
+  String logical="N".repeat(253)+"\nZ";request.setParameter("notes",logical.replace("\n","\r\n"));new AppointmentUpdateRecordController().execute();
   assertThat(written.get().getNotes()).isEqualTo(logical).endsWith("Z");
  }
  @Test void addAcceptsTwoHundredFiftyFiveFullUnicodeCodePointsWithoutSplittingSurrogates()throws Exception{
-  String name="😀".repeat(255);request.setParameter("keyword",name);new AppointmentAddRecord2Action().execute();assertThat(written.get().getName()).isEqualTo(name);
+  String name="😀".repeat(255);request.setParameter("keyword",name);new AppointmentAddRecordController().execute();assertThat(written.get().getName()).isEqualTo(name);
  }
  static Stream<Arguments> fields(){
   return Stream.of(false,true).flatMap(update->Stream.of(new Object[]{"keyword",255},new Object[]{"reason",80},new Object[]{"notes",32768},new Object[]{"resources",255})
    .map(field->Arguments.of(update,field[0],field[1])));
  }
- private String execute(boolean update)throws Exception{return update?new AppointmentUpdateRecord2Action().execute():new AppointmentAddRecord2Action().execute();}
+ private String execute(boolean update)throws Exception{return update?new AppointmentUpdateRecordController().execute():new AppointmentAddRecordController().execute();}
  private String unicodeValue(int codepoints){String prefix="O'Bé中文😀&amp;\"\\%41+;";return prefix+"x".repeat(codepoints-prefix.codePointCount(0,prefix.length())-1)+"Z";}
  private String stored(String field){return switch(field){case "keyword"->written.get().getName();case "reason"->written.get().getReason();case "notes"->written.get().getNotes();default->written.get().getResources();};}
  @ParameterizedTest @MethodSource("fields")

@@ -148,7 +148,7 @@ Example integrator network setup:
 #### Site System Classes (Separate from Integrator)
 - **`Site`**: Local clinic location model (not used by integrator)
 - **`ProviderSite`**: Provider-to-clinic assignments within single Oscar installation
-- **`SitesManage2Action`**: Admin interface for managing clinic sites
+- **`SitesManageController`**: Admin interface for managing clinic sites
 - **`BillingSiteIdPrep`**: Billing site identification for multi-clinic Oscar installations
 
 #### Web Service Integration

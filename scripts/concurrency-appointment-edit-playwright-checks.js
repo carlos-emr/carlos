@@ -14,7 +14,7 @@
  *   3. session B cancels the appointment from its edit popup, then session A (popup opened BEFORE the
  *      cancel) changes the reason and clicks Update Appt: the cancellation must survive. The edit form
  *      posts the whole record, so it carries the version it was rendered from (appointmentVersion) and
- *      AppointmentUpdateRecord2Action compares it under the row lock: A's stale form is refused whole
+ *      AppointmentUpdateRecordController compares it under the row lock: A's stale form is refused whole
  *      with HTTP 409 and the conflict page (nothing of it is stored, the reason included), which offers
  *      to reopen the current appointment. Without that comparison A's stale status un-cancels it.
  * Fixtures: two owned appointments (marker reason, provider of the test login, 401 days ahead) seeded
@@ -133,7 +133,7 @@ async function workflow(s) {
       aEdit.waitForResponse(r => r.request().method() === 'POST' && /\/appointment\/UpdateRecord$/.test(new URL(r.url()).pathname), { timeout: TIMEOUT }),
       aEdit.locator('#updateButton').click(),
     ]);
-    // AppointmentUpdateRecord2Action answers sendError(404, "Appointment not found"); pin exactly that refusal.
+    // AppointmentUpdateRecordController answers sendError(404, "Appointment not found"); pin exactly that refusal.
     h.assert(response.status() === 404, `Updating a deleted appointment answered HTTP ${response.status()} instead of refusing it with 404`);
     await aEdit.waitForTimeout(500);
     consumeExpectedFailure(s.recorder, mark, { status: 404, path: /\/appointment\/UpdateRecord$/ });
@@ -178,7 +178,7 @@ async function workflow(s) {
     const status = sql.value(apptStatus(cancelId));
     h.assert(status === 'C',
       `Session A's stale Update Appt silently un-cancelled the appointment (status is now '${status}'). The edit form posts the whole record and `
-      + 'AppointmentUpdateRecord2Action neither locks the row (findForUpdate, as AppointmentStatusTransitionService does) nor compares the posted '
+      + 'AppointmentUpdateRecordController neither locks the row (findForUpdate, as AppointmentStatusTransitionService does) nor compares the posted '
       + 'updatedatetime, so the later save wins without any warning.');
     // The form carries the version it was rendered from (appointmentVersion). A stale form is refused whole: HTTP 409 and the
     // conflict page, with none of its fields stored (not even the reason session A changed), and an offer to reopen the appointment.

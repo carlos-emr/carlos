@@ -55,15 +55,15 @@ import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
 import io.github.carlos_emr.carlos.report.data.RptReportItem;
 import io.github.carlos_emr.carlos.report.data.RptTableFieldNameCaption;
-import io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibility2Action;
+import io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibilityController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Unit tests for the five configured-report builder actions ({@link ReportFormConfig2Action},
- * {@link ReportFormDemoConfig2Action}, {@link ReportFormCaption2Action},
- * {@link ReportFormOrder2Action}, {@link ReportFormRecord2Action}) and
- * {@link DemographicSetEligibility2Action} verifying POST-only mutation enforcement,
+ * Unit tests for the five configured-report builder actions ({@link ReportFormConfigController},
+ * {@link ReportFormDemoConfigController}, {@link ReportFormCaptionController},
+ * {@link ReportFormOrderController}, {@link ReportFormRecordController}) and
+ * {@link DemographicSetEligibilityController} verifying POST-only mutation enforcement,
  * write privilege checks, and allowlist validation (source #6628, consolidated in #6882).
  *
  * @since 2026-12-06
@@ -71,7 +71,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Tag("unit")
 @Tag("report")
 @Tag("security")
-@DisplayName("ReportForm*2Action and DemographicSetEligibility2Action POST-only write enforcement")
+@DisplayName("ReportForm*2Action and DemographicSetEligibilityController POST-only write enforcement")
 class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
 
     private MockedStatic<CurrentRequest> servletContextMock;
@@ -106,11 +106,11 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
 
     static Stream<Class<? extends PageSupport>> reportFormActions() {
         return Stream.of(
-                ReportFormConfig2Action.class,
-                ReportFormDemoConfig2Action.class,
-                ReportFormCaption2Action.class,
-                ReportFormOrder2Action.class,
-                ReportFormRecord2Action.class);
+                ReportFormConfigController.class,
+                ReportFormDemoConfigController.class,
+                ReportFormCaptionController.class,
+                ReportFormOrderController.class,
+                ReportFormRecordController.class);
     }
 
     @ParameterizedTest
@@ -166,12 +166,12 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Go");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
 
-        assertThat(new ReportFormConfig2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ReportFormConfigController().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
-    @DisplayName("ReportFormConfig2Action rejects unlisted table on POST with HTTP 400 and persists allowlisted fields")
-    void shouldValidateTableAndColumn_inReportFormConfig2Action() throws Exception {
+    @DisplayName("ReportFormConfigController rejects unlisted table on POST with HTTP 400 and persists allowlisted fields")
+    void shouldValidateTableAndColumn_inReportFormConfigController() throws Exception {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setParameter("submit", bundle.getString("global.btnAdd"));
@@ -187,7 +187,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                 });
              MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
 
-            assertThat(new ReportFormConfig2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new ReportFormConfigController().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(configData.constructed()).isEmpty();
 
@@ -196,22 +196,22 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
             request.setParameter("tableName", "formBCAR");
             request.setParameter("selField", "Ethnic Origin|pg1_ethOrig");
 
-            assertThat(new ReportFormConfig2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ReportFormConfigController().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(configData.constructed()).hasSize(1);
             verify(configData.constructed().getFirst()).insertRecordWithOrder();
         }
     }
 
     @Test
-    @DisplayName("ReportFormDemoConfig2Action rejects non-demographic table and persists allowlisted column")
-    void shouldEnforceDemographicTableOnly_inReportFormDemoConfig2Action() throws Exception {
+    @DisplayName("ReportFormDemoConfigController rejects non-demographic table and persists allowlisted column")
+    void shouldEnforceDemographicTableOnly_inReportFormDemoConfigController() throws Exception {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setParameter("submit", bundle.getString("global.btnAdd"));
         request.setParameter("id", "7");
         request.setParameter("tableName", "security");
 
-        assertThat(new ReportFormDemoConfig2Action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new ReportFormDemoConfigController().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         response = new MockHttpServletResponse();
@@ -222,7 +222,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<RptTableFieldNameCaption> validator = mockConstruction(
                 RptTableFieldNameCaption.class, (mock, ctx) -> when(mock.isAllowedColumn("demographic", "city")).thenReturn(true));
              MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-            assertThat(new ReportFormDemoConfig2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ReportFormDemoConfigController().execute()).isEqualTo(PageSupport.SUCCESS);
             verify(configData.constructed().getFirst()).insertRecordWithOrder();
         }
     }
@@ -231,7 +231,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     @DisplayName("The report field pages delete the chosen field in every language")
     void shouldDeleteTheChosenField_inEveryLanguage() throws Exception {
         for (String language : new String[]{"pl", "fr", "en"}) {
-            for (PageSupport action : new PageSupport[]{new ReportFormConfig2Action(), new ReportFormDemoConfig2Action()}) {
+            for (PageSupport action : new PageSupport[]{new ReportFormConfigController(), new ReportFormDemoConfigController()}) {
                 request = new MockHttpServletRequest("POST", "/report/ViewReportFormConfig");
                 request.addPreferredLocale(java.util.Locale.forLanguageTag(language));
                 servletContextMock.when(CurrentRequest::getRequest).thenReturn(request);
@@ -257,8 +257,8 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("ReportFormCaption2Action rejects invalid table/column and saves valid caption")
-    void shouldValidateAndPersistCaption_inReportFormCaption2Action() throws Exception {
+    @DisplayName("ReportFormCaptionController rejects invalid table/column and saves valid caption")
+    void shouldValidateAndPersistCaption_inReportFormCaptionController() throws Exception {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setParameter("submit", bundle.getString("global.btnAdd"));
@@ -271,14 +271,14 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                     when(mock.isAllowedTable("formBCAR")).thenReturn(true);
                     when(mock.isAllowedColumn("formBCAR", "pg1_age")).thenReturn(true);
                 })) {
-            assertThat(new ReportFormCaption2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ReportFormCaptionController().execute()).isEqualTo(PageSupport.SUCCESS);
             verify(tableObj.constructed().getFirst()).insertRecord();
         }
     }
 
     @Test
-    @DisplayName("ReportFormOrder2Action updates configured field ordering on POST")
-    void shouldUpdateOrder_inReportFormOrder2Action() throws Exception {
+    @DisplayName("ReportFormOrderController updates configured field ordering on POST")
+    void shouldUpdateOrder_inReportFormOrderController() throws Exception {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setParameter("submit", bundle.getString("report.reportFormOrder.button.moveHere"));
@@ -287,20 +287,20 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("position", "2");
 
         try (MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-            assertThat(new ReportFormOrder2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ReportFormOrderController().execute()).isEqualTo(PageSupport.SUCCESS);
             verify(configData.constructed().getFirst()).updateRecordOrder("default", "7", "11", "2");
         }
     }
 
     @Test
-    @DisplayName("ReportFormRecord2Action handles Add, Delete, Restore, and invalid id on POST")
-    void shouldHandleRecordMutations_inReportFormRecord2Action() throws Exception {
+    @DisplayName("ReportFormRecordController handles Add, Delete, Restore, and invalid id on POST")
+    void shouldHandleRecordMutations_inReportFormRecordController() throws Exception {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setParameter("submit", bundle.getString("report.reportList.btnDelete"));
         request.setParameter("id", "not-a-number");
 
-        assertThat(new ReportFormRecord2Action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new ReportFormRecordController().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         response = new MockHttpServletResponse();
@@ -310,22 +310,22 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RptReportItem> items = mockConstruction(RptReportItem.class,
                 (mock, ctx) -> when(mock.insertRecord()).thenReturn(true))) {
-            assertThat(new ReportFormRecord2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ReportFormRecordController().execute()).isEqualTo(PageSupport.SUCCESS);
             verify(items.constructed().getFirst()).insertRecord();
         }
     }
 
     @Test
-    @DisplayName("DemographicSetEligibility2Action rejects GET with 405 and enforces _report write on POST")
-    void shouldEnforcePostAndWritePrivilege_inDemographicSetEligibility2Action() throws Exception {
+    @DisplayName("DemographicSetEligibilityController rejects GET with 405 and enforces _report write on POST")
+    void shouldEnforcePostAndWritePrivilege_inDemographicSetEligibilityController() throws Exception {
         request.setMethod("GET");
-        assertThat(new DemographicSetEligibility2Action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new DemographicSetEligibilityController().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> new DemographicSetEligibility2Action().execute())
+        assertThatThrownBy(() -> new DemographicSetEligibilityController().execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
 
@@ -334,7 +334,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("delete", "Delete");
         request.setParameter("demoNo", new String[]{"101", "102"});
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(new DemographicSetEligibility2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new DemographicSetEligibilityController().execute()).isEqualTo(PageSupport.SUCCESS);
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "101");
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "102");
         }
@@ -370,8 +370,8 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("ReportFormConfig2Action validates all batch items before writing any and rejects negative report ids")
-    void shouldAvoidPartialWritesAndRejectNegativeId_inReportFormConfig2Action() throws Exception {
+    @DisplayName("ReportFormConfigController validates all batch items before writing any and rejects negative report ids")
+    void shouldAvoidPartialWritesAndRejectNegativeId_inReportFormConfigController() throws Exception {
         java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
         assertThat(bundle.getString("global.btnAdd")).isNotBlank();
         assertThat(bundle.getString("report.reportFormCaption.button.update")).isNotBlank();
@@ -390,7 +390,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                     when(mock.isAllowedColumn("formBCAR", "bad_col")).thenReturn(false);
                 });
              MockedConstruction<RptReportConfigData> configMock = mockConstruction(RptReportConfigData.class)) {
-            assertThat(new ReportFormConfig2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new ReportFormConfigController().execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             // Must NOT have constructed or persisted any record for earlier valid item
             assertThat(configMock.constructed()).isEmpty();
@@ -406,7 +406,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         servletContextMock.when(CurrentRequest::getResponse).thenReturn(negResp);
         try (MockedConstruction<RptTableFieldNameCaption> validatorMock = mockConstruction(
                 RptTableFieldNameCaption.class, (mock, ctx) -> when(mock.isAllowedTable("formBCAR")).thenReturn(true))) {
-            assertThat(new ReportFormConfig2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new ReportFormConfigController().execute()).isEqualTo(PageSupport.NONE);
             assertThat(negResp.getStatus()).isEqualTo(400);
         }
     }

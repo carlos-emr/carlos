@@ -37,7 +37,7 @@ import org.junit.jupiter.api.Test;
  * Source-level checks of two prevention pages that used to lose a record without saying so: the
  * clinic report skipped a row whose patient record was not found, and the record popup failed on
  * an id that no record has. The counting behind the report's notice is tested in
- * {@code PreventionReport2ActionUnitTest}; these checks pin what the pages do with it.
+ * {@code PreventionReportControllerUnitTest}; these checks pin what the pages do with it.
  */
 @Tag("unit")
 @Tag("fast")

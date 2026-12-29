@@ -229,7 +229,7 @@ class FrmVtRetentionIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new FrmForm2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new FrmFormController().execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID")).isEqualTo(before);
@@ -247,7 +247,7 @@ class FrmVtRetentionIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FrmForm2Action action = new FrmForm2Action();
+            FrmFormController action = new FrmFormController();
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(action.getActionErrors()).isEmpty();
         }

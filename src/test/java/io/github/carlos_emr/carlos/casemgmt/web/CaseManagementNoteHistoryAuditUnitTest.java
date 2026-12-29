@@ -32,7 +32,7 @@ import static org.mockito.Mockito.*;
 class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
     private static final String NOTE_TEXT = "Jane Roe reports chest pain";
 
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
     private MockHttpServletRequest request;
     private CaseManagementNote note;
     private LoggedInInfo user;
@@ -41,7 +41,7 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         request.setRemoteAddr("192.0.2.7");
         action.request = request;

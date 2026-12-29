@@ -416,7 +416,7 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
     /**
      * Locks in the Spring {@link org.springframework.stereotype.Service}
      * annotation. The production no-arg ctor of
-     * {@code ViewBillingOnReview2Action} resolves this class via
+     * {@code ViewBillingOnReviewController} resolves this class via
      * {@code SpringUtils.getBean(BillingOnReviewDiagPersister.class)} — without
      * the {@code @Service} stereotype the bean isn't registered and the
      * constructor throws {@code NoSuchBeanDefinitionException}, which shows
@@ -429,7 +429,7 @@ class BillingOnReviewDiagPersisterUnitTest extends CarlosUnitTestBase {
     void shouldBeAnnotatedAsSpringServiceBean_so1921StaysFixed() {
         assertThat(BillingOnReviewDiagPersister.class)
                 .as("BillingOnReviewDiagPersister must be a registered Spring bean " +
-                    "for ViewBillingOnReview2Action's no-arg ctor to succeed (#1921)")
+                    "for ViewBillingOnReviewController's no-arg ctor to succeed (#1921)")
                 .hasAnnotation(org.springframework.stereotype.Service.class);
     }
 

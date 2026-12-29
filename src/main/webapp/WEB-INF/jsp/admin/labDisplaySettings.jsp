@@ -30,7 +30,7 @@
         (default 10, at most 100). Larger PDFs show a "use Download PDF" message.
     The Download PDF link is unaffected by both settings.
 
-    Rendered by LabDisplaySettings2Action, which requires _admin read to view and _admin write
+    Rendered by LabDisplaySettingsController, which requires _admin read to view and _admin write
     to save (POST only).
 
     @since 2026-09-30

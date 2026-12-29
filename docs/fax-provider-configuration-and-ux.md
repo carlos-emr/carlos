@@ -193,8 +193,8 @@ shows the number of the last attempt. When the fax arrives, the same row becomes
 - SRFax implementation: `src/main/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClient.java`
 - Account eligibility: `src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java`
 - Core pipeline: `src/main/java/io/github/carlos_emr/carlos/fax/core/{FaxSchedulerJob,FaxImporter,FaxSender,FaxStatusUpdater}.java`
-- Admin actions: `src/main/java/io/github/carlos_emr/carlos/fax/admin/{ConfigureFax2Action,ManageFaxes2Action}.java`
-- Clinician action: `src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java`
+- Admin actions: `src/main/java/io/github/carlos_emr/carlos/fax/admin/{ConfigureFaxController,ManageFaxesController}.java`
+- Clinician action: `src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java`
 - Admin UI: `src/main/webapp/WEB-INF/jsp/admin/{configureFax.jsp,manageFaxes.jsp,faxStatusResults.jspf}`
 - Send dialog: `src/main/webapp/WEB-INF/jsp/fax/CoverPage.jsp`
 

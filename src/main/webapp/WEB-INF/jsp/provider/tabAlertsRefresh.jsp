@@ -31,7 +31,7 @@
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Reached only through ViewTabAlertsRefresh2Action, which accepts just the five tab ids below
+<%-- Reached only through ViewTabAlertsRefreshController, which accepts just the five tab ids below
      and refuses a tab the user's role cannot see; the equals calls stay null-safe regardless. --%>
 <%
     String curUser_no = (String) session.getAttribute("user");

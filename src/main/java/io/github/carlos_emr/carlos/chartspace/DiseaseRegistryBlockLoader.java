@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
 
 /**
  * The ChartSpace Disease Registry box (#4349): the patient's active registry entries, as the legacy
- * box lists them ({@code EctDisplayDx2Action}): status "A" only, newest update first. A row is the
+ * box lists them ({@code EctDisplayDxController}): status "A" only, newest update first. A row is the
  * description with its last update date; the tooltip adds the start date, which may be partial
  * (a year, or a year and month). Rows have no link, as on the legacy box. Requires
  * {@code _dxresearch} read.

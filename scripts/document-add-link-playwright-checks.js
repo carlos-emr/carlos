@@ -7,7 +7,7 @@
  * (GitHub issue #3949), driven through the patient's eDoc report exactly as an
  * operator uses it: open the Add Link panel, type a URL, click Add.
  *
- * The defect: AddEditHtml2Action prepended "http://" to any URL that did not
+ * The defect: AddEditHtmlController prepended "http://" to any URL that did not
  * contain "http://" -- so every https:// link was stored as
  * "http://https://..." and never opened -- and concatenated the raw value into
  * an inline window.location='...' script with no scheme allowlist and no quote

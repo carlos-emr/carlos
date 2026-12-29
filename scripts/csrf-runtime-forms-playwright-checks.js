@@ -340,7 +340,7 @@ async function workflow(s) {
     h.assert(token, 'the dx update form has no CSRF token (the numeric control names broke injection)');
     // A code with exactly one row, so re-submitting its own description changes nothing.
     // Description inputs are named desc_<code>: a bare numeric name broke CSRFGuard's
-    // form.elements lookup (BillingDiagUpdate2Action still accepts the bare name).
+    // form.elements lookup (BillingDiagUpdateController still accepts the bare name).
     const codes = await page.locator('#diagcode input[type="text"][name^="desc_"]')
       .evaluateAll(inputs => inputs.map(i => i.name.slice('desc_'.length)));
     let code = '';

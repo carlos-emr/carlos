@@ -653,7 +653,7 @@ document.location.reload();
 
 // Listen for refresh requests from billing pages opened in tabs.
 // popupTab() (Oscar.js) sets opener=null for security, so opener.refresh() fails.
-// Producers: BillingONSave2Action, BillingDeleteWithoutNo2Action (ON, BC).
+// Producers: BillingOnSaveController, BillingDeleteWithoutNoController (ON, BC).
 // Channel name 'carlos_schedule_refresh' must match across all producers.
 try {
     var scheduleRefreshChannel = new BroadcastChannel('carlos_schedule_refresh');

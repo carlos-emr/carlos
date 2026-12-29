@@ -9,7 +9,7 @@
 <%--
     billingDeleteWithoutNo.jsp (view) - BC billing removal result page.
     Displays success/failure and closes the popup via BroadcastChannel refresh.
-    Rendered by BillingDeleteWithoutNo2Action (BC).
+    Rendered by BillingDeleteWithoutNoController (BC).
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>

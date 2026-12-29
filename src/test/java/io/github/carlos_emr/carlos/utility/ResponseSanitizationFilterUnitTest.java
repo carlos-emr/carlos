@@ -320,7 +320,7 @@ class ResponseSanitizationFilterUnitTest {
             String body = "HTTP Status 500 - Internal Server Error\n\n"
                     + "java.lang.NullPointerException\n"
                     + "\tat io.github.carlos_emr.carlos.tickler.TicklerManager.getTicklers(TicklerManager.java:123)\n"
-                    + "\tat io.github.carlos_emr.carlos.tickler.pageUtil.AddTickler2Action.execute(AddTickler2Action.java:45)\n"
+                    + "\tat io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController.execute(AddTicklerController.java:45)\n"
                     + "Caused by: java.lang.IllegalStateException: something bad\n"
                     + "\t... 42 more\n";
             assertThat(ResponseSanitizationFilter.containsStackTrace(body)).isTrue();

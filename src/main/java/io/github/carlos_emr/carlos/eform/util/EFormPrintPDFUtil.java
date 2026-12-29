@@ -156,7 +156,7 @@ public final class EFormPrintPDFUtil {
      * one. Legacy and imported records can carry a blank or non-numeric year, month or day, which
      * {@link Demographic#getBirthDay()} reports as a {@code NumberFormatException}. A record saved
      * without a date of birth holds the placeholders {@code 0000}, {@code 00} and {@code 00}
-     * ({@code DemographicEdit2Action}), which that method would instead roll into a real date in the
+     * ({@code DemographicEditController}), which that method would instead roll into a real date in the
      * year before year 1, as it would roll a 31st of a 30-day month into the 1st of the next: the
      * chart would plot every measurement at an age the patient never had. So the year, month and day
      * are checked as written, before the calendar sees them.

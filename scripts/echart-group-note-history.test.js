@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {assertSharedHistoryText, assertDeniedHistory, assertNoGroupIssueQueryFailure,
   groupIssueLogWindow, verifyGroupIssueQueryLog} = require('./echart-group-note-history-playwright-checks');
-const queryFailure = `2026-11-04 00:35:00,000 ERROR web.CaseManagementView2Action (CaseManagementView2Action.java:1035) - private clinical text
+const queryFailure = `2026-11-04 00:35:00,000 ERROR web.CaseManagementViewController (CaseManagementViewController.java:1035) - private clinical text
 java.lang.IllegalArgumentException: org.hibernate.query.PathException: Plural path 'io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue(cmi).notes' refers to a collection
     at io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAOImpl.getIssuesByNote(CaseManagementIssueDAOImpl.java:80)`;
 const texts = {shared: 'SHARED assessment', privateText: 'PRIVATE assessment', future: 'FUTURE assessment', cumulative: 'CUMULATIVE assessment'};

@@ -107,7 +107,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private Long caseIssueId;
     private CaseManagementNote original;
     private CaseManagementEntryFormBean form;
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManagerImpl target;
@@ -233,7 +233,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         readGrants.put("read stored doctor notes", allowed);
         access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(readGrants);
 
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
         action.request = request;
@@ -772,7 +772,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(storedLockRows(lock.getId())).isEmpty();
     }
 
-    private CaseManagementEntry2Action sendSameFormAgain() {
+    private CaseManagementEntryController sendSameFormAgain() {
         MockHttpServletRequest next = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         next.setSession(request.getSession());
         request.getParameterMap().forEach(next::setParameter);
@@ -1801,7 +1801,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         next.setParameter("ajax", "true");
         next.setParameter(ChartProgramContext.PARAMETER, token);
         assertThat(ChartProgramContext.formKey(next, "1")).isEqualTo(key);
-        CaseManagementEntry2Action editor = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        CaseManagementEntryController editor = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         editor.request = next;
         MockHttpServletResponse nextResponse = new MockHttpServletResponse();
         editor.response = nextResponse;
@@ -1834,7 +1834,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 stateWithB.set(snapshot());
                 return null;
             }
-            try (var views = mockConstruction(CaseManagementView2Action.class)) {
+            try (var views = mockConstruction(CaseManagementViewController.class)) {
                 assertThat(editor.edit()).isEqualTo("issueList_ajax");
             }
             opened.set((CaseManagementEntryFormBean) next.getSession().getAttribute(key));

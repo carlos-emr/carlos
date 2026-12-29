@@ -460,7 +460,7 @@ public class SpireHandler implements MessageHandler {
         try {
             Segment obxSeg = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
             String subIdent = Terser.get(obxSeg, 3, 0, 1, 2);
-            if (subIdent != null) { //HACK: for gdml labs generated with SubmitLabByForm2Action
+            if (subIdent != null) { //HACK: for gdml labs generated with SubmitLabByFormController
                 return getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getIdentifier().getValue()) + "&" + subIdent;
             }
             return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getIdentifier().getValue()));

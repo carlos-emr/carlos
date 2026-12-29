@@ -359,7 +359,7 @@ public final class CdsExportNativeCareMapper {
 
     /**
      * A measurementsDeleted row is either a clinician's deletion of an erroneous entry
-     * (EctDeleteData2Action) or an HL7 result version superseded by a newer report
+     * (EctDeleteDataController) or an HL7 result version superseded by a newer report
      * (Hl7textResultsData). Neither is a current clinical fact, and the legacy exporter, which
      * read MeasurementDao.findByDemographicId, never exported them; a receiving EMR must not see
      * an erroneous value beside the current ones. As with superseded prevention versions

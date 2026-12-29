@@ -280,7 +280,7 @@ class OlisWebActionsUnitTest {
         request.setMethod("GET");
         request.setParameter("demographicNo", "1001");
 
-        ViewOlisSearch2Action action = new ViewOlisSearch2Action(
+        ViewOlisSearchController action = new ViewOlisSearchController(
                 securityInfoManager, featureAvailability, configDao, demographicDao, nomenclature, framePolicyResolver);
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getHeader("Content-Security-Policy"))
@@ -303,7 +303,7 @@ class OlisWebActionsUnitTest {
         when(nomenclature.searchResultCodes("", 200)).thenReturn(Collections.nCopies(codes, resultCode("90001-1", "FAKE")));
         request.setMethod("GET");
 
-        new ViewOlisSearch2Action(securityInfoManager, featureAvailability, configDao, demographicDao, nomenclature,
+        new ViewOlisSearchController(securityInfoManager, featureAvailability, configDao, demographicDao, nomenclature,
                 mock(PcoiFramePolicyResolver.class)).execute();
 
         assertThat(request.getAttribute("olisRequestCodesShortened")).isEqualTo(codes == 200);
@@ -368,7 +368,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("query", query);
         response = new MockHttpServletResponse();
         PageRequests.response(response);
-        assertThat(new SearchOlisCodes2Action(securityInfoManager, featureAvailability, configDao, nomenclature).execute())
+        assertThat(new SearchOlisCodesController(securityInfoManager, featureAvailability, configDao, nomenclature).execute())
                 .isEqualTo(PageSupport.NONE);
         return new ObjectMapper().readTree(response.getContentAsString());
     }
@@ -396,7 +396,7 @@ class OlisWebActionsUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(false);
         request.setMethod("GET");
 
-        ViewOlisSearch2Action action = new ViewOlisSearch2Action(
+        ViewOlisSearchController action = new ViewOlisSearchController(
                 securityInfoManager, featureAvailability, configDao, demographicDao,
                 mock(OlisNomenclatureLoaderService.class), mock(PcoiFramePolicyResolver.class));
 
@@ -411,7 +411,7 @@ class OlisWebActionsUnitTest {
         when(featureAvailability.isAvailable()).thenReturn(false);
         request.setMethod("GET");
 
-        ResumeOlisSearch2Action resume = new ResumeOlisSearch2Action(
+        ResumeOlisSearchController resume = new ResumeOlisSearchController(
                 securityInfoManager, featureAvailability, configDao);
         assertThat(resume.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -452,7 +452,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("transport", "FHIR_R4");
         request.setParameter("startDate", "2026-01-01");
 
-        ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
+        ExecuteOlisQueryController action = new ExecuteOlisQueryController(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), consentCoordinator, codeLists(), ingestion, patientResolver());
 
@@ -469,7 +469,7 @@ class OlisWebActionsUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("GET");
 
-        ViewOlisSearch2Action action = new ViewOlisSearch2Action(
+        ViewOlisSearchController action = new ViewOlisSearchController(
                 securityInfoManager, asReleased(), configDao, demographicDao,
                 mock(OlisNomenclatureLoaderService.class), mock(PcoiFramePolicyResolver.class));
 
@@ -662,7 +662,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("pollTargetLicenseNumber", "");
         request.setParameter("pollTargetEnabled", "true");
 
-        SaveOlisSettings2Action action = new SaveOlisSettings2Action(
+        SaveOlisSettingsController action = new SaveOlisSettingsController(
                 securityInfoManager, asReleased(), vaultService, pollStateDao, mock(ProviderDao.class), FIXED_CLOCK);
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
@@ -694,7 +694,7 @@ class OlisWebActionsUnitTest {
         when(orchestrator.runManualPoll(loggedInInfo)).thenReturn(run);
         request.setMethod("POST");
 
-        new TriggerOlisPoll2Action(securityInfoManager, featureAvailability, orchestrator).execute();
+        new TriggerOlisPollController(securityInfoManager, featureAvailability, orchestrator).execute();
 
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=" + outcome);
@@ -706,7 +706,7 @@ class OlisWebActionsUnitTest {
         OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
         request.setMethod("POST");
 
-        TriggerOlisPoll2Action action = new TriggerOlisPoll2Action(securityInfoManager, asReleased(), orchestrator);
+        TriggerOlisPollController action = new TriggerOlisPollController(securityInfoManager, asReleased(), orchestrator);
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
@@ -726,7 +726,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("loaded", "3520");
         request.setParameter("skipped", "<b>FAKE</b>");
 
-        ViewOlisSettings2Action action = new ViewOlisSettings2Action(
+        ViewOlisSettingsController action = new ViewOlisSettingsController(
                 securityInfoManager, asReleased(), mock(OlisCredentialVaultService.class), pollStateDao,
                 pollRunDao, alertEventDao, mock(OlisRequestNomenclatureDao.class),
                 mock(OlisResultNomenclatureDao.class), mock(ProviderDao.class));
@@ -748,7 +748,7 @@ class OlisWebActionsUnitTest {
                 licensed("105", null, "")));
         request.setMethod("GET");
 
-        new ViewOlisSettings2Action(securityInfoManager, asReleased(), mock(OlisCredentialVaultService.class),
+        new ViewOlisSettingsController(securityInfoManager, asReleased(), mock(OlisCredentialVaultService.class),
                 mock(OlisProviderPollStateDao.class), mock(OlisPollRunDao.class), mock(OlisAlertEventDao.class),
                 mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class), providers).execute();
 
@@ -787,8 +787,8 @@ class OlisWebActionsUnitTest {
                 securityInfoManager, FIXED_CLOCK);
     }
 
-    private ExecuteOlisQuery2Action queryAction(OlisFeatureAvailability availability, OlisQueryGateway gateway) {
-        return new ExecuteOlisQuery2Action(
+    private ExecuteOlisQueryController queryAction(OlisFeatureAvailability availability, OlisQueryGateway gateway) {
+        return new ExecuteOlisQueryController(
                 securityInfoManager, availability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists(), ingestion, patientResolver());
     }
@@ -823,7 +823,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("transport", "FHIR_R4");
         request.setParameter("startDate", "2026-01-01");
 
-        ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
+        ExecuteOlisQueryController action = new ExecuteOlisQueryController(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class),
                 codeLists(), ingestion, patientResolver());
@@ -1197,7 +1197,7 @@ class OlisWebActionsUnitTest {
         request.setMethod("GET");
         request.setParameter("labNo", "501");
 
-        PrintOlisReport2Action action = new PrintOlisReport2Action(
+        PrintOlisReportController action = new PrintOlisReportController(
                 securityInfoManager, featureAvailability, configDao, msgDao, routingDao,
                 new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
                 new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
@@ -1238,7 +1238,7 @@ class OlisWebActionsUnitTest {
 
         request.setMethod("GET");
 
-        ViewOlisSettings2Action action = new ViewOlisSettings2Action(
+        ViewOlisSettingsController action = new ViewOlisSettingsController(
                 securityInfoManager, featureAvailability, vaultService, pollStateDao,
                 pollRunDao, alertEventDao, reqDao, resDao, mock(ProviderDao.class));
 
@@ -1272,7 +1272,7 @@ class OlisWebActionsUnitTest {
         when(demographicDao.getDemographicById(102)).thenReturn(d2);
         when(demographicDao.searchDemographic("ALPHA")).thenReturn(List.of(d1, d2));
 
-        ViewOlisConsentReport2Action action = new ViewOlisConsentReport2Action(
+        ViewOlisConsentReportController action = new ViewOlisConsentReportController(
                 securityInfoManager, featureAvailability, dao, demographicDao);
 
         request.setMethod("GET");
@@ -1305,7 +1305,7 @@ class OlisWebActionsUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
 
-        // ImportOlisResult2Action
+        // ImportOlisResultController
         OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
         when(ingestion.importIntoChart(any(), eq(1001), eq(1001), eq("999998")))
                 .thenReturn(new OlisIngestionResult(
@@ -1317,14 +1317,14 @@ class OlisWebActionsUnitTest {
         request.setParameter("demographicNo", "1001");
         request.setParameter("resultHandle",
                 storeSearchResult(reportOf("FAKE-PGN-IMP", "9999999901", "FAKE-IMP", "19840514", "F")));
-        ImportOlisResult2Action importAction = new ImportOlisResult2Action(
+        ImportOlisResultController importAction = new ImportOlisResultController(
                 securityInfoManager, featureAvailability, configDao, ingestion,
                 mock(OlisConsentOverrideCoordinator.class), demographicDao, patientResolver());
         assertThat(importAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("777");
 
-        // RecordOlisViewletAttempt2Action & RecordOlisViewletOutcome2Action
+        // RecordOlisViewletAttemptController & RecordOlisViewletOutcomeController
         OlisAuditLogService auditLogService = mock(OlisAuditLogService.class);
         request = new MockHttpServletRequest("POST", "/carlos/olis/viewletAttempt");
         request.getSession(true).setAttribute(loggedInInfo.LOGGED_IN_INFO_KEY, loggedInInfo);
@@ -1332,7 +1332,7 @@ class OlisWebActionsUnitTest {
         response = new MockHttpServletResponse();
         PageRequests.request(request);
         PageRequests.response(response);
-        RecordOlisViewletAttempt2Action attemptAction = new RecordOlisViewletAttempt2Action(
+        RecordOlisViewletAttemptController attemptAction = new RecordOlisViewletAttemptController(
                 securityInfoManager, featureAvailability, configDao, auditLogService);
         assertThat(attemptAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1355,12 +1355,12 @@ class OlisWebActionsUnitTest {
         response = new MockHttpServletResponse();
         PageRequests.request(request);
         PageRequests.response(response);
-        RecordOlisViewletOutcome2Action outcomeAction = new RecordOlisViewletOutcome2Action(
+        RecordOlisViewletOutcomeController outcomeAction = new RecordOlisViewletOutcomeController(
                 securityInfoManager, featureAvailability, configDao, coordinator, auditLogService, FIXED_CLOCK);
         assertThat(outcomeAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("\"overrideGranted\":true");
 
-        // TriggerOlisPoll2Action PRG redirect
+        // TriggerOlisPollController PRG redirect
         when(featureAvailability.isHl7TransportOffered()).thenReturn(true);
         OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
         OlisPollRun finished = new OlisPollRun();
@@ -1372,14 +1372,14 @@ class OlisWebActionsUnitTest {
         response = new MockHttpServletResponse();
         PageRequests.request(request);
         PageRequests.response(response);
-        TriggerOlisPoll2Action pollAction = new TriggerOlisPoll2Action(
+        TriggerOlisPollController pollAction = new TriggerOlisPollController(
                 securityInfoManager, featureAvailability, orchestrator);
         assertThat(pollAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=POLLED");
         verify(orchestrator).runManualPoll(loggedInInfo);
 
-        // ViewOlisTransactionLog2Action
+        // ViewOlisTransactionLogController
         OlisTransactionLogDao txDao = mock(OlisTransactionLogDao.class);
         when(txDao.findRecent(anyInt())).thenReturn(List.of());
         request = new MockHttpServletRequest("GET", "/carlos/admin/olis/transactionLog");
@@ -1387,7 +1387,7 @@ class OlisWebActionsUnitTest {
         response = new MockHttpServletResponse();
         PageRequests.request(request);
         PageRequests.response(response);
-        ViewOlisTransactionLog2Action txAction = new ViewOlisTransactionLog2Action(
+        ViewOlisTransactionLogController txAction = new ViewOlisTransactionLogController(
                 securityInfoManager, featureAvailability, txDao);
         assertThat(txAction.execute()).isEqualTo(PageSupport.SUCCESS);
         audit.verify(() -> LogAction.addLog(
@@ -1421,7 +1421,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("resultHandle",
                 storeSearchResult(reportOf("FAKE-PGN-FRG", "9999999901", "FAKE-FORGE", "19840514", "F")));
         request.setParameter("overrideApplied", "true");
-        ImportOlisResult2Action importAction = new ImportOlisResult2Action(
+        ImportOlisResultController importAction = new ImportOlisResultController(
                 securityInfoManager, featureAvailability, configDao, ingestion,
                 coordinator, demographicDao, patientResolver());
 
@@ -1432,11 +1432,11 @@ class OlisWebActionsUnitTest {
         audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, "1001",
                 "import: no verified consent override"));
 
-        // PrintOlisReport2Action must also reject forged override flags with 403
+        // PrintOlisReportController must also reject forged override flags with 403
         response = new MockHttpServletResponse();
         PageRequests.response(response);
         request.removeParameter("resultHandle");
-        PrintOlisReport2Action printAction = new PrintOlisReport2Action(
+        PrintOlisReportController printAction = new PrintOlisReportController(
                 securityInfoManager, featureAvailability, configDao,
                 mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
                 new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
@@ -1446,7 +1446,7 @@ class OlisWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(403);
         audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, "1001", "print"));
 
-        // Once server records verified override, PrintOlisReport2Action succeeds
+        // Once server records verified override, PrintOlisReportController succeeds
         when(coordinator.hasVerifiedActiveOverride(
                 eq("999998"), eq(1001), eq(OlisTransactionLog.Transport.HL7_SOAP))).thenReturn(true);
         response = new MockHttpServletResponse();
@@ -1500,7 +1500,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("profile", "Z01");
         request.setParameter("startDate", "2026-12-01");
 
-        ExecuteOlisQuery2Action queryAction = new ExecuteOlisQuery2Action(
+        ExecuteOlisQueryController queryAction = new ExecuteOlisQueryController(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), coordinator, codeLists(), ingestion, patientResolver());
 
@@ -1536,7 +1536,7 @@ class OlisWebActionsUnitTest {
         PageRequests.request(importReq);
         PageRequests.response(importResp);
 
-        ImportOlisResult2Action importAction = new ImportOlisResult2Action(
+        ImportOlisResultController importAction = new ImportOlisResultController(
                 securityInfoManager, featureAvailability, configDao, ingestion,
                 coordinator, demographicDao, patientResolver());
         assertThat(importAction.execute()).isEqualTo(PageSupport.NONE);
@@ -1635,7 +1635,7 @@ class OlisWebActionsUnitTest {
         request.setMethod("POST");
         request.setParameter("demographicNo", "1001");
         request.setParameter("resultHandle", handle);
-        ImportOlisResult2Action action = importAction(ingestion, mock(OlisConsentOverrideCoordinator.class));
+        ImportOlisResultController action = importAction(ingestion, mock(OlisConsentOverrideCoordinator.class));
 
         assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
 
@@ -1854,9 +1854,9 @@ class OlisWebActionsUnitTest {
         return new OlisPatientResolver(mock(LabRoutingLookupDao.class), demographicDao, new DemographicMergeResolver(mergedDao));
     }
 
-    private ImportOlisResult2Action importAction(
+    private ImportOlisResultController importAction(
             OlisInboxIngestionService ingestion, OlisConsentOverrideCoordinator coordinator) {
-        return new ImportOlisResult2Action(securityInfoManager, featureAvailability, configDao, ingestion,
+        return new ImportOlisResultController(securityInfoManager, featureAvailability, configDao, ingestion,
                 coordinator, demographicDao, patientResolver());
     }
 
@@ -1920,8 +1920,8 @@ class OlisWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(status);
     }
 
-    private PrintOlisReport2Action printAction() {
-        return new PrintOlisReport2Action(
+    private PrintOlisReportController printAction() {
+        return new PrintOlisReportController(
                 securityInfoManager, featureAvailability, configDao,
                 mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
                 new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
@@ -1943,7 +1943,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("labNo", "701");
         request.setParameter("demographicNo", "1001");
 
-        PrintOlisReport2Action action = new PrintOlisReport2Action(
+        PrintOlisReportController action = new PrintOlisReportController(
                 securityInfoManager, featureAvailability, configDao, msgDao, routingDao,
                 new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
                 new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
@@ -1987,7 +1987,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("hin", "8888888888");
         request.setParameter("transport", "FHIR_R4");
 
-        ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
+        ExecuteOlisQueryController action = new ExecuteOlisQueryController(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), mock(OlisConsentOverrideCoordinator.class), codeLists(), ingestion, patientResolver());
 
@@ -2088,7 +2088,7 @@ class OlisWebActionsUnitTest {
             OlisNomenclatureLoaderService nomenclatureService = mock(OlisNomenclatureLoaderService.class);
             when(nomenclatureService.importRequestNomenclature(any(), any(), any())).thenReturn(
                     new OlisNomenclatureImportResult("REQUEST", "FAKE-v2026", "FAKE-SHA", 3523, 3520, 3));
-            UploadOlisNomenclature2Action action = new UploadOlisNomenclature2Action(
+            UploadOlisNomenclatureController action = new UploadOlisNomenclatureController(
                     securityInfoManager, featureAvailability, nomenclatureService);
             action.withUploadedFiles(List.of(uploaded));
 
@@ -2119,14 +2119,14 @@ class OlisWebActionsUnitTest {
         request.setParameter("nomenclatureVersion", "FAKE-v2026");
         request.setParameter("nomenclatureContent", "FAKE prose");
 
-        new UploadOlisNomenclature2Action(securityInfoManager, featureAvailability, nomenclatureService).execute();
+        new UploadOlisNomenclatureController(securityInfoManager, featureAvailability, nomenclatureService).execute();
 
         MockHttpServletRequest settings = new MockHttpServletRequest("GET", "/carlos/admin/olis/settings");
         settings.setSession(request.getSession());
         settings.setParameter("outcome", response.getHeader("Location").split("outcome=")[1]);
         PageRequests.request(settings);
         PageRequests.response(new MockHttpServletResponse());
-        new ViewOlisSettings2Action(securityInfoManager, featureAvailability,
+        new ViewOlisSettingsController(securityInfoManager, featureAvailability,
                 mock(OlisCredentialVaultService.class), mock(OlisProviderPollStateDao.class),
                 mock(OlisPollRunDao.class), mock(OlisAlertEventDao.class),
                 mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class),
@@ -2197,7 +2197,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("reason", "FAKE clinical review");
         request.setParameter("transactionLogId", "55");
 
-        SubmitOlisConsentContext2Action contextAction = new SubmitOlisConsentContext2Action(
+        SubmitOlisConsentContextController contextAction = new SubmitOlisConsentContextController(
                 securityInfoManager, featureAvailability, configDao, demographicDao,
                 grantService, launchResolver, endpointResolver, userContextLoader, coordinator, FIXED_CLOCK);
 
@@ -2223,7 +2223,7 @@ class OlisWebActionsUnitTest {
         PageRequests.response(outcomeResp);
 
         OlisAuditLogService auditLogService = mock(OlisAuditLogService.class);
-        RecordOlisViewletOutcome2Action outcomeAction = new RecordOlisViewletOutcome2Action(
+        RecordOlisViewletOutcomeController outcomeAction = new RecordOlisViewletOutcomeController(
                 securityInfoManager, featureAvailability, configDao, coordinator, auditLogService, FIXED_CLOCK);
 
         assertThat(outcomeAction.execute()).isEqualTo(PageSupport.NONE);
@@ -2275,7 +2275,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("reason", "FAKE SDM consent");
         request.setParameter("transactionLogId", "77");
 
-        RecordOlisConsentDecision2Action action = new RecordOlisConsentDecision2Action(
+        RecordOlisConsentDecisionController action = new RecordOlisConsentDecisionController(
                 securityInfoManager, featureAvailability, configDao, coordinator, mock(DemographicDao.class),
                 mock(OlisQueryGateway.class));
 
@@ -2304,7 +2304,7 @@ class OlisWebActionsUnitTest {
     void shouldDeclarePcoiFramePolicyResolverAsPrimarySingleBean_withoutDuplicateXmlRegistration() throws Exception {
         assertThat(PcoiFramePolicyResolver.class.isAnnotationPresent(Primary.class)).isTrue();
 
-        Constructor<?>[] constructors = ViewOlisSearch2Action.class.getConstructors();
+        Constructor<?>[] constructors = ViewOlisSearchController.class.getConstructors();
         assertThat(constructors).hasSize(1);
         boolean foundQualifiedFrameResolver = false;
         for (Parameter param : constructors[0].getParameters()) {
@@ -2348,7 +2348,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("pollTargetProviderNo", " 999998 ");
         request.setParameter("pollTargetEnabled", "1");
 
-        new SaveOlisSettings2Action(
+        new SaveOlisSettingsController(
                 securityInfoManager, featureAvailability, vault, targets, providers, FIXED_CLOCK).execute();
 
         var saved = ArgumentCaptor.forClass(OlisConfigUpdateRequest.class);
@@ -2376,7 +2376,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("pollTargetLicenseType", "MDL");
         request.setParameter("pollTargetLicenseNumber", "FAKE-2");
 
-        new SaveOlisSettings2Action(
+        new SaveOlisSettingsController(
                 securityInfoManager, asReleased(), vault, targets, mock(ProviderDao.class), FIXED_CLOCK).execute();
 
         verify(vault).saveConfig(eq(loggedInInfo), any());

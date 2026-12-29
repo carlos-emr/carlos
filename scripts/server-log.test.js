@@ -21,7 +21,7 @@ const BEFORE_FIX = [
   `2026-10-08 11:00:01,140 ERROR hibernate.AssertionFailure (AssertionFailure.java:23) - HHH000099: an assertion failure occurred (this may indicate a bug in Hibernate, but is more likely due to unsafe use of the session): org.hibernate.AssertionFailure: Entry for instance of 'io.github.carlos_emr.carlos.commn.model.Hl7TextInfo' has a null identifier`,
   `org.hibernate.AssertionFailure: Entry for instance of 'io.github.carlos_emr.carlos.commn.model.Hl7TextInfo' has a null identifier`,
   `\tat io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.clean(MessageUploader.java:644)`,
-  `2026-10-08 11:00:01,150 ERROR lab.InsideLabUpload2Action (InsideLabUpload2Action.java:205) - Error occurred while processing uploaded lab file`,
+  `2026-10-08 11:00:01,150 ERROR lab.InsideLabUploadController (InsideLabUploadController.java:205) - Error occurred while processing uploaded lab file`,
   '',
 ].join('\n');
 

@@ -24,13 +24,13 @@ package io.github.carlos_emr.carlos.eform;
 import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
-import io.github.carlos_emr.carlos.eform.actions.AddEForm2Action;
-import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
-import io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action;
-import io.github.carlos_emr.carlos.eform.actions.PrintPDF2Action;
-import io.github.carlos_emr.carlos.eform.actions.RtlPreventions2Action;
-import io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action;
-import io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControl2Action;
+import io.github.carlos_emr.carlos.eform.actions.AddEFormController;
+import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
+import io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController;
+import io.github.carlos_emr.carlos.eform.actions.PrintPDFController;
+import io.github.carlos_emr.carlos.eform.actions.RtlPreventionsController;
+import io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController;
+import io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControlController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -146,7 +146,7 @@ class EFormJspMigrationRegressionTest {
         PageRoutes.Route addEForm = PageRoutes.of("/eform/addEForm");
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
 
-        assertThat(addEForm.controllerType()).isEqualTo(AddEForm2Action.class);
+        assertThat(addEForm.controllerType()).isEqualTo(AddEFormController.class);
         for (String outcome : List.of("close", "download", "error")) {
             assertThat(addEForm.page(outcome)).as(outcome).isEqualTo("/WEB-INF/jsp/eform/efmshowform_data.jsp");
         }
@@ -288,7 +288,7 @@ class EFormJspMigrationRegressionTest {
     @Test
     @DisplayName("displayImage should keep both its extensionless and its legacy .do address")
     void shouldKeepDisplayImageCompatibilityRoute_forStoredForms() {
-        assertAlias("/eform/displayImage.do", "/eform/displayImage", DisplayImage2Action.class);
+        assertAlias("/eform/displayImage.do", "/eform/displayImage", DisplayImageController.class);
     }
 
     @Test
@@ -296,8 +296,8 @@ class EFormJspMigrationRegressionTest {
     void shouldKeepRourkeEFormCompatibilityRoutes_forInstalledForms() {
         // rbr2014.js posts its growth graphs to efmPrintPDF.do and, after Sign & Save, opens the
         // next well-baby form at efmOpenEformByName.do.
-        assertAlias("/eform/efmPrintPDF.do", "/eform/efmPrintPDF", PrintPDF2Action.class);
-        assertAlias("/eform/efmOpenEformByName.do", "/eform/efmOpenEformByName", OpenEFormByName2Action.class);
+        assertAlias("/eform/efmPrintPDF.do", "/eform/efmPrintPDF", PrintPDFController.class);
+        assertAlias("/eform/efmOpenEformByName.do", "/eform/efmOpenEformByName", OpenEFormByNameController.class);
     }
 
     @Test
@@ -308,14 +308,14 @@ class EFormJspMigrationRegressionTest {
         // The stored form_html hardcodes the .do spelling; the alias must exist as long as it does.
         // The relative URL form appears only in the stored form_html, not in the file's SQL comment.
         assertThat(letterMigration).contains("../eform/rtlPreventions.do");
-        assertAlias("/eform/rtlPreventions.do", "/eform/rtlPreventions", RtlPreventions2Action.class);
+        assertAlias("/eform/rtlPreventions.do", "/eform/rtlPreventions", RtlPreventionsController.class);
     }
 
     @Test
     @DisplayName("the legacy Rich Text Letter template .jsp address should reach the page, no other .jsp should")
     void shouldKeepLegacyRichTextLetterTemplateCompatibilityRoute_forInstalledLetters(@TempDir Path directory)
             throws Exception {
-        assertAlias("/eform/efmformrtl_templates.jsp", "/eform/efmformrtl_templates", ViewEFormPage2Action.class);
+        assertAlias("/eform/efmformrtl_templates.jsp", "/eform/efmformrtl_templates", ViewEFormPageController.class);
         try (ShippedServlets servlets = ShippedServlets.start(directory)) {
             assertThat(servlets.answering("/eform/efmformrtl_templates.jsp")).isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/eform/efmformrtl_templates")).isEqualTo(PageDispatcherServlet.NAME);
@@ -340,7 +340,7 @@ class EFormJspMigrationRegressionTest {
             assertThat(servlets.answering("/library/eforms/other.jsp")).isEqualTo(ShippedServlets.JSPS);
         }
         assertAlias("/library/eforms/signatureControl.jsp", "/library/eforms/signatureControl",
-                ViewSignatureControl2Action.class);
+                ViewSignatureControlController.class);
     }
 
     @Test

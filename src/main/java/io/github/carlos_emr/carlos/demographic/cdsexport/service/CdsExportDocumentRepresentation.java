@@ -42,9 +42,9 @@ import java.util.Map;
  * (a NULL link status is a live legacy link). The legacy exporter exported active documents
  * only.
  *
- * <p>An Add HTML or Add Link document ({@code AddEditHtml2Action}) has status {@code H}, a
+ * <p>An Add HTML or Add Link document ({@code AddEditHtmlController}) has status {@code H}, a
  * file name such as {@code 20260305101500html} that names no file, and its content in
- * {@code document.docxml}. {@code ManageDocument2Action.display} renders a non-blank
+ * {@code document.docxml}. {@code ManageDocumentController.display} renders a non-blank
  * {@code docxml} as HTML instead of any file, so a document whose {@code docxml} is not empty
  * is represented by that stored HTML and its file is never read. The one exception is an imported
  * eConsult ({@link Document#isEconsultImportMarker}): its {@code docxml} is only the digest of the
@@ -52,7 +52,7 @@ import java.util.Map;
  *
  * <p>Apart from {@code D}, the chart does not read a document's status: its list shows every
  * document whose status is not {@code D} ({@code DocumentDao.findDocuments}) and
- * {@code ManageDocument2Action.display} never looks at it. The REST document API stores any
+ * {@code ManageDocumentController.display} never looks at it. The REST document API stores any
  * status its caller sends ({@code DocumentConverter.getAsDomainObject}, which
  * {@code DocumentManagerImpl.saveDocument} also writes into the link), so a status other than
  * {@code A}, {@code H} or {@code D} is a document the chart shows like any other. Such a

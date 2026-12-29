@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  *
  * <p>schedulecreatedate.jsp loads the copy when it builds a provider's calendar and then draws every
  * month from it, keyed {@code yyyy-MM-dd}. A date with no entry shows the provider's rule schedule.
- * The schedule date popup ({@link ScheduleDateSave2Action}) updates the one day it changed.</p>
+ * The schedule date popup ({@link ScheduleDateSaveController}) updates the one day it changed.</p>
  *
  * <p>The copy and the rule schedule beside it are session-wide, so opening another provider's
  * calendar in a second tab replaces both. The copy therefore records whose overrides it holds, and

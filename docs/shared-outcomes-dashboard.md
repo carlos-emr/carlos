@@ -7,14 +7,14 @@ page address) and the defects that repairing it exposed.
 
 ## Flow
 
-1. `GET /web/dashboard/display/sharedOutcomesDashboard` (`ViewSharedOutcomesDashboard2Action`,
+1. `GET /web/dashboard/display/sharedOutcomesDashboard` (`ViewSharedOutcomesDashboardController`,
    `_dashboardDisplay` read, GET/HEAD only) renders the launcher page. It opens the dashboard
    (`DashboardManager.getSharedOutcomesDashboardLaunchURL`: an encrypted provider/clinic payload)
    in a popup and sends `CONNECT` to it every 500 ms until the dashboard answers `CONNECTED`.
 2. The dashboard asks for a refresh with `window.opener.postMessage({outcomes: {interaction:
    "submitQuery", request: {username, queryList: [...]}, onSuccess}}, ...)`.
 3. The launcher posts `data=<base64 of {"username","queryList"}>` to
-   **`POST /web/dashboard/OutcomesDashboard`** (`OutcomesDashboard2Action`).
+   **`POST /web/dashboard/OutcomesDashboard`** (`OutcomesDashboardController`).
 4. The action resolves each shared metric-set name to an indicator template, computes the provider's
    indicator panel and publishes one metric set per match to `shared_outcomes_dashboard_send_url`
    (`OutcomesDashboardUtils.sendProviderIndicatorData`, form fields `version=1.1` and `data`).
@@ -76,7 +76,7 @@ The launcher accepts `message` events from its dashboard popup at the configured
 
 ## Verification
 
-* Unit: `OutcomesDashboard2ActionUnitTest`, `OutcomesDashboardUtilsUnitTest` (loopback HTTPS
+* Unit: `OutcomesDashboardControllerUnitTest`, `OutcomesDashboardUtilsUnitTest` (loopback HTTPS
   destination), `CrossOriginOpenerPolicyFilterUnitTest`, `MutatorActionGetRejectionContractUnitTest`.
 * Browser (manual, extended tier, disposable install with the synthetic properties documented in the
   script): `node scripts/shared-outcomes-launch-playwright-checks.js` (`npm run
@@ -92,8 +92,8 @@ The launcher accepts `message` events from its dashboard popup at the configured
 
 `/web/dashboard/OutcomesDashboard`: **kept; the caller was repaired** (`/OutcomesDashboard` was never
 mapped and stays absent, with no compatibility alias). Retained dependencies:
-`OutcomesDashboard2Action`, `OutcomesDashboardUtils`, `integration/dashboard/model/*`,
-`sharedOutcomesDashboard.jsp` and `ViewSharedOutcomesDashboard2Action`. Not changed: which provider's
+`OutcomesDashboardController`, `OutcomesDashboardUtils`, `integration/dashboard/model/*`,
+`sharedOutcomesDashboard.jsp` and `ViewSharedOutcomesDashboardController`. Not changed: which provider's
 indicators a request may name (the request's `username` is taken as sent, as before) and which
 templates are searched (the whole library, not only those flagged shared); both are noted for
 follow-up rather than altered inside a routing repair.

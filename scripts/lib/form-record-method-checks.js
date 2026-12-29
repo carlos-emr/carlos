@@ -90,7 +90,7 @@ async function requestFormRefusal(context, baseUrl, parameters, { method, status
 
 /**
  * One native save adds its exact form row, preserving all older rows. Only Save & Exit records
- * readings (`FrmForm2Action` writes measurements for `submit=exit` alone), so an Update passes no
+ * readings (`FrmFormController` writes measurements for `submit=exit` alone), so an Update passes no
  * `measurementId` and must leave every measurement unchanged; Save & Exit adds exactly that one.
  */
 function assertFormSaveDelta(before, after, { formId, measurementId = null }) {
@@ -239,7 +239,7 @@ async function checkFormRecordMethods(s, { fixture }) {
     h.assert(sql.value(`SELECT COUNT(*) FROM formVTForm WHERE ID=${openId} AND demographic_no=${open}
       AND provider_no=${q(login.providerNo)} AND ExerValue='150' AND ExerComments=${q(text)}`) === '1',
     'Native form-only save did not persist its exact form');
-    // Update saves the form alone; FrmForm2Action records readings only on Save & Exit.
+    // Update saves the form alone; FrmFormController records readings only on Save & Exit.
     h.assert(sql.value(`SELECT COUNT(*) FROM measurements WHERE demographicNo=${open} AND comments=${q(text)}`) === '0',
       'Native VT Update recorded a measurement; only Save & Exit records readings');
     const after = snapshot();

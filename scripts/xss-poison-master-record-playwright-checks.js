@@ -83,7 +83,7 @@ async function workflow(s) {
     await master.locator('#editBtn').waitFor({ state: 'visible', timeout: 20000 });
     const since = f.mark();
     // The view's own "Doctor" line reads the session providerBean (filled at login, before this seeding), but
-    // the same DemographicEdit document carries the Edit form's doctor select, which DemographicEdit2Action fills
+    // the same DemographicEdit document carries the Edit form's doctor select, which DemographicEditController fills
     // from the uncached ProviderDao.getActiveProvidersByRole: the seeded doctor's name is in this DOM every run.
     await inspect(f, 'master record view', master, fields, since,
       { expect: [...patient, ...E('patient address', 'patient email', 'doctor last name', 'contact role', 'patient alert')] });

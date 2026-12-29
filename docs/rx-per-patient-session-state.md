@@ -78,7 +78,7 @@ The resolver accepts a repeated, equal `demographicNo`, but Struts binds a repea
 typed action property as an array: that is a conversion error, and the action answers with its
 unmapped `input` result (HTTP 404). So Rx actions resolve the patient through the resolver and must
 not declare `demographicNo` as a typed `@StrutsParameter` property
-(`RxWriteScript2ActionStrutsBindingIntegrationTest` drives the real interceptor stack with the
+(`RxWriteScriptControllerStrutsBindingIntegrationTest` drives the real interceptor stack with the
 repeated shape). A form submitted programmatically
 (`form.submit()`) fires no submit event, so such forms carry their own hidden `demographicNo`. `RxPatientContext.withPatient(url)` tags URLs built by hand (the print-preview
 POST). Pages that post with `fetch` (for example `ViewScript2.jsp`) put `demographicNo` in the body.

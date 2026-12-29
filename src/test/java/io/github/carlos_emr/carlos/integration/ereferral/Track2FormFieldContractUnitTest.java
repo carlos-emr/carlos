@@ -34,25 +34,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownload2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacket2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController;
+import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
+import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController;
+import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController;
+import io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController;
+import io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.beans.Introspector;
@@ -84,24 +84,24 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
 
     private static final List<Class<?>> TRACK2_ACTIONS = List.of(
-            SaveEReferralSettings2Action.class,
-            RevokeSmartGrants2Action.class,
-            CreateSmartLaunch2Action.class,
-            SaveSmartConfig2Action.class,
-            SaveSmartClient2Action.class,
-            RotateSmartSigningKey2Action.class,
-            WithdrawSmartSigningKey2Action.class,
-            SetSmartClientEnabled2Action.class,
-            ViewEReferralWorkqueue2Action.class,
-            ViewEReferralDetail2Action.class,
-            PrintEReferralPacket2Action.class,
-            EReferralPdfDownload2Action.class,
-            SendEReferralMessage2Action.class,
-            RevokeEReferralRequest2Action.class,
-            ReconcileEReferralCorrection2Action.class,
-            ConvertEConsultToReferral2Action.class,
-            RequeueEReferralMessage2Action.class,
-            EConsult2Action.class);
+            SaveEReferralSettingsController.class,
+            RevokeSmartGrantsController.class,
+            CreateSmartLaunchController.class,
+            SaveSmartConfigController.class,
+            SaveSmartClientController.class,
+            RotateSmartSigningKeyController.class,
+            WithdrawSmartSigningKeyController.class,
+            SetSmartClientEnabledController.class,
+            ViewEReferralWorkqueueController.class,
+            ViewEReferralDetailController.class,
+            PrintEReferralPacketController.class,
+            EReferralPdfDownloadController.class,
+            SendEReferralMessageController.class,
+            RevokeEReferralRequestController.class,
+            ReconcileEReferralCorrectionController.class,
+            ConvertEConsultToReferralController.class,
+            RequeueEReferralMessageController.class,
+            EConsultController.class);
 
     /** What a posted value is read as, with an example. */
     private static final Map<Class<?>, Object> EXAMPLES = Map.of(
@@ -165,8 +165,8 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenTheLaunchNamesNoPatientNumber() throws Exception {
         SecurityInfoManager security = authorizeEndpoint("r", "_demographic");
         SmartEhrLaunchService launches = createAndRegisterMock(SmartEhrLaunchService.class);
-        try (PageServletFixture pages = PageServletFixture.with(CreateSmartLaunch2Action.class,
-                () -> new CreateSmartLaunch2Action(security, launches))) {
+        try (PageServletFixture pages = PageServletFixture.with(CreateSmartLaunchController.class,
+                () -> new CreateSmartLaunchController(security, launches))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/smart/launch");
             request.setParameter("demographicNo", "abc");
 

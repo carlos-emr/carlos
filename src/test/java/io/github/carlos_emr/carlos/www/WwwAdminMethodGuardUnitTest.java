@@ -47,7 +47,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests verifying POST enforcement, privilege checks, read-path preservation, and authorized
- * POST writes across {@code www} admin actions ({@link IssueAdmin2Action}, {@link ClinicMessage2Action}).
+ * POST writes across {@code www} admin actions ({@link IssueAdminController}, {@link ClinicMessageController}).
  *
  * @since 2026-12-04
  */
@@ -107,7 +107,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonPostMutations_acrossAllWwwAdminActions(String httpMethod) {
         request.setMethod(httpMethod);
 
-        IssueAdmin2Action issueAdmin = new IssueAdmin2Action();
+        IssueAdminController issueAdmin = new IssueAdminController();
         request.setParameter("method", "save");
         assertThat(issueAdmin.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -118,7 +118,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(issueAdmin.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-        ClinicMessage2Action clinicMessage = new ClinicMessage2Action();
+        ClinicMessageController clinicMessage = new ClinicMessageController();
         for (String verb : List.of("save", "expire", "delete")) {
             response.reset();
             request.setParameter("method", verb);
@@ -137,7 +137,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "save");
 
-        ClinicMessage2Action clinicMessage = new ClinicMessage2Action();
+        ClinicMessageController clinicMessage = new ClinicMessageController();
         assertThatThrownBy(clinicMessage::execute).isInstanceOf(SecurityException.class);
     }
 
@@ -151,11 +151,11 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         when(clinicMessageManager.getMessagesForAdmin(loggedInInfo)).thenReturn(List.of());
         when(siteDao.getAllSites()).thenReturn(List.of());
 
-        assertThat(new IssueAdmin2Action().execute()).isEqualTo("list");
+        assertThat(new IssueAdminController().execute()).isEqualTo("list");
         request.setParameter("method", "edit");
-        assertThat(new IssueAdmin2Action().execute()).isEqualTo("edit");
+        assertThat(new IssueAdminController().execute()).isEqualTo("edit");
         request.removeAllParameters();
-        assertThat(new ClinicMessage2Action().execute()).isEqualTo("list");
+        assertThat(new ClinicMessageController().execute()).isEqualTo("list");
 
         request.setMethod("POST");
         request.removeAllParameters();
@@ -164,7 +164,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         issue.setCode("FAKE01");
         issue.setDescription("Custom issue");
         issue.setRole(role.getName());
-        IssueAdmin2Action issueAction = new IssueAdmin2Action() {
+        IssueAdminController issueAction = new IssueAdminController() {
             @Override
             public String getText(String aTextName) {
                 return aTextName;
@@ -193,7 +193,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         persisted.setId(55);
         when(clinicMessageManager.saveMessage(eq(loggedInInfo), isNull(), eq("FAKE clinic banner"), isNull(), any(Date.class)))
                 .thenReturn(persisted);
-        ClinicMessage2Action msgAction = new ClinicMessage2Action() {
+        ClinicMessageController msgAction = new ClinicMessageController() {
             @Override
             public String getText(String aTextName) {
                 return aTextName;

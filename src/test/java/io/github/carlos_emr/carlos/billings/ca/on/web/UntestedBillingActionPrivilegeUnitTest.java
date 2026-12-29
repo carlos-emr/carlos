@@ -131,77 +131,77 @@ class UntestedBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
     Stream<org.junit.jupiter.params.provider.Arguments> actionFactories() {
         return Stream.of(
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingCorrectionSubmit2Action",
-                        (Callable<String>) () -> new BillingCorrectionSubmit2Action(
+                        "BillingCorrectionSubmitController",
+                        (Callable<String>) () -> new BillingCorrectionSubmitController(
                                 mockSecurity, mock(BillingCorrectionSubmissionService.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingCorrectionReview2Action",
-                        (Callable<String>) () -> new BillingCorrectionReview2Action(mockSecurity).execute()),
+                        "BillingCorrectionReviewController",
+                        (Callable<String>) () -> new BillingCorrectionReviewController(mockSecurity).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingEditWithApptNo2Action",
-                        (Callable<String>) () -> new BillingEditWithApptNo2Action(
+                        "BillingEditWithApptNoController",
+                        (Callable<String>) () -> new BillingEditWithApptNoController(
                                 mockSecurity, mock(BillingEditWithApptNoViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "InrBillingUpdate2Action",
-                        (Callable<String>) () -> new InrBillingUpdate2Action(
+                        "InrBillingUpdateController",
+                        (Callable<String>) () -> new InrBillingUpdateController(
                                 mockSecurity, mock(InrBillingUpdateViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "OnThirdPartyAddressEdit2Action",
-                        (Callable<String>) () -> new OnThirdPartyAddressEdit2Action(
+                        "OnThirdPartyAddressEditController",
+                        (Callable<String>) () -> new OnThirdPartyAddressEditController(
                                 mockSecurity, mock(BillingThirdPartyService.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "GstReport2Action",
-                        (Callable<String>) () -> new GstReport2Action(
+                        "GstReportController",
+                        (Callable<String>) () -> new GstReportController(
                                 mockSecurity, mock(GstReportViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "EditBillingPaymentType2Action",
-                        (Callable<String>) () -> new EditBillingPaymentType2Action(
+                        "EditBillingPaymentTypeController",
+                        (Callable<String>) () -> new EditBillingPaymentTypeController(
                                 mockSecurity, mock(EditBillingPaymentTypeViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "OnMohLReport2Action",
-                        (Callable<String>) () -> new OnMohLReport2Action(
+                        "OnMohLReportController",
+                        (Callable<String>) () -> new OnMohLReportController(
                                 mockSecurity,
                                 mock(io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator.class),
                                 mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingLocation2Action",
-                        (Callable<String>) () -> new ManageBillingLocation2Action(
+                        "ManageBillingLocationController",
+                        (Callable<String>) () -> new ManageBillingLocationController(
                                 mockSecurity, mock(ClinicLocationDao.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingOB2View2Action",
-                        (Callable<String>) () -> new BillingOB2View2Action(
+                        "BillingOB2ViewController",
+                        (Callable<String>) () -> new BillingOB2ViewController(
                                 mockSecurity, mock(BillingOhipBillingHistoryViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingOnPayment2Action",
-                        (Callable<String>) () -> new BillingOnPayment2Action(
+                        "BillingOnPaymentController",
+                        (Callable<String>) () -> new BillingOnPaymentController(
                                 mockSecurity, mock(BillingOnPaymentViewModelAssembler.class)).execute()),
                 // Admin Manage* actions — all _admin.billing/w gated, all
                 // SpringUtils field-injected. The collaborators are registered
                 // in setUp() so field-init won't NPE before the gate fires.
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormDelete2Action",
-                        (Callable<String>) () -> new ManageBillingFormDelete2Action().execute()),
+                        "ManageBillingFormDeleteController",
+                        (Callable<String>) () -> new ManageBillingFormDeleteController().execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormPremiumDelete2Action",
-                        (Callable<String>) () -> new ManageBillingFormPremiumDelete2Action().execute()),
+                        "ManageBillingFormPremiumDeleteController",
+                        (Callable<String>) () -> new ManageBillingFormPremiumDeleteController().execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormPremium2Action",
-                        (Callable<String>) () -> new ManageBillingFormPremium2Action().execute()),
+                        "ManageBillingFormPremiumController",
+                        (Callable<String>) () -> new ManageBillingFormPremiumController().execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingLocationSave2Action",
-                        (Callable<String>) () -> new ManageBillingLocationSave2Action().execute()),
+                        "ManageBillingLocationSaveController",
+                        (Callable<String>) () -> new ManageBillingLocationSaveController().execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormAdd2Action",
-                        (Callable<String>) () -> new ManageBillingFormAdd2Action().execute()),
+                        "ManageBillingFormAddController",
+                        (Callable<String>) () -> new ManageBillingFormAddController().execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormBillTypeSave2Action",
-                        (Callable<String>) () -> new ManageBillingFormBillTypeSave2Action().execute()),
+                        "ManageBillingFormBillTypeSaveController",
+                        (Callable<String>) () -> new ManageBillingFormBillTypeSaveController().execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormDiag2Action",
-                        (Callable<String>) () -> new ManageBillingFormDiag2Action().execute()),
+                        "ManageBillingFormDiagController",
+                        (Callable<String>) () -> new ManageBillingFormDiagController().execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormService2Action",
-                        (Callable<String>) () -> new ManageBillingFormService2Action().execute())
+                        "ManageBillingFormServiceController",
+                        (Callable<String>) () -> new ManageBillingFormServiceController().execute())
         );
     }
 

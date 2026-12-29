@@ -14,8 +14,8 @@
 package io.github.carlos_emr.carlos.prescript;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribe2Action;
-import io.github.carlos_emr.carlos.signature.action.SaveSignatureUpload2Action;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController;
+import io.github.carlos_emr.carlos.signature.action.SaveSignatureUploadController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,9 +41,9 @@ class RxPrescriptionSignatureFlowIntegrationTest {
         String viewScript = Files.readString(VIEW_SCRIPT_JSP, StandardCharsets.UTF_8);
 
         assertThat(PageRoutes.of("/signature_pad/SaveSignatureUpload").controllerType())
-                .isEqualTo(SaveSignatureUpload2Action.class);
+                .isEqualTo(SaveSignatureUploadController.class);
         PageRoutes.Route association = PageRoutes.of("/rx/saveDigitalSignature");
-        assertThat(association.controllerType()).isEqualTo(RxRePrescribe2Action.class);
+        assertThat(association.controllerType()).isEqualTo(RxRePrescribeController.class);
         assertThat(association.handler()).isEqualTo("saveDigitalSignature");
 
         assertThat(viewScript)

@@ -21,7 +21,7 @@
     }[name];
     // document.docdesc is a utf8mb4 VARCHAR(255): it counts code points, as Array.from does, so an
     // emoji is one character. The server stores the trimmed description and refuses a longer one
-    // (ManageDocument2Action); this check only spares the round trip and keeps the typed text.
+    // (ManageDocumentController); this check only spares the round trip and keeps the typed text.
     function descriptionTooLong(form) {
         const field = form.elements && form.elements['documentDescription'];
         const limit = Number(root.CarlosDocumentDescriptionMaxLength) || 255;

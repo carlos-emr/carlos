@@ -15,7 +15,7 @@
  * The shared test account is never submitted on the login form: all probes use a second browser
  * context and owned throwaway usernames only. This check requires username-based locking
  * (login_lock=true), multisites=on and the test administrator's site-access privacy permission:
- * UnLock2Action scopes the list only with all three, so the manifest runs it in the multisite
+ * UnLockController scopes the list only with all three, so the manifest runs it in the multisite
  * profile. Any failure
  * after probing releases only these owned usernames before the browser closes. Cleanup never
  * unlocks a client address or clears the global login registry.
@@ -131,7 +131,7 @@ async function workflow(s) {
     await frame.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     return (await frame.locator('.alert-success').innerText({ timeout: 10000 }).catch(() => '')).replace(/\s+/g, ' ').trim();
   }
-  // UnLock2Action removes the entry on a POST before it renders the page, so this works even
+  // UnLockController removes the entry on a POST before it renders the page, so this works even
   // when rendering the Unlock page fails. The XHR goes through the admin page, where CSRFGuard's
   // hijacked XMLHttpRequest adds the session token. A key that is not locked is a no-op.
   async function releaseOwnLocks() {

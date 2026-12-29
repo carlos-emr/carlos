@@ -43,7 +43,7 @@ class AddEFormDownloadApprovalRegressionTest {
 
     private static final Path ADD_EFORM_ACTION = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos",
-            "eform", "actions", "AddEForm2Action.java");
+            "eform", "actions", "AddEFormController.java");
 
     @Test
     @DisplayName("should catch the incomplete-render exception before its superclass on every download branch")

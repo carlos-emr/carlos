@@ -99,8 +99,8 @@ class NoteBrowserDocumentMutationRoutesUnitTest extends CarlosUnitTestBase {
             if (failing) throw new IllegalStateException("FAKE failure");
             return null;
         });
-        pages = new PageServletFixture(NoteBrowserDocumentDelete2Action.class,
-                NoteBrowserDocumentUndelete2Action.class, NoteBrowserDocumentRefile2Action.class);
+        pages = new PageServletFixture(NoteBrowserDocumentDeleteController.class,
+                NoteBrowserDocumentUndeleteController.class, NoteBrowserDocumentRefileController.class);
     }
 
     @AfterEach

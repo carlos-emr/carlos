@@ -16,7 +16,7 @@ class MultiPageDocDisplayAccessPolicyUnitTest {
     @Test
     void shouldUseStoredDocumentReadGate_forTheDirectPopupRoute() {
         assertThat(PageRoutes.of("/documentManager/ViewMultiPageDocDisplay").controllerType())
-                .isEqualTo(ViewStoredDocumentRead2Action.class);
+                .isEqualTo(ViewStoredDocumentReadController.class);
         assertThat(PageRoutes.of("/documentManager/DocumentDelete").page("closePopup"))
                 .isEqualTo("/WEB-INF/jsp/common/closenreload.jsp");
     }

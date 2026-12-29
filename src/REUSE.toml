@@ -816,12 +816,12 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 [[annotations]]
 path = [
   "main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java",
-  "main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceAction.java",
-  "main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroups2Action.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergy2Action.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java",
+  "main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceController.java",
+  "main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergyController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroupsController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacyController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergyController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
   "main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java",
   "main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java",
   "main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/AllergiesSummary.java",

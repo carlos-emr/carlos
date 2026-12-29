@@ -29,12 +29,12 @@
 
 --%>
 <%--
-    Result page of the Security Records edit form (admin/SecurityUpdate, SecurityUpdate2Action).
+    Result page of the Security Records edit form (admin/SecurityUpdate, SecurityUpdateController).
 
-    SecurityUpdate2Action validates the form and saves it through SecurityRecordUpdateService; this
+    SecurityUpdateController validates the form and saves it through SecurityRecordUpdateService; this
     page only reports what happened. It writes nothing.
 
-    Request attributes (set by SecurityUpdate2Action):
+    Request attributes (set by SecurityUpdateController):
         securityUpdateOutcome       saved | userNameInvalid | passwordInvalid | pinInvalid | failed | editConflict
         securityUpdatePasswordError message key of a refused password (passwordInvalid only)
         securityUpdateConflictNo    security_no to reopen (editConflict only)
@@ -71,15 +71,15 @@
 
 
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.SecurityUpdateController" %>
 <%@ page import="io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator" %>
 <%
     if (!"POST".equalsIgnoreCase(request.getMethod())) {
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return;
     }
-    String outcome = (String) request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE);
-    String passwordError = (String) request.getAttribute(SecurityUpdate2Action.PASSWORD_ERROR_ATTRIBUTE);
+    String outcome = (String) request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE);
+    String passwordError = (String) request.getAttribute(SecurityUpdateController.PASSWORD_ERROR_ATTRIBUTE);
 %>
 
 <html>
@@ -97,13 +97,13 @@
             </tr>
         </table>
         <%
-            if (SecurityUpdate2Action.OUTCOME_SAVED.equals(outcome)) {
+            if (SecurityUpdateController.OUTCOME_SAVED.equals(outcome)) {
         %>
         <p>
         <h2><fmt:message key="admin.securityupdate.msgUpdateSuccess"/> <carlos:encode value='<%= request.getParameter("provider_no") != null ? request.getParameter("provider_no") : "" %>' context="html"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
         </h2>
         <%
-        } else if (SecurityUpdate2Action.OUTCOME_EDIT_CONFLICT.equals(outcome)) {
+        } else if (SecurityUpdateController.OUTCOME_EDIT_CONFLICT.equals(outcome)) {
         %>
         <div id="securityEditConflict" role="alert">
             <h1><fmt:message key="admin.securityupdate.editConflict.title"/></h1>
@@ -116,15 +116,15 @@
             </c:if>
         </div>
         <%
-        } else if (SecurityUpdate2Action.OUTCOME_USER_NAME_INVALID.equals(outcome)) {
+        } else if (SecurityUpdateController.OUTCOME_USER_NAME_INVALID.equals(outcome)) {
         %>
         <h1><fmt:message key="admin.securityupdate.msgUserNameInvalid"/></h1>
         <%
-        } else if (SecurityUpdate2Action.OUTCOME_PIN_INVALID.equals(outcome)) {
+        } else if (SecurityUpdateController.OUTCOME_PIN_INVALID.equals(outcome)) {
         %>
         <h1><fmt:message key="admin.securityrecord.msgPinInvalid"/></h1>
         <%
-        } else if (SecurityUpdate2Action.OUTCOME_PASSWORD_INVALID.equals(outcome) && passwordError != null) {
+        } else if (SecurityUpdateController.OUTCOME_PASSWORD_INVALID.equals(outcome) && passwordError != null) {
         %>
         <h1><fmt:message key="<%=passwordError%>"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message></h1>
         <%

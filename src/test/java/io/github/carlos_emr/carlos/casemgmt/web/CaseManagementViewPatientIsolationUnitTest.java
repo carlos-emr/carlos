@@ -97,7 +97,7 @@ import static org.mockito.Mockito.when;
 @Tag("casemgmt")
 @DisplayName("Case management view patient isolation")
 class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
-    private CaseManagementView2Action action;
+    private CaseManagementViewController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockHttpSession session;
@@ -111,7 +111,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class,
                 new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService(
                         mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class)));
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         session = new MockHttpSession();
         request = new MockHttpServletRequest();
         request.setSession(session);
@@ -160,7 +160,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(user.getLoggedInProviderNo()).thenReturn("HAR100");
         PageRequests.open(request, response);
         try (var eforms = mockStatic(EFormUtil.class); var paperForms = mockStatic(EctFormData.class)) {
-            var chart = new CaseManagementView2Action();
+            var chart = new CaseManagementViewController();
             chart.setHideActiveIssue("true");
             chart.setFilter_roles(new String[]{"a"});
             ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_oldCme", user, "101", "0");
@@ -660,7 +660,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     void shouldOfferThisChartsDraftRestore_whenAnotherChartSignalledItsOwnRestore() {
         session.setAttribute(ChartSessionKeys.draftRestoring("202"), "true");
 
-        assertThat(CaseManagementView2Action.offersDraftRestore(session, "101")).isTrue();
+        assertThat(CaseManagementViewController.offersDraftRestore(session, "101")).isTrue();
 
         assertThat(session.getAttribute(ChartSessionKeys.draftRestoring("202"))).isEqualTo("true");
     }
@@ -669,8 +669,8 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     void shouldWithholdTheRestoreOnce_whenThisChartsEditorIsRestoringItsDraft() {
         session.setAttribute(ChartSessionKeys.draftRestoring("101"), "true");
 
-        assertThat(CaseManagementView2Action.offersDraftRestore(session, "101")).isFalse();
-        assertThat(CaseManagementView2Action.offersDraftRestore(session, "101")).isTrue();
+        assertThat(CaseManagementViewController.offersDraftRestore(session, "101")).isFalse();
+        assertThat(CaseManagementViewController.offersDraftRestore(session, "101")).isTrue();
     }
 
     @Test

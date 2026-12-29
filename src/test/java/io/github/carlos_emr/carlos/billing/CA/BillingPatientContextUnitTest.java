@@ -52,7 +52,7 @@ class BillingPatientContextUnitTest extends CarlosUnitTestBase {
         var assembler = mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler.class);
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = new io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialist2Action(security, assembler);
+            var action = new io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialistController(security, assembler);
             assertThat(action.execute()).isEqualTo("success");
             verify(assembler).assemble("17", "FAKE-History, Alice", null, null);
         }

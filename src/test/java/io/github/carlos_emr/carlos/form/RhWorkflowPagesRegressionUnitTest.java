@@ -171,7 +171,7 @@ class RhWorkflowPagesRegressionUnitTest extends io.github.carlos_emr.carlos.test
     @Test
     @DisplayName("should send the prevention type and date that prevention/AddPrevention requires from the panel's Delete")
     void shouldSendPreventionTypeAndDate_whenPanelDeletesInjection() throws IOException {
-        // AddPrevention2Action answers 400 to a post without prevDate or a known prevention type,
+        // AddPreventionController answers 400 to a post without prevDate or a known prevention type,
         // a delete included, so the RH form's delete form carries both.
         String form = read("form/formRhImmuneGlobulin.jsp");
         assertThat(form).contains("<input type=\"hidden\" name=\"prevention\" value=\"RH\"/>")

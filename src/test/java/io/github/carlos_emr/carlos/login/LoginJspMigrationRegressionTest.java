@@ -22,9 +22,9 @@
  */
 package io.github.carlos_emr.carlos.login;
 
-import io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action;
+import io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndexController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.login.gate.ViewForcePasswordReset2Action;
+import io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -89,7 +89,7 @@ class LoginJspMigrationRegressionTest {
     private static final Path LOGIN_ACTION =
             Path.of("src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java");
     private static final Path FORCE_PASSWORD_RESET_GATE =
-            Path.of("src/main/java/io/github/carlos_emr/carlos/login/gate/ViewForcePasswordReset2Action.java");
+            Path.of("src/main/java/io/github/carlos_emr/carlos/login/gate/ViewForcePasswordResetController.java");
     private static final Path FORCE_PASSWORD_RESET_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp");
     private static final Path LOGIN_JSP =
@@ -320,7 +320,7 @@ class LoginJspMigrationRegressionTest {
         String administrationLeftNav = Files.readString(ADMINISTRATION_LEFT_NAV, StandardCharsets.UTF_8);
 
         for (String address : List.of("/administration", "/administration/", "/administration/index")) {
-            assertThat(PageRoutes.of(address).controllerType()).as(address).isEqualTo(ViewAdministrationIndex2Action.class);
+            assertThat(PageRoutes.of(address).controllerType()).as(address).isEqualTo(ViewAdministrationIndexController.class);
             assertThat(PageRoutes.of(address).page("success")).as(address)
                     .isEqualTo("/WEB-INF/jsp/administration/index.jsp");
         }
@@ -522,7 +522,7 @@ class LoginJspMigrationRegressionTest {
                 .doesNotContain("Session expired. Please log in again.")
                 .doesNotContain("String result = super.execute()");
         PageRoutes.Route form = PageRoutes.of("/forcepasswordreset");
-        assertThat(form.controllerType()).isEqualTo(ViewForcePasswordReset2Action.class);
+        assertThat(form.controllerType()).isEqualTo(ViewForcePasswordResetController.class);
         assertThat(form.page("success")).isEqualTo("/WEB-INF/jsp/login/forcepasswordreset.jsp");
         assertThat(loginFilter).contains("\"/forcepasswordresetSubmit\"");
         assertThat(loginAction)

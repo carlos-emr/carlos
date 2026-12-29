@@ -40,7 +40,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ page import="java.util.List, org.apache.commons.lang3.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.web.Contact2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.web.ContactController" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
@@ -69,7 +69,7 @@
             demographicDao = SpringUtils.getBean(DemographicDao.class);
             demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNoString));
             // Family and other personal contacts are kept in Manage Contacts, not in the team.
-            demographicContacts = Contact2Action.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
+            demographicContacts = ContactController.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
             contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
             specialty = contactSpecialtyDao.findAll();
         }

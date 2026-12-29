@@ -42,7 +42,7 @@ import java.util.List;
 
 /**
  * The ChartSpace Health Care Team box (#4349): the patient's active professional contacts, as the
- * legacy box lists them ({@code EctDisplayContacts2Action}): personal contacts are left out. A row
+ * legacy box lists them ({@code EctDisplayContactsController}): personal contacts are left out. A row
  * is the name, specialty and work phone, starred when the patient has not consented to contact;
  * the tooltip says the consent. A row opens the contact's editor, as on the legacy box (an internal
  * provider has none). Like the legacy box it has no privilege of its own beyond the chart's; the

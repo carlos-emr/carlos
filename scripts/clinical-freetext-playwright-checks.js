@@ -254,7 +254,7 @@ const WORKFLOWS = [
     // flips the page's `saved` flag, but that input has an id and no name, so the
     // browser never posts it and the replay must not either). The action branches on the `submission`
     // prefix: `Submit…` creates a request, `Update…` edits the one named by
-    // ARGS:requestId. This URL carries no requestId and EctViewRequest2Action sets
+    // ARGS:requestId. This URL carries no requestId and EctViewRequestController sets
     // no reqId attribute, so ConsultationFormRequest.jsp always renders the
     // new-request form — `Submit` is the branch that actually stores the prose.
     // The form saves once per rendering (issue #4225) and refuses other text under a used token (HTTP
@@ -401,7 +401,7 @@ async function replay(page, workflow, entries, phrase, chosen = {}) {
 
 /**
  * The consultant a clinician would pick on this render: the first entry of the active directory the
- * page loads for its picker (allSpecialistsData, from ConsultationLookup2Action getAllSpecialists).
+ * page loads for its picker (allSpecialistsData, from ConsultationLookupController getAllSpecialists).
  * The save refuses a request without an active consultant (#5073), so without one every replay came
  * back as the form with its error alert and the check measured that refusal instead of the WAF.
  *

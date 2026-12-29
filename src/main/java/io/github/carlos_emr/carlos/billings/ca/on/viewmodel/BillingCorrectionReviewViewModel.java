@@ -30,7 +30,7 @@ import java.util.List;
  * Immutable view model for {@code billing/CA/ON/billingCorrectionReview.jsp},
  * the read-only "Correction Review" preview that confirms a correction's
  * pending changes before they are POSTed to
- * {@code BillingCorrectionSubmit2Action}.
+ * {@code BillingCorrectionSubmitController}.
  *
  * <p>This view model captures the projected fields the JSP renders and the
  * typed hidden-field payload posted to the submit action.</p>

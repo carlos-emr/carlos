@@ -62,11 +62,11 @@ test('a protected route whose last segment is "index" is still probed', () => {
   // The exemption was /\/(logoutPage|logout|login|index|...)(\?|$)/ over the
   // whole url, which matched ANY path ending in /index -- including
   // /carlos/administration/index, which belongs to
-  // ViewAdministrationIndex2Action, the privileged Administration gate. That
+  // ViewAdministrationIndexController, the privileged Administration gate. That
   // route was dropped from the probe entirely: a clinician-reachable protected
   // page excluded from the check that exists to prove it refuses a session-less
   // request. Every login-surface action is a single context-root segment
-  // (ViewPublicPage2Action), so the exemption is scoped to exactly that shape.
+  // (ViewPublicPageController), so the exemption is scoped to exactly that shape.
   assert.equal(notProtectedReason(`${BASE}/index`, '/carlos'), 'the login surface itself');
   assert.equal(notProtectedReason(`${BASE}/`, '/carlos'), 'the login surface itself');
   assert.equal(notProtectedReason(`${BASE}/administration/index`, '/carlos'), null,

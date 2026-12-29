@@ -104,7 +104,7 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
  * and {@link io.github.carlos_emr.carlos.casemgmt.service.PromoTextStamper PromoTextStamper})
  * that render promotional text and page numbers in the footer of every page.</p>
  *
- * @see io.github.carlos_emr.carlos.casemgmt.web.EChartPrint2Action
+ * @see io.github.carlos_emr.carlos.casemgmt.web.EChartPrintController
  * @see io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint
  * @since 2011-08-16
  */

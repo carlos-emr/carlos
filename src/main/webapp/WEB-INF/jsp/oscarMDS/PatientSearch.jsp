@@ -29,8 +29,8 @@
 
     @since 2001-01-01
     @see oscarMDS/ViewPatientSearch (the address that renders this page)
-    @see io.github.carlos_emr.carlos.mds.pageUtil.SearchPatient2Action
-    @see io.github.carlos_emr.carlos.mds.pageUtil.PatientMatch2Action
+    @see io.github.carlos_emr.carlos.mds.pageUtil.SearchPatientController
+    @see io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController
 
 --%>
 <%@ page import="java.util.*" %>

@@ -43,7 +43,7 @@ import java.util.Locale;
  * ({@link TotpGenerator}, DB-backed {@link SecurityDao#recordMfaAttempt}, {@link LoginCheckLogin}
  * IP lockout, {@link PinCredentials}, forced-password-reset policy, and password verification) to
  * {@code io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService} and
- * {@code OneIdLinkStart2Action} so Direct ONE ID Login enforces identical local controls without
+ * {@code OneIdLinkStartController} so Direct ONE ID Login enforces identical local controls without
  * duplicating or weakening native rules.
  *
  * @since 2026-12-05

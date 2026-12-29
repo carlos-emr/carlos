@@ -37,7 +37,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingReportCenter2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingReportCenterController;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -58,7 +58,7 @@ import static org.mockito.Mockito.when;
 /**
  * Verifies exact live active role matching (rejecting substring matches such as
  * {@code clinic_administrator} or {@code pseudo_doctor} and ignoring stale
- * {@code session["userrole"]}) in {@link ViewBillingReportCenter2Action}.
+ * {@code session["userrole"]}) in {@link ViewBillingReportCenterController}.
  *
  * @since 2026-12-05
  */
@@ -110,7 +110,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("ViewBillingReportCenter2Action exact role dispatch")
+    @DisplayName("ViewBillingReportCenterController exact role dispatch")
     class ViewBillingReportCenterTests {
 
         private ReportProviderDao reportProviderDao;
@@ -131,7 +131,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("userrole", "admin,doctor");
             when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(role(customRole)));
 
-            String result = new ViewBillingReportCenter2Action(securityInfoManager, reportProviderDao).execute();
+            String result = new ViewBillingReportCenterController(securityInfoManager, reportProviderDao).execute();
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
@@ -143,7 +143,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("userrole", "receptionist");
             when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(role(activeRoleName)));
 
-            String result = new ViewBillingReportCenter2Action(securityInfoManager, reportProviderDao).execute();
+            String result = new ViewBillingReportCenterController(securityInfoManager, reportProviderDao).execute();
 
             assertThat(result).isEqualTo("newReport");
         }

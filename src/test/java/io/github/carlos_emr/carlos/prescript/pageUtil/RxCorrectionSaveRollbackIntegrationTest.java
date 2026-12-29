@@ -158,7 +158,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var signature = mock(PrescriptionSignatureStampService.class);
-            new RxWriteScript2Action(signature).saveCustomName();
+            new RxWriteScriptController(signature).saveCustomName();
             assertThat(card.getQuantity()).isEqualTo("14");
             request.setParameter("drugName_1", "Metformin 1000 mg");
             request.setParameter("draftRevision_1", card.getDraftRevision());
@@ -166,7 +166,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
             request.setParameter("instructions_1", directions);
             request.setParameter("quantity_1", "14");
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(new RxWriteScript2Action(signature).updateSaveAllDrugs()).isEqualTo("refresh");
+            assertThat(new RxWriteScriptController(signature).updateSaveAllDrugs()).isEqualTo("refresh");
 
             template.executeWithoutResult(status -> {
                 Drug row = entityManager.createQuery("from Drug", Drug.class).getSingleResult();
@@ -251,10 +251,10 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                      }))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var action = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
 
             var failure = assertThatThrownBy(() -> action.persistStash(info, bean))
-                    .isInstanceOf(RxWriteScript2Action.PrescriptionSaveException.class)
+                    .isInstanceOf(RxWriteScriptController.PrescriptionSaveException.class)
                     .hasRootCauseInstanceOf(java.sql.SQLException.class);
             if (insertFaultInstalled) failure.rootCause().hasMessageContaining("Synthetic second insert failure");
             else failure.rootCause().hasMessageContaining("Value too long for column");
@@ -345,12 +345,12 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                      }))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new RxWriteScript2Action(mock(PrescriptionSignatureStampService.class));
+            var action = new RxWriteScriptController(mock(PrescriptionSignatureStampService.class));
             String firstRevision = firstCard.getDraftRevision();
             String secondRevision = secondCard.getDraftRevision();
 
             assertThatThrownBy(() -> action.persistStash(info, bean))
-                    .isInstanceOf(RxWriteScript2Action.PrescriptionSaveException.class);
+                    .isInstanceOf(RxWriteScriptController.PrescriptionSaveException.class);
 
             template.executeWithoutResult(status -> {
                 assertThat(count("Drug")).isEqualTo(2);

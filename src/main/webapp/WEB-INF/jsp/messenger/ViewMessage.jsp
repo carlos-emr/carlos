@@ -540,7 +540,7 @@ function fmtOscarMsg() {
 											${carlos:forHtml(demoattached.value)} <br />
 
 											<%-- demographic_no: the patient whose message list opened this view
-											     (MsgViewMessage2Action). The message is viewMessageId; nothing set
+											     (MsgViewMessageController). The message is viewMessageId; nothing set
 											     messageID, so Write to Encounter opened the chart with no message. --%>
 											<c:if test="${ demoattached.key eq demographic_no }">
 												<input

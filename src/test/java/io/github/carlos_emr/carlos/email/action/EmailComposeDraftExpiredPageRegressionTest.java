@@ -59,7 +59,7 @@ class EmailComposeDraftExpiredPageRegressionTest {
     @Test
     @DisplayName("compose action should map the draft-expired result to its own page, not the eForm error page")
     void shouldMapDraftExpiredResult_toItsOwnPage() {
-        assertThat(PageRoutes.of("/email/emailComposeAction").page(EmailCompose2Action.DRAFT_EXPIRED_RESULT))
+        assertThat(PageRoutes.of("/email/emailComposeAction").page(EmailComposeController.DRAFT_EXPIRED_RESULT))
                 .isEqualTo("/WEB-INF/jsp/email/emailComposeDraftExpired.jsp");
     }
 

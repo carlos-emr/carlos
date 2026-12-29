@@ -5,7 +5,7 @@
  * (issue #4677).
  *
  * Index2.jsp stores the application context path as the session's casemgmt_oscar_baseurl, and
- * CaseManagementEntry2Action.prepareBillingUrl used to append request.getContextPath() to it again,
+ * CaseManagementEntryController.prepareBillingUrl used to append request.getContextPath() to it again,
  * so the button opened /carlos/carlos/billing?... . The doubled path is not a billing page.
  *
  * User path: Schedule > Search > Master Record > E-Chart (entering the chart through Index2.jsp is what

@@ -480,7 +480,7 @@ function chartNoteSave(s) {
       h.assert(field, 'The captured note save carries no note text field');
       const overrides = { [field]: `${prefix}${tag} note text` };
       // A refused replay goes as captured: the note-write privilege check answers before the
-      // session's editor is read (CaseManagementEntry2Action.noteSave, requireNoteWriteAccess).
+      // session's editor is read (CaseManagementEntryController.noteSave, requireNoteWriteAccess).
       if (!write) return { overrides };
       // A replay that must write needs the editor the form names. The UI's own save made the saved
       // note the session's editor, so the captured form (rendered while that note was new) is now
@@ -515,7 +515,7 @@ function chartNoteSave(s) {
  * stages a fresh custom drug in the same Rx window first and points the captured form at that
  * card (its random id renamed in every field, and the card's name set to the tag). A replay
  * that is meant to be refused is sent as captured with only the card's name set to the tag: the
- * privilege check runs before the stash is read (RxWriteScript2Action.execute, checkPrivilege then
+ * privilege check runs before the stash is read (RxWriteScriptController.execute, checkPrivilege then
  * resolveForWrite), and the owned count covers every drug the family's window could save.
  */
 function rxSave(s) {
@@ -882,7 +882,7 @@ function preventionAdd(s) {
       for (const page of [editor, list]) if (!page.isClosed()) await page.close().catch(() => {});
       return captured;
     },
-    // AddPrevention2Action only enters PreventionSubmissionGuard when this optional
+    // AddPreventionController only enters PreventionSubmissionGuard when this optional
     // parameter is present. Omit it for independent replays (the legacy Rh path);
     // the replay builder still adds/removes the session's separate CSRF token.
     aim: (captured, tag) => ({ overrides: { comments: prefix + tag, carlosPreventionSubmission: null } }),

@@ -301,7 +301,7 @@
                 </div>
             </c:if>
             <c:if test="${ not empty emailLengthViolations }">
-                <%-- EmailSend2Action rejected the submission before persisting or sending it
+                <%-- EmailSendController rejected the submission before persisting or sending it
                      because a field would not fit the emailLog table (issue #3905). It re-renders
                      this form with everything the provider entered, so the fields can be
                      shortened and sent again from here. Only bundle text and integer sizes are

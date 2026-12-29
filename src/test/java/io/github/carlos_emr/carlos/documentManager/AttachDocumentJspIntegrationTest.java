@@ -148,7 +148,7 @@ class AttachDocumentJspIntegrationTest {
         }
     }
 
-    /** What DocumentPreview2Action leaves for a patient with one HRM report and three earlier versions. */
+    /** What DocumentPreviewController leaves for a patient with one HRM report and three earlier versions. */
     private static void openPicker(HttpServletRequest request, List<HrmVersionService.Version> versions) {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");

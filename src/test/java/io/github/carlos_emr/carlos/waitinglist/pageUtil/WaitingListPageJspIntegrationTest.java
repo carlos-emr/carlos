@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Renders the waiting-list page as {@code WLSetupDisplayWaitingList2Action} answers an update it did not save. */
+/** Renders the waiting-list page as {@code WLSetupDisplayWaitingListController} answers an update it did not save. */
 @Tag("integration")
 @Tag("waitinglist")
 @DisplayName("Waiting-list page after a refused update")
@@ -76,10 +76,10 @@ class WaitingListPageJspIntegrationTest {
     @Test
     void shouldMarkTheDateBoxAndKeepWhatWasTyped_whenTheDateIsRefused() throws Exception {
         Document page = page(request -> {
-            request.setAttribute(WLSetupDisplayWaitingList2Action.NOTE_ERRORS, List.of("FAKE date <refusal>"));
-            request.setAttribute(WLSetupDisplayWaitingList2Action.DATE_REFUSED, Boolean.TRUE);
-            request.setAttribute(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED, "FAKE typed");
-            request.setAttribute(WLSetupDisplayWaitingList2Action.DATE_SUBMITTED, "05/02/2026");
+            request.setAttribute(WLSetupDisplayWaitingListController.NOTE_ERRORS, List.of("FAKE date <refusal>"));
+            request.setAttribute(WLSetupDisplayWaitingListController.DATE_REFUSED, Boolean.TRUE);
+            request.setAttribute(WLSetupDisplayWaitingListController.NOTE_SUBMITTED, "FAKE typed");
+            request.setAttribute(WLSetupDisplayWaitingListController.DATE_SUBMITTED, "05/02/2026");
         });
 
         assertThat(page.select("[data-carlos-waiting-list-note-error]").text()).isEqualTo("FAKE date <refusal>");
@@ -94,8 +94,8 @@ class WaitingListPageJspIntegrationTest {
     @Test
     void shouldSayThatThePatientIsOffTheListAndShowTheTypedNote_whenTheEntryIsGone() throws Exception {
         Document page = page(request -> {
-            request.setAttribute(WLSetupDisplayWaitingList2Action.ENTRY_GONE, Boolean.TRUE);
-            request.setAttribute(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED, "FAKE typed <b>note</b>\nsecond line");
+            request.setAttribute(WLSetupDisplayWaitingListController.ENTRY_GONE, Boolean.TRUE);
+            request.setAttribute(WLSetupDisplayWaitingListController.NOTE_SUBMITTED, "FAKE typed <b>note</b>\nsecond line");
         });
 
         Element alert = page.selectFirst("[data-carlos-waiting-list-entry-gone]");
@@ -109,7 +109,7 @@ class WaitingListPageJspIntegrationTest {
 
     @Test
     void shouldShowNoNoteLine_whenTheEntryIsGoneAndNoNoteWasTyped() throws Exception {
-        Document page = page(request -> request.setAttribute(WLSetupDisplayWaitingList2Action.ENTRY_GONE, Boolean.TRUE));
+        Document page = page(request -> request.setAttribute(WLSetupDisplayWaitingListController.ENTRY_GONE, Boolean.TRUE));
 
         assertThat(page.selectFirst("[data-carlos-waiting-list-entry-gone]").text()).endsWith("not saved.");
         assertThat(page(request -> { }).select("[role=alert]")).isEmpty();
@@ -130,9 +130,9 @@ class WaitingListPageJspIntegrationTest {
     @Test
     void shouldNotMarkTheDateBox_whenOnlyTheNoteIsRefused() throws Exception {
         Document page = page(request -> {
-            request.setAttribute(WLSetupDisplayWaitingList2Action.NOTE_ERRORS, List.of("FAKE note refusal"));
-            request.setAttribute(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED, "FAKE typed");
-            request.setAttribute(WLSetupDisplayWaitingList2Action.DATE_SUBMITTED, "2026-01-05");
+            request.setAttribute(WLSetupDisplayWaitingListController.NOTE_ERRORS, List.of("FAKE note refusal"));
+            request.setAttribute(WLSetupDisplayWaitingListController.NOTE_SUBMITTED, "FAKE typed");
+            request.setAttribute(WLSetupDisplayWaitingListController.DATE_SUBMITTED, "2026-01-05");
         });
 
         assertThat(page.getElementById("waitingListNote_1").attr("aria-invalid")).isEqualTo("true");

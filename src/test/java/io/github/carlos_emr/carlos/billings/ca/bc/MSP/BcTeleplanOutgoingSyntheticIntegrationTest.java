@@ -17,8 +17,8 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBill2Action;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -96,13 +96,13 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
                 """).executeUpdate();
         em.clear();
 
-        assertThat(GenerateTeleplanFile2Action.selectedProviders("94212")).singleElement().satisfies(p -> {
+        assertThat(GenerateTeleplanFileController.selectedProviders("94212")).singleElement().satisfies(p -> {
             assertThat(p.getProviderNo()).isEqualTo("987612");
             assertThat(p.getLast_name()).isEqualTo("Nurse");
         });
-        assertThat(GenerateTeleplanFile2Action.selectedProviders("all")).extracting(ProviderData::getOhip_no)
+        assertThat(GenerateTeleplanFileController.selectedProviders("all")).extracting(ProviderData::getOhip_no)
                 .contains("94212", "94213").doesNotContain("94214", " ");
-        assertThat(GenerateTeleplanFile2Action.selectedProviders("94214")).isEmpty();
+        assertThat(GenerateTeleplanFileController.selectedProviders("94214")).isEmpty();
     }
 
     @Test
@@ -550,7 +550,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
      * @return the request, which holds what the action tells the user
      */
     private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String chosenForm,
-                                            Consumer<BillingReProcessBill2Action> choices) throws Exception {
+                                            Consumer<BillingReProcessBillController> choices) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         LoggedInInfo login = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
@@ -571,7 +571,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         PageRequests.open(request, response);
         try (var _ = mockConstruction(DemographicData.class,
                 (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
-            BillingReProcessBill2Action action = new BillingReProcessBill2Action();
+            BillingReProcessBillController action = new BillingReProcessBillController();
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
             ReflectionTestUtils.setField(action, "securityInfoManager", security);

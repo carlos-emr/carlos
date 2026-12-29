@@ -62,8 +62,8 @@ class ChartIssuePanelsUnitTest extends CarlosUnitTestBase {
         try (GenericApplicationContext root = new GenericApplicationContext()) {
             root.registerBean("caseManagementManager", CaseManagementManager.class, () -> issues);
             root.refresh();
-            try (PageServletFixture pages = new PageServletFixture(root, EctDisplayIssues2Action.class,
-                    EctDisplayResolvedIssues2Action.class)) {
+            try (PageServletFixture pages = new PageServletFixture(root, EctDisplayIssuesController.class,
+                    EctDisplayResolvedIssuesController.class)) {
                 MockHttpServletRequest request = pages.signedIn("GET", address);
                 request.setParameter("demographicNo", "101");
 

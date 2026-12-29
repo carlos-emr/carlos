@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // eform-template-consult: the consultation request an eForm's action template writes when the eForm is submitted
-// (the <consultRequest> part of the <!-- <template> ... </template> --> block that AddEForm2Action ▸
+// (the <consultRequest> part of the <!-- <template> ... </template> --> block that AddEFormController ▸
 // EFormUtil.writeEformTemplate runs). eform-template-outputs covers the template's message, document and tickler;
 // eform-template-provider its preventions and notes.
 // User path: E-Chart ▸ eForms ▸ Add ▸ the fixture eForm ▸ Submit, then Schedule ▸ Consultations ▸ the request.

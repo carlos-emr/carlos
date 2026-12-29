@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/DownloadBillingController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 64,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 88.89,
+    "sourceBlob": "28e6c8e9c175cccf8183580faa04de3c0c5da98a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

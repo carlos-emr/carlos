@@ -167,7 +167,7 @@ class MsgAttachmentRefusalIntegrationTest {
         private final SecurityInfoManager security = mock(SecurityInfoManager.class);
         private final DemographicManager demographicManager = mock(DemographicManager.class);
         private final MsgPdfAttachmentResolver resolver = new MsgPdfAttachmentResolver(mock(EChartDao.class));
-        private final MsgAttachPDF2Action.PdfConverter converter = mock(MsgAttachPDF2Action.PdfConverter.class);
+        private final MsgAttachPDFController.PdfConverter converter = mock(MsgAttachPDFController.PdfConverter.class);
 
         private AttachmentServlet() {
             when(security.hasPrivilege(actor, "_msg", "w", null)).thenReturn(true);
@@ -188,7 +188,7 @@ class MsgAttachmentRefusalIntegrationTest {
             MsgAttachmentStaging.stagePdfs(session, key, PATIENT, EARLIER_ATTACHMENT);
             PageRequests.open(request, response);
             try {
-                var action = new MsgAttachPDF2Action(security, demographicManager, resolver,
+                var action = new MsgAttachPDFController(security, demographicManager, resolver,
                         (req, res, route) -> { throw new AssertionError("A stale attachment reached rendering"); },
                         converter,
                         (req, info, patient, limit) -> { throw new AssertionError("A stale attachment reached chart printing"); },

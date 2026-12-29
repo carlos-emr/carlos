@@ -35,8 +35,8 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.services.IssueAdminManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.www.ClinicMessage2Action;
-import io.github.carlos_emr.carlos.www.IssueAdmin2Action;
+import io.github.carlos_emr.carlos.www.ClinicMessageController;
+import io.github.carlos_emr.carlos.www.IssueAdminController;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,8 +64,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for site-aware {@link ClinicMessageManagerImpl}, {@link ClinicMessage2Action},
- * and the hardened {@link IssueAdmin2Action}.
+ * Unit tests for site-aware {@link ClinicMessageManagerImpl}, {@link ClinicMessageController},
+ * and the hardened {@link IssueAdminController}.
  *
  * @since 2026-12-13
  */
@@ -231,7 +231,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("ClinicMessage2Action HTTP method guard")
+    @DisplayName("ClinicMessageController HTTP method guard")
     class ClinicMessageActionTests {
 
         @Test
@@ -249,7 +249,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                     sac.when(CurrentRequest::getRequest).thenReturn(request);
                     sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                    ClinicMessage2Action action = new ClinicMessage2Action();
+                    ClinicMessageController action = new ClinicMessageController();
                     String result = action.execute();
 
                     assertThat(result).isEqualTo(PageSupport.NONE);
@@ -275,7 +275,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getResponse).thenReturn(response);
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
 
-                ClinicMessage2Action action = new ClinicMessage2Action();
+                ClinicMessageController action = new ClinicMessageController();
                 action.getClinicMessage().setMessage("Notice without expiry");
                 String result = action.execute();
 
@@ -286,7 +286,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("IssueAdmin2Action hardening")
+    @DisplayName("IssueAdminController hardening")
     class IssueAdminTests {
 
         @Test
@@ -300,7 +300,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getRequest).thenReturn(request);
                 sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                IssueAdmin2Action action = new IssueAdmin2Action();
+                IssueAdminController action = new IssueAdminController();
                 assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             }
         }
@@ -320,7 +320,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                     sac.when(CurrentRequest::getRequest).thenReturn(request);
                     sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                    IssueAdmin2Action action = new IssueAdmin2Action();
+                    IssueAdminController action = new IssueAdminController();
                     String result = action.execute();
 
                     assertThat(result).isEqualTo(PageSupport.NONE);
@@ -352,7 +352,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
 
-                IssueAdmin2Action action = new IssueAdmin2Action();
+                IssueAdminController action = new IssueAdminController();
                 String result = action.execute();
 
                 assertThat(result).isEqualTo("list");
@@ -375,7 +375,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(editReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(editResp);
-                assertThat(new IssueAdmin2Action().execute()).isEqualTo(PageSupport.NONE);
+                assertThat(new IssueAdminController().execute()).isEqualTo(PageSupport.NONE);
                 assertThat(editResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
 
@@ -388,7 +388,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
-                assertThat(new IssueAdmin2Action().execute()).isEqualTo(PageSupport.NONE);
+                assertThat(new IssueAdminController().execute()).isEqualTo(PageSupport.NONE);
                 assertThat(deleteResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
         }
@@ -415,7 +415,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
-                IssueAdmin2Action action = new IssueAdmin2Action() {
+                IssueAdminController action = new IssueAdminController() {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
                 assertThat(action.execute()).isEqualTo("list");
@@ -431,7 +431,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(saveReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(saveResp);
-                IssueAdmin2Action dupAction = new IssueAdmin2Action() {
+                IssueAdminController dupAction = new IssueAdminController() {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
                 dupAction.getIssueAdmin().setCode("ASTHMA");
@@ -441,14 +441,14 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 assertThat(dupAction.getActionErrors()).contains("issueAdmin.code.exist");
                 verify(issueAdminManager).findCandidatesByCode("ASTHMA");
 
-                IssueAdmin2Action blankRoleAction = new IssueAdmin2Action();
+                IssueAdminController blankRoleAction = new IssueAdminController();
                 blankRoleAction.getIssueAdmin().setCode("ROLE_REQ");
                 blankRoleAction.getIssueAdmin().setDescription("Missing role");
                 blankRoleAction.getIssueAdmin().setRole("");
                 assertThat(blankRoleAction.execute()).isEqualTo("edit");
                 assertThat(blankRoleAction.getActionErrors()).contains("Issue role is required.");
 
-                IssueAdmin2Action longCodeAction = new IssueAdmin2Action();
+                IssueAdminController longCodeAction = new IssueAdminController();
                 longCodeAction.getIssueAdmin().setCode("A".repeat(21));
                 longCodeAction.getIssueAdmin().setDescription("Too long");
                 longCodeAction.getIssueAdmin().setRole("doctor");
@@ -479,7 +479,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(saveReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(saveResp);
-                IssueAdmin2Action action = new IssueAdmin2Action() {
+                IssueAdminController action = new IssueAdminController() {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
                 action.getIssueAdmin().setId(42L);
@@ -511,7 +511,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getRequest).thenReturn(request);
                 sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                IssueAdmin2Action action = new IssueAdmin2Action() {
+                IssueAdminController action = new IssueAdminController() {
                     @Override
                     public String getText(String aTextName) {
                         return aTextName;
@@ -556,7 +556,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getRequest).thenReturn(request);
                 sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                IssueAdmin2Action action = new IssueAdmin2Action() {
+                IssueAdminController action = new IssueAdminController() {
                     @Override
                     public String getText(String aTextName) {
                         return aTextName;
@@ -583,8 +583,8 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
     class AdminDtoBindingAndMessengerTests {
 
         @Test
-        @DisplayName("should enforce POST 405, clinic.id 409 conflict, and allowlisted updates on ClinicManage2Action")
-        void shouldEnforceMethodConflictAndAllowlist_onClinicManage2Action() throws Exception {
+        @DisplayName("should enforce POST 405, clinic.id 409 conflict, and allowlisted updates on ClinicManageController")
+        void shouldEnforceMethodConflictAndAllowlist_onClinicManageController() throws Exception {
             var clinicDao = mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class);
             var sysPrefsDao = mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
             registerMock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class, clinicDao);
@@ -599,7 +599,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(getReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(getResp);
-                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
+                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManageController();
                 assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
@@ -619,7 +619,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(conflictReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(conflictResp);
-                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
+                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManageController();
                 assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(conflictResp.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
                 verify(clinicDao, never()).save(any());
@@ -634,7 +634,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(okReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(okResp);
-                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManage2Action();
+                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManageController();
                 action.getClinic().setClinicName("Updated Clinic");
                 action.getClinic().setStatus("I");
                 assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -647,19 +647,19 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should expose flat *FormDto types across all five admin and clinical-program actions")
         void shouldExposeFlatFormDtos_acrossAdminAndProgramActions() throws NoSuchMethodException {
-            assertThat(io.github.carlos_emr.carlos.commn.web.ClinicManage2Action.class
+            assertThat(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class
                     .getMethod("getClinic").getReturnType())
                     .isEqualTo(io.github.carlos_emr.carlos.commn.dto.ClinicFormDto.class);
-            assertThat(IssueAdmin2Action.class
+            assertThat(IssueAdminController.class
                     .getMethod("getIssueAdmin").getReturnType())
                     .isEqualTo(io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto.class);
-            assertThat(ClinicMessage2Action.class
+            assertThat(ClinicMessageController.class
                     .getMethod("getClinicMessage").getReturnType())
                     .isEqualTo(io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto.class);
-            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action.class
+            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramAdminController.class
                     .getMethod("getProgramForm").getReturnType())
                     .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto.class);
-            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action.class
+            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramReferralController.class
                     .getMethod("getReferralForm").getReturnType())
                     .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto.class);
         }

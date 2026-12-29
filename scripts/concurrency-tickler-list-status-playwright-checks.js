@@ -9,7 +9,7 @@
  * Complete.
  *
  * Asserted: B's delete lands (control) and A's batch POST is answered normally; the deleted tickler is
- * NOT silently brought back as Completed. DbTicklerMain2Action used to call TicklerManager.updateStatus
+ * NOT silently brought back as Completed. DbTicklerMainController used to call TicklerManager.updateStatus
  * for every ticked row, which applies the requested status whatever the row currently holds (it only
  * skips an identical status), so D -> C resurrected the tickler into the Completed list. The list now
  * posts the status each ticked row showed and the action leaves a task changed since untouched,
@@ -32,7 +32,7 @@ async function batch(list, message, buttonValue, confirms) {
   const button = list.locator(`input[type="button"][value="${buttonValue}"]`).first();
   h.assert(await button.count() > 0, `The tickler list offers no ${buttonValue} button`);
   await withTicklerConfirmations(list, confirms, () => ui.clickAndAwaitReload(list, button, { timeout: 30000, label: buttonValue }));
-  // DbTicklerMain2Action swallows a per-row exception and redirects with failCount=N; a failed update must not be read as the
+  // DbTicklerMainController swallows a per-row exception and redirects with failCount=N; a failed update must not be read as the
   // application protecting the row (the status assertions below could not tell the two apart).
   h.assert(!new URL(list.url()).searchParams.has('failCount'),
     `The ${buttonValue} batch reported failed rows (failCount in the redirect URL), so the update itself did not run`);
@@ -71,7 +71,7 @@ async function workflow(s) {
   await s.step('the tickler session B deleted stays deleted', async () => {
     const status = sql.value(statusQuery);
     h.assert(status === 'D',
-      `Session A's stale Complete turned the deleted tickler into status '${status}': DbTicklerMain2Action -> TicklerManagerImpl.updateStatus applies `
+      `Session A's stale Complete turned the deleted tickler into status '${status}': DbTicklerMainController -> TicklerManagerImpl.updateStatus applies `
       + 'the requested status to whatever the row currently holds, so a tickler deleted in one window is silently resurrected into the Completed list by another.');
   });
 }

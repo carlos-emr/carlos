@@ -239,8 +239,8 @@ class FrmVtSaveIntegrityIntegrationTest {
     }
 
     /** The action under test, with the redisplay and message lookups (which need the running application) stubbed. */
-    private FrmForm2Action action() throws Exception {
-        FrmForm2Action action = spy(new FrmForm2Action());
+    private FrmFormController action() throws Exception {
+        FrmFormController action = spy(new FrmFormController());
         doAnswer(invocation -> invocation.getArgument(0) + ":" + String.join("|", (String[]) invocation.getArgument(1)))
                 .when(action).getText(anyString(), any(String[].class));
         doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString());
@@ -248,12 +248,12 @@ class FrmVtSaveIntegrityIntegrationTest {
         return action;
     }
 
-    private FrmForm2Action submit(String submit) throws Exception {
+    private FrmFormController submit(String submit) throws Exception {
         request.setParameter("submit", submit);
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FrmForm2Action action = action();
+            FrmFormController action = action();
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             return action;
         }
@@ -290,7 +290,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, String> redisplayedValues(FrmForm2Action action) throws Exception {
+    private Map<String, String> redisplayedValues(FrmFormController action) throws Exception {
         ArgumentCaptor<Map<String, String>> values = ArgumentCaptor.forClass(Map.class);
         verify(action).redisplayInvalid(eq("VTForm"), eq("0"), eq("101"), values.capture());
         return values.getValue();
@@ -323,7 +323,7 @@ class FrmVtSaveIntegrityIntegrationTest {
             default -> throw new IllegalArgumentException(scenario);
         }
 
-        FrmForm2Action action = submit(submit);
+        FrmFormController action = submit(submit);
 
         assertThat(formRows()).as("form rows").isZero();
         assertThat(measurementRows()).as("measurement rows").isZero();
@@ -356,7 +356,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     void shouldNameMeasurementAndRange_whenValueIsOutOfRange() throws Exception {
         request.setParameter("value(WTValue)", "999");
 
-        FrmForm2Action action = submit("save");
+        FrmFormController action = submit("save");
 
         assertThat(action.getActionErrors()).contains("errors.range:Weight|0|300");
     }
@@ -369,7 +369,7 @@ class FrmVtSaveIntegrityIntegrationTest {
         request.setParameter("value(WTValue)", "75");
         request.setParameter("value(WTDate)", "2099-01-01");
 
-        FrmForm2Action action = submit(submit);
+        FrmFormController action = submit(submit);
 
         assertThat(action.getActionErrors()).containsExactly("errors.futureDate:Weight");
         assertThat(formRows()).as("form rows").isZero();
@@ -396,7 +396,7 @@ class FrmVtSaveIntegrityIntegrationTest {
         request.setParameter("value(WTValue)", "75");
         request.setParameter("value(WTDate)", "2026-10-15");
 
-        FrmForm2Action action = submit(submit);
+        FrmFormController action = submit(submit);
 
         assertThat(action.getActionErrors()).isEmpty();
         assertThat(formRows()).isEqualTo(1);
@@ -447,9 +447,9 @@ class FrmVtSaveIntegrityIntegrationTest {
     @Test
     @DisplayName("should drop the list markup the shared bundle wraps messages in")
     void shouldDropListMarkup_fromBundleMessage() {
-        assertThat(FrmForm2Action.withoutListMarkup("<li>Weight is not in the range 0 through 300</li>"))
+        assertThat(FrmFormController.withoutListMarkup("<li>Weight is not in the range 0 through 300</li>"))
                 .isEqualTo("Weight is not in the range 0 through 300");
-        assertThat(FrmForm2Action.withoutListMarkup(" plain ")).isEqualTo("plain");
-        assertThat(FrmForm2Action.withoutListMarkup(null)).isEmpty();
+        assertThat(FrmFormController.withoutListMarkup(" plain ")).isEqualTo("plain");
+        assertThat(FrmFormController.withoutListMarkup(null)).isEmpty();
     }
 }

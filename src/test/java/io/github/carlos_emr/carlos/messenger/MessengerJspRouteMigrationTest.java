@@ -90,7 +90,7 @@ class MessengerJspRouteMigrationTest {
                 .contains("name=\"previewItem\"")
                 // Items are offered only with the read Doc2PDF enforces, and the encounter is not
                 // even looked up without _eChart read (its existence and timestamp are chart data).
-                .contains("MsgAttachPDF2Action.canReadItem(")
+                .contains("MsgAttachPDFController.canReadItem(")
                 .contains("isAllowedAccessToPatientRecord(loggedInInfo, demographicNoInt)")
                 .contains("encounter = canEncounter")
                 .contains("? new MsgPdfAttachmentResolver(eChartDao).resolve(MsgPdfAttachmentResolver.Item.ENCOUNTER,")
@@ -152,7 +152,7 @@ class MessengerJspRouteMigrationTest {
                         + ".LocaleUtils.resolveBundleLocale(request).getLanguage()) %>\">")
                 .doesNotContain("<%@ taglib uri=\"owasp.encoder.jakarta\" prefix=\"e\" %>")
                 .doesNotContain("pageContext.request.locale.language");
-        // The labels use the locale MsgAttachPDF2Action titles the stored PDFs in, set before the
+        // The labels use the locale MsgAttachPDFController titles the stored PDFs in, set before the
         // bundle is loaded so the fallback is English rather than the server locale.
         assertThat(jsp.indexOf("<fmt:setLocale value=\"<%= io.github.carlos_emr.carlos.utility.LocaleUtils"
                 + ".resolveBundleLocale(request) %>\"/>"))

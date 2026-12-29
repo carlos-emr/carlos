@@ -67,7 +67,7 @@ class PatientLetterArchitectureUnitTest {
         }
         files.add(REPORT_DATA.resolve("PatientLetterBatchService.java"));
         files.add(REPORT_DATA.resolve("ManageLetters.java"));
-        files.add(PAGE_UTIL.resolve("ViewManageLetters2Action.java"));
+        files.add(PAGE_UTIL.resolve("ViewManageLettersController.java"));
         if (Files.isDirectory(PAGE_UTIL)) {
             try (Stream<Path> list = Files.list(PAGE_UTIL)) {
                 list.filter(Files::isRegularFile)

@@ -28,7 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByForm2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByFormController" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -142,7 +142,7 @@
                     <input type="text" class="form-control"
                            name="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.lab_test_name"
                            id="test_<carlos:encode value='<%= id %>' context="htmlAttribute"/>.lab_test_name"
-                           pattern="<carlos:encode value='<%= SubmitLabByForm2Action.TEST_NAME_PATTERN %>' context="htmlAttribute"/>"
+                           pattern="<carlos:encode value='<%= SubmitLabByFormController.TEST_NAME_PATTERN %>' context="htmlAttribute"/>"
                            value="${carlos:forHtmlAttribute(submittedLab[rowPrefix.concat('lab_test_name')])}"
                            required>
                     <div class="invalid-feedback"><fmt:message key="oscarMDS.createLab.validation.testName"/></div>

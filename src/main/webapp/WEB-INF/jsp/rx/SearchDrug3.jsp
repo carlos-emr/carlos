@@ -2598,7 +2598,7 @@ function getReRxCheckboxByUiRefId(uiRefId) {
      *
      * Each staged card renders a drugName_<rand> input inside #drugForm; a ReRx box that was
      * only ticked produces none. This keys on the same drugName_ marker the server uses to
-     * find staged drugs in RxWriteScript2Action.updateSaveAllDrugs(), so keep the two in sync.
+     * find staged drugs in RxWriteScriptController.updateSaveAllDrugs(), so keep the two in sync.
      *
      * @returns {number} the number of staged medications
      */

@@ -40,7 +40,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = new UserPreference2Action();
+            var action = new UserPreferenceController();
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -68,7 +68,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = spy(new UserPreference2Action());
+            var action = spy(new UserPreferenceController());
             doNothing().when(action).init();
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
             assertThat(action.saveGeneral()).isEqualTo("form");
@@ -91,7 +91,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = spy(new ProviderProperty2Action());
+            var action = spy(new ProviderPropertyController());
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
             action.setDateProperty(submitted);
             assertThat(action.saveConsultationRequestCuffOffDate()).isEqualTo("gen");
@@ -113,7 +113,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = spy(new ProviderProperty2Action());
+            var action = spy(new ProviderPropertyController());
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
             action.setDateProperty(submitted);
             assertThat(action.saveConsultationRequestCuffOffDate()).isEqualTo("gen");
@@ -134,7 +134,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldEscapeTextAttributes_whenPreferencesContainQuotesAndMarkup() {
         String value = "Dr. \"Sam\" Lee \"><img src=x onerror=alert(1)> &";
-        String rendered = UserPreference2Action.getTextData(java.util.Map.of("pref.signature", value), "pref.signature");
+        String rendered = UserPreferenceController.getTextData(java.util.Map.of("pref.signature", value), "pref.signature");
         var input = org.jsoup.Jsoup.parse("<input " + rendered + ">").selectFirst("input");
         assertThat(input.attr("value")).isEqualTo(value);
         assertThat(input.attributes().size()).isEqualTo(2);
@@ -156,7 +156,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = spy(new UserPreference2Action());
+            var action = spy(new UserPreferenceController());
             doNothing().when(action).init();
             assertThat(action.execute()).isEqualTo("form");
             var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);

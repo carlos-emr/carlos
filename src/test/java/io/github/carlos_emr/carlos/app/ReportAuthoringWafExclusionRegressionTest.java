@@ -107,7 +107,7 @@ class ReportAuthoringWafExclusionRegressionTest {
     @Test
     @DisplayName("the template-editor rule should apply only to a unique add or edit operation")
     void shouldChainOnAddOrEdit_forTemplateEditorRule() throws IOException {
-        // ManageTemplates2Action reads xmltext only for action=add|edit; delete and the bare
+        // ManageTemplatesController reads xmltext only for action=add|edit; delete and the bare
         // page ignore it, so the exemption must not reach them. Require exact cardinality and
         // whole-value \A...\z anchors so duplicate or multiline action values cannot widen 1402.
         String rule = readRule("1402");

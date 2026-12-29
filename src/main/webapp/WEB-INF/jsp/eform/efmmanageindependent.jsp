@@ -159,7 +159,7 @@
                     <form method="post" action="<%= request.getContextPath() %>/eform/removeEForm" style="display:inline;">
                         <input type="hidden" name="callpage" value="independent"/>
                         <input type="hidden" name="fdid" value="<%=curform.get("fdid")%>"/>
-                        <%-- Sort order the post-delete redirect restores (RemEForm2Action#getRedirectTarget). --%>
+                        <%-- Sort order the post-delete redirect restores (RemEFormController#getRedirectTarget). --%>
                         <input type="hidden" name="orderby" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(orderByRequest) %>"/>
                         <%-- carlosSubmitForm (efmFooter.jspf loads it): in the Administration
                              panel this form arrives by .load(), and a native .submit() fires no

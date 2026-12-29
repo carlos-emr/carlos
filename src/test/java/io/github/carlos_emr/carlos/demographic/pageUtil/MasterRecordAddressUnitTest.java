@@ -38,7 +38,7 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     @TempDir Path folder;
     private Path archive;
     private MasterRecordAddressDirectory directory;
-    private final MasterRecordAddress2Action action = new MasterRecordAddress2Action();
+    private final MasterRecordAddressController action = new MasterRecordAddressController();
 
     @BeforeEach
     void configure() {

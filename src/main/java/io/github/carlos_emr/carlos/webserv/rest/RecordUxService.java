@@ -643,7 +643,7 @@ public class RecordUxService extends AbstractServiceImpl {
 
     /**
      * Fails closed with HTTP 403 unless the caller may read encounter templates. This is the right
-     * the classic encounter's template picker ({@code EctInsertTemplate2Action}) enforces; template
+     * the classic encounter's template picker ({@code EctInsertTemplateController}) enforces; template
      * administration is separately gated on {@code _newCasemgmt.templates} write (#2798).
      *
      * @throws RestForbiddenException when the privilege is missing

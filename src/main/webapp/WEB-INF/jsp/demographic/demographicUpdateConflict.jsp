@@ -2,7 +2,7 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    The "conflict" result of DemographicUpdate2Action (issue #4225).
+    The "conflict" result of DemographicUpdateController (issue #4225).
 
     A Master Record edit form carries the version of the record it was rendered
     from (DemographicEditVersion). When another user saved the patient after it

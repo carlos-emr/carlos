@@ -63,8 +63,8 @@ import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchest
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.JschHrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel;
-import io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfig2Action;
-import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action;
+import io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfigController;
+import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfigController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
@@ -517,7 +517,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         vault.saveConfigInternal(clearKnownHosts, "999998");
         assertThat(stored.get().getKnownHostsEntry()).isNull();
 
-        // SaveHrmConfig2Action binds clearKnownHosts=true cleanly
+        // SaveHrmConfigController binds clearKnownHosts=true cleanly
         registerMock(OscarLogDao.class, mock(OscarLogDao.class));
         LoggedInInfo loggedInInfo = new LoggedInInfo();
         Provider provider = new Provider();
@@ -536,7 +536,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
             ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
             ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
-            SaveHrmConfig2Action action = new SaveHrmConfig2Action(
+            SaveHrmConfigController action = new SaveHrmConfigController(
                     sec, new HrmFeatureAvailability(() -> "ON"), mockVault, null, null);
             action.execute();
         }
@@ -580,12 +580,12 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
             ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
             ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
-            ViewHrmConfig2Action action = new ViewHrmConfig2Action(
+            ViewHrmConfigController action = new ViewHrmConfigController(
                     sec, new HrmFeatureAvailability(() -> "ON"), null, null, null);
             assertThat(action.execute()).isEqualTo("success");
         }
 
-        HrmAdminConfigViewModel vm = (HrmAdminConfigViewModel) req.getAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR);
+        HrmAdminConfigViewModel vm = (HrmAdminConfigViewModel) req.getAttribute(ViewHrmConfigController.VIEW_MODEL_ATTR);
         assertThat(vm).isNotNull();
         assertThat(vm.pollStatusCode()).isEqualTo("PARTIAL");
 

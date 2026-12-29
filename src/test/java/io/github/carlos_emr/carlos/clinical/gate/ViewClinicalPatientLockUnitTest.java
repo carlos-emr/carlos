@@ -37,7 +37,7 @@ class ViewClinicalPatientLockUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            return new ViewClinical2Action().execute();
+            return new ViewClinicalController().execute();
         }
     }
 

@@ -589,7 +589,7 @@ token before the first scheduled run.
   0600, exists only until the TLS context has read it (before the first connection is made),
   and is also deleted in a `finally` should the run fail before that point.
 - The upload envelope (AES-128-ECB payload, RSA PKCS#1 v1.5 wrapped key, MD5withRSA
-  signature) is the legacy format the EMR's `LabUpload2Action` decrypts. It is kept in one
+  signature) is the legacy format the EMR's `LabUploadController` decrypts. It is kept in one
   class, `LabUploadEnvelope`, so it can be swapped when CARLOS issue #3413 lands a modern
   format.
 - Server certificates are always verified. `ca_file` adds a trust anchor. The one exception

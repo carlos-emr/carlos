@@ -11,7 +11,7 @@
  * Form XML Import Confirmation
  *
  * Confirmation page shown after a successful form/eForm XML archive import
- * (see FrmXmlUpload2Action). Informs the admin that the import completed and
+ * (see FrmXmlUploadController). Informs the admin that the import completed and
  * automatically returns them to Administration after a short delay.
  *
  * Main Features:

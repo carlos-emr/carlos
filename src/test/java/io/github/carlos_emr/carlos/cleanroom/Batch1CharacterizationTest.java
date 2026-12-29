@@ -32,7 +32,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.admin.gate.ViewClinicNbrManage2Action;
+import io.github.carlos_emr.carlos.admin.gate.ViewClinicNbrManageController;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
@@ -205,7 +205,7 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
                 loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                         .thenReturn(loggedInInfo);
 
-                ViewClinicNbrManage2Action action = instantiateViewClinicNbrManage(security, clinicNbrDao);
+                ViewClinicNbrManageController action = instantiateViewClinicNbrManage(security, clinicNbrDao);
                 assertThatThrownBy(action::execute)
                         .isInstanceOf(SecurityException.class)
                         .hasMessageContaining("_admin");
@@ -229,11 +229,11 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
         }
     }
 
-    private static ViewClinicNbrManage2Action instantiateViewClinicNbrManage(
+    private static ViewClinicNbrManageController instantiateViewClinicNbrManage(
             SecurityInfoManager security, ClinicNbrDao clinicNbrDao) throws Exception {
-        Constructor<?>[] publicConstructors = ViewClinicNbrManage2Action.class.getConstructors();
+        Constructor<?>[] publicConstructors = ViewClinicNbrManageController.class.getConstructors();
         assertThat(publicConstructors)
-                .as("ViewClinicNbrManage2Action must declare a public constructor")
+                .as("ViewClinicNbrManageController must declare a public constructor")
                 .isNotEmpty();
 
         Constructor<?> selected = null;
@@ -270,6 +270,6 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
                 args[i] = mock(paramTypes[i]);
             }
         }
-        return (ViewClinicNbrManage2Action) selected.newInstance(args);
+        return (ViewClinicNbrManageController) selected.newInstance(args);
     }
 }

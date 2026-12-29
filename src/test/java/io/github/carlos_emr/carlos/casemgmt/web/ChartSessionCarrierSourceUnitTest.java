@@ -122,7 +122,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
     /**
      * The login's Messenger bean no longer carries compose attachments: each compose window stages
      * its own (MsgAttachmentStaging). In the Messenger sources the session bean is always named
-     * {@code bean}; the attachment builder in MsgAttachPDF2Action is a scratch instance.
+     * {@code bean}; the attachment builder in MsgAttachPDFController is a scratch instance.
      */
     private static final Pattern MESSENGER_BEAN_ATTACHMENT = Pattern.compile(
             "\\bbean\\.(nullAttachment|nullPDFAttachment|getAttachment|getPDFAttachment|setAttachment"
@@ -183,7 +183,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             String jsp = read(ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt").resolve(page));
             assertThat(jsp).as(page).contains("requestScope.readonly");
         }
-        String action = read(ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java"));
+        String action = read(ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController.java"));
         assertThat(action).contains("request.setAttribute(\"readonly\"");
     }
 

@@ -44,7 +44,7 @@ class GstControlJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(GstControl2Action.class, () -> new GstControl2Action(security, RATE))
+                .controller(GstControlController.class, () -> new GstControlController(security, RATE))
                 .start();
     }
 

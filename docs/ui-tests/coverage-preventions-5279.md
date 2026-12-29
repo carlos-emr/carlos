@@ -5,14 +5,14 @@ of the issue, so a defect in one section cannot stop the others from running. Ea
 through `runWorkflow`, works through the patient's Preventions page (E-Chart ▸ Preventions) and its add/edit popup,
 and reads back what reached MariaDB. SQL only arranges owned fixtures (ages, a history record, catalogue rows, a
 saved patient query), verifies what was stored and cleans up; every clinical action is taken in the page. Every
-amendment is also checked against the existing contract of `AddPrevention2Action`: the edited record is archived with
+amendment is also checked against the existing contract of `AddPreventionController`: the edited record is archived with
 its own values (`deleted=1`), and exactly one live replacement names it in `previousId`.
 
 Shared helpers live in `scripts/lib/prevention-coverage.js` (Preventions page, popups, save and amendment checks,
 printing, the Prevention Recommendations box, the application's own "today") and
 `scripts/lib/prevention-h1n1-options.js` (the H1N1 form's categories and boxes). Two node tests run in CI with
 `npm run test:scripts`: `scripts/prevention-h1n1-options.test.js` holds the option lists to `AddPreventionData.jsp`
-and `AddPrevention2Action`, and `scripts/prevention-eligibility-rules.test.js` holds the reminder table to the
+and `AddPreventionController`, and `scripts/prevention-eligibility-rules.test.js` holds the reminder table to the
 documentation in `prevention.drl`.
 
 | Section | Check | What it asserts |

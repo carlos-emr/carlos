@@ -19,9 +19,9 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
-    View template for a registration that DemographicAddRecord2Action saved. A refused one comes
+    View template for a registration that DemographicAddRecordController saved. A refused one comes
     back as the Add Patient form (add.jsp).
-    All business logic is in DemographicAddRecord2Action; this JSP only renders output
+    All business logic is in DemographicAddRecordController; this JSP only renders output
     using request attributes set by that action.
 
     Request attributes consumed:
@@ -62,7 +62,7 @@
         </tr>
     </table>
 
-    <%-- Read request attributes set by DemographicAddRecord2Action --%>
+    <%-- Read request attributes set by DemographicAddRecordController --%>
     <%
         String dem = (String) request.getAttribute("demographicNo");
         String fromAppt = (String) request.getAttribute("fromAppt");

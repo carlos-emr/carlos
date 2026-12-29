@@ -23,7 +23,7 @@
 --%>
 <%--
     Clinic Messages Administration: add/edit form.
-    Rendered by ClinicMessage2Action as its "edit" result. Full HTML5 document so
+    Rendered by ClinicMessageController as its "edit" result. Full HTML5 document so
     CsrfGuardScriptInjectionFilter injects CSRFGuard tokens before </head>/</body>.
 
     @since 2026-12-13

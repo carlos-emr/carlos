@@ -24,7 +24,7 @@
     Ontario DHDR: the links fragment on the prescribing screen (issue #3983)
 
     Purpose:
-    What ViewDhdrRxLinks2Action forwards to for GET dhdr/rxLinks. rx/SearchDrug3.jsp holds an
+    What ViewDhdrRxLinksController forwards to for GET dhdr/rxLinks. rx/SearchDrug3.jsp holds an
     empty Ontario-only placeholder beside "Timeline Drug Profile"; dhdr-rx-links.js fetches this
     fragment and copies its links into the placeholder. See
     docs/plans/dhdr-integration-3983-plan.md, section 11.2 (DHDR12.01, DHDR12.02).

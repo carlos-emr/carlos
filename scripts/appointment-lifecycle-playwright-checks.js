@@ -32,7 +32,7 @@
  * usual: the add and edit popups behave differently when opened cold, and the cold
  * shape is the one that already works.
  *
- * DELETE IS ARCHIVE-THEN-REMOVE. AppointmentDeleteRecord2Action writes an
+ * DELETE IS ARCHIVE-THEN-REMOVE. AppointmentDeleteRecordController writes an
  * `appointmentArchive` row before removing the `appointment` row, so both halves
  * are asserted. A delete that silently stopped archiving looks identical to a
  * working one, and the archive is the only record a clinic keeps of a booking
@@ -630,7 +630,7 @@ async function cancelAppointment(context, daySheet, appointmentNo) {
   // The status field has two shapes and a deployment property decides which:
   // editappointment.jsp builds the <select> unless ENABLE_EDIT_APPT_STATUS is set to a
   // non-active value such as "no" (absent means enabled),
-  // and otherwise presents status as free text that AppointmentUpdateRecord2Action
+  // and otherwise presents status as free text that AppointmentUpdateRecordController
   // persists verbatim. Both are driven so the check works either way.
   const statusSelect = popup.locator('select[name="status"]');
   const statusText = popup.locator('input[type="text"][name="status"]');

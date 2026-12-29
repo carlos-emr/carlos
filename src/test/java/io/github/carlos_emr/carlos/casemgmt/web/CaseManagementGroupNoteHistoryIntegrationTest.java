@@ -112,7 +112,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
             beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
             beans.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(privileges);
             beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
-            CaseManagementEntry2Action action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+            CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
             action.request = request;
             action.response = response;
             action.caseManagementMgr = manager;
@@ -171,7 +171,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         when(reporters.getRole("1")).thenReturn(reporter);
         DemographicDao observedDemographics = mock(DemographicDao.class,
                 org.mockito.AdditionalAnswers.delegatesTo(demographics));
-        CaseManagementView2Action action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        CaseManagementViewController action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(action, "secUserRoleDao", held);
         ReflectionTestUtils.setField(action, "groupNoteDao", groups);
         ReflectionTestUtils.setField(action, "caseManagementNoteDao", caseManagementNoteDAO);

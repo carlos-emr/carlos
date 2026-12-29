@@ -41,7 +41,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Package-private utility for bulk message operations shared by
- * {@link MsgDisplayMessages2Action} and {@link MsgReDisplayMessages2Action}.
+ * {@link MsgDisplayMessagesController} and {@link MsgReDisplayMessagesController}.
  *
  * <p>Validates each message ID via {@link ConversionUtils#fromLongString(String)},
  * skips invalid IDs (those that parse to 0 or negative), catches per-message failures, and

@@ -192,7 +192,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         if (name != null) {
             request.setParameter(name, value);
         }
-        return new QuickBillingBC2Action().execute();
+        return new QuickBillingBCController().execute();
     }
 
     private Object save() throws Exception {
@@ -201,7 +201,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         saveRequest.setSession(session);
         request = saveRequest;
         response = new MockHttpServletResponse();
-        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("saved");
+        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("saved");
         return saveRequest.getAttribute("saved");
     }
 
@@ -256,15 +256,15 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         openOrPost(null, null);
 
         assertThat(add("", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute(QuickBillingBCController.PATIENT_NOT_FOUND)).isEqualTo(Boolean.TRUE);
         assertThat(form().getBillingData()).isEmpty();
 
         assertThat(add("424242", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute(QuickBillingBCController.PATIENT_NOT_FOUND)).isEqualTo(Boolean.TRUE);
         assertThat(form().getBillingData()).isEmpty();
 
         assertThat(add("1", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isNull();
+        assertThat(request.getAttribute(QuickBillingBCController.PATIENT_NOT_FOUND)).isNull();
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
     }
 
@@ -276,8 +276,8 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
 
         assertThat(add("2", PROVIDER_NO)).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(request.getAttribute(QuickBillingBC2Action.CODE_WITHOUT_PRICE)).isEqualTo("FAKE1");
-        assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isNull();
+        assertThat(request.getAttribute(QuickBillingBCController.CODE_WITHOUT_PRICE)).isEqualTo("FAKE1");
+        assertThat(request.getAttribute(QuickBillingBCController.PATIENT_NOT_FOUND)).isNull();
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
     }
 
@@ -288,7 +288,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.UTF_8);
 
         assertThat(page).containsSubsequence(
-                "<c:if test=\"${requestScope." + QuickBillingBC2Action.PATIENT_NOT_FOUND + "}\">",
+                "<c:if test=\"${requestScope." + QuickBillingBCController.PATIENT_NOT_FOUND + "}\">",
                 "<fmt:message key=\"billing.bc.quickBilling.msgPatientNotFound\" var=\"patientNotFoundMessage\"/>",
                 "${carlos:forHtml(patientNotFoundMessage)}",
                 "</c:if>");
@@ -326,7 +326,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
-        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("saved");
+        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("saved");
 
         assertThat(request.getAttribute("saved")).isEqualTo(1);
         verify(invoicePersister).saveInvoice(any(Billing.class), any(), eq(PROVIDER_NO),
@@ -346,7 +346,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         Set<String> handlerKeys = matches(Path.of(
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/quickbilling/QuickBillingBCHandler.java"),
                 "billingEntry\\.get\\(\"([A-Za-z0-9]+)\"\\)");
-        // QuickBillingBC2Action adds "creator" (the signed-in user) itself.
+        // QuickBillingBCController adds "creator" (the signed-in user) itself.
         handlerKeys.remove("creator");
         assertThat(handlerKeys).contains("provider", "visitLocation", "visitDate", "ptNumber", "billingCode");
         assertThat(pageNames).containsAll(handlerKeys);
@@ -436,7 +436,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("error");
+        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("error");
 
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("2");
         assertThat(request.getAttribute("saveFailed")).isEqualTo(Boolean.TRUE);
@@ -452,7 +452,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("error");
+        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("error");
         assertThat(request.getAttribute("saveFailed")).isEqualTo(Boolean.TRUE);
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
         assertThat(form().getIsHeaderSet()).isTrue();
@@ -472,7 +472,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("error");
+        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("error");
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("2");
         assertThat(save()).isEqualTo(1);
         var invoices = org.mockito.ArgumentCaptor.forClass(Billing.class);
@@ -487,7 +487,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("error");
+        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("error");
         assertThat(form().getBillingData()).hasSize(1);
         org.mockito.Mockito.verifyNoInteractions(invoicePersister);
     }
@@ -575,7 +575,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("saved");
+        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("saved");
         assertThat(request.getAttribute("saved")).isEqualTo(0);
     }
 }

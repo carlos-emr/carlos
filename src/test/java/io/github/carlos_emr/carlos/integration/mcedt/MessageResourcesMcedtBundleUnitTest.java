@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Pins the MCEDT update-page messages in {@code MessageResources_mcedt.properties}, added with the
  * update-page refusals and the partial-send outcome (#6326, release 2026.08; part of #6336 gap tests).
- * {@code Update2ActionUploadUnitTest} stubs {@code getText}, so it never proves the bundle carries the
+ * {@code UpdateControllerUploadUnitTest} stubs {@code getText}, so it never proves the bundle carries the
  * keys; a missing or misspelled entry would show its raw key on the update page.
  */
 @Tag("unit")
@@ -34,7 +34,7 @@ class MessageResourcesMcedtBundleUnitTest {
 
     private static final Path BUNDLE = Path.of("src/main/resources/MessageResources_mcedt.properties");
     private static final Path ACTION =
-            Path.of("src/main/java/io/github/carlos_emr/carlos/integration/mcedt/Update2Action.java");
+            Path.of("src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateController.java");
 
     private static Properties bundle() throws IOException {
         Properties properties = new Properties();
@@ -125,8 +125,8 @@ class MessageResourcesMcedtBundleUnitTest {
     }
 
     @Test
-    @DisplayName("should resolve every getText literal in Update2Action from the bundle")
-    void shouldResolveEveryGetTextLiteral_inUpdate2Action() throws IOException {
+    @DisplayName("should resolve every getText literal in UpdateController from the bundle")
+    void shouldResolveEveryGetTextLiteral_inUpdateController() throws IOException {
         Properties bundle = bundle();
         String source = Files.readString(ACTION, StandardCharsets.UTF_8);
         Matcher matcher = Pattern.compile("getText\\(\\s*\"([^\"]+)\"").matcher(source);
@@ -138,7 +138,7 @@ class MessageResourcesMcedtBundleUnitTest {
                 unresolved.add(matcher.group(1));
             }
         }
-        assertThat(found).as("getText literals found in Update2Action").isNotEmpty();
+        assertThat(found).as("getText literals found in UpdateController").isNotEmpty();
         assertThat(unresolved).as("keys missing from MessageResources_mcedt.properties").isEmpty();
     }
 }

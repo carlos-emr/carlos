@@ -71,7 +71,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 /**
- * Document review attestation through the real {@link AddEditDocument2Action}, real DAOs and real
+ * Document review attestation through the real {@link AddEditDocumentController}, real DAOs and real
  * JPA row locks (issue #6081). Only the HTTP identity, access decisions and audit sink are mocked.
  *
  * <p>The edit page cannot know whether the review it shows is still current, so these cases post
@@ -307,7 +307,7 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
             });
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new org.springframework.mock.web.MockHttpServletResponse());
-            AddEditDocument2Action action = new AddEditDocument2Action();
+            AddEditDocumentController action = new AddEditDocumentController();
             action.setMode(String.valueOf(id));
             action.setFunction("demographic");
             action.setFunctionId(String.valueOf(PATIENT));

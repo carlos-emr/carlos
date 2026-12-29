@@ -80,7 +80,7 @@ class CdsTransferInjectionRegressionTest {
 
     @Test
     @DisplayName("should use constructor injection instead of SpringUtils field shims")
-    void shouldUseConstructorInjection_whenDemographic2ActionsNeedSpringBeans() throws IOException {
+    void shouldUseConstructorInjection_whenDemographicControllersNeedSpringBeans() throws IOException {
         List<String> violations;
         try (Stream<Path> sourceFiles = CdsTransferActionTestSources.actions()) {
             violations =
@@ -127,11 +127,11 @@ class CdsTransferInjectionRegressionTest {
     @Test
     @DisplayName("should detect SpringUtils field shims with nonstandard indentation")
     void shouldDetectFieldShim_whenIndentationVaries(@TempDir Path tempDir) throws IOException {
-        Path sourceFile = tempDir.resolve("TabIndented2Action.java");
+        Path sourceFile = tempDir.resolve("TabIndentedController.java");
         Files.writeString(
                 sourceFile,
                 """
-                class TabIndented2Action {
+                class TabIndentedController {
                 \tprivate final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
                 }
                 """,
@@ -143,11 +143,11 @@ class CdsTransferInjectionRegressionTest {
     @Test
     @DisplayName("should ignore SpringUtils method-local lookups")
     void shouldIgnoreLocalLookup_whenInsideMethod(@TempDir Path tempDir) throws IOException {
-        Path sourceFile = tempDir.resolve("LocalLookup2Action.java");
+        Path sourceFile = tempDir.resolve("LocalLookupController.java");
         Files.writeString(
                 sourceFile,
                 """
-                class LocalLookup2Action {
+                class LocalLookupController {
                     void execute() {
                         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
                     }
@@ -161,11 +161,11 @@ class CdsTransferInjectionRegressionTest {
     @Test
     @DisplayName("should detect SpringUtils field shims split across lines")
     void shouldDetectFieldShim_whenDeclarationSpansLines(@TempDir Path tempDir) throws IOException {
-        Path sourceFile = tempDir.resolve("WrappedDeclaration2Action.java");
+        Path sourceFile = tempDir.resolve("WrappedDeclarationController.java");
         Files.writeString(
                 sourceFile,
                 """
-                class WrappedDeclaration2Action {
+                class WrappedDeclarationController {
                     @SuppressFBWarnings(value = "X", justification = "wraps (parens) and a ; too")
                     private final transient SecurityInfoManager securityInfoManager =
                             SpringUtils.getBean(SecurityInfoManager.class);
@@ -179,11 +179,11 @@ class CdsTransferInjectionRegressionTest {
     @Test
     @DisplayName("should ignore SpringUtils lookups inside comments")
     void shouldIgnoreFieldShim_whenOnlyInAComment(@TempDir Path tempDir) throws IOException {
-        Path sourceFile = tempDir.resolve("CommentedOut2Action.java");
+        Path sourceFile = tempDir.resolve("CommentedOutController.java");
         Files.writeString(
                 sourceFile,
                 """
-                class CommentedOut2Action {
+                class CommentedOutController {
                     // private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
                     /* private SecurityInfoManager other = SpringUtils.getBean(SecurityInfoManager.class); */
                 }

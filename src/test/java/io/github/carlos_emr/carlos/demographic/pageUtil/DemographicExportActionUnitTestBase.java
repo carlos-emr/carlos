@@ -50,7 +50,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Shared unit-test fixture for {@link DemographicExportAction42Action}.
+ * Shared unit-test fixture for {@link DemographicExportController}.
  *
  * <p>The action resolves a dozen collaborators through {@code SpringUtils} and reads the servlet
  * request/response from {@code CurrentRequest} statics, so every unit test of it needs the
@@ -98,7 +98,7 @@ abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
     protected DemographicExtDao demographicExtDao;
 
     /** Action under test, rebuilt for each test method. */
-    protected DemographicExportAction42Action action;
+    protected DemographicExportController action;
 
     @BeforeEach
     void setUpExportAction() {
@@ -129,7 +129,7 @@ abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographicExport"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action = new DemographicExportAction42Action();
+        action = new DemographicExportController();
     }
 
     @AfterEach

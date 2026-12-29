@@ -75,7 +75,7 @@ import org.springframework.web.context.WebApplicationContext;
  *
  * <p>Before #6336 no test rendered these pages: the action tests stop at request attributes and
  * the Node tests read JSP text or a fake form. The request state here is what
- * {@code CaseManagementEntry2Action} leaves for each result: the editor's form bean in the session
+ * {@code CaseManagementEntryController} leaves for each result: the editor's form bean in the session
  * under {@code ChartProgramContext.formKey} (no chart-context token, the legacy key
  * {@code caseManagementEntryForm<patient>}), and the {@code IssueSearch} attributes. The page servlet
  * hands {@code ${showList}} and {@code ${newIssueCheckList}} to the page from the action's getters; most
@@ -112,7 +112,7 @@ class ChartIssueIdentityJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH, NOTE_SEARCH)
-                .controller(CaseManagementEntry2Action.class, () -> new CaseManagementEntry2Action(
+                .controller(CaseManagementEntryController.class, () -> new CaseManagementEntryController(
                         mock(CaseManagementNoteDAO.class), mock(CaseManagementIssueDAO.class),
                         mock(CaseManagementNoteExtDAO.class), mock(IssueDAO.class), mock(CasemgmtNoteLockDao.class),
                         mock(TicklerManager.class), security, CASES, mock(ClientImageManager.class),
@@ -293,7 +293,7 @@ class ChartIssueIdentityJspIntegrationTest {
 
     @Test
     void shouldCarryTheClickedIssueId_onTheChangeDiagnosisSearchPage() throws Exception {
-        // What CaseManagementEntry2Action.changeDiagnosis() leaves before its IssueSearch result.
+        // What CaseManagementEntryController.changeDiagnosis() leaves before its IssueSearch result.
         Document html = server.request(ISSUE_SEARCH)
                 .parameter("method", "changeDiagnosis")
                 .parameter("demographicNo", PATIENT)
@@ -419,7 +419,7 @@ class ChartIssueIdentityJspIntegrationTest {
                 .assertOk();
     }
 
-    /** The session and request state CaseManagementEntry2Action.edit() leaves before its view result. */
+    /** The session and request state CaseManagementEntryController.edit() leaves before its view result. */
     private static void openClassicEditor(HttpServletRequest request) {
         signInToChart(request);
         CaseManagementEntryFormBean form = new CaseManagementEntryFormBean();

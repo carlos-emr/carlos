@@ -220,7 +220,7 @@ class TeleplanUnconfirmedSendDaoIntegrationTest extends CarlosTestBase {
         List<Integer> seenDuringUpload = new ArrayList<>();
         List<Long> recorded = new ArrayList<>();
         try {
-            // The overload ManageTeleplan2Action calls, with its own read committed transaction: through the other
+            // The overload ManageTeleplanController calls, with its own read committed transaction: through the other
             // overload, a lost isolation setting here would be hidden by the one that overload starts.
             SendResult result = sender.sendOnce(batch, null, () -> {
                 // The upload's record is committed before the upload: another transaction reads it.

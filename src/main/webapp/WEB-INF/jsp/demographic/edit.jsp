@@ -32,7 +32,7 @@
 <%--
     edit.jsp - Patient Demographic Edit Form (Master Page)
 
-    Served by DemographicEdit2Action which loads all data into request attributes.
+    Served by DemographicEditController which loads all data into request attributes.
     This page includes 3 data-sharing fragments via <jsp:include> to stay under
     the JVM's 64KB bytecode method limit (all share attributes set by the action):
       - edit-view.jsp: Read-only demographic display
@@ -59,7 +59,7 @@
 <%@ taglib uri="/WEB-INF/special_tag.tld" prefix="special" %>
 <%-- The shared demographic-field-length-limits.jspf static include declares carlos. --%>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
-<%-- Retrieve all variables from request attributes (set by DemographicEdit2Action) --%>
+<%-- Retrieve all variables from request attributes (set by DemographicEditController) --%>
 <%
     String demographic_no = (String) request.getAttribute("demographic_no");
     Demographic demographic = (Demographic) request.getAttribute("demographic");
@@ -98,7 +98,7 @@
         printLabLbl = demoPath + "printClientLabLabelAction?demographic_no=";
     }
 
-    // DemographicEdit2Action decides this through WaitingListAvailabilityService: the
+    // DemographicEditController decides this through WaitingListAvailabilityService: the
     // link shows while the feature is on and any current list exists (issue #4229).
     boolean waitingListLinkVisible = Boolean.TRUE.equals(request.getAttribute("waitingListLinkVisible"));
 

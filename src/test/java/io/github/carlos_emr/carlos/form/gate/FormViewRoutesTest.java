@@ -37,7 +37,7 @@ class FormViewRoutesTest {
     void shouldResolveActionRoutes_forEncounterFormDbValues() {
         // Regression: these strings are stored in the encounterForm.form_value column
         // (seeded in the Flyway baseline, database/mysql/migration/**).
-        // EctDisplayForm2Action concatenates them with the demographic number to
+        // EctDisplayFormController concatenates them with the demographic number to
         // build the "add new form" popup URL, so they must resolve to a valid
         // extensionless route (not the moved /form/*.jsp path which
         // now returns 404).

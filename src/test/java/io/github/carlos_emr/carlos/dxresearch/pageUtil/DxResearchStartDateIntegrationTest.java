@@ -155,7 +155,7 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("status", status);
         addRequestParameter("startdate", startDate);
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            return executeAction(new dxResearchUpdate2Action() {
+            return executeAction(new DxResearchUpdateController() {
                 @Override
                 public String getText(String key, String[] args) {
                     return text(key, Locale.ENGLISH, args);

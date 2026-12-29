@@ -46,7 +46,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 
-public class EctDisplayLabAction2 extends EctDisplayAction {
+public class EctDisplayLabAction2 extends EctDisplayController {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String cmd = "labs";
 

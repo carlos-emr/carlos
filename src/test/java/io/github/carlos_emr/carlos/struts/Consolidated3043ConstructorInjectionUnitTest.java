@@ -25,25 +25,25 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
-import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2Action;
+import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatusController;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPregnancy2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPregnancyController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.messenger.tld.MsgNewMessageTag;
-import io.github.carlos_emr.carlos.prevention.gate.AbstractPreventionGate2Action;
+import io.github.carlos_emr.carlos.prevention.gate.AbstractPreventionGateController;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -83,7 +83,7 @@ import static org.mockito.Mockito.when;
 @Tag("fast")
 class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
 
-    private static final class TestPreventionGate2Action extends AbstractPreventionGate2Action {
+    private static final class TestPreventionGate2Action extends AbstractPreventionGateController {
         TestPreventionGate2Action() {
             super();
         }
@@ -98,8 +98,8 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private static final class TestCaseManagementView2Action extends CaseManagementView2Action {
-        TestCaseManagementView2Action(IssueDAO issueDao,
+    private static final class TestCaseManagementViewController extends CaseManagementViewController {
+        TestCaseManagementViewController(IssueDAO issueDao,
                 CaseManagementNoteDAO caseManagementNoteDao,
                 SecUserRoleDao secUserRoleDao,
                 GroupNoteDao groupNoteDao,
@@ -141,7 +141,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
                 Object[] mocks;
 
                 if (Modifier.isAbstract(clazz.getModifiers())) {
-                    assertThat(clazz).isEqualTo(AbstractPreventionGate2Action.class);
+                    assertThat(clazz).isEqualTo(AbstractPreventionGateController.class);
                     SecurityInfoManager secMock = mock(SecurityInfoManager.class);
                     paramTypes = new Class<?>[]{SecurityInfoManager.class};
                     mocks = new Object[]{secMock};
@@ -165,7 +165,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
                             .isSameAs(mocks[i]);
                 }
 
-                if (instance instanceof AppointmentStatus2Action apptAction) {
+                if (instance instanceof AppointmentStatusController apptAction) {
                     assertThat(apptAction.getApptStatusMgr()).isSameAs(mocks[1]);
                 }
             }
@@ -200,7 +200,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
                 Class<?> clazz = Class.forName(className);
                 Object instance;
                 if (Modifier.isAbstract(clazz.getModifiers())) {
-                    assertThat(clazz).isEqualTo(AbstractPreventionGate2Action.class);
+                    assertThat(clazz).isEqualTo(AbstractPreventionGateController.class);
                     instance = new TestPreventionGate2Action();
                 } else {
                     Constructor<?> noArg = clazz.getDeclaredConstructor();
@@ -219,7 +219,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
 
                 Constructor<?> paramCtor = Consolidated3043FieldShimRegressionUnitTest.findParameterizedConstructor(clazz);
                 for (Class<?> paramType : paramCtor.getParameterTypes()) {
-                    if (instance instanceof io.github.carlos_emr.carlos.schedule.web.ScheduleDateSave2Action
+                    if (instance instanceof io.github.carlos_emr.carlos.schedule.web.ScheduleDateSaveController
                             && paramType.equals(ScheduleDateOverrideService.class)) {
                         continue;
                     }
@@ -240,11 +240,11 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
         var missing = new NoSuchBeanDefinitionException(AppointmentStatusMgr.class);
         springUtilsMock.when(() -> SpringUtils.getBean(AppointmentStatusMgr.class)).thenThrow(missing);
 
-        assertThatThrownBy(AppointmentStatus2Action::new).isSameAs(missing);
+        assertThatThrownBy(AppointmentStatusController::new).isSameAs(missing);
     }
 
     @Test
-    void shouldQueryCaseManagementMgr_whenAddingLocalIssuesInCaseManagementView2Action() {
+    void shouldQueryCaseManagementMgr_whenAddingLocalIssuesInCaseManagementViewController() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
         CaseManagementManager caseManagementMgr = mock(CaseManagementManager.class);
@@ -255,7 +255,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
             servletContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            TestCaseManagementView2Action action = new TestCaseManagementView2Action(
+            TestCaseManagementViewController action = new TestCaseManagementViewController(
                     mock(IssueDAO.class), mock(CaseManagementNoteDAO.class),
                     mock(SecUserRoleDao.class), mock(GroupNoteDao.class),
                     mock(DemographicDao.class), mock(CaseManagementIssueNotesDao.class),
@@ -290,7 +290,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
             servletContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            EctDisplayPregnancy2Action action = new EctDisplayPregnancy2Action(secMock, episodeDao);
+            EctDisplayPregnancyController action = new EctDisplayPregnancyController(secMock, episodeDao);
             NavBarDisplayDAO panel = new NavBarDisplayDAO();
             boolean result = action.getInfo(new EctSessionBean(), request, panel);
 

@@ -55,7 +55,7 @@ public final class CdsExportDemographicAncillaryReconciler {
     /**
      * The base-row columns with no Demographics element; the carrier owns their order. They
      * include the practice-administrative "Date Joined" (add-form-clinical.jsp,
-     * DemographicUpdate2Action) and health card "EFF Date" (HealthCard has only number, version,
+     * DemographicUpdateController) and health card "EFF Date" (HealthCard has only number, version,
      * expiry and province): user-entered dates that are carried, not dropped.
      */
     private static final Set<String> ANCILLARY =
@@ -217,7 +217,7 @@ public final class CdsExportDemographicAncillaryReconciler {
 
     /**
      * A former most-responsible physician is named only by a superseded archive snapshot's
-     * {@code provider_no}: {@code DemographicUpdate2Action} archives the patient row on every
+     * {@code provider_no}: {@code DemographicUpdateController} archives the patient row on every
      * edit, so a change of physician leaves the previous physician in older archive rows. The
      * captured public provider row belongs to the same approved audit arrangement as that
      * snapshot column ({@link #assessArchive}) and is accounted for under it, instead of being

@@ -290,8 +290,8 @@ class CdsExportAppointmentOccurrenceServiceUnitTest {
     }
 
     /**
-     * An imported appointment deleted (AppointmentDeleteRecord2Action) or cut to be pasted
-     * elsewhere (AppointmentCutRecord2Action): CARLOS archived the booking and removed the row.
+     * An imported appointment deleted (AppointmentDeleteRecordController) or cut to be pasted
+     * elsewhere (AppointmentCutRecordController): CARLOS archived the booking and removed the row.
      */
     private Fixture deletedImported(boolean archived) throws Exception {
         var source = new CdsExportAppointmentFieldReconcilerUnitTest().fixture(true, "Current note");
@@ -904,8 +904,8 @@ class CdsExportAppointmentOccurrenceServiceUnitTest {
     }
 
     /**
-     * The values {@code AppointmentAddRecord2Action} stores for a booking made in the add form,
-     * after {@code AppointmentUpdateRecord2Action} marked the patient here (status "Q1" stands
+     * The values {@code AppointmentAddRecordController} stores for a booking made in the add form,
+     * after {@code AppointmentUpdateRecordController} marked the patient here (status "Q1" stands
      * for that captured status definition). The add and edit forms post neither style nor
      * billing (both stored NULL); a recurring booking or an older row carries values, so this
      * booking has both to prove they no longer hold the chart.

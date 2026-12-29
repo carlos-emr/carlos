@@ -25,7 +25,7 @@
 
     Parameters:
         Reads only the "hrmFetchReports" request attribute (HrmFetchReportsViewModel) set by
-        ViewFetchHrmReports2Action, which checks the _hrm right.
+        ViewFetchHrmReportsController, which checks the _hrm right.
 
     @since 2026-12-25
 --%>

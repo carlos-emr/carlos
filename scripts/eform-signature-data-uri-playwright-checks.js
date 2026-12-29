@@ -6,7 +6,7 @@
  * Signature pads keep data URIs in the eForm's own, author-named fields. The page moves each one
  * into the fixed carlos-data-uri argument as the request is built (leaving
  * carlos-data-uri:<nonce>:<n> in the field, the nonce posted as carlos-data-uri-nonce),
- * AddEForm2Action restores it before storing, and WAF rule 1040 exempts only that argument. This check draws a real signature on a canvas pad, saves it with the toolbar, and
+ * AddEFormController restores it before storing, and WAF rule 1040 exempts only that argument. This check draws a real signature on a canvas pad, saves it with the toolbar, and
  * verifies:
  *   - the request carries references and the carried values, never a raw signature field;
  *   - eform_values and the reopened form hold the signature itself, never a reference, and typed

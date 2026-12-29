@@ -43,7 +43,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRM2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRMController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
@@ -52,7 +52,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocList2Action;
+import io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocListController;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
@@ -81,8 +81,8 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
  * Pure black-box characterization tests for Track 1 Batch 7 external contracts:
- * {@code encounter/displayHRM} ({@link EctDisplayHRM2Action}),
- * {@code hospitalReportManager/ViewDocList} ({@link ViewHRMDocList2Action}),
+ * {@code encounter/displayHRM} ({@link EctDisplayHRMController}),
+ * {@code hospitalReportManager/ViewDocList} ({@link ViewHRMDocListController}),
  * {@code hospitalReportManager/Display}, and {@code hospitalReportManager/Modify}.
  *
  * @since 2026-12-19
@@ -182,12 +182,12 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldFormatWellFormedDuplicateIdsOnly_inEarlierVersionsParameter() {
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,34")).isEqualTo("&duplicateLabIds=12,34");
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("7")).isEqualTo("&duplicateLabIds=7");
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(null)).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("")).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,34&x=1")).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(42)).isEmpty();
+        assertThat(EctDisplayHRMController.earlierVersionsParameter("12,34")).isEqualTo("&duplicateLabIds=12,34");
+        assertThat(EctDisplayHRMController.earlierVersionsParameter("7")).isEqualTo("&duplicateLabIds=7");
+        assertThat(EctDisplayHRMController.earlierVersionsParameter(null)).isEmpty();
+        assertThat(EctDisplayHRMController.earlierVersionsParameter("")).isEmpty();
+        assertThat(EctDisplayHRMController.earlierVersionsParameter("12,34&x=1")).isEmpty();
+        assertThat(EctDisplayHRMController.earlierVersionsParameter(42)).isEmpty();
     }
 
     @Test
@@ -208,7 +208,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         ArrayList<HashMap<String, ? extends Object>> docs = new ArrayList<>();
         docs.add(doc);
 
-        EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action());
+        EctDisplayHRMController action = spy(new EctDisplayHRMController());
         doReturn("HRM Documents").when(action).getText(anyString());
 
         try (MockedStatic<HRMUtil> hrmUtilMock = mockStatic(HRMUtil.class)) {
@@ -239,7 +239,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         bean.demographicNo = "4242";
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-        EctDisplayHRM2Action action = new EctDisplayHRM2Action();
+        EctDisplayHRMController action = new EctDisplayHRMController();
         assertThat(action.getCmd()).isEqualTo("HRM");
         assertThat(action.getInfo(bean, request, dao)).isTrue();
         assertThat(dao.numItems()).isZero();
@@ -251,7 +251,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewHRMDocList2Action().execute())
+        assertThatThrownBy(() -> new ViewHRMDocListController().execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required patient read access");
     }

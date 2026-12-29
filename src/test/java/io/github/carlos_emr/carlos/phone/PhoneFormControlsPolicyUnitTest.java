@@ -25,7 +25,7 @@ class PhoneFormControlsPolicyUnitTest {
     private static final String INCLUDE = "file=\"/WEB-INF/jspf/carlos-phone-input.jspf\"";
     private static final Pattern CONTROL = Pattern.compile("(?is)<input\\b[^>]*>");
     private static final String PREFERENCE_FAX =
-            "<%=UserPreference2Action.getTextData(prefs, \"pref.\" + UserProperty.FAX)%>";
+            "<%=UserPreferenceController.getTextData(prefs, \"pref.\" + UserProperty.FAX)%>";
 
     @Test
     void shouldMarkEveryFormControl_boundToAContactField() throws IOException {
@@ -109,7 +109,7 @@ class PhoneFormControlsPolicyUnitTest {
             }
         }
         Path providers = Path.of("src/main/java/io/github/carlos_emr/carlos/providers/pageUtil");
-        for (String name : List.of("ProEditPhoneNum2Action.java", "ProEditFaxNum2Action.java")) {
+        for (String name : List.of("ProEditPhoneNumController.java", "ProEditFaxNumController.java")) {
             String action = Files.readString(providers.resolve(name));
             if (action.contains("Pattern.compile(") || action.contains(".matches(")) violations.add(Path.of(name));
         }

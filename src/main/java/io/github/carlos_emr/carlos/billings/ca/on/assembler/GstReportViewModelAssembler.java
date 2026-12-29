@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * {@link BillingOnLookupService}), and the running totals.
  *
  * <p>Replaces the ~70-line scriptlet block at the head of the legacy JSP.
- * The assembler is invoked from {@link io.github.carlos_emr.carlos.billings.ca.on.web.GstReport2Action}
+ * The assembler is invoked from {@link io.github.carlos_emr.carlos.billings.ca.on.web.GstReportController}
  * and exposes the model as request attribute {@code gstReportModel}.</p>
  *
  * @since 2026-04-27

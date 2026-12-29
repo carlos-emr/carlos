@@ -214,7 +214,7 @@ class EchartCalculatorsJspIntegrationTest {
     void shouldTickTheSwitchedOnCalculators_onTheSettingsPage() throws Exception {
         store(Map.of(ECHART_CALCULATOR_KEYS.echart_calculator_cv_risk, false,
                 ECHART_CALCULATOR_KEYS.echart_calculator_simple, false));
-        // What EchartDisplaySettings2Action leaves for its view: every calculator and its switch.
+        // What EchartDisplaySettingsController leaves for its view: every calculator and its switch.
         Map<EchartCalculator, Boolean> availability = new EchartCalculatorResolver(switches).availability();
 
         Document settings = server.request(SETTINGS)
@@ -231,7 +231,7 @@ class EchartCalculatorsJspIntegrationTest {
         Element form = settings.selectFirst("form[name=echartDisplaySettingsForm]");
         assertThat(form.attr("method")).isEqualTo("post");
         assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/EchartDisplaySettings");
-        // The marker EchartDisplaySettings2Action needs before it reads unticked boxes as "off".
+        // The marker EchartDisplaySettingsController needs before it reads unticked boxes as "off".
         assertThat(form.select("input[type=hidden][name=calculatorSwitches]")).hasSize(1);
         Elements boxes = form.select("input[type=checkbox][name=calculator]");
         assertThat(boxes.eachAttr("value")).containsExactlyElementsOf(

@@ -45,7 +45,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
 <%--
-    Reached only through provider/SaveMyGroup (SaveMyGroup2Action: POST only, _admin write), which
+    Reached only through provider/SaveMyGroup (SaveMyGroupController: POST only, _admin write), which
     providernewgroup.jsp's form posts to directly. The rows are saved before any markup is written
     so the redirect back to the group list can still replace this response. When the page was
     reached through provider/providercontrol's server-side include the container ignored that

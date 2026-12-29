@@ -12,7 +12,7 @@
 <%--
     faxNotAvailable.jsp
     Shown when a document cannot be faxed (no fax accounts, wrong content type, missing file, etc.).
-    The "message" request attribute carries the human-readable reason set by FaxDocument2Action.
+    The "message" request attribute carries the human-readable reason set by FaxDocumentController.
 
     @since 2026-06
 --%>

@@ -22,18 +22,18 @@
  */
 package io.github.carlos_emr.carlos.app.security;
 
-import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action;
+import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUploadController;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.UploadResult;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheet2Action;
-import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action;
-import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2Action;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController;
+import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.provider.web.ProviderSignatureStamp2Action;
+import io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.junit.jupiter.api.AfterEach;
@@ -100,7 +100,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         Path upload = Files.createTempFile(tempDir, "measurement-style", ".css");
         UploadedFile uploadedFile = uploadedFile(upload.toFile(), "style.css", "text/css");
 
-        EctAddMeasurementStyleSheet2Action action = new EctAddMeasurementStyleSheet2Action();
+        EctAddMeasurementStyleSheetController action = new EctAddMeasurementStyleSheetController();
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getFile()).isNotNull();
@@ -113,7 +113,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
     void shouldRejectMeasurementStylesheetUpload_whenContentIsNotFile() {
         UploadedFile uploadedFile = uploadedFile(tempDir.toFile(), "style.css", "text/css");
 
-        EctAddMeasurementStyleSheet2Action action = new EctAddMeasurementStyleSheet2Action();
+        EctAddMeasurementStyleSheetController action = new EctAddMeasurementStyleSheetController();
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getFile()).isNull();
@@ -126,7 +126,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         Path upload = Files.createTempFile(tempDir, "forms", ".zip");
         UploadedFile uploadedFile = uploadedFile(upload.toFile(), "forms.zip", "application/zip");
 
-        FrmXmlUpload2Action action = new FrmXmlUpload2Action();
+        FrmXmlUploadController action = new FrmXmlUploadController();
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getFile1()).isNotNull();
@@ -141,7 +141,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         Path validUpload = Files.createTempFile(tempDir, "lab-valid", ".hl7");
         Path hiddenUpload = Files.createTempFile(tempDir, "lab-hidden", ".hl7");
 
-        InsideLabUpload2Action action = new InsideLabUpload2Action();
+        InsideLabUploadController action = new InsideLabUploadController();
         action.withUploadedFiles(List.of(
                 uploadedFile(validUpload.toFile(), "valid.hl7", "text/plain"),
                 uploadedFile(hiddenUpload.toFile(), ".hidden.hl7", "text/plain")
@@ -159,7 +159,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         Path upload = Files.createTempFile(tempDir, "signature", ".png");
         UploadedFile uploadedFile = uploadedFile(upload.toFile(), "signature.png", "image/png");
 
-        ProviderSignatureStamp2Action action = new ProviderSignatureStamp2Action();
+        ProviderSignatureStampController action = new ProviderSignatureStampController();
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getImage()).isNotNull();
@@ -179,7 +179,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
-        ManageFlowsheetsUpload2Action action = new ManageFlowsheetsUpload2Action();
+        ManageFlowsheetsUploadController action = new ManageFlowsheetsUploadController();
         action.withUploadedFiles(List.of(uploadedFile(upload.toFile(), ".hidden.xml", "application/xml")));
 
         String result = action.execute();
@@ -211,7 +211,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         }
         try (var registry = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            var action = new ManageFlowsheetsUpload2Action();
+            var action = new ManageFlowsheetsUploadController();
             action.withUploadedFiles(List.of(uploadedFile(upload.toFile(), "test.xml", "application/xml")));
             assertThat(action.execute()).isEqualTo("none");
         }

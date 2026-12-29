@@ -146,9 +146,9 @@
                         dataBean.setProperty("code", String.valueOf(stc.getCode()));
                         dataBean.setProperty("description", Objects.toString(stc.getDescription(), ""));
                         dataBean.setProperty("duration", stc.getDuration() == null ? "" : stc.getDuration());
-                        dataBean.setProperty("color", io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSetting2Action
+                        dataBean.setProperty("color", io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController
                                 .validColour(stc.getColor())
-                                ? io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSetting2Action
+                                ? io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController
                                         .normalizedColour(stc.getColor())
                                 : "");
                         dataBean.setProperty("confirm", stc.getConfirm() == null ? "No" : stc.getConfirm());

@@ -413,7 +413,7 @@ public class ClinicalFormService {
         forms.flush();
         int newId = form.versionId();
         if (provider != null && providerNo == null) {
-            // Frm2Action's usual activity log is asynchronous. Commit exact attribution with the version.
+            // FrmController's usual activity log is asynchronous. Commit exact attribution with the version.
             LogAction.addLogStrict(provider, "ClinicalForm.provider", type.formClass(), Integer.toString(newId),
                     actor.getIp(), Integer.toString(patient), null);
         }

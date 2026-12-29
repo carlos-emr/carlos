@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // appointment-waiting-list-prompt: booking an appointment for a patient who is on a waiting list. After the
-// booking is saved, the result page (AppointmentAddRecord2Action ▸ appointmentaddarecord.jsp) asks "Click OK to
+// booking is saved, the result page (AppointmentAddRecordController ▸ appointmentaddarecord.jsp) asks "Click OK to
 // remove patient from the waiting list: <list name>"; OK posts waitinglist/RemoveFromWaitingList. The clinic can
 // turn the question off with MANUALLY_CLEANUP_WL=yes in carlos.properties. waiting-list covers the Master Record's
 // own waiting-list controls; nothing else books an appointment for a waiting-list patient.

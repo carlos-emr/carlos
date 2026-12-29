@@ -63,7 +63,7 @@ class WaitingListNoteLimitJspRegressionTest {
         // A server refusal is shown, encoded.
         assertThat(page).contains("data-carlos-waiting-list-note-error=\"true\"",
                 "items=\"${waitingListNoteErrors}\"", "<carlos:encode value=\"${noteError}\"/>");
-        assertThat(WLSetupDisplayWaitingList2Action.NOTE_ERRORS).isEqualTo("waitingListNoteErrors");
+        assertThat(WLSetupDisplayWaitingListController.NOTE_ERRORS).isEqualTo("waitingListNoteErrors");
     }
 
     @Test
@@ -102,7 +102,7 @@ class WaitingListNoteLimitJspRegressionTest {
                 + " ? waitingListSubmittedDate : waitingListBean.onListSince)}\"");
         // The text comes from the action's request attribute, never from a raw parameter.
         assertThat(body).doesNotContain("param.");
-        assertThat(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED).isEqualTo("waitingListSubmittedNote");
+        assertThat(WLSetupDisplayWaitingListController.NOTE_SUBMITTED).isEqualTo("waitingListSubmittedNote");
     }
 
     private static Path projectRoot() {

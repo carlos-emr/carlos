@@ -44,7 +44,7 @@ class ResourceRefreshUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(delegate);
-            var action = spy(new Resource2Action());
+            var action = spy(new ResourceController());
             doReturn("Updated").when(action).getText(anyString(), any(String[].class));
 
             assertThat(action.execute()).isEqualTo("success");

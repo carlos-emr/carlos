@@ -46,7 +46,7 @@ import org.apache.commons.text.StringEscapeUtils;
  * one window put on it went out with the message another window sent (issue #4673). Each compose
  * window now stages its attachments under its own key in {@link MsgAttachmentStaging}. The
  * attachment methods below remain as the builder of the stored chart-PDF record format, used on
- * a scratch instance by {@link MsgAttachPDF2Action}.</p>
+ * a scratch instance by {@link MsgAttachPDFController}.</p>
  * 
  * <p>Key responsibilities:
  * <ul>
@@ -63,7 +63,7 @@ import org.apache.commons.text.StringEscapeUtils;
  * 
  * @version 1.0
  * @since 2002
- * @see MsgCreateMessage2Action
+ * @see MsgCreateMessageController
  */
 public class MsgSessionBean implements java.io.Serializable {
 

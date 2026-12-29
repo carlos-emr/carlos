@@ -86,7 +86,7 @@ this file. Do not exclude the entire test module or turn off these queries.
 
 | Alert | Disposition | Evidence and scope |
 | --- | --- | --- |
-| [27453](https://github.com/carlos-emr/carlos/security/code-scanning/27453) | False positive | `UploadTemplates2Action` gets the file from `UploadedFilesAware`; its setter is unannotated and Struts 7.1.1 requires parameter annotations. The read uses the canonical `validateUpload` result. This does not justify treating the one-argument helper as a general sanitizer for client-selected paths. |
+| [27453](https://github.com/carlos-emr/carlos/security/code-scanning/27453) | False positive | `UploadTemplatesController` gets the file from `UploadedFilesAware`; its setter is unannotated and Struts 7.1.1 requires parameter annotations. The read uses the canonical `validateUpload` result. This does not justify treating the one-argument helper as a general sanitizer for client-selected paths. |
 | [27430](https://github.com/carlos-emr/carlos/security/code-scanning/27430) | False positive | `TempEnv.write_conf` writes placeholder credentials and generated test keys in a temporary fixture tree, not live secrets. |
 | [27431](https://github.com/carlos-emr/carlos/security/code-scanning/27431) | False positive | The sessionless OSCAR regression removes those placeholder credentials from its temporary configuration. |
 | [27421](https://github.com/carlos-emr/carlos/security/code-scanning/27421) | Used in tests | The envelope regression intentionally reproduces the legacy receiver's ECB decryption using generated keys and synthetic messages. |
@@ -486,7 +486,7 @@ matched.
 2. Add an entry only for a report SonarCloud actually raised, on a file whose untrusted path is
    already validated by a containment helper. Name the file by its full package path with a leading
    `**/` (for example
-   `**/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java`). Put a one-line comment
+   `**/io/github/carlos_emr/carlos/eform/actions/DisplayImageController.java`). Put a one-line comment
    above it stating the source and the helper, and add its id to the list.
 3. Use SonarCloud's "False positive" status instead when only one issue in a file is a false
    positive and the file has other file operations worth keeping under the rule.

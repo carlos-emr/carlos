@@ -66,7 +66,7 @@ public class BillingCorrectionReviewPreparationService {
      * @throws BillingValidationException if a coded MOH token ({@code rdohip},
      *         {@code hctype}, {@code demosex}) fails its allowlist or money
      *         fields are malformed; the message is operator-facing and the
-     *         caller is expected to render it (see {@code BillingCorrectionValid2Action})
+     *         caller is expected to render it (see {@code BillingCorrectionValidController})
      */
     public BillingCorrectionReviewDraft prepareReviewDraft(BillingCorrectionValidationCommand command) {
         BigDecimal billingunit = BillingMoney.zeroAmount();

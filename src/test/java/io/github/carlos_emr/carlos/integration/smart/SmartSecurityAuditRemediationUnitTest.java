@@ -91,10 +91,10 @@ import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireSer
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownload2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
-import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacket2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
 import io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
@@ -126,12 +126,12 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchServi
 import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController;
+import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController;
+import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
@@ -983,12 +983,12 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
 
-        // M-1: RotateSmartSigningKey2Action supports explicit actionMode=deactivate and maps errors to 4xx (not 500).
+        // M-1: RotateSmartSigningKeyController supports explicit actionMode=deactivate and maps errors to 4xx (not 500).
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/admin/smart/rotateKey");
         req.setContextPath("/carlos");
         req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        RotateSmartSigningKey2Action action = new RotateSmartSigningKey2Action(sec, adminSvc);
+        RotateSmartSigningKeyController action = new RotateSmartSigningKeyController(sec, adminSvc);
         action.setActionMode("deactivate");
         action.setDeactivateKid("FAKE-compromised-kid");
         try {
@@ -1001,7 +1001,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
             MockHttpServletResponse badResp = new MockHttpServletResponse();
             PageRequests.response(badResp);
-            RotateSmartSigningKey2Action badAction = new RotateSmartSigningKey2Action(sec, adminSvc);
+            RotateSmartSigningKeyController badAction = new RotateSmartSigningKeyController(sec, adminSvc);
             badAction.setActionMode("deactivate");
             badAction.setDeactivateKid("FAKE-unknown-kid");
             badAction.execute();
@@ -1102,7 +1102,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(401));
 
-        // M-2: RevokeSmartGrants2Action dispatches targetClientId; SaveSmartClient2Action supports toggle & returns 400 on short secret.
+        // M-2: RevokeSmartGrantsController dispatches targetClientId; SaveSmartClientController supports toggle & returns 400 on short secret.
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
         req.setContextPath("/carlos");
         req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
@@ -1112,7 +1112,7 @@ class SmartSecurityAuditRemediationUnitTest {
             PageRequests.request(req);
             PageRequests.response(resp);
 
-            RevokeSmartGrants2Action revokeAction = new RevokeSmartGrants2Action(sec, adminSvc);
+            RevokeSmartGrantsController revokeAction = new RevokeSmartGrantsController(sec, adminSvc);
             revokeAction.setScope("client");
             revokeAction.setTargetClientId(CLIENT_ID);
             revokeAction.execute();
@@ -1121,7 +1121,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
             MockHttpServletResponse toggleResp = new MockHttpServletResponse();
             PageRequests.response(toggleResp);
-            SaveSmartClient2Action toggleAction = new SaveSmartClient2Action(sec, adminSvc);
+            SaveSmartClientController toggleAction = new SaveSmartClientController(sec, adminSvc);
             toggleAction.setActionMode("toggle");
             toggleAction.setClientId(CLIENT_ID);
             toggleAction.setEnabled(false);
@@ -1132,7 +1132,7 @@ class SmartSecurityAuditRemediationUnitTest {
             // The registration form does not submit the separate toggle's enabled field.
             MockHttpServletResponse editResp = new MockHttpServletResponse();
             PageRequests.response(editResp);
-            SaveSmartClient2Action editAction = new SaveSmartClient2Action(sec, adminSvc);
+            SaveSmartClientController editAction = new SaveSmartClientController(sec, adminSvc);
             editAction.setClientId(CLIENT_ID);
             editAction.setDisplayName("FAKE Renamed App");
             editAction.setAuthMethod(existingClient.getAuthMethod());
@@ -1146,7 +1146,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
             MockHttpServletResponse shortSecretResp = new MockHttpServletResponse();
             PageRequests.response(shortSecretResp);
-            SaveSmartClient2Action shortSecretAction = new SaveSmartClient2Action(sec, adminSvc);
+            SaveSmartClientController shortSecretAction = new SaveSmartClientController(sec, adminSvc);
             shortSecretAction.setClientId("FAKE-short-sec-client");
             shortSecretAction.setDisplayName("FAKE Short");
             shortSecretAction.setAuthMethod(SmartClient.AUTH_CLIENT_SECRET_BASIC);
@@ -2107,12 +2107,12 @@ class SmartSecurityAuditRemediationUnitTest {
             PageRequests.request(request);
             PageRequests.response(response);
             if (download) {
-                var action = new EReferralPdfDownload2Action(
+                var action = new EReferralPdfDownloadController(
                         on, requests, responses, new SdcQuestionnaireService(), composer, sec);
                 action.setServiceRequestId("fake-referral");
                 action.execute();
             } else {
-                var action = new PrintEReferralPacket2Action(
+                var action = new PrintEReferralPacketController(
                         sec, on, requests, responses, new SdcQuestionnaireService(), composer);
                 action.setServiceRequestId("fake-referral");
                 action.execute();
@@ -2147,8 +2147,8 @@ class SmartSecurityAuditRemediationUnitTest {
             PageRequests.request(getReq);
             PageRequests.response(getResp);
 
-            // L-3: ViewEReferralDetail2Action fails closed with SecurityException when demographicNo <= 0!
-            ViewEReferralDetail2Action viewAction = new ViewEReferralDetail2Action(sec, onAvail, reqDao,
+            // L-3: ViewEReferralDetailController fails closed with SecurityException when demographicNo <= 0!
+            ViewEReferralDetailController viewAction = new ViewEReferralDetailController(sec, onAvail, reqDao,
                     mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
@@ -2164,7 +2164,7 @@ class SmartSecurityAuditRemediationUnitTest {
             PageRequests.request(postReq);
             PageRequests.response(postResp1);
 
-            EReferralPdfDownload2Action dlAction = new EReferralPdfDownload2Action(
+            EReferralPdfDownloadController dlAction = new EReferralPdfDownloadController(
                     onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                     new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), sec);
             dlAction.execute();
@@ -2172,7 +2172,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
             MockHttpServletResponse postResp2 = new MockHttpServletResponse();
             PageRequests.response(postResp2);
-            PrintEReferralPacket2Action printAction = new PrintEReferralPacket2Action(
+            PrintEReferralPacketController printAction = new PrintEReferralPacketController(
                     sec, onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                     new SdcQuestionnaireService(), mock(EReferralPdfComposer.class));
             printAction.execute();
@@ -2217,7 +2217,7 @@ class SmartSecurityAuditRemediationUnitTest {
     @Test
     @SuppressWarnings("unchecked")
     void shouldEnforcePrivilegeOrderInactivityAndRateLimits_onLaunchAndAuthorize() throws Exception {
-        // L-6: CreateSmartLaunch2Action checks _demographic r BEFORE MFA/HTTPS and rejects demographicNo <= 0 (400).
+        // L-6: CreateSmartLaunchController checks _demographic r BEFORE MFA/HTTPS and rejects demographicNo <= 0 (400).
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo staff = fakeClinician(42, "999998");
         SmartEhrLaunchService launchSvc = mock(SmartEhrLaunchService.class);
@@ -2233,7 +2233,7 @@ class SmartSecurityAuditRemediationUnitTest {
             PageRequests.response(new MockHttpServletResponse());
 
             // Missing global _demographic r throws SecurityException BEFORE HTTPS/MFA 403!
-            CreateSmartLaunch2Action action = new CreateSmartLaunch2Action(sec, launchSvc);
+            CreateSmartLaunchController action = new CreateSmartLaunchController(sec, launchSvc);
             action.setDemographicNo(1001);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
 
@@ -2244,7 +2244,7 @@ class SmartSecurityAuditRemediationUnitTest {
                     io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
             MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
             PageRequests.response(badDemoResp);
-            CreateSmartLaunch2Action zeroDemoAction = new CreateSmartLaunch2Action(sec, launchSvc);
+            CreateSmartLaunchController zeroDemoAction = new CreateSmartLaunchController(sec, launchSvc);
             zeroDemoAction.setDemographicNo(0);
             zeroDemoAction.execute();
             assertThat(badDemoResp.getStatus()).isEqualTo(400);

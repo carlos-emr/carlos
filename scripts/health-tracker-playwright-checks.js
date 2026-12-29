@@ -137,7 +137,7 @@ async function workflow(s) {
   // MeasurementFlowSheet.addAfter appends at the end only for null; a non-null
   // name that is not already on the flowsheet resolves to index -1 and throws,
   // which MeasurementTemplateFlowSheetConfig swallows by falling back to the
-  // un-customized flowsheet. FlowSheetCustom2Action writes null the same way
+  // un-customized flowsheet. FlowSheetCustomController writes null the same way
   // when the flowsheet is empty (count == 0), which is every first measurement
   // added to a fresh tracker.
   const payload = `<item measurement_type="${MEASUREMENT_TYPE}" display_name="${DISPLAY_NAME}" `

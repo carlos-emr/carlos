@@ -71,7 +71,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new MeasurementGraphAction22Action().execute()).isEqualTo("none");
+            assertThat(new MeasurementGraphController().execute()).isEqualTo("none");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isNull();
@@ -114,7 +114,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThatThrownBy(() -> new MeasurementGraphAction22Action().execute())
+            assertThatThrownBy(() -> new MeasurementGraphController().execute())
                     .isInstanceOf(SecurityException.class).hasMessageContaining("_measurement");
 
             verify(security).hasPrivilege(login, "_measurement", "r", "101");
@@ -146,7 +146,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
              var handlers = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThatThrownBy(() -> new MeasurementGraphAction22Action().execute())
+            assertThatThrownBy(() -> new MeasurementGraphController().execute())
                     .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
             verify(security).isAllowedAccessToPatientRecord(login, 101);
             names.verifyNoInteractions();
@@ -171,7 +171,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
-            MeasurementGraphAction22Action action = new MeasurementGraphAction22Action() {
+            MeasurementGraphController action = new MeasurementGraphController() {
                 @Override
                 MeasurementChart defaultChart(Integer patient, String firstType, String secondType,
                                         String chartTitle) {

@@ -260,7 +260,7 @@ mapper fills from every carried decision.
 | An active pharmacy link to a missing row, a status no screen writes, two links ranked first, a consent flag of another spelling, a preferred pharmacy without a name (`CDS_EXPORT_NATIVE_PHARMACY_LINK_DANGLING`, `..._LINK_STATUS_UNKNOWN`, `..._FIRST_PREFERENCE_TIED`, `..._CONSENT_UNKNOWN`, `..._NAME_REQUIRED`) | SQL outside CARLOS; concurrent ranking | No PreferredPharmacy is asserted from such a link; links and pharmacies are carried. For an imported chart the imported element is removed too (`CdsExportRetainedPharmacyReconciler`), never kept as if it were the one preference. |
 | An imported contact edited in CARLOS in a way its imported element could not follow (`EDITED_COMPOUND_OR_UNPROJECTED_CONTACT_VALUE_REQUIRES_REVIEW`) | The contact editor (first name, phones, note); Manage Contacts (relationship, EC, SDM, note; every save rewrites those columns of every listed contact) | The edited part takes its current value by the rule of a contact added in CARLOS and the imported element it replaces is listed as replaced; the rest stays the import's projection (`CdsExportContactFieldReconciler`). First name: the column holds the source's first and middle names together, so FirstName is replaced and MiddleName removed. Relationship, EC or SDM of a contact with several source purposes: only the purposes that column was projected from are replaced, so the purposes behind the marker stay while the relationship still holds the marker. Phone: the source phones projected into the column (equal repeats of a type; a home or cell number with its extension folded in) are replaced; phones the import kept as source only stay and a number typed since is a further PhoneNumber. Notes that now differ between the contact and its association: no Note element, both carried; when the element holds nothing kept only in the import's source, the element is removed and the contact decided from its current rows (`Result.current`). |
 | An imported contact with several source purposes picked again from the contact search (`RETAINED_CONTACT_PURPOSE_RECONCILIATION_REQUIRED`, `CDS_EXPORT_CONTACT_MAPPING_REQUIRES_REVIEW`) | Manage Contacts, contact search | The imported element stays with its purposes and the further relationship's purposes join it (the reconciler decides the further association's columns). The marker "Multiple source purposes; see imported Contact details" is never a ContactPurpose: on any row the stored text is carried. |
-| An imported association pointed at another contact row (`CDS_EXPORT_CONTACT_RECONCILIATION_SCOPE_INVALID`, a job stop) | The server accepts another contact on an existing association (`Contact2Action.linkContactToDemographic`); the forms do not offer it (an existing row's search link is rendered without text) | The imported element is removed, its source fields listed as replaced, and the association is exported with the contact it names, like any added contact (`CdsExportContactFieldReconciler.repointed`, which still proves the association against its import baseline). |
+| An imported association pointed at another contact row (`CDS_EXPORT_CONTACT_RECONCILIATION_SCOPE_INVALID`, a job stop) | The server accepts another contact on an existing association (`ContactController.linkContactToDemographic`); the forms do not offer it (an existing row's search link is rendered without text) | The imported element is removed, its source fields listed as replaced, and the association is exported with the contact it names, like any added contact (`CdsExportContactFieldReconciler.repointed`, which still proves the association against its import baseline). |
 
 | An imported family or referring physician that the Health Care Team removed, made inactive, moved to the other role, joined with a second member in the role, or whose team entry now names another contact row (`ORIGINAL_PROFESSIONAL_RELATIONSHIP_MISSING_OR_MOVED`, `ORIGINAL_PROFESSIONAL_CONTACT_REFERENCE_CHANGED`, `CDS_EXPORT_PROFESSIONAL_RELATIONSHIP_REQUIRES_REVIEW`) | Health Care Team (a changed contact only through the server, as above) | The imported element is replaced by the chart's current physician of that role, or removed when there is none (`CdsExportRetainedProfessionalContactReconciler`); its source fields stay in the import's retained source, replaced. |
 | A Family or Referring Doctor added to the team of an imported chart whose source physician the import did not file (`UNPROJECTED_SOURCE_PROFESSIONAL_RELATIONSHIP_CONFLICT`) | Health Care Team. The import files no team entry only for a source physician that names nobody (a missing or blank name, `CDS_CONTEXT_PHYSICIAN_SOURCE_ONLY`) | The element states the chart's physician; the source element's fields are listed as replaced. |
@@ -273,8 +273,8 @@ that one patient; until now most of them failed the whole job as a plain I/O fai
 - a contact or association row that left the capture (`CDS_EXPORT_CONTACT_DELETION_REQUIRES_REVIEW`),
   or an imported physician's team entry that left the capture or names another chart
   (`ORIGINAL_PROFESSIONAL_RELATIONSHIP_MISSING_OR_MOVED` with no row): no code deletes a
-  `Contact`, `ProfessionalContact` or `DemographicContact` row (`Contact2Action.removeContact`
-  sets `deleted`), `Contact2Action.linkContactToDemographic` changes only a team entry the chart
+  `Contact`, `ProfessionalContact` or `DemographicContact` row (`ContactController.removeContact`
+  sets `deleted`), `ContactController.linkContactToDemographic` changes only a team entry the chart
   owns (`requireOwnedContact`), and `DemographicManager.createUpdateDemographicContact` has no
   caller;
 - a row two import units claim (`CDS_EXPORT_CONTACT_ALIAS_REQUIRES_REVIEW`): the importer inserts
@@ -294,7 +294,7 @@ that one patient; until now most of them failed the whole job as a plain I/O fai
   `CDS_EXPORT_PROFESSIONAL_PREPARED_PROJECTION_NOT_PROVEN`,
   `CDS_EXPORT_PROFESSIONAL_ORIGINAL_RELATIONSHIP_REQUIRES_REVIEW`);
 - an association `deleted` or `active` flag other than 0 or 1
-  (`EDITED_IMPORTED_CONTACT_ASSOCIATION_STATE_REQUIRES_REVIEW`): `Contact2Action` stores only
+  (`EDITED_IMPORTED_CONTACT_ASSOCIATION_STATE_REQUIRES_REVIEW`): `ContactController` stores only
   those.
 
 **Not yet decided.** One contact row named both by a family or referring physician's team entry
@@ -366,7 +366,7 @@ decision names the rule.
   source note the native column could not hold
   (`EDITED_CURRENT_PATIENT_NOTE_SUPERSEDES_SOURCE_ONLY_NOTE`).
 - Contacts (`CdsExportContactFieldReconciler`, `CdsExportContactRetainedAssembler`): Manage
-  Contacts "Delete" (`Contact2Action.removeContact`, deleted=1) or "Inactive" (active=0) on an
+  Contacts "Delete" (`ContactController.removeContact`, deleted=1) or "Inactive" (active=0) on an
   imported association removes its `Contact` element (the change names every source field of the
   element, which the receipt lists as replaced). The rows are decided by the personal-contact
   mapper as for a native association: a removed one is not exported
@@ -522,7 +522,7 @@ restored value changed in place would hold the patient
 it, and so would any value of the imported row the native mapper could carry only in this
 residual (`IMPORTED_OCCURRENCE_HAS_NO_NATIVE_RESIDUAL`, in `CdsExportImmunizationFieldReconciler`):
 no screen or API reaches either. CARLOS never changes a `preventions` or `preventionsExt` row in
-place. The prevention editor (`AddPrevention2Action`, `PreventionData.updatetPreventionData`)
+place. The prevention editor (`AddPreventionController`, `PreventionData.updatetPreventionData`)
 soft-deletes the edited row and inserts a new version that names it as `previousId`, a delete
 only sets `deleted = '1'`, the eForm path and `PreventionManager` only insert, the REST and SOAP
 prevention services only read, and `PreventionData.setNextPreventionDate`, the one in-place
@@ -621,7 +621,7 @@ and an `OtherA` a clinic files elsewhere, is placed by its heading and form (bel
 created from CARLOS's screens: prevention items come only from the XML file `PREVENTION_ITEMS`
 names in the server configuration (`carlos.properties`, default the bundled
 `oscar/prevention/PreventionItems.xml`, whose only such item is `OtherA` under Other); the
-Prevention Manager page only hides items and stop signs, and `AddPrevention2Action` refuses a type
+Prevention Manager page only hides items and stop signs, and `AddPreventionController` refuses a type
 the configuration does not define. Changing that file is a server configuration change. The one
 exception the save action makes is `RH`, which the Rh Immune Globulin form
 (`addRhInjection.jsp`) saves without a configured item: it is exported as an Immunizations entry
@@ -669,7 +669,7 @@ The only partition review left is a malformed program restriction flag (below).
 
 These still hold the patient. No writer of the column can produce the value; only a direct
 database write, or a server configuration change where noted, reaches each one. The writers of
-`preventions` and `preventionsExt` are the prevention form (`AddPrevention2Action`,
+`preventions` and `preventionsExt` are the prevention form (`AddPreventionController`,
 `PreventionData.insertPreventionData` and `updatetPreventionData`), the eForm prevention save
 (`EFormUtil`, `PreventionManager.addPreventionWithExts`), the CDS importer
 (`CdsImmunizationPersister`) and the OSCAR 19 migration, which copies rows OSCAR 19's own form
@@ -723,7 +723,7 @@ them, and they are neither an expected occurrence nor a reason to hold the patie
 NULL flag records no deletion and is current. Any other flag value holds the patient. An
 imported vaccine edited or removed in CARLOS no longer holds the patient. Its row is a
 superseded version like any other; `CdsExportPreventionVersions.currentVersions` follows the
-`previousId` extension each edit records on the new version (`AddPrevention2Action`) from the
+`previousId` extension each edit records on the new version (`AddPreventionController`) from the
 imported row to the current version, reading only row witnesses so the inventory and the vaccine
 assembly agree. An edited vaccine's current version is exported through the native path, and its
 receipt names the import unit and lists every retained source field of the imported vaccine as
@@ -767,9 +767,9 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   `DELETED_DISEASE_REGISTRY_ENTRY_NOT_SHOWN_IN_CHART` disposition; it is neither an expected
   occurrence nor a reason to hold the patient. A NULL or other status still holds the patient
   (`CDS_EXPORT_NATIVE_PROBLEM_REGISTRY_STATUS_REQUIRES_REVIEW`), but nothing writes one: the
-  column is written only as `A` (`dxResearch2Action`, `DiseaseRegistryService`,
+  column is written only as `A` (`DxResearchController`, `DiseaseRegistryService`,
   `DiseaseRegistryHandler`, `BillingOnReviewDiagPersister`, `CaseManagementManagerImpl.saveToDx`)
-  and changed only to `C` or `D` (`dxResearchUpdate2Action`); OSCAR 19's registry screens write
+  and changed only to `C` or `D` (`DxResearchUpdateController`); OSCAR 19's registry screens write
   the same three, and the CDS importer never writes `dxresearch`. Only a row changed in the
   database has another.
 - An episode with status `Current` is `Active` and `Complete` is `Resolved`; `startDate` and
@@ -781,8 +781,8 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   form saves, gets `DELETED_EPISODE_NOT_CURRENT` and is not exported. Any other status still
   holds the patient (`CDS_EXPORT_NATIVE_EPISODE_STATUS_REQUIRES_REVIEW`), but no screen writes
   one: the episode form's status is a select of the three (`episodeForm.jsp`, which
-  `Episode2Action.validEpisode` also enforces), and the pregnancy screens write only `Current`
-  and `Complete` (`Pregnancy2Action`). The episode
+  `EpisodeController.validEpisode` also enforces), and the pregnancy screens write only `Current`
+  and `Complete` (`PregnancyController`). The episode
   description is ProblemDiagnosisDescription when the code table has no description for the
   code, otherwise ProblemDescription beside the code-table description; the notes are Notes.
 - DiagnosisCode is the stored coding system and code exactly as stored, as the CPP problems send
@@ -846,11 +846,11 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
 - Writers and what travels, per record type: 1 `casemgmt_note` (only
   `CaseManagementManagerImpl.saveCaseManagementNote`, which re-points an older import's
   `imported.cms4.2011.06` data note at each new revision of the note it annotates); 2 `drugs`
-  (`RxDeleteRx2Action` discontinuation reason, `addNewNoteLink`); 5 `document`
-  (`ManageDocument2Action`, `AddEditDocument2Action`, `addNewNoteLink`: the "Document ...
+  (`RxDeleteRxController` discontinuation reason, `addNewNoteLink`); 5 `document`
+  (`ManageDocumentController`, `AddEditDocumentController`, `addNewNoteLink`: the "Document ...
   created" note by the system provider `-1`); 6 `eform_data` (`EFormUtil.saveCMNote`,
-  possibly filed in a CPP section); 10 `tickler` (`DbTicklerAdd2Action`,
-  `CaseManagementEntry2Action`, `NotesService`, with the `TicklerNote` system issue); 12
+  possibly filed in a CPP section); 10 `tickler` (`DbTicklerAddController`,
+  `CaseManagementEntryController`, `NotesService`, with the `TicklerNote` system issue); 12
   `emailLog` (`EmailManager`). Types 3 `allergies`, 4 `hl7TextMessage`, 7 `demographic`, 8
   `preventions`, 9 `labPatientPhysicianInfo` and 11 `appointment` have no CARLOS writer
   today; they come from older OSCAR annotation screens and the CMS4 import. Every type,
@@ -892,7 +892,7 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
   data repair case.
 - `GroupNoteLink` is `OPERATIONAL` (rule `GROUP_NOTE_RECIPIENT_LINK`; its patient scope is
   removed). A group note is written in one chart and shown read-only in each recipient chart
-  a row names (`GroupNoteAction`, `GroupNoteSelect2Action`; `CaseManagementView2Action`
+  a row names (`GroupNoteAction`, `GroupNoteSelectController`; `CaseManagementViewController`
   shows it only when the facility enables group notes, to every provider who may open the
   recipient chart; with programs on, only to one with the note's reporter role). A row names
   one saved revision. Saving the note again leaves it there, unless the user answers that the
@@ -937,7 +937,7 @@ state no single unit, so the observation gets no standard element and both rows 
 The CARLOS importer keeps the supporting record as retained source and does not interpret it.
 Deleted measurements are not exported. A
 `measurementsDeleted` row is either a clinician's deletion of an erroneous entry
-(`EctDeleteData2Action`) or an HL7 result version superseded by a newer report
+(`EctDeleteDataController`) or an HL7 result version superseded by a newer report
 (`Hl7textResultsData`); neither is a current fact, and the legacy exporter, which read
 `MeasurementDao.findByDemographicId`, never exported them. Deleting a measurement moves its row
 but leaves its `measurementsExt` rows keyed by the original id, so capture follows
@@ -1058,7 +1058,7 @@ bear it out; bytes that contradict both are declared as what their signature sho
 opaque `bin` (`CdsExportReportFileFormats`). The guide, the exporter's XML validator and the
 CARLOS importer all require a declaration for a Binary report, so an unrecognised file is
 declared `bin` rather than left undeclared or held. An Add HTML or Add Link document
-(`AddEditHtml2Action`: status `H`, content in `document.docxml`, no file) is exported as Format
+(`AddEditHtmlController`: status `H`, content in `document.docxml`, no file) is exported as Format
 Text with that HTML as `Content/TextContent` and FileExtensionAndVersion `html`, because the
 chart renders a non-blank `docxml` instead of any file; a link document's stored page carries its
 URL. An imported OTN eConsult keeps only the digest of its import in `docxml`
@@ -1069,7 +1069,7 @@ chart and is not exported, as the legacy exporter exported active documents only
 and link rows stay in the capture, every field gets the `DELETED_DOCUMENT_OR_LINK_NOT_SHOWN_IN_CHART`
 disposition, and it is neither an expected occurrence nor a reason to hold the patient. Apart
 from `D`, the chart never reads a document's status: its list shows every document whose status
-is not `D` (`DocumentDao.findDocuments`) and the viewer (`ManageDocument2Action.display`) shows a
+is not `D` (`DocumentDao.findDocuments`) and the viewer (`ManageDocumentController.display`) shows a
 non-empty `docxml`, otherwise the file, whatever the status says. The REST document API stores
 any status its caller sends, in the document and in its link (`DocumentConverter.getAsDomainObject`,
 `DocumentManagerImpl.saveDocument`). So a document of any other status (`I`, `X`, empty), or a
@@ -1078,10 +1078,10 @@ and both statuses stay exact in Notes with the rest of their rows; a CARLOS impo
 Notes text in the report's retained source and exports it again unchanged
 (`CDS_EXPORT_NATIVE_REPORT_STATUS_REQUIRES_REVIEW` is gone). An Add HTML document whose `docxml`
 is empty shows its file; it names none, so its file is missing (below), as the chart reports when
-it is opened. Only the generic edit request (`AddEditDocument2Action.editDocument`, which stores
+it is opened. Only the generic edit request (`AddEditDocumentController.editDocument`, which stores
 `""` as the HTML) can empty it, and no screen sends that request for an Add HTML document: the
 document list opens the HTML editor for status `H`, the document and note browsers for content
-type `text/html`, and the HTML editor (`AddEditHtml2Action`) refuses an empty body. The removal
+type `text/html`, and the HTML editor (`AddEditHtmlController`) refuses an empty body. The removal
 test is exact, as the capture's byte comparison is: a status that the database's case-insensitive
 collation equates with `D` without being `D` (a lowercase `d`), which only a REST caller can
 store, is exported though the chart's list hides it. One document's problem holds only its
@@ -1135,7 +1135,7 @@ The CARLOS importer recognises every declaration this exporter writes except `ht
 reads), so a CARLOS-to-CARLOS move re-imports PDF, text, JPEG, PNG, TIFF, GIF, BMP, `doc`,
 `docx` and RTF documents as their own types. An HTML file is imported as an opaque document
 requiring review and Add HTML text as plain text requiring review, because the document viewer
-(`ManageDocument2Action.display`) renders a `text/html` document as a live page in the CARLOS
+(`ManageDocumentController.display`) renders a `text/html` document as a live page in the CARLOS
 origin; see [Report file types](cds-import.md#report-file-types). A report imported for media
 review (opaque, HTML, unconfirmed or of unstated text encoding) is exported again from its
 retained source like any other: `CdsExportReportOccurrenceService.bind` no longer holds it,
@@ -1176,7 +1176,7 @@ sidecars, nor a `document_storage` row: that is a database copy of a document's 
 an older release wrote and no CARLOS screen reads, so it is listed in the ReadMe and the stored
 file is exported). The public provider lookup names their providers. The
 first reviewer (`document.reviewer`, `reviewdatetime`) stays as it was; each review record,
-each later reviewer (`AddEditDocument2Action` writes a `DocumentExtraReviewer` row for every
+each later reviewer (`AddEditDocumentController` writes a `DocumentExtraReviewer` row for every
 review after the first) and each acknowledged route becomes one more `Reports/ReportReviewed`
 (unbounded in the XSD), decided by `CdsExportInboxReviewMapper.report()` with the routing
 rules the laboratory path uses. DateTimeReportReviewed is a date, so a review naming the same
@@ -1211,7 +1211,7 @@ captured document.
 
 An imported document edited through the document edit page is exported, the user's edit
 superseding the source (`CdsExportImportedDocumentEditReconciler`). The page
-(`AddEditDocument2Action.editDocument`, `EDocUtil.editDocumentSQL`) rewrites exactly
+(`AddEditDocumentController.editDocument`, `EDocUtil.editDocumentSQL`) rewrites exactly
 `doctype`, `docClass`, `docSubClass`, `docdesc`, `source`, `sourceFacility`, `docxml` (always
 `""`: the page's `EDoc` carries no HTML), `responsible`, `public1`, `abnormal` and
 `receivedDate` on every save, plus `reviewer` and `reviewdatetime` on a review or
@@ -1438,7 +1438,7 @@ element. `N` (new), `F` (filed), `X` (removed from an inbox) and a blank legacy 
 `LOCAL_INBOX_ROUTING_IDENTITY_AND_REPORT_LINK` and `mrpDemographicNo` is
 `MRP_RULE_ROUTING_PROVENANCE`, all operational. Any other status is none CARLOS writes: the
 inbox screens write `A`, `N`, `F` and `X`, routing rules and the lab feeds `N` or `F`, and only a
-request no screen sends can make `ReportStatusUpdate2Action` store another first character. Such
+request no screen sends can make `ReportStatusUpdateController` store another first character. Such
 a route is no acknowledgement; it travels whole, its status exact, as a commented route does
 (`INBOX_ROUTE_OF_A_STATUS_CARLOS_DOES_NOT_WRITE_CARRIED_WHOLE`), in the laboratory residual or
 the document's Notes, and holds nothing (`CDS_EXPORT_INBOX_ROUTING_STATUS_REQUIRES_REVIEW` is
@@ -1998,7 +1998,7 @@ content-encryption key to the same pinned recipient, followed by `manifest.json`
 count, part size, ZIP length and SHA-256). Crossing the threshold changes how the package is
 delivered, never whether. The delivery is still one staged member and one download whose length
 and SHA-256 the ledger pins; `CdsExportArtifactContextDto` accepts either profile and
-`CdsExportDownload2Action` names the download `cds-export-parts.tar`. The operator guide gives
+`CdsExportDownloadController` names the download `cds-export-parts.tar`. The operator guide gives
 the recipient's commands. A recipient that only accepts a single CMS object cannot read a
 delivery larger than one AES-GCM message in any format.
 
@@ -2174,7 +2174,7 @@ listed in `docs/cds-import.md`.
 | Row | Bound | Where | Class | Why |
 | --- | --- | --- | --- | --- |
 | E1 | 120,000 characters a request field | `CdsExportWebService.parameters` | removed | refused about 15,000 listed patients; ModSecurity's 16 MiB form body (W5) is the packaged limit |
-| E2 | history page of 1 to 100 jobs | `CdsExportStatus2Action`, `CdsExportLedgerService.history` | A | the page asks for 25 |
+| E2 | history page of 1 to 100 jobs | `CdsExportStatusController`, `CdsExportLedgerService.history` | A | the page asks for 25 |
 | E3 | 100 physicians, 500 rows, 500 ids a statement | `DemographicDaoImpl`, `CdsExportSelectionService` | A | callers split their work into statements |
 | E4 | provider number 16, operator name 64 characters | `CdsExportSelectionService`, `CdsExportCohortService`, `CdsExportConfigurationService` | B | `provider_no` is VARCHAR(6) |
 | E5 | 512 KiB single-line cohort manifest, 8 KiB write batch | `CdsExportCohortService` | A | a longer manifest is stored on two lines |
@@ -3156,7 +3156,7 @@ it); all are still shown, so all 23 are `DOCUMENT` and none is `LISTED`:
 
 | Tables | CARLOS today | Record (kind) | Chart |
 |---|---|---|---|
-| `eChart` | written by `EctSaveEncounter2Action`/`EChartRevisionPersister`, shown by `report/ViewReportecharthistory` | one "Legacy encounter" per saved row, "eChart revision n of m" | `demographicNo` |
+| `eChart` | written by `EctSaveEncounterController`/`EChartRevisionPersister`, shown by `report/ViewReportecharthistory` | one "Legacy encounter" per saved row, "eChart revision n of m" | `demographicNo` |
 | `immunizations` | encounter immunization schedule (`EctImmImmunizationData`); a save archives the previous row | one "Immunization schedule" per row, revisioned | `demographic_no` |
 | `relationships` | classic demographic page (`demographic/AddRelation`, shown when `NEW_CONTACTS_UI` is off), chart printer | one "Patient relationship" per row | `demographic_no` only: the related patient's chart shows its own inverse row |
 | `mdsMSH` and the segments `mdsPID`, `mdsPV1`, `mdsOBR`, `mdsOBX`, `mdsNTE`, `mdsZMC`, `mdsZMN`, `mdsZRG` | MDS lab list and `mds/SegmentDisplay` | one "MDS laboratory report" per header, every segment of its `segmentID` | `patientLabRouting` of type `MDS`, `lab_no` = `segmentID` |
@@ -3707,7 +3707,7 @@ only for such an allergy, and the column's decision is `EXACT_NATIVE_ALLERGY_SOU
 (`CdsExportAllergyMapper.CARRIED_RULES`). It covers:
 
 - `providerNo` and the First Databank identifiers `HICL_SEQNO`, `HIC_SEQNO`, `AGCSP` and `AGCCS`.
-  No CARLOS screen writes them (`RxAddAllergy2Action`, `RxPatientData.addAllergy` and the CDS
+  No CARLOS screen writes them (`RxAddAllergyController`, `RxPatientData.addAllergy` and the CDS
   importer leave them NULL), but the OSCAR 19 migration copies all five
   (`debian/assets/o19-manifest/o19map_schema.json`, table `allergies`, class `copy`), so a
   migrated chart carries them. CDS 5.2 allergies have no author element.
@@ -3756,12 +3756,12 @@ writes a boolean, every screen and the importer write through it, and the OSCAR 
 the flag OSCAR 19's own allergy entity wrote, supplying a value for a NULL (`PRIMITIVE_COLUMNS` in
 `o19map_schema.json`). An imported allergy is unaffected: the importer writes none of these columns, and CARLOS
 amends an allergy by archiving it and adding a row. A brand allergen saved after
-the DrugRef lookup returned no DIN (`TYPECODE` 13 without a DIN, which `RxAddAllergy2Action` keeps)
+the DrugRef lookup returned no DIN (`TYPECODE` 13 without a DIN, which `RxAddAllergyController` keeps)
 is named by its description, with its product ATC class in `CARLOS.Allergy.Atc.v1` when DrugRef gave
 one (A23, `DRUGREF_BRAND_WITHOUT_RESOLVED_DIN`). An allergen picked under the allergy search's
-"ATC Class" heading (DrugRef category 8, `RxSearchAllergy2Action`) is saved as `TYPECODE` 8 with
+"ATC Class" heading (DrugRef category 8, `RxSearchAllergyController`) is saved as `TYPECODE` 8 with
 its search id in `drugref_id` and no class code, because `ChooseAllergy2.jsp` posts none for a
-search result (`RxAddAllergy2Action`). It is named by its description like the generic, ingredient
+search result (`RxAddAllergyController`). It is named by its description like the generic, ingredient
 and AHFS class results (`DRUGREF_SEARCH_CATEGORY_NOT_A_DRUG_CODE`, the search id
 `DRUGREF_SEARCH_ID_IS_NOT_A_DRUG_CODE`); only a type 8 allergy filed under its class code (the
 Penicillin and Sulfa shortcuts) writes `CARLOS.Allergy.Atc.v1`.
@@ -3853,11 +3853,11 @@ What an appointment exports:
 | date, start and end time | `AppointmentDate`, `AppointmentTime`, `Duration` by the timing rules above; exact start and end in the source record |
 | `status` | `AppointmentStatus`: the captured status definition's description. Signing or verifying the encounter appends `S` or `V` to the status (`H` becomes `HS`); the chart shows the first letter's description with `/Signed` or `/Verified` (`ApptStatusData`), and so does the export, from that first letter's captured definition. A code with no single definition (none, or duplicates), or whose definition has no label CDS text can hold (blank, over 250 characters with its mark, XML-illegal), is written as the stored code itself (`STATUS_CODE_WITHOUT_SINGLE_DEFINITION_WRITTEN_AS_STORED`, `STATUS_DEFINITION_WITHOUT_USABLE_LABEL_WRITTEN_AS_STORED_CODE`); the code and its captured definitions are in the source record. It used to hold the patient. |
 | `provider_no` | `Provider`: public name and OHIP number. A number with no provider record (migrated data), or whose record cannot form a CDS Provider (a missing, over-long or XML-illegal name part), is exported without `Provider`, as a prescription is without its prescriber; the stored number and the record's public columns are in the source record. `EXACT_PUBLIC_PROVIDER_REFERENCE_REQUIRED` and `PUBLIC_PROVIDER_VALUES_REQUIRES_REVIEW` no longer hold an appointment. |
-| `reasonCode` and `reason` | `AppointmentPurpose`: what the day sheet shows, the trimmed reason-list label, a space and the trimmed reason (`appointmentprovideradminday.jsp`). When the code names no captured item (the add form's `-1` placeholder when no list exists, or an id outside the `reasonCode` list) or the label is blank, the schedule shows the reason alone and the exact reason is sent; `reasonCode` is then operational. When the label and the reason exceed 250 characters together, neither is cut: the reason is the purpose and the label is the first line of `AppointmentNotes`, `Reason: <label>` (`SCHEDULE_REASON_LABEL_IN_NOTES_BEYOND_PURPOSE_CAPACITY`), as for an imported purpose. An item without a label (SQL NULL) still requires review (`REASON_CODE_ITEM_HAS_NO_LABEL`), but no writer stores one: the Lookup List Manager adds an item only with a non-empty label (`LookupListManager2Action`) and otherwise changes only its order or active flag, the REST schedule service only reads the list, the seed data labels every item, and the OSCAR 19 migration copies the items of OSCAR 19's Lookup List Manager, the screen CARLOS's is derived from. |
+| `reasonCode` and `reason` | `AppointmentPurpose`: what the day sheet shows, the trimmed reason-list label, a space and the trimmed reason (`appointmentprovideradminday.jsp`). When the code names no captured item (the add form's `-1` placeholder when no list exists, or an id outside the `reasonCode` list) or the label is blank, the schedule shows the reason alone and the exact reason is sent; `reasonCode` is then operational. When the label and the reason exceed 250 characters together, neither is cut: the reason is the purpose and the label is the first line of `AppointmentNotes`, `Reason: <label>` (`SCHEDULE_REASON_LABEL_IN_NOTES_BEYOND_PURPOSE_CAPACITY`), as for an imported purpose. An item without a label (SQL NULL) still requires review (`REASON_CODE_ITEM_HAS_NO_LABEL`), but no writer stores one: the Lookup List Manager adds an item only with a non-empty label (`LookupListManagerController`) and otherwise changes only its order or active flag, the REST schedule service only reads the list, the seed data labels every item, and the OSCAR 19 migration copies the items of OSCAR 19's Lookup List Manager, the screen CARLOS's is derived from. |
 | `notes` | `AppointmentNotes`. The complete notes text is the stored notes, after a `Reason:` line and before `Booking name:` and `Remarks:` lines when there are any. The Edit Appointment form admits 32,768 characters and the element 32,000: a longer complete text is cut to the first characters that fit before the mark `[CARLOS: shortened to the CDS limit of 32,000 characters]` on its own last line (`NOTES_CUT_AT_CDS_LIMIT_COMPLETE_TEXT_IN_APPOINTMENT_SOURCE_RECORD`), and the complete text is in the source record's `complete.AppointmentNotes`. It used to hold the patient (generic, `CDS_EXPORT_APPOINTMENT_LABELLED_PURPOSE_CAPACITY`, `CDS_EXPORT_APPOINTMENT_NOTES_CAPACITY_REQUIRES_REVIEW`). |
 | text with characters no XML document can hold | The element text leaves those characters out (`XML_ILLEGAL_CHARACTERS_LEFT_OUT_EXACT_VALUE_IN_APPOINTMENT_SOURCE_RECORD`); the exact value is in the source record, where JSON escapes it. It used to hold the patient. |
 | `style`, `billing`, `location`, `resources`, `urgency`, `type`, `bookingSource`, non-zero `program_id` | No CDS Appointments field: carried in the source record (`NO_CDS_APPOINTMENT_FIELD_IN_APPOINTMENT_SOURCE_RECORD`). They used to be exported nowhere. |
-| `name` | Operational when it is the current patient's name in a form CARLOS stores (`Last,First` from the add form; `Last, First` or `Last, First (alias)` from the edit form's patient search and the booking web service), or the same form of a name from the patient's own captured `demographicArchive` snapshot (a booking made before a rename). Any other text is what the user left in the booking's name box (the Edit Appointment form stores its `keyword` field as typed, `AppointmentUpdateRecord2Action`): it is exported as a labelled line after the notes, `Booking name: <name>` (`BOOKING_NAME_NOT_THE_PATIENT_DISPLAY_AS_LABELLED_NOTES_LINE`). |
+| `name` | Operational when it is the current patient's name in a form CARLOS stores (`Last,First` from the add form; `Last, First` or `Last, First (alias)` from the edit form's patient search and the booking web service), or the same form of a name from the patient's own captured `demographicArchive` snapshot (a booking made before a rename). Any other text is what the user left in the booking's name box (the Edit Appointment form stores its `keyword` field as typed, `AppointmentUpdateRecordController`): it is exported as a labelled line after the notes, `Booking name: <name>` (`BOOKING_NAME_NOT_THE_PATIENT_DISPLAY_AS_LABELLED_NOTES_LINE`). |
 | `remarks` | A labelled line after the notes, `Remarks: <remarks>` (`APPOINTMENT_REMARKS_AS_LABELLED_NOTES_LINE`). The add and edit forms only write an empty value or keep the stored one; the SOAP schedule service and OSCAR 19 data (its reminder mailer's `Emailed:` marks) fill it, and the patient's appointment history shows it. |
 | `imported_status` | Written by a CDS import (CARLOS's own, and OSCAR 19's, whose rows the OSCAR 19 migration copies) and by the REST and SOAP appointment services, which store what they are sent (`AppointmentConverter.applyEditableProperties`, `AppointmentTransfer.copyTo`); the Edit Appointment page shows it beside the status. With no status code it is `AppointmentStatus` (`IMPORTED_STATUS_WITHOUT_A_STATUS_CODE_AS_APPOINTMENT_STATUS`), the rule an imported booking follows, and a CARLOS import stores it back as the imported status. Beside a status code, `AppointmentStatus` is the code's label and the imported status is the labelled line `Imported status: <text>` after the notes (`IMPORTED_STATUS_AS_LABELLED_NOTES_LINE`), as the booking name and remarks are; a CARLOS import keeps it in the notes, as it does those lines. Blank text is not shown on the page and is not written (`BLANK_IMPORTED_STATUS_NOT_DISPLAYED`). The stored column is whole in the source record. On a booking no import unit claims, and on an imported booking whose status code changed, it held the patient (`RETAINED_APPOINTMENT_STATUS_REQUIRES_RECONCILIATION`). |
 | storage audit and identity columns | Operational in the element's receipt; whole in the source record. |
@@ -5065,7 +5065,7 @@ instead of holding the patient; the exact rows still travel in `CARLOS.NativeHis
   DiagnosisProcedureCode/DiagnosisCode rather than choosing one, and lists every code in Notes
   (`Coded diagnoses:` then one `system code description` per line).
 - An assigned diagnosis whose code DiagnosisCode cannot carry exactly is listed the same way and
-  writes no DiagnosisCode: an issue the Issue admin screen created (`IssueAdmin2Action`, which has
+  writes no DiagnosisCode: an issue the Issue admin screen created (`IssueAdminController`, which has
   no box for a coding system, so `issue.type` is NULL; its line is then `code description`), a
   code with edge, repeated or line-break spaces (`StandardCode` is an `xs:token`, which a
   schema-aware reader would change), or a code or system holding a character XML cannot carry
@@ -5158,7 +5158,7 @@ What still holds a chart in the native history and issue mapping, and why:
   `note` and `update_date` are NOT NULL. An empty or XML-illegal extension key, or a date no
   DATE column holds (`CDS_EXPORT_NATIVE_NOTE_EXTENSION_KEY_REQUIRED`,
   `CDS_EXPORT_NATIVE_NOTE_EXTENSION_TEXT_INVALID`): `key_val` is NOT NULL and every writer uses a
-  fixed key (`CaseManagementEntry2Action`'s editor fields, `NotesService`'s `NoteExtTo1`
+  fixed key (`CaseManagementEntryController`'s editor fields, `NotesService`'s `NoteExtTo1`
   constants, `CdsHistoryPersister`'s `cdsDate*` rows, and their copies in
   `copyRevisionMetadata`), and `date_value` is a DATE. A provider record that forms no public
   name (`CDS_EXPORT_NATIVE_NOTE_PROVIDER_REQUIRES_REVIEW`): first and last names are NOT NULL
@@ -6164,7 +6164,7 @@ No stored duration holds a patient. `drugs.durunit` is `CHAR(1)` and `drugs.dura
 `VARCHAR(1024)`. CARLOS itself writes the units `D`, `W` and `M` (the directions parser, a Mitte
 quantity such as "3 mo", the legacy form's select) and `Y` (the CDS importer, from `Duration`
 text such as `1 year`), but the Rx card's duration and duration-unit boxes are free text
-(`prescribe.jsp` `duration_<id>`/`durationUnit_<id>`, `RxWriteScript2Action.updateProperty`), the
+(`prescribe.jsp` `duration_<id>`/`durationUnit_<id>`, `RxWriteScriptController.updateProperty`), the
 REST prescription service takes any string, and the OSCAR 19 migration copies both columns. On an
 installation whose database truncates (the packaged `sql_mode`), "days", "wk" or "mo" typed into
 the unit box are stored as `d`, `w` and `m`. The rule (`CdsExportMedicationMapper.duration`):
@@ -6230,7 +6230,7 @@ A value of one prescription that the medication writer refuses is a patient hold
 (`CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW`); it used to fail the whole job as an I/O error.
 
 **A long-term copy of an imported prescription.** The Rx page's long-term toggle
-(`RxWriteScript2Action.updateLongTermStatus`) saves a copy of the prescription and archives the
+(`RxWriteScriptController.updateLongTermStatus`) saves a copy of the prescription and archives the
 original; the copy keeps the import's provenance columns (`cds_dose_text`, `cds_currentness`,
 `cds_projection_incomplete`) and no import unit claims it. It is exported by the native rules:
 `cds_dose_text` is Dosage (the dose the Rx page shows), a `cds_currentness` that agrees with the
@@ -6240,9 +6240,9 @@ held the patient (`CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW`).
 
 **Imported prescriptions changed in CARLOS.** The Rx page never rewrites a prescription
 (`Prescription.Save` always inserts a row), but four actions update the imported row itself:
-Delete and Discontinue (`RxDeleteRx2Action`, `RxManagerImpl.discontinue`/`archiveDrug`: `archived`
-1 with its reason and date), Hide from CPP (`RxHideCpp2Action`: `hide_cpp`), the drug-form
-correction (`ViewUpdateForm2Action`) and a REST prescribe's script link (`script_no`). The first
+Delete and Discontinue (`RxDeleteRxController`, `RxManagerImpl.discontinue`/`archiveDrug`: `archived`
+1 with its reason and date), Hide from CPP (`RxHideCppController`: `hide_cpp`), the drug-form
+correction (`ViewUpdateFormController`) and a REST prescribe's script link (`script_no`). The first
 two and the last held the chart with `CDS_EXPORT_UNMAPPED_DATA`. `CdsExportMedicationFieldReconciler`
 now decides them as on a never-imported row:
 
@@ -6333,8 +6333,8 @@ ProblemCode was ever written and no reason was accounted. It is now `MAPPED_SOUR
 MedicationsAndTreatments scope, read by `CdsExportMedicationReasonSourceReader` through
 `DrugReasonDao` and `Plan.DRUG_REASONS`: every reason, archived ones included, whose
 `demographicNo` is the patient and whose `drugId` is one of the patient's `drugs` rows.
-CARLOS writes a reason only on the patient's own drug (`RxReason2Action` checks the drug's owner,
-`RxWriteScript2Action` files the prescription's own reason), so
+CARLOS writes a reason only on the patient's own drug (`RxReasonController` checks the drug's owner,
+`RxWriteScriptController` files the prescription's own reason), so
 `CdsExportPatientTableReadSupport.requireLocalDrugReasonAssociations` refuses, before any row is
 read, a reason whose two owners disagree (it would show on the drug owner's Rx profile and on the
 named patient's flowsheet) or whose drug is missing: both the drug's owner and the named patient

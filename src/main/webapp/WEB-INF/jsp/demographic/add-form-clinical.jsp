@@ -35,7 +35,7 @@
   Features: Care-team selection, roster status and dates, patient status, consent,
   waiting-list controls, and registration submission. Optional roster,
   joined and end dates start blank; add.jsp synchronizes their hidden date parts.
-  Inputs: DemographicAdd2Action request attributes supply configuration, provincial
+  Inputs: DemographicAddController request attributes supply configuration, provincial
   defaults, provider lists and lookup services. The authenticated session supplies
   user and role context; search_mode and keyword preserve the originating search.
   This fragment completes markup opened in add-form-personal.jsp and depends on
@@ -76,7 +76,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
 
-<%-- Retrieve variables from request attributes (set by DemographicAdd2Action) --%>
+<%-- Retrieve variables from request attributes (set by DemographicAddController) --%>
 <%
     String curUser_no = (String) request.getAttribute("curUser_no");
     CarlosProperties oscarProps = (CarlosProperties) request.getAttribute("oscarProps");

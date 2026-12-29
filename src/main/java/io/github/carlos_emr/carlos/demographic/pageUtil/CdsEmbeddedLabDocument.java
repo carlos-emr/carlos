@@ -57,7 +57,7 @@ import io.github.carlos_emr.carlos.util.StringUtils;
  *
  * <p>All text is passed through {@link CdsXmlText#stripInvalidXmlCharacters(String)} and cut to
  * the schema's lengths, so the element validates. Reviewer and physician annotations are added by
- * {@link DemographicExportAction42Action}, which owns the lab routing lookup.</p>
+ * {@link DemographicExportController}, which owns the lab routing lookup.</p>
  *
  * <p>Adapted from {@code mapLaboratoryResultToReport} in open-osp/Open-O 4417ba821c
  * (Colcamex Resources Inc.). Changes from upstream: strict decoding instead of a regex plus a

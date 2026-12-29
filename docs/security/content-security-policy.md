@@ -27,7 +27,7 @@ Only two documented workflows legitimately submit or redirect a browser form to 
    - On `GET`/`HEAD`, when the server-persisted OAuth 1.0a request token has a registered HTTP/HTTPS hostname or IPv4 web callback URI, `AuthorizeResource.showConsent` emits `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' <exact callback origin>` (lowercase host, optional non-default port `1..65535` — never wildcards, port `0`, paths, or query strings). Bracketed IPv6-literal callbacks are not valid CSP3 `host-source` tokens, so they retain `form-action 'self'` on consent and complete via a same-origin `no-store` HTML meta-refresh response on `POST` approval.
    - Out-of-band (`oob`) tokens, `POST` responses, and 4xx error responses keep `form-action 'self'` as invariant.
    - Packaged Nginx omits `form-action` on this exact route while retaining `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`, so the application's exact-origin policy applies without intersection conflict.
-2. **`/common/OntarioMDRedirect`** (`ViewOntarioMDRedirect2Action` -> `/WEB-INF/jsp/common/OntarioMDRedirect.jsp`):
+2. **`/common/OntarioMDRedirect`** (`ViewOntarioMDRedirectController` -> `/WEB-INF/jsp/common/OntarioMDRedirect.jsp`):
    - Auto-submits an SSO handoff form to `https://www.ontariomd.ca/AutoAuthentication/redirect.jsp`.
    - Both `ResponseDefaultsFilter` and packaged Nginx (`$carlos_enforcing_csp` in `carlos-emr-smart-http.conf`) directly enforce `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca`.
 
@@ -38,12 +38,12 @@ Views that render untrusted attachments, clinic-authored documents, or modernize
 | Surface | Policy Owner | Effective Restrictions |
 |---------|-------------|------------------------|
 | Document annotation viewer | `WEB-INF/jsp/documentManager/annotateDocument.jsp` | Enforcing nonce-based `script-src 'self' 'nonce-<per-response>'`, `style-src 'self'`, `default-src 'self'`, `img-src 'self' data: blob:`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'self'` |
-| eForm stored editor documents | `EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT` (`DisplayImage2Action`) | `default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` |
+| eForm stored editor documents | `EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT` (`DisplayImageController`) | `default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` |
 | Rendered clinical eForms | `EFormContentSecurityPolicy.RENDERED_FORM` (`efmformadd_data.jsp`, `efmshowform_data.jsp`) | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'` |
 | Headless eForm PDF render bridge | `EFormBrowserRenderPageServlet` | Legacy: `script-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'`; browser-render: loopback-only `connect-src` to `EFormApCacheForPdfGenerationServlet` with `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'` |
-| Embedded HL7 lab PDFs | `AbstractEmbeddedLabDocumentAction` | `default-src 'none'; frame-ancestors 'self'; sandbox` |
-| Patient letter downloads | `DownloadPatientLetters2Action` | `sandbox; default-src 'none'` |
-| Raw image / CDS downloads | `DisplayImage2Action`, `EFormImageViewForPdfGenerationServlet`, `CdsSourceFieldContent2Action`, `CdsImportReport2Action` | `sandbox` (intersected with `ResponseDefaultsFilter` baseline) |
+| Embedded HL7 lab PDFs | `AbstractEmbeddedLabDocumentController` | `default-src 'none'; frame-ancestors 'self'; sandbox` |
+| Patient letter downloads | `DownloadPatientLettersController` | `sandbox; default-src 'none'` |
+| Raw image / CDS downloads | `DisplayImageController`, `EFormImageViewForPdfGenerationServlet`, `CdsSourceFieldContentController`, `CdsImportReportController` | `sandbox` (intersected with `ResponseDefaultsFilter` baseline) |
 
 ## 3. Staged Transition to Enforcing Nonce-Based `script-src`
 

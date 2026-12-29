@@ -10,7 +10,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
-import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
+import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.nio.file.Files;
@@ -49,10 +49,10 @@ class EFormStrictSignatureStampGrantUnitTest extends CarlosUnitTestBase {
         EFormRenderTokenService tokens = EFormRenderTokenService.getInstance();
         EFormRenderTokenService.RenderToken token = tokens.issue(77, LAST_AUTHOR);
 
-        try (var files = mockStatic(DisplayImage2Action.class)) {
-            files.when(() -> DisplayImage2Action.getImageFile("consult_sig_" + SIGNER + ".png"))
+        try (var files = mockStatic(DisplayImageController.class)) {
+            files.when(() -> DisplayImageController.getImageFile("consult_sig_" + SIGNER + ".png"))
                     .thenReturn(images.resolve("consult_sig_" + SIGNER + ".png").toFile());
-            files.when(() -> DisplayImage2Action.getImageFile("consult_sig_" + LAST_AUTHOR + ".png"))
+            files.when(() -> DisplayImageController.getImageFile("consult_sig_" + LAST_AUTHOR + ".png"))
                     .thenReturn(images.resolve("consult_sig_" + LAST_AUTHOR + ".png").toFile());
             EFormPdfRenderGrantScanner.populateRenderGrants(
                     "<html><body><script>var s = 'consult_sig_' + n + '.png';</script></body></html>",

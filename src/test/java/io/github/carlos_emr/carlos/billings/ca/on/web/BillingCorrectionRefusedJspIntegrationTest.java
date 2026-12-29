@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Renders {@code billingCorrectionRefused.jsp}, the page {@code UpdateBillingOnCorrection2Action}
+ * Renders {@code billingCorrectionRefused.jsp}, the page {@code UpdateBillingOnCorrectionController}
  * forwards to with HTTP 409 when {@code BillingCorrectionService} refuses a bill correction.
  *
  * <p>The page prints the refusal's bundle message, the refusal's one argument (a service code,
@@ -142,7 +142,7 @@ class BillingCorrectionRefusedJspIntegrationTest {
         assertThat(html.select("h1").text()).isNotEqualTo("Bill not saved").isNotBlank();
     }
 
-    /** What {@code UpdateBillingOnCorrection2Action} leaves on the request when the service refuses. */
+    /** What {@code UpdateBillingOnCorrectionController} leaves on the request when the service refuses. */
     @Test
     void shouldOfferOnlyAGetLink_whenReloadFailsAfterCommit() throws Exception {
         Document html = server.request(SAVED).header("Accept-Language", "en-CA").post()

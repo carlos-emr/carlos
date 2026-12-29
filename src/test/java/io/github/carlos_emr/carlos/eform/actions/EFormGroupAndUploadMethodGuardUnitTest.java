@@ -13,8 +13,8 @@ import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.eform.upload.HtmlUploadController;
+import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -101,14 +101,14 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonPostWithAllowPost_forAllUnconditionalEFormMutators(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
         List<PageSupport> actions = List.of(
-                new AddGroup2Action(),
-                new AddToGroup2Action(),
-                new DeleteGroup2Action(),
-                new RemoveFromGroup2Action(),
-                new RemEForm2Action(),
-                new HtmlUpload2Action(),
-                new ImageUpload2Action(),
-                new RestoreEForm2Action(securityInfoManager));
+                new AddGroupController(),
+                new AddToGroupController(),
+                new DeleteGroupController(),
+                new RemoveFromGroupController(),
+                new RemEFormController(),
+                new HtmlUploadController(),
+                new ImageUploadController(),
+                new RestoreEFormController(securityInfoManager));
 
         for (PageSupport action : actions) {
             response.reset();
@@ -124,28 +124,28 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", "w", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
 
-        AddGroup2Action addGroup = new AddGroup2Action();
+        AddGroupController addGroup = new AddGroupController();
         addGroup.setGroupName("FAKE-GROUP");
         assertThat(addGroup.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 0);
 
-        AddToGroup2Action addToGroup = new AddToGroup2Action();
+        AddToGroupController addToGroup = new AddToGroupController();
         addToGroup.setGroupName("FAKE-GROUP");
         addToGroup.setFid("42");
         assertThat(addToGroup.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 42);
 
         request.setParameter("group_name", "FAKE-GROUP");
-        assertThat(new DeleteGroup2Action().execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
+        assertThat(new DeleteGroupController().execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
         verify(eFormGroupDao).deleteByName("FAKE-GROUP");
 
         request.setParameter("groupName", "FAKE-GROUP");
         request.setParameter("fid", "42");
-        assertThat(new RemoveFromGroup2Action().execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        assertThat(new RemoveFromGroupController().execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).deleteByNameAndFormId("FAKE-GROUP", 42);
 
         request.setParameter("fdid", "99");
-        assertThat(new RemEForm2Action().execute()).isEqualTo("redirect:/eform/efmpatientformlist");
+        assertThat(new RemEFormController().execute()).isEqualTo("redirect:/eform/efmpatientformlist");
         verify(instanceService).delete(loggedInInfo, 99);
         verifyNoInteractions(eFormDataDao);
     }
@@ -153,7 +153,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseInvalidOrStaleDeletes_whenPostingFromTheFormList() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
-        var action = new RemEForm2Action();
+        var action = new RemEFormController();
         request.setParameter("fdid", "invalid");
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -172,7 +172,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldThrowSecurityException_whenPostUnauthorizedForRemEForm() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(false);
-        RemEForm2Action action = new RemEForm2Action();
+        RemEFormController action = new RemEFormController();
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -186,7 +186,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.setParameter("method", "importEForm");
 
-        assertThat(new ManageEForm2Action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new ManageEFormController().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager);
@@ -201,7 +201,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
             when(mock.getFormName()).thenReturn("FAKE Export");
         });
                 MockedConstruction<EFormExportZip> zipMock = mockConstruction(EFormExportZip.class)) {
-            assertThat(new ManageEForm2Action().execute()).isNull();
+            assertThat(new ManageEFormController().execute()).isNull();
             assertThat(formMock.constructed()).hasSize(1);
             assertThat(zipMock.constructed()).hasSize(1);
             verify(zipMock.constructed().get(0)).exportForms(any(), eq(response.getOutputStream()));
@@ -211,14 +211,14 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSkipValidationOnGet_andValidateFormNameOnAuthorizedPostForHtmlUpload() {
         request.setMethod("GET");
-        HtmlUpload2Action getAction = new HtmlUpload2Action();
+        HtmlUploadController getAction = new HtmlUploadController();
         getAction.validate();
         assertThat(getAction.getFieldErrors()).isEmpty();
         verifyNoInteractions(securityInfoManager);
 
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", "w", null)).thenReturn(true);
-        HtmlUpload2Action postAction = new HtmlUpload2Action();
+        HtmlUploadController postAction = new HtmlUploadController();
         postAction.setFormName("");
         postAction.validate();
         assertThat(postAction.getFieldErrors()).containsKey("formName");

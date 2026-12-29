@@ -78,7 +78,7 @@ public class NativeFormAddressFilter extends HttpFilter {
         }
         if (claim.isEmpty()) {
             chain.doFilter(request, response);
-        } else if (FormRouteAction.reads(request)) {
+        } else if (FormRouteController.reads(request)) {
             response.setHeader("Cache-Control", "no-store");
             response.sendRedirect(ContainerRequestPath.localPath(request, claim.get().url()));
         } else {

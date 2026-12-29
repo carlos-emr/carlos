@@ -12,10 +12,10 @@
  */
 package io.github.carlos_emr.carlos.admin;
 
-import io.github.carlos_emr.carlos.admin.gate.ViewLabForwardingRules2Action;
-import io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action;
-import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action;
-import io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action;
+import io.github.carlos_emr.carlos.admin.gate.ViewLabForwardingRulesController;
+import io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController;
+import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController;
+import io.github.carlos_emr.carlos.admin.web.SecurityDeleteController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
@@ -72,7 +72,7 @@ class AdminRoutesTest {
     void shouldRenderMigratedWebInfJsp_forLookupListManagerAction() {
         PageRoutes.Route route = PageRoutes.of("/lookupListManagerAction");
 
-        assertThat(route.controllerType()).isEqualTo(LookupListManager2Action.class);
+        assertThat(route.controllerType()).isEqualTo(LookupListManagerController.class);
         assertThat(route.page("success"))
                 .as("/lookupListManagerAction?method=manage should render the lookup list manager UI")
                 .isEqualTo("/WEB-INF/jsp/admin/lookUpLists/index.jsp");
@@ -98,8 +98,8 @@ class AdminRoutesTest {
     void shouldLeadToTheCheckingController_forSecurityDelete() {
         PageRoutes.Route route = PageRoutes.of("/admin/SecurityDelete");
 
-        // SecurityDelete2ActionTest shows what this controller refuses when the page servlet builds it.
-        assertThat(route.controllerType()).isEqualTo(SecurityDelete2Action.class);
+        // SecurityDeleteControllerTest shows what this controller refuses when the page servlet builds it.
+        assertThat(route.controllerType()).isEqualTo(SecurityDeleteController.class);
         assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/admin/securitydelete.jsp");
     }
 
@@ -112,8 +112,8 @@ class AdminRoutesTest {
                 .thenThrow(new AccessDeniedException("denied"))
                 .thenThrow(new IllegalStateException("not a refusal"));
 
-        try (PageServletFixture pages = PageServletFixture.with(SecurityAddSecurity2Action.class,
-                () -> new SecurityAddSecurity2Action(privileges))) {
+        try (PageServletFixture pages = PageServletFixture.with(SecurityAddSecurityController.class,
+                () -> new SecurityAddSecurityController(privileges))) {
             MockHttpServletResponse refused = pages.send(pages.signedIn("POST", "/admin/SecurityAddSecurity"));
             assertThat(refused.getForwardedUrl())
                     .as("admin should reuse the legacy CARLOS security-error page")
@@ -140,7 +140,7 @@ class AdminRoutesTest {
         String jsp = readProjectFile(SECURITY_DELETE_JSP);
 
         assertThat(jsp)
-                .as("SecurityDelete2Action requires admin write access before forwarding to this JSP")
+                .as("SecurityDeleteController requires admin write access before forwarding to this JSP")
                 .contains("objectName=\"_admin,_admin.userAdmin\" rights=\"w\"")
                 .as("result-only JSP should not load unused global JavaScript helpers")
                 .doesNotContain("/js/global.js");
@@ -151,7 +151,7 @@ class AdminRoutesTest {
     void shouldRenderMigratedWebInfJsp_forLabForwardingRulesAction() {
         PageRoutes.Route route = PageRoutes.of("/admin/labForwardingRules");
 
-        assertThat(route.controllerType()).isEqualTo(ViewLabForwardingRules2Action.class);
+        assertThat(route.controllerType()).isEqualTo(ViewLabForwardingRulesController.class);
         assertThat(route.page("success"))
                 .as("/admin/labForwardingRules should render the admin lab forwarding UI")
                 .isEqualTo(LAB_FORWARDING_RULES_JSP);

@@ -41,7 +41,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
-import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeatController;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -115,7 +115,7 @@ public final class UserActivityFilter implements Filter {
      * {@code /JavaScriptServlet} is its pre-4.x name). The heartbeat and {@code /csrfguard} are listed in both.
      */
     private static final Set<String> NON_USER_ACTIVITY_PATHS =
-            Set.of(SessionHeartbeat2Action.PATH, "/csrfguard", "/JavaScriptServlet");
+            Set.of(SessionHeartbeatController.PATH, "/csrfguard", "/JavaScriptServlet");
 
     /**
      * Striped locks for the per-session check-and-set steps. They are keyed by session id, so every
@@ -182,8 +182,8 @@ public final class UserActivityFilter implements Filter {
         Object lastActivity = session.getAttribute(LAST_USER_ACTIVITY);
         if (lastActivity instanceof Long last && isInactive(now, last, session.getMaxInactiveInterval())) {
             auditInactivityOnce(session, providerNo, httpRequest.getRemoteAddr());
-            if (SessionHeartbeat2Action.PATH.equals(path)) {
-                SessionHeartbeat2Action.answerIdle(httpResponse);
+            if (SessionHeartbeatController.PATH.equals(path)) {
+                SessionHeartbeatController.answerIdle(httpResponse);
                 return;
             }
             httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, INACTIVITY_LOGOUT_PATH));

@@ -194,8 +194,8 @@
     <div id="Layer1" style="position: absolute; left: 90px; top: 35px; width: 0px; height: 12px; z-index: 1"></div>
 
     <%--
-        Per-provider rollback banner. ViewGenReport2Action /
-        ViewGenGroupReport2Action stash the OhipReportGenerationService
+        Per-provider rollback banner. ViewGenReportController /
+        ViewGenGroupReportController stash the OhipReportGenerationService
         skipped-providers list as request attribute "skippedProviders"
         before chaining here. Without this banner the operator sees a
         clean success page even when one or more providers' batches

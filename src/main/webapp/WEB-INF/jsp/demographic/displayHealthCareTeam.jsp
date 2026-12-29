@@ -32,7 +32,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ page import="java.util.List, org.apache.commons.lang3.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.web.Contact2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.web.ContactController" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
 
@@ -62,7 +62,7 @@
             demographicDao = SpringUtils.getBean(DemographicDao.class);
             demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNoString));
             // Family and other personal contacts are kept in Manage Contacts, not in the team.
-            demographicContacts = Contact2Action.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
+            demographicContacts = ContactController.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
             specialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
             specialty = specialtyDao.findAll();
         }

@@ -80,7 +80,7 @@ public class FrmFormRecordOwnershipIntegrationTest {
     @ParameterizedTest
     @CsvSource({"101,88,62.3,Synthetic A <text>", "202,99,88.5,Synthetic B <text>"})
     void shouldReadOnlyTheOwnedRecord_whenPatientAndFormMatch(String patient, String id, String value, String comments) throws SQLException {
-        var row = FrmSetupForm2Action.loadFormRecord("VTForm", id, patient);
+        var row = FrmSetupFormController.loadFormRecord("VTForm", id, patient);
         assertThat(row.getProperty("ID")).isEqualTo(id);
         assertThat(row.getProperty("demographic_no")).isEqualTo(patient);
         assertThat(row.getProperty("WTValue")).isEqualTo(value);
@@ -107,7 +107,7 @@ public class FrmFormRecordOwnershipIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(setup ? new FrmSetupForm2Action().execute() : new FrmForm2Action().execute())
+            assertThat(setup ? new FrmSetupFormController().execute() : new FrmFormController().execute())
                     .isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(400);

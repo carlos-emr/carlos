@@ -12,7 +12,7 @@ import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.fax.action.Fax2Action;
+import io.github.carlos_emr.carlos.fax.action.FaxController;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionEvent;
@@ -54,7 +54,7 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
         registerMock(CasemgmtNoteLockDao.class, casemgmtNoteLockDao);
         registerMock(UserSessionManager.class, userSessionManager);
         registerMock(EFormRenderApprovalService.class, approvalService);
-        // Session destruction also initializes Fax2Action. Mocking MiscUtils.getLogger()
+        // Session destruction also initializes FaxController. Mocking MiscUtils.getLogger()
         // here would permanently replace that class's static logger with the test mock.
         logs = LogCapture.forLogger(OscarSessionListener.class);
     }
@@ -136,8 +136,8 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
 
         // Exercise real fax diagnostics after the exact session-destruction sequence
         // that formerly poisoned its static logger in a shared Surefire fork.
-        try (var faxLogs = LogCapture.forLogger(Fax2Action.class)) {
-            Fax2Action action = mock(Fax2Action.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        try (var faxLogs = LogCapture.forLogger(FaxController.class)) {
+            FaxController action = mock(FaxController.class, org.mockito.Mockito.CALLS_REAL_METHODS);
             org.springframework.test.util.ReflectionTestUtils.invokeMethod(action,
                     "deleteRejectedClaimedFaxFile", "PRIVATE_CLINICAL_PATH\u0000.pdf");
             assertThat(faxLogs.messages()).anyMatch(message -> message.contains("InvalidPathException"));

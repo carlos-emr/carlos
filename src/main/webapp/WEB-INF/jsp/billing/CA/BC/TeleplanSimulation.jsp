@@ -50,7 +50,7 @@
 %>
 
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderData" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -98,7 +98,7 @@
         <select id="provider" name="providers">
             <option value="all">All Providers</option>
             <%
-                for (ProviderData provider : GenerateTeleplanFile2Action.selectedProviders("all")) {
+                for (ProviderData provider : GenerateTeleplanFileController.selectedProviders("all")) {
                     pageContext.setAttribute("practitioner", provider.getOhip_no());
             %>
             <option value="${carlos:forHtmlAttribute(practitioner)}"<c:if test="${param.providers eq practitioner}"> selected</c:if>>

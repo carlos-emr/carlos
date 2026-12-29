@@ -188,7 +188,7 @@
     String pdfExtractPageNumber = request.getParameter("pdfExtractPageNumber") == null ? "" : request.getParameter("pdfExtractPageNumber");
 
     // pdfAction rotates, deletes or extracts pages of the queued PDF: a mutation. The page
-    // is reached through ViewIncomingDocuments2Action and also as ManageDocument's
+    // is reached through ViewIncomingDocumentsController and also as ManageDocument's
     // nextIncomingDoc result, which bypasses that gate, so these checks are the shared
     // boundary for both entry paths. CSRFGuard protects only
     // POST/PUT/DELETE/PATCH, so a GET carrying pdfAction from a link, an image tag or a
@@ -199,7 +199,7 @@
         response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         return;
     }
-    // The page itself only needs _edoc read (the gate above and ViewDocumentRead2Action), but
+    // The page itself only needs _edoc read (the gate above and ViewDocumentReadController), but
     // a page action rewrites or deletes the queued file. Hold it to the same _edoc write that
     // ManageDocument's addIncomingDocument requires, so a read-only user cannot change the
     // queue with a CSRF-valid POST.
@@ -767,7 +767,7 @@
                 return false;
             }
             // document.docdesc counts code points (utf8mb4), as Array.from does, so an emoji is one
-            // character. ManageDocument2Action refuses a longer description too; that is the check that holds.
+            // character. ManageDocumentController refuses a longer description too; that is the check that holds.
             if (Array.from(docDescObj.value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '')).length > <%= io.github.carlos_emr.carlos.commn.model.Document.DESCRIPTION_MAX_LENGTH %>) {
                 <fmt:message key="dms.error.descriptionTooLong" var="msgDescriptionTooLongText"/>
                 alert('${carlos:forJavaScript(msgDescriptionTooLongText)}');
@@ -1221,7 +1221,7 @@
                             </tr>
                             <tr>
                                 <%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units before any check
-                                     runs. checkDocument() and ManageDocument2Action refuse a description longer than
+                                     runs. checkDocument() and ManageDocumentController refuse a description longer than
                                      Document.DESCRIPTION_MAX_LENGTH code points. --%>
                                 <td colspan="2"><input tabIndex="<%=tabIndex++%>" type="text" style="width:100%;"
                                                        id="documentDescription" name="documentDescription" value=""

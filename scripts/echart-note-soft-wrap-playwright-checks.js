@@ -186,7 +186,7 @@ async function savedNote(sql, patient, needle, expected) {
   };
 }
 
-// CaseManagementEntry2Action appends "\n[Signed on <date> by <provider>]" when it signs, and
+// CaseManagementEntryController appends "\n[Signed on <date> by <provider>]" when it signs, and
 // the stored note ends with one more line break after it.
 const SIGNATURE_STAMP = /^\n\[Signed on [^\]\n]+\]\n?$/;
 

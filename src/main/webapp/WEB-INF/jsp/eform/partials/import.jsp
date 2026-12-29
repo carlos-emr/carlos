@@ -106,7 +106,7 @@
     %>
     <%-- The actionErrors block that used to be nested here was unreachable in
          practice and redundant now: it sat inside this importErrors guard, and
-         ManageEForm2Action never calls addActionError -- it only sets the
+         ManageEFormController never calls addActionError -- it only sets the
          importErrors attribute. Multipart rejections are reported by the
          unconditional block above, which does not depend on the action having
          run. Leaving both would have rendered the same list twice the day an

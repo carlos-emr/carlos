@@ -28,7 +28,7 @@
 <%--
     Issue Editor: add/edit issue form (Administration > eChart > Issue Editor).
 
-    Rendered by IssueAdmin2Action (route issueAdmin) as its "edit" result, both for
+    Rendered by IssueAdminController (route issueAdmin) as its "edit" result, both for
     method=edit and when a save is refused for a duplicate code. The form POSTs
     method=save (or method=cancel) back to issueAdmin.
 

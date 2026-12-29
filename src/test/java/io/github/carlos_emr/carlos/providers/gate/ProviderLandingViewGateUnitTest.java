@@ -96,7 +96,7 @@ class ProviderLandingViewGateUnitTest {
     @Test
     @DisplayName("should allow provider control rendering after privilege check")
     void shouldAllowProviderControlRendering_afterPrivilegeCheck() throws Exception {
-        String result = new ViewProviderControl2Action(securityInfoManager).execute();
+        String result = new ViewProviderControlController(securityInfoManager).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getForwardedUrl()).isNull();
@@ -105,7 +105,7 @@ class ProviderLandingViewGateUnitTest {
     @Test
     @DisplayName("should allow appointment day rendering after privilege check")
     void shouldAllowAppointmentDayRendering_afterPrivilegeCheck() throws Exception {
-        String result = new ViewAppointmentAdminDay2Action(securityInfoManager).execute();
+        String result = new ViewAppointmentAdminDayController(securityInfoManager).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getForwardedUrl()).isNull();
@@ -117,7 +117,7 @@ class ProviderLandingViewGateUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null))
                 .thenReturn(true);
 
-        String result = new ViewProviderUpdatePassword2Action(securityInfoManager).execute();
+        String result = new ViewProviderUpdatePasswordController(securityInfoManager).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -130,7 +130,7 @@ class ProviderLandingViewGateUnitTest {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewAppointmentAdminDay2Action(securityInfoManager).execute())
+        assertThatThrownBy(() -> new ViewAppointmentAdminDayController(securityInfoManager).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment");
         assertThat(response.getForwardedUrl()).isNull();
@@ -143,12 +143,12 @@ class ProviderLandingViewGateUnitTest {
         when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(Collections.emptyList());
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("700001");
 
-        try (LogCapture capture = LogCapture.forLogger(ViewProviderControl2Action.class)) {
-            String result = new ViewProviderControl2Action(securityInfoManager).execute();
+        try (LogCapture capture = LogCapture.forLogger(ViewProviderControlController.class)) {
+            String result = new ViewProviderControlController(securityInfoManager).execute();
 
-            assertThat(result).isEqualTo(ViewProviderControl2Action.NO_SCHEDULE_ACCESS);
+            assertThat(result).isEqualTo(ViewProviderControlController.NO_SCHEDULE_ACCESS);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-            assertThat(request.getAttribute(ViewProviderControl2Action.NO_ROLE_ATTRIBUTE)).isEqualTo(true);
+            assertThat(request.getAttribute(ViewProviderControlController.NO_ROLE_ATTRIBUTE)).isEqualTo(true);
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
                 assertThat(event.getMessage().getFormattedMessage())
@@ -164,11 +164,11 @@ class ProviderLandingViewGateUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)).thenReturn(false);
         when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(new Secuserrole()));
 
-        String result = new ViewProviderControl2Action(securityInfoManager).execute();
+        String result = new ViewProviderControlController(securityInfoManager).execute();
 
-        assertThat(result).isEqualTo(ViewProviderControl2Action.NO_SCHEDULE_ACCESS);
+        assertThat(result).isEqualTo(ViewProviderControlController.NO_SCHEDULE_ACCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        assertThat(request.getAttribute(ViewProviderControl2Action.NO_ROLE_ATTRIBUTE)).isEqualTo(false);
+        assertThat(request.getAttribute(ViewProviderControlController.NO_ROLE_ATTRIBUTE)).isEqualTo(false);
     }
 
     @Test
@@ -176,7 +176,7 @@ class ProviderLandingViewGateUnitTest {
     void shouldStillRefuse_whenRefusalHookReturnsSuccess() {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("r"), isNull()))
                 .thenReturn(false);
-        BaseProviderViewGate2Action leaky = new BaseProviderViewGate2Action(securityInfoManager) {
+        BaseProviderViewGateController leaky = new BaseProviderViewGateController(securityInfoManager) {
             @Override
             protected String getSecurityObject() {
                 return "_appointment";
@@ -204,7 +204,7 @@ class ProviderLandingViewGateUnitTest {
     void shouldRedirectUnauthenticatedProviderViewRequests_beforePrivilegeCheck() throws Exception {
         request.getSession(false).invalidate();
 
-        String result = new ViewProviderControl2Action(securityInfoManager).execute();
+        String result = new ViewProviderControlController(securityInfoManager).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/logoutPage");
@@ -217,8 +217,8 @@ class ProviderLandingViewGateUnitTest {
         RedirectFailingResponse failingResponse = new RedirectFailingResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
-        try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGate2Action.class)) {
-            String result = new ViewProviderControl2Action(securityInfoManager).execute();
+        try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGateController.class)) {
+            String result = new ViewProviderControlController(securityInfoManager).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(500);
@@ -237,8 +237,8 @@ class ProviderLandingViewGateUnitTest {
         CommittedRedirectFailingResponse failingResponse = new CommittedRedirectFailingResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
-        try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGate2Action.class)) {
-            String result = new ViewProviderControl2Action(securityInfoManager).execute();
+        try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGateController.class)) {
+            String result = new ViewProviderControlController(securityInfoManager).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(200);
@@ -279,8 +279,8 @@ class ProviderLandingViewGateUnitTest {
                     io.github.carlos_emr.carlos.commn.dao.EncounterDao.class)).thenReturn(records);
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                     SecurityInfoManager.class)).thenReturn(securityInfoManager);
-            BaseProviderEncounterGate2Action gate = print ? new ViewProviderEncounterPrint2Action()
-                    : new ViewProviderEncounterSingle2Action();
+            BaseProviderEncounterGateController gate = print ? new ViewProviderEncounterPrintController()
+                    : new ViewProviderEncounterSingleController();
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "101")).thenReturn(true);
             assertThatThrownBy(gate::execute).isInstanceOf(SecurityException.class);
             assertThat(request.getAttribute("authorizedEncounter")).isNull();

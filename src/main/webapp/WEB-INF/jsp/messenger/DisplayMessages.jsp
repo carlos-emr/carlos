@@ -62,8 +62,8 @@
     - Font Awesome 6 (action icons: trash, folder, undo, search, caret)
 
     Form Routing:
-    - Inbox/Sent/Demographic views POST to DisplayMessages (MsgDisplayMessages2Action)
-    - Deleted/Archived view POSTs to ReDisplayMessages (MsgReDisplayMessages2Action)
+    - Inbox/Sent/Demographic views POST to DisplayMessages (MsgDisplayMessagesController)
+    - Deleted/Archived view POSTs to ReDisplayMessages (MsgReDisplayMessagesController)
 
     @since 2002-11-08
 --%>

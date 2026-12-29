@@ -46,7 +46,7 @@
 
   The form posts item KEYS to messenger/Doc2PDF (item=demographic|currentEncounter|encounter|
   prescriptions, or previewItem=<key> with isPreview=true) and the server renders each item itself
-  (MsgAttachPDF2Action / MsgPdfAttachmentResolver). The current encounter (#5856) is the patient's
+  (MsgAttachPDFController / MsgPdfAttachmentResolver). The current encounter (#5856) is the patient's
   notes and CPP from the modern chart (every current note, locked notes left out), printed as the
   chart prints them; the historical encounter is the last legacy revision, offered only when it has
   content. The page used to load each item into the
@@ -82,14 +82,14 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDF2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController" %>
 <%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgPdfAttachmentResolver" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%-- The locale MsgAttachPDF2Action titles the stored attachments in (every Accept-Language
+<%-- The locale MsgAttachPDFController titles the stored attachments in (every Accept-Language
      preference, English otherwise), so the labels offered here match the titles they become. --%>
 <fmt:setLocale value="<%= io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
@@ -143,13 +143,13 @@
     // Offer only the items Doc2PDF would let this user attach for this patient (module read,
     // globally and for the patient). The encounter lookup itself is skipped without _eChart
     // read, so the page does not reveal whether, or when, an encounter exists.
-    boolean canDemographic = MsgAttachPDF2Action.canReadItem(securityInfoManager, loggedInInfo,
+    boolean canDemographic = MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
             MsgPdfAttachmentResolver.Item.DEMOGRAPHIC, demographicNoInt);
-    boolean canCurrentEncounter = MsgAttachPDF2Action.canReadItem(securityInfoManager, loggedInInfo,
+    boolean canCurrentEncounter = MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
             MsgPdfAttachmentResolver.Item.CURRENT_ENCOUNTER, demographicNoInt);
-    boolean canEncounter = MsgAttachPDF2Action.canReadItem(securityInfoManager, loggedInInfo,
+    boolean canEncounter = MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
             MsgPdfAttachmentResolver.Item.ENCOUNTER, demographicNoInt);
-    boolean canPrescriptions = MsgAttachPDF2Action.canReadItem(securityInfoManager, loggedInInfo,
+    boolean canPrescriptions = MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
             MsgPdfAttachmentResolver.Item.PRESCRIPTIONS, demographicNoInt);
     pageContext.setAttribute("canDemographic", canDemographic);
     pageContext.setAttribute("canCurrentEncounter", canCurrentEncounter);
@@ -196,7 +196,7 @@
 
         /**
          * Streams one item back as a PDF into this frame. Only the item key is posted; the
-         * server renders the page (messenger/Doc2PDF, MsgAttachPDF2Action).
+         * server renders the page (messenger/Doc2PDF, MsgAttachPDFController).
          *
          * @param {string} itemKey - demographic | currentEncounter | encounter | prescriptions
          */

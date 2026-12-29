@@ -84,7 +84,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.FaxManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClient" %>
-<%@ page import="io.github.carlos_emr.carlos.fax.admin.ConfigureFax2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController" %>
 <%@ page import="io.github.carlos_emr.carlos.fax.core.FaxImporter" %>
 
 <%
@@ -377,7 +377,7 @@
                             FaxConfig faxCfg = selectedAccount;
                             String configId = faxCfg != null ? String.valueOf(faxCfg.getId()) : "-1";
                             String faxUser = faxCfg != null ? faxCfg.getFaxUser() : "";
-                            String faxPassword = faxCfg != null ? ConfigureFax2Action.maskPasswordForDisplay(faxCfg.getFaxPasswd()) : "";
+                            String faxPassword = faxCfg != null ? ConfigureFaxController.maskPasswordForDisplay(faxCfg.getFaxPasswd()) : "";
                             String faxNumber = faxCfg != null ? faxCfg.getFaxNumber() : "";
                             String senderEmail = faxCfg != null ? faxCfg.getSenderEmail() : "";
                             String accountName = faxCfg != null ? faxCfg.getAccountName() : "";

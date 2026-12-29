@@ -5,7 +5,7 @@
  * incoming-pdf-extraction covers rotate, page delete, extract and filing, and sends Delete PDF only as a refused GET.
  * User path: Schedule ▸ Inbox ▸ Incoming Docs (documentManager/ViewIncomingDocs) ▸ queue 1, File ▸ a queued PDF ▸
  * Delete PDF (with its confirmation); and, for another queued PDF, the filing panel's patient search ▸ MRP ▸ Save.
- * What the page means (read from incomingDocs.jsp, IncomingDocUtil and ManageDocument2Action): Delete PDF asks first,
+ * What the page means (read from incomingDocs.jsp, IncomingDocUtil and ManageDocumentController): Delete PDF asks first,
  * then removes the PDF from the queue, into the queue's <dir>_deleted recycle folder when INCOMINGDOCUMENT_RECYCLEBIN
  * is on (the packaged default); in the File folder the patient search does not flag the patient's MRP by itself, and
  * the MRP button adds exactly that provider to the flag list, which filing routes the document to.

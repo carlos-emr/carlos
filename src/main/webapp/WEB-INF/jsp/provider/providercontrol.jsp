@@ -32,7 +32,7 @@
 <%--
     Provider schedule landing view.
 
-    Direct requests must arrive through ViewProviderControl2Action so the shared provider gate can
+    Direct requests must arrive through ViewProviderControlController so the shared provider gate can
     verify an authenticated session and _appointment read privilege before this legacy JSP executes.
     Do not expose this file through a public filter or container welcome mapping.
 --%>

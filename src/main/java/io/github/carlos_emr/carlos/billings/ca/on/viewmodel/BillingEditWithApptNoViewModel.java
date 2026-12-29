@@ -37,7 +37,7 @@ import java.util.List;
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler}
  * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingEditWithApptNo2Action})
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingEditWithApptNoController})
  * and exposed as request attribute {@code editApptModel}.</p>
  *
  * @since 2026-04-25

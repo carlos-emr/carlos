@@ -250,11 +250,11 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         assertUnchanged('A', document.getUpdatedatetime());
     }
 
-    private AbstractNoteBrowserDocumentMutation2Action action(Operation operation) {
-        AbstractNoteBrowserDocumentMutation2Action action = switch (operation) {
-            case DELETE -> { var a = new NoteBrowserDocumentDelete2Action(); a.setDelDocumentNo("42"); yield a; }
-            case UNDELETE -> { var a = new NoteBrowserDocumentUndelete2Action(); a.setUndelDocumentNo("42"); yield a; }
-            case REFILE -> { var a = new NoteBrowserDocumentRefile2Action(); a.setRefileDocumentNo("42"); a.setQueueId("7"); yield a; }
+    private AbstractNoteBrowserDocumentMutationController action(Operation operation) {
+        AbstractNoteBrowserDocumentMutationController action = switch (operation) {
+            case DELETE -> { var a = new NoteBrowserDocumentDeleteController(); a.setDelDocumentNo("42"); yield a; }
+            case UNDELETE -> { var a = new NoteBrowserDocumentUndeleteController(); a.setUndelDocumentNo("42"); yield a; }
+            case REFILE -> { var a = new NoteBrowserDocumentRefileController(); a.setRefileDocumentNo("42"); a.setQueueId("7"); yield a; }
         };
         action.setDemographicNo("1001");
         return action;

@@ -37,7 +37,7 @@
   Features: Identity, contact information, birth date, health-card details and
   optional effective and renewal dates. Hidden date parts use the registration
   action's parameter names and are synchronized by add.jsp before submission.
-  Inputs: DemographicAdd2Action request attributes supply patient-search defaults,
+  Inputs: DemographicAddController request attributes supply patient-search defaults,
   provincial configuration and country/lookup data. The authenticated session
   supplies user and role context; search_mode and keyword preserve the search.
   This fragment relies on the parent form and JavaScript in add.jsp and opens
@@ -78,7 +78,7 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
-<%-- Retrieve variables from request attributes (set by DemographicAdd2Action) --%>
+<%-- Retrieve variables from request attributes (set by DemographicAddController) --%>
 <%
     String curUser_no = (String) request.getAttribute("curUser_no");
     CarlosProperties oscarProps = (CarlosProperties) request.getAttribute("oscarProps");
@@ -830,7 +830,7 @@
                             <div class="col-sm-2 text-end" id="genderLbl">
                                 <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formSex"/>:</label>
                             </div>
-                            <% // The user's preferred sex, else the clinic's (DemographicAdd2Action)
+                            <% // The user's preferred sex, else the clinic's (DemographicAddController)
                                 String sex = (String) request.getAttribute("defaultSex");
                                 // Prefill sex overrides the user/system default
                                 if (!prefillSex.isEmpty()) sex = prefillSex;

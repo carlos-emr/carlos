@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  *
  * <p>The report forms carry the type and instruction of every row as hidden
  * {@code value(measurementTypeN)} and {@code value(mInstrcsCheckboxNM)} fields. They are only
- * echoes of what {@link RptSelectCDMReport2Action} stored in the session as
+ * echoes of what {@link RptSelectCDMReportController} stored in the session as
  * {@code measurementTypes}, but a {@code _report} reader could alter the POST and have a report
  * action run its patient-wide queries for any type or instruction. The actions therefore accept a
  * row's selectors only when they match the session definitions for that row index and skip the

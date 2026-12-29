@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-@Isolated("Replaces the static EctViewRequest2Action security manager")
+@Isolated("Replaces the static EctViewRequestController security manager")
 @Tag("unit")
 @Tag("fast")
 class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
@@ -45,7 +45,7 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
         consult.setAppointmentTime(time == null ? null : java.sql.Time.valueOf(time));
         var form = new EctConsultationFormRequest2Form();
 
-        EctViewRequest2Action.fillStoredValues(mock(LoggedInInfo.class), form, consult, List.of());
+        EctViewRequestController.fillStoredValues(mock(LoggedInInfo.class), form, consult, List.of());
 
         assertThat(form.getAppointmentDate()).isEqualTo(shownDate);
         assertThat(java.util.Objects.toString(form.getAppointmentHour(), "")).isEqualTo(hour);
@@ -72,17 +72,17 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
         consult.setServiceId(absent ? null : 7);
         consult.setReasonForReferral("Retain clinical content");
         when(requests.find(Integer.valueOf(12))).thenReturn(consult);
-        var previous = org.springframework.test.util.ReflectionTestUtils.getField(EctViewRequest2Action.class, "securityInfoManager");
-        org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequest2Action.class, "securityInfoManager", security);
+        var previous = org.springframework.test.util.ReflectionTestUtils.getField(EctViewRequestController.class, "securityInfoManager");
+        org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequestController.class, "securityInfoManager", security);
         try {
             var form = new EctConsultationFormRequest2Form();
-            EctViewRequest2Action.fillFormValues(info, form, 12);
+            EctViewRequestController.fillFormValues(info, form, 12);
             assertThat(form.getReferalDate()).isEqualTo(absent ? "" : "2026-09-27");
             assertThat(form.getService()).isEqualTo(absent ? "" : "7");
             assertThat(form.getReasonForConsultation()).isEqualTo("Retain clinical content");
             assertThat(consult.getReferralDate()).isEqualTo(absent ? null : java.sql.Date.valueOf("2026-09-27"));
         } finally {
-            org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequest2Action.class, "securityInfoManager", previous);
+            org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequestController.class, "securityInfoManager", previous);
         }
     }
 
@@ -106,11 +106,11 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
         var consult = new ConsultationRequest();
         consult.setDemographicId(42);
         when(requests.find(Integer.valueOf(12))).thenReturn(consult);
-        var previous = org.springframework.test.util.ReflectionTestUtils.getField(EctViewRequest2Action.class, "securityInfoManager");
-        org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequest2Action.class, "securityInfoManager", security);
+        var previous = org.springframework.test.util.ReflectionTestUtils.getField(EctViewRequestController.class, "securityInfoManager");
+        org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequestController.class, "securityInfoManager", security);
         try {
             var form = new EctConsultationFormRequest2Form();
-            EctViewRequest2Action.fillFormValues(info, form, 12);
+            EctViewRequestController.fillFormValues(info, form, 12);
 
             // Plain text, one line per part: no markup is built from the patient's address.
             assertThat(form.getPatientAddress())
@@ -119,7 +119,7 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
             assertThat(renderedAsTheFormDoes(form.getPatientAddress()))
                     .isEqualTo("O&#39;Brien &amp; Co, 5 Queen&#39;s Quay<br>St. John&#39;s, NL<br>A1C 5M2");
         } finally {
-            org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequest2Action.class, "securityInfoManager", previous);
+            org.springframework.test.util.ReflectionTestUtils.setField(EctViewRequestController.class, "securityInfoManager", previous);
         }
     }
 

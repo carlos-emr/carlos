@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 @Tag("unit")
 @Tag("schedule")
-@DisplayName("ViewProviderControl2Action workspace routing")
+@DisplayName("ViewProviderControlController workspace routing")
 class ViewProviderControlWorkspaceRoutingUnitTest {
 
     private MockedStatic<CurrentRequest> servletActionContext;
@@ -97,7 +97,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     private String execute() throws Exception {
-        return new ViewProviderControl2Action(security, preferences).execute();
+        return new ViewProviderControlController(security, preferences).execute();
     }
 
     @Test
@@ -351,21 +351,21 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     @DisplayName("the Preferences page offers the workspace to no ER clerk, and to others for the schedule they may read")
     void shouldOfferWorkspace_onlyWhereRoutingFollowsIt() throws Exception {
         when(security.hasPrivilege(viewer, "_month", "r", null)).thenReturn(false);
-        assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_day")).isTrue();
-        assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_month")).isFalse();
+        assertThat(ViewProviderControlController.mayOpenWorkspace(security, viewer, "_day")).isTrue();
+        assertThat(ViewProviderControlController.mayOpenWorkspace(security, viewer, "_month")).isFalse();
 
         // Neither schedule opens without the right to read appointments.
         when(security.hasPrivilege(viewer, "_appointment", "r", null)).thenReturn(false);
-        assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_day")).isFalse();
+        assertThat(ViewProviderControlController.mayOpenWorkspace(security, viewer, "_day")).isFalse();
         when(security.hasPrivilege(viewer, "_appointment", "r", null)).thenReturn(true);
 
         when(security.getRoles(viewer)).thenReturn(List.of(role("doctor"), role("er_clerk")));
-        assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_day")).isFalse();
+        assertThat(ViewProviderControlController.mayOpenWorkspace(security, viewer, "_day")).isFalse();
 
         // Both places ask the same question.
         assertThat(java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"), java.nio.charset.StandardCharsets.UTF_8))
-                .contains("ViewProviderControl2Action.mayOpenWorkspace(");
+                .contains("ViewProviderControlController.mayOpenWorkspace(");
     }
 
     @Test
@@ -442,8 +442,8 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         when(security.hasPrivilege(null, "_appointment", "r", null)).thenReturn(false);
         when(security.getRoles(null)).thenReturn(List.of(role("receptionist")));
 
-        try (LogCapture capture = LogCapture.forLogger(ViewProviderControl2Action.class)) {
-            assertThat(execute()).isEqualTo(ViewProviderControl2Action.NO_SCHEDULE_ACCESS);
+        try (LogCapture capture = LogCapture.forLogger(ViewProviderControlController.class)) {
+            assertThat(execute()).isEqualTo(ViewProviderControlController.NO_SCHEDULE_ACCESS);
             assertThat(capture.events()).anySatisfy(event -> assertThat(event.getMessage().getFormattedMessage())
                     .contains("missing required sec object (_appointment)")
                     .contains("active roles lack schedule access"));
@@ -479,7 +479,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(ScheduleWorkspacePreferenceResolver.class)).thenReturn(preferences);
 
-            assertThat(new ViewProviderControl2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new ViewProviderControlController().execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
     }
@@ -487,7 +487,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     @Test
     @DisplayName("an action built without a resolver (the test constructor) never redirects")
     void shouldRenderLegacy_whenNoResolver() throws Exception {
-        assertThat(new ViewProviderControl2Action(security).execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewProviderControlController(security).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
     }
 }

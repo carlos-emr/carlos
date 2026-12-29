@@ -130,7 +130,7 @@ class CaseManagementViewCppAdditionalDataUnitTest {
     }
 
     @Test
-    @DisplayName("should separate the date fields the same way in CaseManagementView2Action's copy of the formatter")
+    @DisplayName("should separate the date fields the same way in CaseManagementViewController's copy of the formatter")
     void shouldSeparateDateFields_inTheSecondCopy() {
         // That copy encodes text values differently (its own getNoteExt), so only dates are compared.
         CppPreferencesUIBean prefs = prefs();
@@ -144,7 +144,7 @@ class CaseManagementViewCppAdditionalDataUnitTest {
         when(prefs.getOtherMedsResDate()).thenReturn("on");
 
         for (String issue : new String[]{"FamHistory", "RiskFactors", "OMeds"}) {
-            assertThat(CaseManagementView2Action.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs))
+            assertThat(CaseManagementViewController.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs))
                     .as(issue).isEqualTo(" (Start Date:2015-06-01 Resolution Date:2020-01-01)")
                     .isEqualTo(details(issue, prefs));
         }
@@ -152,7 +152,7 @@ class CaseManagementViewCppAdditionalDataUnitTest {
 
     /**
      * One copy of the formatter and how it writes a text value: the legacy action as stored,
-     * {@code CaseManagementView2Action} JavaScript-encoded (its own {@code getNoteExt}), so a space reads {@code \x20}.
+     * {@code CaseManagementViewController} JavaScript-encoded (its own {@code getNoteExt}), so a space reads {@code \x20}.
      */
     private record Copy(String name, java.util.function.BiFunction<String, CppPreferencesUIBean, String> format,
                         java.util.function.UnaryOperator<String> text) {
@@ -165,8 +165,8 @@ class CaseManagementViewCppAdditionalDataUnitTest {
             new Copy("CaseManagementViewAction",
                     (issue, prefs) -> CaseManagementViewAction.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs),
                     value -> value),
-            new Copy("CaseManagementView2Action",
-                    (issue, prefs) -> CaseManagementView2Action.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs),
+            new Copy("CaseManagementViewController",
+                    (issue, prefs) -> CaseManagementViewController.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs),
                     io.github.carlos_emr.carlos.utility.SafeEncode::forJavaScript));
 
     /** Preferences with exactly the named fields on and every other field of these issues off. */

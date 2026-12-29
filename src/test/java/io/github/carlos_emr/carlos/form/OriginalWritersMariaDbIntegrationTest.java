@@ -33,7 +33,7 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
@@ -423,8 +423,8 @@ class OriginalWritersMariaDbIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new WCBAction22Action();
-            for (var setter : WCBAction22Action.class.getMethods()) {
+            var action = new WcbFormController();
+            for (var setter : WcbFormController.class.getMethods()) {
                 if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");
             }
             action.setDemographic_no(Integer.toString(patient));

@@ -194,7 +194,7 @@ async function workflow(s) {
   // Kept last: the step asserts the correct behaviour end to end. Both defects it found
   // are fixed (issue #4133): the Search Patient popup closed itself on load
   // (msgSearchDemo.jsp), and the view shown after Link to Patient read the attached
-  // patients before writing the link (MsgViewMessage2Action).
+  // patients before writing the link (MsgViewMessageController).
   await s.step('Search Patient (DemographicLinkMsg) picks the patient and Link to Patient writes the map row', async () => {
     await backToInbox();
     await openMessage(controlId);

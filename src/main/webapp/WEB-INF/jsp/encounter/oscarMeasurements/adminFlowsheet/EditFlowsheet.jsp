@@ -711,7 +711,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 
                     <form name="FlowSheetCustomActionForm" id="FlowSheetCustomActionForm" class="card card-body bg-body-tertiary"
                           action="FlowSheetCustomAction" method="post">
-                        <%-- Round-trips the Health Tracker origin so FlowSheetCustom2Action's
+                        <%-- Round-trips the Health Tracker origin so FlowSheetCustomController's
                              result lands back on the tracker instead of the flowsheet view. --%>
                         <%if (request.getParameter("htracker") != null) {%>
                         <input type="hidden" name="htracker" value="<carlos:encode value='<%= module %>' context="htmlAttribute"/>"/>

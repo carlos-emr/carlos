@@ -99,7 +99,7 @@ class NativeFormPageUnitTest {
     private String open(String... parameters) throws Exception {
         exchange = Exchange.get("/form/native", parameters);
         var pages = new FormPageAssembler(mock(FactSource.class), mock(OperationCatalogue.class));
-        return new NativeForm2Action(forms, pages, history, site, site.access(), site.security, audit).execute();
+        return new NativeFormController(forms, pages, history, site, site.access(), site.security, audit).execute();
     }
 
     private void refuse(FormRefusal.Code code, String message) throws Exception {
@@ -180,7 +180,7 @@ class NativeFormPageUnitTest {
 
         String hash = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(style.getBytes(StandardCharsets.UTF_8)));
 
-        assertThat("style-src 'self' 'sha256-" + hash + "'").isIn(List.of(NativeForm2Action.POLICY.split("; ")));
+        assertThat("style-src 'self' 'sha256-" + hash + "'").isIn(List.of(NativeFormController.POLICY.split("; ")));
     }
 
     @ParameterizedTest
@@ -425,7 +425,7 @@ class NativeFormPageUnitTest {
         exchange = Exchange.get("/form/native", "form", "fake-visit", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeForm2Action(forms, null, history, site, site.access(), site.security, audit).execute()).isEqualTo("none");
+        assertThat(new NativeFormController(forms, null, history, site, site.access(), site.security, audit).execute()).isEqualTo("none");
 
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         verifyNoInteractions(forms, history, audit);

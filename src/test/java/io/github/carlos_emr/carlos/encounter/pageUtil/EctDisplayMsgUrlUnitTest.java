@@ -36,7 +36,7 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayMsg2Action(security, manager));
+            var action = spy(new EctDisplayMsgController(security, manager));
             doReturn("Messages").when(action).getText(anyString());
             var bean = mock(EctSessionBean.class);
             bean.demographicNo = "101";
@@ -73,7 +73,7 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayMsg2Action(security, manager));
+            var action = spy(new EctDisplayMsgController(security, manager));
             doReturn("Messages").when(action).getText(anyString());
             var bean = mock(EctSessionBean.class);
             bean.demographicNo = "101";

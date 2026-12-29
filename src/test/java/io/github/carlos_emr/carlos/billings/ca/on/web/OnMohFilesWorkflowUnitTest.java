@@ -147,7 +147,7 @@ class OnMohFilesWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohFiles2Action action = new OnMohFiles2Action(security, transferService, assembler);
+            OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
@@ -182,14 +182,14 @@ class OnMohFilesWorkflowUnitTest {
         assertThat(session.getAttribute("backupfilepath")).isNull();
         assertThat(WebUtils.popInfoMessages(session)).isNull();
 
-        OnMohFilesViewModel vm = (OnMohFilesViewModel) request.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        OnMohFilesViewModel vm = (OnMohFilesViewModel) request.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
         assertThat(vm.isInboxSelected()).isTrue();
         assertThat(vm.isDirectAccessPermitted()).isTrue();
         assertThat(vm.getFiles())
                 .extracting(OnMohFilesViewModel.MohFileEntryDto::getDisplayName)
                 .containsExactly("newer.txt", "older.txt");
         assertThat(vm.getInfoMessages()).containsExactly("Pre-existing notice");
-        assertThat(request.getAttribute(OnMohFiles2Action.ROLE_NAME_ATTR)).isEqualTo("admin,100");
+        assertThat(request.getAttribute(OnMohFilesController.ROLE_NAME_ATTR)).isEqualTo("admin,100");
     }
 
     /** "No files" must mean that CARLOS looked: a biller who trusts it stops waiting for ministry files. */
@@ -232,8 +232,8 @@ class OnMohFilesWorkflowUnitTest {
     private static String pageText(JspRenderServer server, OnMohFilesViewModel page) throws Exception {
         return server.render(PAGE, request -> {
             request.getSession().setAttribute("userrole", "admin");
-            request.setAttribute(OnMohFiles2Action.ROLE_NAME_ATTR, "admin");
-            request.setAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR, page);
+            request.setAttribute(OnMohFilesController.ROLE_NAME_ATTR, "admin");
+            request.setAttribute(OnMohFilesController.VIEW_MODEL_ATTR, page);
         }).assertOk().document().text();
     }
 
@@ -256,7 +256,7 @@ class OnMohFilesWorkflowUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
         request.setParameter("folder", folder);
         assertThat(executeAction(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
-        return (OnMohFilesViewModel) request.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        return (OnMohFilesViewModel) request.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
     }
 
     @Test
@@ -307,7 +307,7 @@ class OnMohFilesWorkflowUnitTest {
                         return null;
                     });
 
-            OnMohFiles2Action action = new OnMohFiles2Action(security, transferService, assembler);
+            OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         }
 
@@ -377,7 +377,7 @@ class OnMohFilesWorkflowUnitTest {
         MockHttpServletRequest listReq = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
         MockHttpServletResponse listResp = new MockHttpServletResponse();
         assertThat(executeAction(listReq, listResp)).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel vm = (OnMohFilesViewModel) listReq.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        OnMohFilesViewModel vm = (OnMohFilesViewModel) listReq.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
         assertThat(vm.getFiles())
                 .extracting(OnMohFilesViewModel.MohFileEntryDto::getDisplayName)
                 .containsExactly("valid.txt");
@@ -402,7 +402,7 @@ class OnMohFilesWorkflowUnitTest {
                             return null;
                         });
 
-                OnMohFiles2Action action = new OnMohFiles2Action(security, transferService, assembler);
+                OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
                 assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             }
 
@@ -437,7 +437,7 @@ class OnMohFilesWorkflowUnitTest {
         assertThat(Files.readString(inboxDir.resolve(collisionName), StandardCharsets.UTF_8))
                 .isEqualTo("new-version");
 
-        OnMohFilesViewModel vm = (OnMohFilesViewModel) request.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        OnMohFilesViewModel vm = (OnMohFilesViewModel) request.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
         assertThat(vm.getInfoMessages()).anyMatch(m -> m.contains(rawPlusName));
         assertThat(vm.getErrorMessages()).anyMatch(m -> m.contains(collisionName));
     }
@@ -465,7 +465,7 @@ class OnMohFilesWorkflowUnitTest {
         MockHttpServletResponse validResp = new MockHttpServletResponse();
 
         assertThat(executeAction(validReq, validResp)).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel okVm = (OnMohFilesViewModel) validReq.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        OnMohFilesViewModel okVm = (OnMohFilesViewModel) validReq.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
         assertThat(okVm.getInfoMessages()).anyMatch(msg -> msg.contains("return.zip"));
         assertThat(okVm.getUnzipMessage()).isEmpty();
         assertThat(Files.exists(inboxDir.resolve("L1ES0001.xml"))).isTrue();
@@ -476,7 +476,7 @@ class OnMohFilesWorkflowUnitTest {
         badReq.setParameter("unzipfile", "../evil.zip");
         MockHttpServletResponse badResp = new MockHttpServletResponse();
         assertThat(executeAction(badReq, badResp)).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel badVm = (OnMohFilesViewModel) badReq.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        OnMohFilesViewModel badVm = (OnMohFilesViewModel) badReq.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
         assertThat(badVm.getUnzipMessage())
                 .isEqualTo(OnMohFilesViewModelAssembler.GENERIC_UNZIP_FAILURE_MESSAGE);
     }
@@ -486,13 +486,13 @@ class OnMohFilesWorkflowUnitTest {
         MockHttpServletRequest missingFolder = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
         missingFolder.setParameter("mohFile", "a.txt");
         assertThat(executeAction(missingFolder, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel vm1 = (OnMohFilesViewModel) missingFolder.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        OnMohFilesViewModel vm1 = (OnMohFilesViewModel) missingFolder.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
         assertThat(vm1.getErrorMessages()).isNotEmpty();
 
         MockHttpServletRequest emptySelection = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
         emptySelection.setParameter("folder", "inbox");
         assertThat(executeAction(emptySelection, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel vm2 = (OnMohFilesViewModel) emptySelection.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        OnMohFilesViewModel vm2 = (OnMohFilesViewModel) emptySelection.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
         assertThat(vm2.getErrorMessages()).isNotEmpty();
     }
 
@@ -508,7 +508,7 @@ class OnMohFilesWorkflowUnitTest {
             logMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString()))
                     .thenAnswer(inv -> null);
 
-            OnMohFiles2Action action = new OnMohFiles2Action(security, transferService, assembler);
+            OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
             return action.execute();
         }
     }

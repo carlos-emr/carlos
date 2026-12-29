@@ -172,7 +172,7 @@
 		</style>
 		<script>
 			function unRemoveEForm(fdid, demographicNo, parentAjaxId) {
-				// appointment/orderby: list state the post-restore redirect restores (UnRemEForm2Action#getRedirectTarget).
+				// appointment/orderby: list state the post-restore redirect restores (UnRemEFormController#getRedirectTarget).
 				// carlosPostForm attaches the CSRF token, which CSRFGuard cannot
 				// inject into a runtime-built form in time (#4130).
 				carlosPostForm('${carlos:forJavaScript(pageContext.request.contextPath)}/eform/unRemoveEForm', {fdid: fdid, demographic_no: demographicNo, parentAjaxId: parentAjaxId,

@@ -465,7 +465,7 @@ public class ConsultationFaxSubmissionService {
             List<FaxRecipient> copies,
             String correctionMessage) {
         if ("consultRequest".equals(input.transType())) {
-            EctConsultationFormRequest2Action.describeFaxCoverAttachments(
+            EctConsultationFormRequestController.describeFaxCoverAttachments(
                     request, loggedInInfo, verifiedReqIdStr, verifiedDemoStr, consultationManager);
         }
         request.setAttribute("transactionType", FaxManager.TransactionType.CONSULTATION.name());

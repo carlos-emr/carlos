@@ -118,18 +118,18 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
             var response = new MockHttpServletResponse();
             PageRequests.open(request, response);
             if ("submit".equals(operation)) {
-                new SubmitCdsImport2Action(
+                new SubmitCdsImportController(
                                 new CdsWebService(access), submissions, securityInfoManager)
                         .execute();
             } else if (Set.of("resume", "cancel", "review").contains(operation)) {
                 var action =
-                        new CdsImportControl2Action(
+                        new CdsImportControlController(
                                 new CdsWebService(access), imports, securityInfoManager);
                 action.setOperation(operation);
                 action.execute();
             } else {
                 var action =
-                        new CdsUpload2Action(
+                        new CdsUploadController(
                                 new CdsWebService(access), uploads, securityInfoManager);
                 action.setOperation(operation);
                 action.execute();
@@ -190,9 +190,9 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         try (var pages =
                 PageServletFixture.with(
-                        CdsUpload2Action.class,
+                        CdsUploadController.class,
                         () ->
-                                new CdsUpload2Action(
+                                new CdsUploadController(
                                         new CdsWebService(mock(CdsImportAccessService.class)),
                                         uploads,
                                         securityInfoManager))) {

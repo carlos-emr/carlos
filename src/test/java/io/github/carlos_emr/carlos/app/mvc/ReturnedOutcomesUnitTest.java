@@ -40,74 +40,74 @@ class ReturnedOutcomesUnitTest {
     /** Names that have no outcome where they are returned. The answer is the error page with status 500. */
     private static final String WITHOUT_OUTCOME = """
             # A page of CARLOS can lead here: a cancelled e-mail whose window did not close, an incomplete form.
-            email.action.EmailSend2Action#execute CONSULTATION, DIRECT, TICKLER
-            encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetInit2Action#execute input
+            email.action.EmailSendController#execute CONSULTATION, DIRECT, TICKLER
+            encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetInitController#execute input
 
             # The session ends while the request is being answered.
-            billings.ca.bc.pageUtil.BillingAddCode2Action#execute Logout
-            billings.ca.bc.pageUtil.BillingEditCode2Action#execute Logout
-            billings.ca.bc.pageUtil.BillingReProcessBill2Action#execute Logout
-            billings.ca.bc.pageUtil.WCBAction22Action#execute Logout
-            billings.ca.bc.quickbilling.QuickBillingBC2Action#execute Logout
-            billings.ca.bc.quickbilling.QuickBillingBCSave2Action#execute Logout
-            prevention.pageUtil.AddPrevention2Action#execute Logout
+            billings.ca.bc.pageUtil.BillingAddCodeController#execute Logout
+            billings.ca.bc.pageUtil.BillingEditCodeController#execute Logout
+            billings.ca.bc.pageUtil.BillingReProcessBillController#execute Logout
+            billings.ca.bc.pageUtil.WcbFormController#execute Logout
+            billings.ca.bc.quickbilling.QuickBillingBCController#execute Logout
+            billings.ca.bc.quickbilling.QuickBillingBCSaveController#execute Logout
+            prevention.pageUtil.AddPreventionController#execute Logout
             # The same. "error.html" is never returned, because there is always a patient object.
-            prescript.pageUtil.RxChoosePatient2Action#choosePatient Logout, error.html
-            prescript.pageUtil.RxChoosePatient2Action#prescribe Logout, error.html
+            prescript.pageUtil.RxChoosePatientController#choosePatient Logout, error.html
+            prescript.pageUtil.RxChoosePatientController#prescribe Logout, error.html
 
             # The page offers "Add to Study" when it is opened with a study, and no page of CARLOS does that.
-            report.pageUtil.RptDemographicReport2Action#execute addToStudy
+            report.pageUtil.RptDemographicReportController#execute addToStudy
 
             # Only a request made by hand asks this address for something that belongs to another one.
-            documentManager.actions.DmsInboxManage2Action#execute doclabPreview
-            encounter.oscarMeasurements.pageUtil.EctAddMeasurementMap2Action#newMeasurementMap continue
-            encounter.oscarMeasurements.pageUtil.EctRemoveMeasurementMap2Action#removeMeasurementMap failedcheck
-            fax.admin.ManageFaxes2Action#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
-            integration.mcedt.mailbox.Download2Action#mcedtDownload cancel
-            integration.mcedt.mailbox.Resource2Action#openAutoUpload successUserDownload, successUserSent
-            integration.mcedt.mailbox.Upload2Action#autoUpload addNew
-            integration.mcedt.mailbox.Upload2Action#mcedtAddUpload addNew
-            integration.mcedt.mailbox.Upload2Action#upload addNew
-            prescript.pageUtil.RxAddFavorite2Action#addFavorite2 success
-            prescript.pageUtil.RxRePrescribe2Action#rePrescribe repcbLongTerm, represcribe
-            prescript.pageUtil.RxRePrescribe2Action#rePrescribe2 reprint
-            prescript.pageUtil.RxRePrescribe2Action#rxRePrescribe repcbLongTerm, represcribe
-            prescript.pageUtil.RxRePrescribe2Action#rxRePrescribe2 reprint
-            prescript.pageUtil.RxWriteScript2Action#carlosrxWriteScript newRx
-            prescript.pageUtil.RxWriteScript2Action#rxWriteScriptPage newRx
-            prescript.pageUtil.RxWriteScript2Action#updateScript addAnother, newRx, refresh, viewScript
-            provider.web.ProviderProperty2Action#setProviderStaleDate complete, error, genHideOldEchartLinkInAppt
-            provider.web.ProviderProperty2Action#setTicklerPreferences gen, genAckCommentLab, genAppointmentCardPrefs, \
+            documentManager.actions.DmsInboxManageController#execute doclabPreview
+            encounter.oscarMeasurements.pageUtil.EctAddMeasurementMapController#newMeasurementMap continue
+            encounter.oscarMeasurements.pageUtil.EctRemoveMeasurementMapController#removeMeasurementMap failedcheck
+            fax.admin.ManageFaxesController#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
+            integration.mcedt.mailbox.DownloadController#mcedtDownload cancel
+            integration.mcedt.mailbox.ResourceController#openAutoUpload successUserDownload, successUserSent
+            integration.mcedt.mailbox.UploadController#autoUpload addNew
+            integration.mcedt.mailbox.UploadController#mcedtAddUpload addNew
+            integration.mcedt.mailbox.UploadController#upload addNew
+            prescript.pageUtil.RxAddFavoriteController#addFavorite2 success
+            prescript.pageUtil.RxRePrescribeController#rePrescribe repcbLongTerm, represcribe
+            prescript.pageUtil.RxRePrescribeController#rePrescribe2 reprint
+            prescript.pageUtil.RxRePrescribeController#rxRePrescribe repcbLongTerm, represcribe
+            prescript.pageUtil.RxRePrescribeController#rxRePrescribe2 reprint
+            prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
+            prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
+            prescript.pageUtil.RxWriteScriptController#updateScript addAnother, newRx, refresh, viewScript
+            provider.web.ProviderPropertyController#setProviderStaleDate complete, error, genHideOldEchartLinkInAppt
+            provider.web.ProviderPropertyController#setTicklerPreferences gen, genAckCommentLab, genAppointmentCardPrefs, \
             genCppSingleLine, genDashboardPrefs, genDefaultDocQueue, genDisplayDocumentAs, genEDocBrowserInDocumentReport, \
             genEDocBrowserInMasterFile, genEncounterWindowSize, genHideOldEchartLinkInAppt, genHl7LabResultPrefs, \
             genLabMacroPrefs, genLabRecallPrefs, genPatientNameLength, genPreventionPrefs, genQuickChartSize, \
             genRxDefaultQuantity, genRxPageSize, genRxProfileView, genShowPatientDOB, phoneError
-            report.oscarMeasurements.pageUtil.RptSelectCDMReport2Action#execute medicationsPrescribed
-            security.MfaActions2Action#execute success
+            report.oscarMeasurements.pageUtil.RptSelectCDMReportController#execute medicationsPrescribed
+            security.MfaController#execute success
 
             # Never returned: the code before it has already left with another answer.
-            appointment.gate.ViewAppointmentSelfPost2Action#appointmentaddrecordprint groupSaved, submissionRefused
-            appointment.gate.ViewAppointmentSelfPost2Action#appointmenteditrepeatbooking groupSaved, submissionRefused
-            appointment.gate.ViewAppointmentSelfPost2Action#appointmentrepeatbooking groupSaved, submissionRefused
-            integration.oneid.web.OneIdDirectChallenge2Action#execute provider
-            integration.oneid.web.OneIdUaoSelect2Action#execute provider
-            prescript.pageUtil.RxAddAllergy2Action#addAllergy success
-            prescript.pageUtil.RxAddAllergy2Action#addCarlosRxAllergy success
-            providers.gate.ViewStoreApptInSession2Action#viewStoreApptInSession success
-            providers.pageUtil.ProEditSignature2Action#execute eject
-            tickler.pageUtil.EditTicklerTextSuggest2Action#editTicklerTextSuggest attachmentsRefused, staleRefused
+            appointment.gate.ViewAppointmentSelfPostController#appointmentaddrecordprint groupSaved, submissionRefused
+            appointment.gate.ViewAppointmentSelfPostController#appointmenteditrepeatbooking groupSaved, submissionRefused
+            appointment.gate.ViewAppointmentSelfPostController#appointmentrepeatbooking groupSaved, submissionRefused
+            integration.oneid.web.OneIdDirectChallengeController#execute provider
+            integration.oneid.web.OneIdUaoSelectController#execute provider
+            prescript.pageUtil.RxAddAllergyController#addAllergy success
+            prescript.pageUtil.RxAddAllergyController#addCarlosRxAllergy success
+            providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success
+            providers.pageUtil.ProEditSignatureController#execute eject
+            tickler.pageUtil.EditTicklerTextSuggestController#editTicklerTextSuggest attachmentsRefused, staleRefused
             """;
 
     /** Names that the code of a controller does not show, by where they come from. */
     private static final String COMPUTED_NAMES = """
             # The request parameter "chain", but only list, view and issueList_ajax: ALLOWED_CHAIN_RESULT_NAMES.
-            casemgmt.web.CaseManagementEntry2Action#execute StringUtils.trimToNull
+            casemgmt.web.CaseManagementEntryController#execute StringUtils.trimToNull
             # The button that was pressed on a form, or the asked print (isReadOnlySubmit): FormPrintForwardUnitTest
             # compares every one with the outcomes.
-            form.Frm2Action#execute FrmRecord.findActionValue, HttpServletRequest.getParameter
+            form.FrmController#execute FrmRecord.findActionValue, HttpServletRequest.getParameter
             # Always "provider"; no other page after the sign-in is set anywhere.
-            integration.oneid.web.OneIdDirectChallenge2Action#execute PrimarySessionCompletionOutcome.landingTarget
-            integration.oneid.web.OneIdUaoSelect2Action#execute PrimarySessionCompletionOutcome.landingTarget
+            integration.oneid.web.OneIdDirectChallengeController#execute PrimarySessionCompletionOutcome.landingTarget
+            integration.oneid.web.OneIdUaoSelectController#execute PrimarySessionCompletionOutcome.landingTarget
             login.Login2Action#execute PrimarySessionCompletionOutcome.landingTarget
             """;
 

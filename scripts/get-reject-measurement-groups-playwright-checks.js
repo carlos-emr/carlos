@@ -5,9 +5,9 @@
  * Measurements (admin iframe) ▸ Edit Measurement Group popup ▸ pick a group ▸ Modify
  * Measurement Types ▸ Add / Delete a type, and ▸ Delete (confirm) the group.
  *
- * encounter/oscarMeasurements/EditMeasurementGroup (EctEditMeasurementGroup2Action:
+ * encounter/oscarMeasurements/EditMeasurementGroup (EctEditMeasurementGroupController:
  * forward=add|delete persists/removes measurementGroup rows) and .../SelectMeasurementGroup
- * (EctSelectMeasurementGroup2Action: forward=delete removes a whole group and its style row)
+ * (EctSelectMeasurementGroupController: forward=delete removes a whole group and its style row)
  * have no POST check, are outside the GET-rejection contract, and their names have no
  * mutator prefix; the dispatch key is `forward=`, which HttpMethodGuardFilter never reads.
  * Each write is driven through the page on owned group 1 (request captured), then replayed

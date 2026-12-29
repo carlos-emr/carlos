@@ -17,7 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Renders the second page of the ALPHA antenatal psychosocial form, the {@code success} result of
- * the {@code provider/ViewFormALPHAprint1} gate ({@link ViewFormALPHAprint12Action}).
+ * the {@code provider/ViewFormALPHAprint1} gate ({@link ViewFormALPHAprint1Controller}).
  * 72fedd972c50 (#6305, #6146) replaced the nineteen question bullets, which had been stored as the
  * UTF-8 bytes of a replacement character (and so printed as a replacement mark, or as
  * U+00EF U+00BF U+00BD once Jasper read the encoding-less page as ISO-8859-1), with

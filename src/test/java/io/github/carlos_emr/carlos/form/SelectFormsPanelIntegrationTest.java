@@ -13,8 +13,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
-import io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action;
-import io.github.carlos_emr.carlos.form.pageUtil.FrmSetupSelect2Action;
+import io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController;
+import io.github.carlos_emr.carlos.form.pageUtil.FrmSetupSelectController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -58,8 +58,8 @@ class SelectFormsPanelIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .bean(EncounterFormDao.class, dao)
                 .bean(SecurityInfoManager.class, security)
-                .controller(FrmSelect2Action.class, FrmSelect2Action::new)
-                .controller(FrmSetupSelect2Action.class, FrmSetupSelect2Action::new)
+                .controller(FrmSelectController.class, FrmSelectController::new)
+                .controller(FrmSetupSelectController.class, FrmSetupSelectController::new)
                 .start();
     }
 

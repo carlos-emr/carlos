@@ -339,7 +339,7 @@ async function main() {
     assert(notShown.length === 0,
       `${notShown.length} field(s) are stored correctly but the re-opened form does not show them: ${notShown.join(', ')}`);
 
-    // 4. The edit was RECORDED. DemographicUpdate2Action writes
+    // 4. The edit was RECORDED. DemographicUpdateController writes
     // LogAction.addLog(provider, "update", "demographic", ...), and the audit
     // page is where a clinic reads it back. A trail that silently stops
     // recording looks exactly like a working one -- the page renders, every old

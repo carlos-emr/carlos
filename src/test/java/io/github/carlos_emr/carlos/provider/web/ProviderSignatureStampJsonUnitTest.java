@@ -42,7 +42,7 @@ class ProviderSignatureStampJsonUnitTest extends CarlosUnitTestBase {
     void shouldPreserveImageUrl_inUploadSuccessJson(String contextPath) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setContextPath(contextPath);
-        String response = ReflectionTestUtils.invokeMethod(ProviderSignatureStamp2Action.class,
+        String response = ReflectionTestUtils.invokeMethod(ProviderSignatureStampController.class,
                 "buildSuccessJson", request);
 
         var json = new ObjectMapper().readTree(response);
@@ -68,7 +68,7 @@ class ProviderSignatureStampJsonUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> configured = mockStatic(CarlosProperties.class)) {
             configured.when(CarlosProperties::getInstance).thenReturn(configuration);
-            ReflectionTestUtils.invokeMethod(new ProviderSignatureStamp2Action(), "handleCheck",
+            ReflectionTestUtils.invokeMethod(new ProviderSignatureStampController(), "handleCheck",
                     request, response, "999998");
         }
 

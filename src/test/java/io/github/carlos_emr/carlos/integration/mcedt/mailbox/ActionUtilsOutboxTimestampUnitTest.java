@@ -64,7 +64,7 @@ import static org.mockito.Mockito.mockStatic;
  * The window the MCEDT Upload tab copies generated OHIP claim files in by: from the
  * last open, recorded in {@code <ONEDT_OUTBOX>/.timestamp}, to this one (#4577). The
  * open itself is {@link ActionUtils#stageGeneratedClaimFiles()}, which
- * {@code Upload2Action.execute} calls.
+ * {@code UploadController.execute} calls.
  */
 @DisplayName("ActionUtils outbox staging window")
 @Tag("unit")

@@ -70,7 +70,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.addParameter("name", "probe-get");
 
-        assertThat(new ViewKeygenCreateKey2Action().execute())
+        assertThat(new ViewKeygenCreateKeyController().execute())
                 .as("NONE: the key-creating createKey.jsp is never forwarded to")
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -87,7 +87,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("name", "");
 
-        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(new ViewKeygenCreateKeyController().execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
     }
 
@@ -97,7 +97,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
     void shouldOpenForm_whenNoServiceNameIsSent(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewKeygenCreateKeyController().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -107,7 +107,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("name", "probe-post");
 
-        assertThat(new ViewKeygenCreateKey2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewKeygenCreateKeyController().execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -119,7 +119,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.addParameter("name", "probe");
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewKeygenCreateKey2Action().execute())
+        assertThatThrownBy(() -> new ViewKeygenCreateKeyController().execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
     }

@@ -100,22 +100,22 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintDemoLabel() throws Exception {
-        assertThat(execute(new ViewPrintDemoLabel2Action())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(new ViewPrintDemoLabelController())).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintClientLabLabel() throws Exception {
-        assertThat(execute(new ViewPrintClientLabLabel2Action())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(new ViewPrintClientLabLabelController())).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintDemoChartLabel() throws Exception {
-        assertThat(execute(new ViewPrintDemoChartLabel2Action())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(new ViewPrintDemoChartLabelController())).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintAddressLabel() throws Exception {
-        assertThat(execute(new ViewPrintAddressLabel2Action())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(new ViewPrintAddressLabelController())).isEqualTo(PageSupport.SUCCESS);
     }
 
     private String execute(PageSupport action) throws Exception {

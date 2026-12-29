@@ -179,7 +179,7 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
         assert.equal(new URLSearchParams(f.requests[0].options.body).get('observationDate'), '2024-02-29');
     });
 }
-test('a no-break space at the edge counts, as ManageDocument2Action counts it after Java trim()', () => {
+test('a no-break space at the edge counts, as ManageDocumentController counts it after Java trim()', () => {
     // Java's trim() removes only U+0000..U+0020; JavaScript's trim() would also drop U+00A0 and
     // let through a description the server then refuses.
     const f = fixture('inbox'); f.form.elements.documentDescription.value = '\u00A0' + EMOJI.repeat(255);

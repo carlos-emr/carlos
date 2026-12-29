@@ -381,7 +381,7 @@ public final class LoginCheckLogin {
      * <p>Expired entries are dropped here, which is what bounds a username lockout to
      * {@code login_max_duration}. Callers return as soon as this reports a block, so
      * {@link #updateLockList} never runs for a blocked username and cannot expire the entry
-     * on its behalf; without the sweep below only an administrator using {@code UnLock2Action}
+     * on its behalf; without the sweep below only an administrator using {@code UnLockController}
      * could release the account.
      *
      * @param ip String the client IP address (used for LAN detection and to scope the lockout)

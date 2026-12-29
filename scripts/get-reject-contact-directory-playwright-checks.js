@@ -6,7 +6,7 @@
  * "Contact" ▸ search ▸ "Add/Edit contact" (method=addContact) ▸ fill ▸ Save
  * (POST demographic/Contact, method=saveContact).
  *
- * Contact2Action's writers -- saveManage, removeContact, saveContact, saveProContact -- are
+ * ContactController's writers -- saveManage, removeContact, saveContact, saveProContact -- are
  * POST-only (405 on GET/HEAD before any read or write) since issue #3682. Before that only the
  * first two were: the route "Contact" has no mutator prefix, HttpMethodGuardFilter's method list
  * is matched EXACTLY (saveContact is not "save"), and the class is outside the GET-rejection

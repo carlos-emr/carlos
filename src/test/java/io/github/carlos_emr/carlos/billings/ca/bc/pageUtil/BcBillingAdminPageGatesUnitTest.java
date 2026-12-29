@@ -81,15 +81,15 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
 
     static Stream<Gate> gates() {
         return Stream.of(
-                new Gate("ViewBillingCodeAdjust", ViewBillingCodeAdjust2Action::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
-                new Gate("ViewBillingPrivateCodeAdjust", ViewBillingPrivateCodeAdjust2Action::new, BILLING_READ,
+                new Gate("ViewBillingCodeAdjust", ViewBillingCodeAdjustController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
+                new Gate("ViewBillingPrivateCodeAdjust", ViewBillingPrivateCodeAdjustController::new, BILLING_READ,
                         new String[]{"r", "_admin.billing", "_admin"}, null),
-                new Gate("ViewBillingAddCode", ViewBillingAddCode2Action::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
-                new Gate("ViewBillingAddPrivateCode", ViewBillingAddPrivateCode2Action::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
-                new Gate("ViewBillingEditCode", ViewBillingEditCode2Action::new, BILLING_READ, ADMIN_BILLING_WRITE, "codeId"),
-                new Gate("ViewBillingManageReferralDoc", ViewBillingManageReferralDoc2Action::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
-                new Gate("ViewBillingAddReferralDoc", ViewBillingAddReferralDoc2Action::new, BILLING_READ, ADMIN_BILLING_WRITE, "id"),
-                new Gate("ViewReconcileReports", ViewReconcileReports2Action::new, new String[]{"r", "_admin.billing"},
+                new Gate("ViewBillingAddCode", ViewBillingAddCodeController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
+                new Gate("ViewBillingAddPrivateCode", ViewBillingAddPrivateCodeController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
+                new Gate("ViewBillingEditCode", ViewBillingEditCodeController::new, BILLING_READ, ADMIN_BILLING_WRITE, "codeId"),
+                new Gate("ViewBillingManageReferralDoc", ViewBillingManageReferralDocController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
+                new Gate("ViewBillingAddReferralDoc", ViewBillingAddReferralDocController::new, BILLING_READ, ADMIN_BILLING_WRITE, "id"),
+                new Gate("ViewReconcileReports", ViewReconcileReportsController::new, new String[]{"r", "_admin.billing"},
                         new String[]{"r", "_report", "_admin.reporting", "_admin"}, null));
     }
 

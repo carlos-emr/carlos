@@ -1,0 +1,39 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * You may redistribute and/or modify it under GPL version 3 or later.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.decision.gate;
+
+import java.io.IOException;
+import io.github.carlos_emr.carlos.app.mvc.Outcome;
+import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
+import io.github.carlos_emr.carlos.decision.AnnualReviewConfig;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+/** POST endpoint for the shared annual review risk document. */
+@PageController
+public final class SaveAnnualReviewRiskController extends AnnualReviewEditorController {
+    /** Creates a save action with the shared privilege service. */
+    public SaveAnnualReviewRiskController(SecurityInfoManager security) {
+        super(security);
+    }
+
+    /** Accepts an authorized POST for the annual review risk document. */
+    @RequestMapping(path = "/decision/annualreview/SaveAnnualReviewRisk",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    @Outcome(redirect = "/decision/annualreview/riskedit")
+    @Outcome(name = "input", view = "/WEB-INF/jsp/decision/annualreview/riskedit.jsp")
+    @Override
+    public String execute() throws IOException {
+        return save(AnnualReviewConfig.RISK);
+    }
+}

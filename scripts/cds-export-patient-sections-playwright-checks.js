@@ -198,7 +198,7 @@ function seedSections(s) {
       + (SELECT COUNT(*) FROM measurements WHERE demographicNo=${patient} AND comments=${q(marker)})`) === '0',
     'Owned export section fixtures were not removed');
   });
-  // The columns the Add Allergy page writes (RxAddAllergy2Action). No CARLOS screen sets
+  // The columns the Add Allergy page writes (RxAddAllergyController). No CARLOS screen sets
   // allergies.providerNo, and the exporter holds a chart whose allergy carries a recording
   // clinician it cannot name, so the seed leaves it NULL as the page does.
   sql.execute(`INSERT INTO allergies (demographic_no, entry_date, DESCRIPTION, TYPECODE, reaction, archived, position,

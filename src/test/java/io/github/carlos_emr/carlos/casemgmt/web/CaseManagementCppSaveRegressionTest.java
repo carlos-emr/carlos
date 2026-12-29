@@ -284,7 +284,7 @@ class CaseManagementCppSaveRegressionTest {
         // view of the note just saved renders empty. It then promoted the container with
         // $("nc" + origId), but the page renders the initial note as nc<offset><idx> ("nc00"
         // for n0), so that lookup was null and threw before the fragment finished.
-        String action = read(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java"));
+        String action = read(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java"));
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
         assertThat(action).contains("request.setAttribute(\"noteTxt\", noteTxt);");
@@ -321,7 +321,7 @@ class CaseManagementCppSaveRegressionTest {
         // row never ran, so the chart kept showing the older value. The inner loop must therefore
         // walk EVERY row for the key rather than break at the first.
         String action = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos",
-                "casemgmt", "web", "CaseManagementEntry2Action.java"));
+                "casemgmt", "web", "CaseManagementEntryController.java"));
 
         int blockStart = action.indexOf("List<CaseManagementNoteExt> cmeList = caseManagementNoteExtDao.getExtByNote(");
         assertThat(blockStart)

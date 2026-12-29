@@ -28,7 +28,7 @@
 --%>
 <%--
     billingReportCenter.jsp (view) - Ontario billing report center landing.
-    Rendered by ViewBillingReportCenter2Action which:
+    Rendered by ViewBillingReportCenterController which:
       - enforces _report r privilege
       - redirects admin/doctor roles to the new-report dashboard
       - resolves the provider-list select rows and echoed filters into ${reportCenterModel}.

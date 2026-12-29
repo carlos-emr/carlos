@@ -10,7 +10,7 @@
 // Step 4 runs last and follows whichever Reactivate the row offers: the activate link (rx/deleteAllergy2
 // action=activate) when the page renders it, otherwise the amendment dialogue. On develop the page
 // offers only the dialogue, which posts the inactive allergy as allergyToArchive, and the stale-
-// amendment guard of #4410 (RxAddAllergy2Action) answers 409 because that allergy is archived.
+// amendment guard of #4410 (RxAddAllergyController) answers 409 because that allergy is archived.
 // allergy-custom-lifecycle covers Inactivate; allergy-stale-amend-refused covers the 409 for a form
 // that went stale. Neither uses the views or Reactivate.
 // Fixtures: the owned FAKE- patient and two allergies seeded by SQL, one active and one inactive.

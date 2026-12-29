@@ -19,7 +19,7 @@
 --%>
 <%--
   The page of every native form. It knows no form: js/native-form/runtime.js builds the title bar, the pages and the
-  actions in <main> from the data block. The page has no inline script or style, see the policy in NativeForm2Action.
+  actions in <main> from the data block. The page has no inline script or style, see the policy in NativeFormController.
 
   Request attributes: nativeForm (FormPage) from form/native, whose JSON is already escaped for a script element, and
   confidentiality, see printed-end.jspf.

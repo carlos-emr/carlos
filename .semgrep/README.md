@@ -41,8 +41,8 @@ recognizing that the data has been sanitized by project utilities like
 > `validateFileName()` normalization and then `validateWithinDirectory()`, and is already
 > registered as a manual summary model in CodeQL's Models-as-Data extension
 > (`.github/codeql/extensions/carlos-java-models/models/path-validation-sanitizers.yml`).
-> It is called from `DocumentManagerImpl`, `ManageDocument2Action`, and
-> `DemographicExportAction42Action` — none of those call sites are among the current 19
+> It is called from `DocumentManagerImpl`, `ManageDocumentController`, and
+> `DemographicExportController` — none of those call sites are among the current 19
 > findings, so this addition is the same latent correctness fix as the rest of this rule's
 > sanitizer list: parity with CodeQL for future code, not a reduction today.
 >

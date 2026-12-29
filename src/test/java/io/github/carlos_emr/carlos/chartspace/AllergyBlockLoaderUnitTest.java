@@ -97,7 +97,7 @@ class AllergyBlockLoaderUnitTest {
     void shouldCheckPrivilege_scopedToPatient() {
         loader.load(info, 2);
 
-        // Fourth argument is the patient id, not null (unlike EctDisplayAllergy2Action).
+        // Fourth argument is the patient id, not null (unlike EctDisplayAllergyController).
         verify(securityInfoManager).hasPrivilege(info, "_allergy", "r", "2");
     }
 

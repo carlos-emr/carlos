@@ -84,9 +84,9 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
     }
 
-    private MeasurementGraphAction22Action action() {
+    private MeasurementGraphController action() {
         MeasurementChart graph = mock(MeasurementChart.class);
-        return new MeasurementGraphAction22Action() {
+        return new MeasurementGraphController() {
             @Override
             MeasurementChart defaultChart(Integer patient, String firstType, String secondType,
                                           String chartTitle) {
@@ -255,7 +255,7 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "inclRef");
         when(extensions.getMeasurementsExtByMeasurementId(42)).thenThrow(new IllegalStateException("Synthetic database unavailable"));
         AtomicReference<MeasurementChart> rendered = new AtomicReference<>();
-        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MeasurementGraphAction22Action.class)) {
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MeasurementGraphController.class)) {
             executeMeasurementChart("63", rendered);
             assertThat(logs.messages()).anySatisfy(message -> assertThat(message)
                     .contains("reason=INTERNAL_ERROR", "exception=java.lang.IllegalStateException")
@@ -377,7 +377,7 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
             lookedUp.set(new ArrayList<>(context.arguments()));
             when(handler.getMeasurementsDataVector()).thenReturn(List.of(measurement("WT", "Weight", "kg", "63")));
         })) {
-            executeChart(MeasurementGraphAction22Action::new, rendered);
+            executeChart(MeasurementGraphController::new, rendered);
             assertThat(handlers.constructed()).hasSize(1);
         }
 
@@ -633,7 +633,7 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         EctMeasurementsDataBean unnamed = new EctMeasurementsDataBean(42, "WT", " ", "kg", "101", "", "",
                 "63", "", "", "", "", "1", null, null);
 
-        assertThat(MeasurementGraphAction22Action.typeName(unnamed)).isEqualTo("WT");
+        assertThat(MeasurementGraphController.typeName(unnamed)).isEqualTo("WT");
     }
 
     @Test
@@ -696,7 +696,7 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
     /** Draws the chart from these measurements of each requested type. */
     private void executeChartFrom(Function<String, List<EctMeasurementsDataBean>> measurementsByType,
                                   AtomicReference<MeasurementChart> rendered) throws Exception {
-        executeChart(() -> new MeasurementGraphAction22Action() {
+        executeChart(() -> new MeasurementGraphController() {
             @Override
             ArrayList<EctMeasurementsDataBean> getList(Integer patient, String type) {
                 return new ArrayList<>(measurementsByType.apply(type));
@@ -704,7 +704,7 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
         }, rendered);
     }
 
-    private void executeChart(Supplier<MeasurementGraphAction22Action> graphAction,
+    private void executeChart(Supplier<MeasurementGraphController> graphAction,
                               AtomicReference<MeasurementChart> rendered) throws Exception {
         DemographicNameAgeString nameLookup = mock(DemographicNameAgeString.class);
         when(nameLookup.getNameAgeString(login, 101)).thenReturn("Synthetic patient");

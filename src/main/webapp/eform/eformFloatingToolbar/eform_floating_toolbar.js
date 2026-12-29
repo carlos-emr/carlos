@@ -324,7 +324,7 @@ document.addEventListener("formdata", function (event) {
  * "carlos-data-uri:<nonce>:<n>", n being the value's position among the carlos-data-uri values and
  * nonce a random value drawn for this submission and posted as "carlos-data-uri-nonce". The server
  * treats only values bearing that nonce as references, so a field whose own text happens to read
- * "carlos-data-uri:0" is stored as typed. AddEForm2Action, through EFormDataUriCarrier, puts every
+ * "carlos-data-uri:0" is stored as typed. AddEFormController, through EFormDataUriCarrier, puts every
  * value back before the eForm is stored. The page itself never changes: the fields keep their data
  * URIs.
  *
@@ -734,7 +734,7 @@ const eformDataUriCarrier = (function () {
  * the save. Using the same carrier pattern as eformDataUriCarrier above, this moves non-structural
  * prose values into the fixed "carlos-eform-prose" argument (covered by rule 1168 for the six
  * clinical-prose families only; attack-xss stays enabled) and leaves "carlos-eform-prose:<nonce>:<n>"
- * in place for AddEForm2Action to restore through EFormProseCarrier.
+ * in place for AddEFormController to restore through EFormProseCarrier.
  */
 // <eform-prose-carrier>
 const eformProseCarrier = (function () {
@@ -1784,7 +1784,7 @@ function remoteEmail() {
  *
  * Without it, a cancelled composite leaves its inputs behind. A form-authored onsubmit that returns
  * false cancels the POST, but remoteSave() still reports success, so faxEForm/recipient/
- * recipientFaxNumber survive on the form — and AddEForm2Action reads those parameters verbatim, so
+ * recipientFaxNumber survive on the form — and AddEFormController reads those parameters verbatim, so
  * the clinician's next plain Save would take the fax branch with the earlier recipient.
  */
 function remoteSaveOnly() {

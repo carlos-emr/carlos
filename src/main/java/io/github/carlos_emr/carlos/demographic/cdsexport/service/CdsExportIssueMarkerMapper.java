@@ -26,7 +26,7 @@ import java.util.function.Predicate;
  * <p>A system marker (a CPP section tag, OMeds, TicklerNote, PatientLog, ...) files notes; it is
  * not a diagnosis. One that files no note has no item to travel with: Administration's default
  * encounter issues create the patient issue of every listed code when an encounter opens ({@code
- * EctIncomingEncounter2Action.assignDefaultIssues}), and a marker code can be listed. Such a
+ * EctIncomingEncounterController.assignDefaultIssues}), and a marker code can be listed. Such a
  * marker held the patient ({@code CDS_EXPORT_NATIVE_SYSTEM_ISSUE_WITHOUT_NOTE_REQUIRES_REVIEW});
  * owner decision 2026-11-14: carry and restore. It is written as no CDS item, so another receiver
  * gets nothing for it. Its patient row and catalogue row travel, every column but their

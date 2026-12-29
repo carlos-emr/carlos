@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Reproduces the Administration ▸ Security Records ▸ Delete Record path from issue #4129 with no
- * ambient test transaction: {@code SecurityDelete2Action} calls {@code securityDao.find()} and then
+ * ambient test transaction: {@code SecurityDeleteController} calls {@code securityDao.find()} and then
  * {@code securityDao.remove(entity)}, each in its own DAO transaction, so {@code remove()} receives a
  * detached instance. Hibernate 7 rejected that with {@code DetachedObjectException} and the row
  * survived.

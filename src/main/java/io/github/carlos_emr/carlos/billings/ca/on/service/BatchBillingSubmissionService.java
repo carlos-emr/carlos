@@ -195,7 +195,7 @@ public class BatchBillingSubmissionService {
         }
         if (billingDate == null) {
             // The same-date checks below could not refuse a repeat, and the bill would carry no service date.
-            // BatchBill2Action always supplies one (today when the request has none).
+            // BatchBillController always supplies one (today when the request has none).
             throw new BillingValidationException("missing service date for batch billing submission");
         }
         // The messages name a row by its place in the submission, not by patient and fee code: the action

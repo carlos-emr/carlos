@@ -72,7 +72,7 @@ import java.util.Set;
  * unwrapped.</p>
  *
  * <p>The shipped configuration exempts {@code /oneId/login} from CSRFGuard because
- * {@code OneIdLogin2Action} validates a signed, stateless launch token. If a deployment
+ * {@code OneIdLoginController} validates a signed, stateless launch token. If a deployment
  * still applies session-based validation there, the filter can redirect a same-origin
  * submission without a session back to the login page on validation failure.</p>
  *

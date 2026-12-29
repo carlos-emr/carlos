@@ -143,7 +143,7 @@ class ServiceCodeAssocEditorPageUnitTest {
 
     @Test
     void shouldShowTheEditorAgain_forARefusedSave() {
-        assertThat(List.of(SaveAssoc2Action.class, AssociateCodes2Action.class)).isNotEmpty().allSatisfy(save ->
+        assertThat(List.of(SaveAssocController.class, AssociateCodesController.class)).isNotEmpty().allSatisfy(save ->
                 assertThat(PageRoutes.of(save).getFirst().page("input"))
                         .isEqualTo("/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp"));
     }

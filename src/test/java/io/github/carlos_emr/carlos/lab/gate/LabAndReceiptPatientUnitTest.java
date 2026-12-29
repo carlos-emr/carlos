@@ -10,7 +10,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceipt2Action;
+import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceiptController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
@@ -51,9 +51,9 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             PageSupport action = switch (parameter) {
-                case "demographic_no" -> new ViewCumulativeLabValues2Action();
-                case "demographicNo" -> new ViewDisplayLabValue2Action();
-                default -> new ViewLabBcReport2Action();
+                case "demographic_no" -> new ViewCumulativeLabValuesController();
+                case "demographicNo" -> new ViewDisplayLabValueController();
+                default -> new ViewLabBcReportController();
             };
             assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.SUCCESS);
             assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class);
@@ -83,7 +83,7 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new PrintAppointmentReceipt2Action();
+            var action = new PrintAppointmentReceiptController();
             action.execute();
             assertThat(response.getStatus()).isEqualTo(400);
             response.setCommitted(false);
@@ -155,7 +155,7 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
                              org.mockito.ArgumentMatchers.anyString()))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(new PrintAppointmentReceipt2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new PrintAppointmentReceiptController().execute()).isEqualTo(PageSupport.NONE);
             String encoded = io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript("Doctor's printer");
             assertThat(scripts).singleElement().asString().contains("params.printerName='" + encoded + "';")
                     .doesNotContain("Doctor's printer");

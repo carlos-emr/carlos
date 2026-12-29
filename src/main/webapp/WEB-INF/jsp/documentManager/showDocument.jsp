@@ -261,7 +261,7 @@
     SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     boolean faxEnabled = FaxManager.isEnabled()
         && securityInfoManager.hasPrivilege(loggedInInfo, "_fax", "r", null);
-    // Exact match, matching AnnotateDocument2Action's own test. contains("pdf") also matched
+    // Exact match, matching AnnotateDocumentController's own test. contains("pdf") also matched
     // "application/pdfx", so the button was offered for documents the action then refused.
     boolean docIsPdf = "application/pdf".equalsIgnoreCase(
         org.apache.commons.lang3.StringUtils.trimToEmpty(curdoc.getContentType()));
@@ -696,7 +696,7 @@
                             <tr>
                                 <td><label for="docDesc_<%=docId%>"><fmt:message key="dms.documentReport.msgDocDesc"/>:</label></td>
                                 <%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units before any check
-                                     runs. documentMetadataSave.js and ManageDocument2Action refuse a description longer
+                                     runs. documentMetadataSave.js and ManageDocumentController refuse a description longer
                                      than Document.DESCRIPTION_MAX_LENGTH code points. --%>
                                 <td><input id="docDesc_<%=docId%>" type="text" name="documentDescription"
                                            value="<carlos:encode value='<%= curdoc.getDescription() %>' context="htmlAttribute"/>"

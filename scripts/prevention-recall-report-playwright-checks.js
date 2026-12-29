@@ -33,7 +33,7 @@
  * screening type against a real as-of date — and that a patient who IS due comes
  * back in the results.
  *
- * WHY A FIXTURE IS NEEDED AT ALL: PreventionReport2Action returns the empty form
+ * WHY A FIXTURE IS NEEDED AT ALL: PreventionReportController returns the empty form
  * unchanged unless patientSet parses to a positive id (hasValidPatientSet), so a
  * check that only picks a screening type and a date never runs the query it is
  * meant to cover — the page comes back looking identical whether the report works
@@ -262,7 +262,7 @@ async function openPreventionReport(context, reportIndex) {
  */
 async function runReport(report) {
   // patientSet is what decides whether the report RUNS at all: without a positive id
-  // PreventionReport2Action returns the untouched form, so the fixture query has to be
+  // PreventionReportController returns the untouched form, so the fixture query has to be
   // selected here or nothing below is exercised.
   const patientSetSelect = report.locator('select#patientSet');
   await patientSetSelect.waitFor({ state: 'visible', timeout: 30000 });

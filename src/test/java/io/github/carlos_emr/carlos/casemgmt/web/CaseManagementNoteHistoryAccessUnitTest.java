@@ -28,7 +28,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("security")
 class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManager manager;
@@ -38,7 +38,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
         action.request = request;

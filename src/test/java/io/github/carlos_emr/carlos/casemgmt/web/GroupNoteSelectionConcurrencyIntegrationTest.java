@@ -161,7 +161,7 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
                     var response=new MockHttpServletResponse();
                     servlet.when(CurrentRequest::getRequest).thenReturn(request);servlet.when(CurrentRequest::getResponse).thenReturn(response);
-                    assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(303);return new Result(request,key,form);
+                    assertThat(new GroupNoteSelectController().save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(303);return new Result(request,key,form);
                 } finally {label.remove();}
             };
             futures.add(executor.submit(operation.apply("X","202")));await(xPlan,"first real transaction reads its initially empty plan");

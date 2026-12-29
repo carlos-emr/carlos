@@ -32,7 +32,7 @@ import java.util.Set;
  *
  * <p>Assembled by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssembler}
- * via {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOn2Action}
+ * via {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnController}
  * and exposed to the JSP as request attribute {@code formModel}. Carries the
  * provider/demographic context, dx/service-code grids, billing history, and
  * validation banner state the form needs to render.</p>

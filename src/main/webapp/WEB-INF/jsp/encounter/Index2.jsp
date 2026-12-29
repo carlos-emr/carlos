@@ -33,7 +33,7 @@
     Encounter Page (Index2.jsp)
     The e-chart encounter view for patient clinical notes.
 
-    Data is prepared by EctIncomingEncounter2Action.setEncounterAttributes()
+    Data is prepared by EctIncomingEncounterController.setEncounterAttributes()
     and rendered via JSTL/EL with OWASP encoding. Layout uses Bootstrap 5.
 
     @since 2001 (original), restructured 2026-02-20
@@ -122,7 +122,7 @@
     LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_ECHART, demographic$, ip, demographic$);
 %>
 
-<%-- IncomingEncounter and the legacy save (EctSaveEncounter2Action) each supply this chart's
+<%-- IncomingEncounter and the legacy save (EctSaveEncounterController) each supply this chart's
      request-owned bean. The login-wide session bean follows whichever chart was entered last in
      any window, so it is never rendered here (issues #4556, #4673). --%>
 <%

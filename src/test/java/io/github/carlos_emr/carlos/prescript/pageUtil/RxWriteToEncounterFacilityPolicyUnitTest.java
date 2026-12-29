@@ -182,7 +182,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldReuseAutomaticNote_whenCandidateIsVisible() throws Exception {
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).containsExactly(original);
 
-        new RxWriteToEncounter2Action().execute();
+        new RxWriteToEncounterController().execute();
 
         assertAppendedRevision();
     }
@@ -191,7 +191,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldCreateFreshOwnedNote_whenNoUnsignedCandidateExists() throws Exception {
         when(noteDao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of());
 
-        new RxWriteToEncounter2Action().execute();
+        new RxWriteToEncounterController().execute();
 
         verify(manager, never()).saveNoteRevisionSimple(any());
         assertFreshNote();
@@ -210,7 +210,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         assertThat(manager.getLastSaved("0", PATIENT, PROVIDER)).isSameAs(original);
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "0")).isEmpty();
 
-        new RxWriteToEncounter2Action().execute();
+        new RxWriteToEncounterController().execute();
 
         assertAppendedRevision();
     }

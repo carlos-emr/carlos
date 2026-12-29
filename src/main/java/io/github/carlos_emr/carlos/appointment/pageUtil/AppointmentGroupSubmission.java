@@ -17,7 +17,7 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
  * One save per rendering of the Group Appointment page ({@code appointment/appointmentgrouprecords}).
  *
  * <p>The page renders a {@link FormSubmissionGuard} token ({@link FormSubmissionGuard.Scope#APPOINTMENT_GROUP}).
- * Its gate, {@code ViewAppointmentSelfPost2Action}, claims that token when one of the page's group
+ * Its gate, {@code ViewAppointmentSelfPostController}, claims that token when one of the page's group
  * actions ({@link #OPERATIONS}) is posted, before the page validates or writes anything. A repeat of
  * a rendering that already saved (a double click, a re-click while a slow save is out, a reload of the
  * result) is answered with that save's own result page ({@link #SAVED_RESULT}) and writes nothing.

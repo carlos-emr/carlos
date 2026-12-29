@@ -70,7 +70,7 @@ class EpisodeAccessJspIntegrationTest {
         ReflectionTestUtils.setField(security, "secUserRoleDao", roles);
 
         server = JspRenderServer.builder(directory)
-                .controller(Episode2Action.class, Episode2Action::new)
+                .controller(EpisodeController.class, EpisodeController::new)
                 .bean(EpisodeDao.class, episodes)
                 .bean(SecurityInfoManager.class, security)
                 .bean(SecObjPrivilegeDao.class, privileges)

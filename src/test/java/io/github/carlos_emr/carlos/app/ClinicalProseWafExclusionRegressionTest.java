@@ -356,7 +356,7 @@ class ClinicalProseWafExclusionRegressionTest {
     @Test
     @DisplayName("the provider template rules should apply only to a unique operation that posts the argument")
     void shouldChainOnTemplateOperation_forProviderTemplateRules() throws IOException {
-        // ProviderTemplate2Action stores ARGS:value on one branch, dboperation=Save (posted as " Save "
+        // ProviderTemplateController stores ARGS:value on one branch, dboperation=Save (posted as " Save "
         // and trimmed). Delete is the Save form's other button and posts the same body, which it
         // ignores; the Edit form posts no body, so the body stays inspected on Edit. The name is
         // posted by Save, Edit and Delete alike. Cardinality 1 and \A...\z with horizontal

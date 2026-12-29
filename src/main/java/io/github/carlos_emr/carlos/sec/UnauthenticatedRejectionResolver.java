@@ -39,7 +39,7 @@ import org.apache.logging.log4j.Logger;
 public final class UnauthenticatedRejectionResolver {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final String LOGOUT_PATH = "/logoutPage";
-    /** The sign-in page, where {@code Logout2Action} itself sends the browser once it is done. */
+    /** The sign-in page, where {@code LogoutController} itself sends the browser once it is done. */
     private static final String SIGN_IN_PATH = "/index";
 
     /**

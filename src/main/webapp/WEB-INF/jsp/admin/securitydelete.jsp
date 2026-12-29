@@ -51,7 +51,7 @@
 %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%
-    // Delete logic is handled by SecurityDelete2Action; this JSP only displays results.
+    // Delete logic is handled by SecurityDeleteController; this JSP only displays results.
     String msg = (String) request.getAttribute("msg");
     if (msg == null) msg = "";
 %>

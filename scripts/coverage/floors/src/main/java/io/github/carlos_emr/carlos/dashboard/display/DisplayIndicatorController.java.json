@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayIndicatorController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 66.66666666666667,
+    "instructions": 70.83333333333333,
+    "branches": 100.0,
+    "sourceBlob": "2daa7d07bc895fd23d2db3de4a684f3396a924a8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

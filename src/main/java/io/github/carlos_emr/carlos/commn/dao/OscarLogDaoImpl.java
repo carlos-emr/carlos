@@ -325,7 +325,7 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
         // H2 (used in tests) does not recognise FORCE INDEX even in MySQL compatibility mode,
         // so the hint is only emitted against MySQL/MariaDB connections.
         //
-        // When a specific provider is supplied the caller (LogReport2Action) has already verified
+        // When a specific provider is supplied the caller (LogReportController) has already verified
         // that it falls within the site-allowed set, so the provider_no IN clause would be
         // redundant and is omitted.
         //

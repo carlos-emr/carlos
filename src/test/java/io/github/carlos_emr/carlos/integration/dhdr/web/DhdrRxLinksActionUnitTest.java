@@ -80,7 +80,7 @@ class DhdrRxLinksActionUnitTest {
     private final DhdrSettings settings = new DhdrSettings(false, "DHDR", DhdrQueryProfile.DOCUMENT_BUNDLE_2025,
             "dhdr/Bundle", "FHIR_iss", "PCOI_url", "hub.url", List.of(), DhdrSearchDefault.STANDARD,
             LocalDate.of(1900, 1, 1), 50, 1000, 120, 300, "https://fake.example/dhdr", FORMULARY, EAP, 1L);
-    private final ViewDhdrRxLinks2Action action = new ViewDhdrRxLinks2Action(security, availabilityResolver,
+    private final ViewDhdrRxLinksController action = new ViewDhdrRxLinksController(security, availabilityResolver,
             new DhdrRxLinksViewModelAssembler());
 
     private MockedStatic<CurrentRequest> servlet;

@@ -59,7 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Instantiated by the JSP scriptlet and populated through a series of {@code est*()} methods
  * that query DAOs to fill patient demographics, team lists, specialist details,
  * and existing consultation data. The populated fields are then read directly by the JSP
- * and by {@link EctViewRequest2Action#fillFormValues} to transfer values into the Struts form bean.</p>
+ * and by {@link EctViewRequestController#fillFormValues} to transfer values into the Struts form bean.</p>
  *
  * <p>This class uses public fields (not getters/setters) for most properties because the JSP
  * accesses them as scriptlet expressions ({@code consultUtil.fieldName}). This is a legacy
@@ -111,7 +111,7 @@ public class EctConsultationFormRequestUtil {
     public String specEmail;
     /**
      * Provider team names for the "Send To" dropdown. Initialized to an empty Vector
-     * to prevent NullPointerException in JSP and {@link EctViewRequest2Action#fillFormValues}
+     * to prevent NullPointerException in JSP and {@link EctViewRequestController#fillFormValues}
      * when no {@code estTeams*()} method has been called. Populated by
      * {@link #estActiveTeams()}, {@link #estTeams()}, {@link #estTeamsBySite(String)},
      * or {@link #estTeamsByTeam(String)}.

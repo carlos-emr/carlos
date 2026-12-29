@@ -153,7 +153,7 @@ class DemographicWebUnmergeIntegrationTest {
             // calls remain real and must join the transaction that owns the data change.
             log.when(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(), anyString(),
                     anyString(), anyString(), anyString())).thenAnswer(invocation -> null);
-            return new DemographicMergeRecord2Action(security, patients, transactionManager).execute();
+            return new DemographicMergeRecordController(security, patients, transactionManager).execute();
         }
     }
 

@@ -39,7 +39,7 @@
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
     boolean isSiteAccessPrivacy = false;
-    // Deny by default: read on either object admits on its own, as ViewProviderSearchRecordsHtm2Action
+    // Deny by default: read on either object admits on its own, as ViewProviderSearchRecordsHtmController
     // does before forwarding here. The former single check asked for the legacy "*" right,
     // which only full access holds, so the delegated user administrators that the gate and
     // the Administration menu admit were sent to the security error page.

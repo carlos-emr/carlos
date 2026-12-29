@@ -27,14 +27,14 @@
  * in to a real deployment and proves the server-side refusals. It asserts:
  *   1. setGenProperty.jsp (#6811) neutralizes stored XSS payloads inside
  *      dropdown option values and labels with CARLOS null-safe OWASP encoders.
- *   2. providerPrivilege.jsp / ProviderPrivilege2Action (#6602) keeps all DB
+ *   2. providerPrivilege.jsp / ProviderPrivilegeController (#6602) keeps all DB
  *      writes in ProviderPrivilegeService, hides mutation forms for delegated
  *      _admin.userAdmin callers, and rejects _admin / admin-role mutations with 403.
  *   3. Multisite admin views and writes (#6546, #6603, #6612, #6726) filter
  *      provider/login search lists and role dropdowns to shared active sites and
  *      non-privileged targets while refusing cross-site, admin-role, mixed-intent,
  *      and Security.providerNo rebinding POSTs.
- *   4. Admin DTO actions (#6649) and UnLock2Action (#6570) bind flat DTOs rather
+ *   4. Admin DTO actions (#6649) and UnLockController (#6570) bind flat DTOs rather
  *      than JPA entities, submit facility.id on facility edit forms, refuse
  *      cross-facility messages (403), enforce POST on ClinicManage updates (405),
  *      and require write privilege on account unlock (403).
@@ -111,16 +111,16 @@ function verifySourceContracts() {
   );
   assert(
     providerPrivilegeJsp.includes('UserAdminTargetValidator')
-      && providerPrivilegeJsp.includes('ProviderPrivilege2Action.MESSAGE_ATTRIBUTE'),
-    'providerPrivilege.jsp must read status from ProviderPrivilege2Action and scope UI via UserAdminTargetValidator',
+      && providerPrivilegeJsp.includes('ProviderPrivilegeController.MESSAGE_ATTRIBUTE'),
+    'providerPrivilege.jsp must read status from ProviderPrivilegeController and scope UI via UserAdminTargetValidator',
   );
 
-  // #6603 / #6546: ProviderRole2Action rejects mixed mutation intents; assignableRoleNames returns the
+  // #6603 / #6546: ProviderRoleController rejects mixed mutation intents; assignableRoleNames returns the
   // unfiltered list only to an unrestricted full admin (isFullAdmin and not site-scoped).
-  const providerRoleAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderRole2Action.java');
+  const providerRoleAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderRoleController.java');
   assert(
     providerRoleAction.includes('presentWriteParams > 1'),
-    'ProviderRole2Action must reject mixed mutation intents with HTTP 400',
+    'ProviderRoleController must reject mixed mutation intents with HTTP 400',
   );
   const targetValidator = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', 'UserAdminTargetValidator.java');
   const assignable = targetValidator.slice(targetValidator.indexOf('public List<String> assignableRoleNames('),
@@ -159,11 +159,11 @@ function verifySourceContracts() {
 
   // #6649: the admin and clinical-program pages bind flat *FormDto types and edit forms submit explicit IDs
   const dtoBindings = [
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'ClinicMessage2Action.java'], 'ClinicMessageFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdmin2Action.java'], 'IssueAdminFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'ClinicManage2Action.java'], 'ClinicFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramAdmin2Action.java'], 'ClinicalProgramFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramReferral2Action.java'], 'ProgramReferralFormDto'],
+    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'ClinicMessageController.java'], 'ClinicMessageFormDto'],
+    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdminController.java'], 'IssueAdminFormDto'],
+    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'ClinicManageController.java'], 'ClinicFormDto'],
+    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramAdminController.java'], 'ClinicalProgramFormDto'],
+    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramReferralController.java'], 'ProgramReferralFormDto'],
   ];
   for (const [segments, dtoType] of dtoBindings) {
     const src = readRepoFile(...segments);
@@ -172,11 +172,11 @@ function verifySourceContracts() {
   const programAdminFormJsp = readRepoFile('src', 'main', 'webapp', 'WEB-INF', 'jsp', 'programs', 'programAdminForm.jsp');
   assert(programAdminFormJsp.includes('name="programForm.id"'), 'programAdminForm.jsp must submit hidden programForm.id');
 
-  // #6570: UnLock2Action requires write privilege on POST unlock
-  const unlockAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'UnLock2Action.java');
+  // #6570: UnLockController requires write privilege on POST unlock
+  const unlockAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'UnLockController.java');
   assert(
     unlockAction.includes('SecurityInfoManager.WRITE') && unlockAction.includes('_admin.unlockAccount'),
-    'UnLock2Action must require write privilege on POST unlock',
+    'UnLockController must require write privilege on POST unlock',
   );
 }
 
@@ -449,9 +449,9 @@ function createFixtureServer() {
           <tbody>
             <tr><td><code>OrganizationMessage2Action</code></td><td><code>FacilityMessageFormDto</code></td><td>Strictly scoped to <code>currentFacility</code> on edit &amp; save</td></tr>
             <tr><td><code>PMmodule / facility FacilityManager2Action</code></td><td><code>FacilityFormDto</code></td><td>Allowlisted fields copied onto managed entity; <code>disabled</code>/lifecycle excluded</td></tr>
-            <tr><td><code>IssueAdmin2Action</code></td><td><code>IssueAdminFormDto</code></td><td>Only <code>code</code>, <code>description</code>, <code>role</code> copied; system type/priority preserved</td></tr>
-            <tr><td><code>ClinicManage2Action</code></td><td><code>ClinicFormDto</code></td><td>Explicit POST guard (405 on GET <code>method=update</code>); updates managed clinic only</td></tr>
-            <tr><td><code>UnLock2Action</code></td><td>Write privilege check</td><td>POST unlock requires <code>_admin</code> / <code>_admin.userAdmin</code> / <code>_admin.unlockAccount</code> write</td></tr>
+            <tr><td><code>IssueAdminController</code></td><td><code>IssueAdminFormDto</code></td><td>Only <code>code</code>, <code>description</code>, <code>role</code> copied; system type/priority preserved</td></tr>
+            <tr><td><code>ClinicManageController</code></td><td><code>ClinicFormDto</code></td><td>Explicit POST guard (405 on GET <code>method=update</code>); updates managed clinic only</td></tr>
+            <tr><td><code>UnLockController</code></td><td>Write privilege check</td><td>POST unlock requires <code>_admin</code> / <code>_admin.userAdmin</code> / <code>_admin.unlockAccount</code> write</td></tr>
           </tbody>
         </table>
         <div class="card border-primary">

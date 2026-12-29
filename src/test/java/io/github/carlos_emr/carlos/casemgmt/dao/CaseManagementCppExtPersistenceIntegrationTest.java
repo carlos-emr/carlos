@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.tuple;
 /**
  * Pins how a CPP item's extension fields have to be written.
  *
- * <p>{@code CaseManagementEntry2Action.issueNoteSave()} writes one {@code casemgmt_note_ext}
+ * <p>{@code CaseManagementEntryController.issueNoteSave()} writes one {@code casemgmt_note_ext}
  * row per extension key. {@code saveNoteExt()} bottoms out in a JPA {@code persist()}, whose
  * behaviour on an already-managed instance is the trap these tests exist to document: the
  * action used to hoist a single {@code CaseManagementNoteExt} out of the loop and re-save it

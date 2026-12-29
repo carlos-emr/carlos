@@ -7,7 +7,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBill2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -160,7 +160,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-            var action = new BillingReProcessBill2Action();
+            var action = new BillingReProcessBillController();
             ReflectionTestUtils.setField(action, "securityInfoManager", access);
             action.setBillingmasterNo(line);
             action.setLocationVisit("00");

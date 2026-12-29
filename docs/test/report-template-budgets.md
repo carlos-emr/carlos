@@ -92,15 +92,15 @@ message; keep `timeout_seconds` a little lower, or raise the proxy timeout too.
 ## CSV and XLSX downloads
 
 The downloads are built on the server, never from data the browser sends. When a report
-runs, `GenerateReport2Action` hands each query's CSV to `ReportCsvDownloads`, which keeps
+runs, `GenerateReportController` hands each query's CSV to `ReportCsvDownloads`, which keeps
 it in the user's HTTP session under a random 256-bit token and takes it off the request;
 the result page carries only that token, the query's index and the template id. **Export
 to CSV** and **Export to XLSX** post those (with the page's CSRF token) to
-`oscarReport/reportByTemplate/generateOutFilesAction`. `GenerateOutFiles2Action` checks
+`oscarReport/reportByTemplate/generateOutFilesAction`. `GenerateOutFilesController` checks
 the same `_admin`/`_report` read privilege as running the report, looks the result up for
 this session and the signed-in provider, and streams the file: the CSV bytes and the XLSX
 workbook are the same as the previous posted-CSV export produced for the same data
-(`GenerateOutFiles2ActionTest` pins them by digest). Neither copies the kept CSV: the CSV
+(`GenerateOutFilesControllerTest` pins them by digest). Neither copies the kept CSV: the CSV
 download writes its bytes as they are, and the XLSX export reads them one row at a time,
 twice (once to check every row, so a cell a workbook cannot hold is a 500 before anything
 is sent, once to write), so an export holds one row however large the result and however

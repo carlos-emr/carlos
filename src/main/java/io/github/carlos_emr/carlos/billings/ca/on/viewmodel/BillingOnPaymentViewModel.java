@@ -36,7 +36,7 @@ import java.util.List;
  * Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssembler#assemble}
  * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayment2Action})
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentController})
  * and exposed to the JSP as request attribute {@code paymentModel}.</p>
  *
  * <p>Eliminates the 9 inline {@code SpringUtils.getBean} lookups the JSP

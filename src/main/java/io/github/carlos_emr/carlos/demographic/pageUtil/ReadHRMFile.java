@@ -77,7 +77,7 @@ import org.xml.sax.helpers.XMLFilterImpl;
 
 /**
  * Clean-room OntarioMD HRM 1.1.2 export reader preserving binary ABI compatibility with
- * {@link DemographicExportAction42Action}.
+ * {@link DemographicExportController}.
  *
  * <p>Provides XXE-hardened SAX/JAXB parsing with JDK 25 entity limits, bounded file
  * reading with {@link PathValidationUtils} path validation, incremental streaming Base64

@@ -44,7 +44,7 @@
  *       no Bill button to a role without `_billing`.
  *   AUTHZ_WRITE_MODE=issue-change  (authz-write-issue-change) keeps the matrix role and asks the one write
  *       the families above do not reach: may a role with chart read and no note or issue right change the
- *       STATE of a chart issue? CaseManagementEntry2Action.execute gates the whole action on `_demographic`
+ *       STATE of a chart issue? CaseManagementEntryController.execute gates the whole action on `_demographic`
  *       r (:154) and issueChange (:2737) checks only that a role is in the session (:2744), then saves the
  *       acute / certain / major / resolved flags it is sent (:2790). The full login resolves an owned,
  *       SQL-seeded issue through the note editor's checklist (revealed by a script: nothing reveals it,
@@ -288,7 +288,7 @@ async function issueChange(s, { restricted, restrictedToken, fullToken, name, ca
     // Opened after the reseed: the session's form bean is built from the rows as they are when the chart opens.
     const { offers } = await openRestrictedChart(restricted, config, patient);
     h.assert(offers.toolbar === 0, 'The restricted chart rendered a note toolbar, so the role has note rights and this is not the question asked');
-    // edit() files the lock (isNoteEdited, CaseManagementEntry2Action:553) just before it stores the session's form bean (:566).
+    // edit() files the lock (isNoteEdited, CaseManagementEntryController:553) just before it stores the session's form bean (:566).
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note_lock WHERE demographic_no=${patient} AND provider_no=${q(restricted.login.providerNo)}`) !== '0',
       'Opening the restricted chart filed no note lock, so its session may hold no form bean for issueChange to read');
     const before = R.count(sql, 'casemgmt_issue', unchanged());

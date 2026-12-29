@@ -61,7 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the report and its patient link as the HRM inbox files them
  * ({@code HRMReportParser.routeReportToDemographic}), its accompanying subclasses
  * ({@code routeReportToSubClass}), its provider routes and sign-offs
- * ({@code HRMModifyDocument2Action.signOff}) and its comments ({@code addComment}). Each plan reads
+ * ({@code HrmReportModifyController.signOff}) and its comments ({@code addComment}). Each plan reads
  * exactly the selected patient's rows; another chart's, an unmatched report's and a dangling
  * link's report stay out, and a linked chart is no longer held for its reports.
  */
@@ -239,7 +239,7 @@ class CdsExportHospitalReportReadMariaDbIntegrationTest {
                 report);
     }
 
-    /** A route: unsigned as the inbox creates it, or signed off by HRMModifyDocument2Action. */
+    /** A route: unsigned as the inbox creates it, or signed off by HrmReportModifyController. */
     private void route(int id, int report, String provider, boolean signed) {
         sql.update(
                 "insert into"

@@ -526,7 +526,7 @@ class OlisPollingSettingsIntegrationTest {
         request(method, parameters);
         MockHttpServletResponse response = new MockHttpServletResponse();
         PageRequests.response(response);
-        assertThat(new AcknowledgeOlisAlert2Action(rights, offered, alerts, clock).execute())
+        assertThat(new AcknowledgeOlisAlertController(rights, offered, alerts, clock).execute())
                 .isEqualTo(PageSupport.NONE);
         return response;
     }
@@ -595,7 +595,7 @@ class OlisPollingSettingsIntegrationTest {
 
     private Document open(String tag, Map<String, String> parameters) throws Exception {
         MockHttpServletRequest request = request("GET", parameters);
-        assertThat(new ViewOlisSettings2Action(rights, offered, vault, targets, runs, alerts,
+        assertThat(new ViewOlisSettingsController(rights, offered, vault, targets, runs, alerts,
                 mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class), providers).execute())
                 .isEqualTo(PageSupport.SUCCESS);
         Document page = server.request(SETTINGS).header("Accept-Language", tag).render(shown ->
@@ -625,7 +625,7 @@ class OlisPollingSettingsIntegrationTest {
         request("POST", form);
         MockHttpServletResponse response = new MockHttpServletResponse();
         PageRequests.response(response);
-        assertThat(new SaveOlisSettings2Action(rights, offered, vault, targets, providers, clock).execute())
+        assertThat(new SaveOlisSettingsController(rights, offered, vault, targets, providers, clock).execute())
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         return response.getHeader("Location").substring("/carlos/admin/olis/settings?outcome=".length());

@@ -116,7 +116,7 @@ public class RBTGroupManager {
         if (groupName.chars().anyMatch(Character::isISOControl)) {
             throw new GroupNameValidationException("Report by Template group name contains control characters");
         }
-        // tid 0 is the "create group" marker row (RBTAddGroup2Action). rbt_groups uses a
+        // tid 0 is the "create group" marker row (RBTAddGroupController). rbt_groups uses a
         // case- and accent-insensitive collation (utf8mb4_general_ci), so "Zoe" and "Zoë" address the
         // same group in every lookup and delete; a second group that the database cannot tell apart
         // would silently merge with, and be deleted with, the first. getByGroupName compares with the

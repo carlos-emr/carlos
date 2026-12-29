@@ -28,7 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Renders the incomplete-eForm fax approval page, the {@code eFormMissingContent} result of
- * {@code fax/faxAction}'s prepareFax, with the request attributes Fax2Action sets for it.
+ * {@code fax/faxAction}'s prepareFax, with the request attributes FaxController sets for it.
  * 4deffff41424 (#6164, issue #6162) made the five yes/no render issues print as words in the page's
  * language instead of raw {@code true}/{@code false}, and the page's first line come from the bundle;
  * the counts, the approval form and the cancel form must stay as they were. Before #6336 only the
@@ -125,7 +125,7 @@ class EFormMissingContentJspIntegrationTest {
         assertThat(cancel.selectFirst("input[name=transactionId]").val()).isEqualTo("4242");
     }
 
-    /** The attributes Fax2Action.prepareFax sets before its eFormMissingContent result. */
+    /** The attributes FaxController.prepareFax sets before its eFormMissingContent result. */
     private static void prepareIncompleteFax(HttpServletRequest request) {
         request.setAttribute("renderApproval", APPROVAL);
         request.setAttribute("missingContentMessage", EFormRenderMessage.NOT_FAXED.text(request));

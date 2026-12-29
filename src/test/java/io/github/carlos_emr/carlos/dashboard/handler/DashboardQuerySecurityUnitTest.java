@@ -66,10 +66,10 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.dashboard.admin.ExportResults2Action;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboard2Action;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldown2Action;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayIndicator2Action;
+import io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController;
+import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboardController;
+import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldownController;
+import io.github.carlos_emr.carlos.dashboard.display.DisplayIndicatorController;
 import io.github.carlos_emr.carlos.dashboard.query.Parameter;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.DashboardManagerImpl;
@@ -466,40 +466,40 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalArgumentException("Invalid dashboard providerNo"));
 
         try {
-            // DisplayDashboard2Action
+            // DisplayDashboardController
             MockHttpServletRequest req1 = new MockHttpServletRequest("GET", "/web/dashboard/display/DashboardDisplay");
             MockHttpServletResponse resp1 = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req1.getSession(), loggedInInfo);
             req1.setParameter("dashboardId", "1");
             PageRequests.open(req1, resp1);
-            assertThat(new DisplayDashboard2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new DisplayDashboardController().execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp1.getStatus()).isEqualTo(400);
 
-            // DisplayDrilldown2Action
+            // DisplayDrilldownController
             MockHttpServletRequest req2 = new MockHttpServletRequest("GET", "/web/dashboard/display/DrilldownDisplay");
             MockHttpServletResponse resp2 = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req2.getSession(), loggedInInfo);
             req2.setParameter("indicatorTemplateId", "not-a-number");
             PageRequests.open(req2, resp2);
-            assertThat(new DisplayDrilldown2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new DisplayDrilldownController().execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp2.getStatus()).isEqualTo(400);
 
-            // DisplayIndicator2Action
+            // DisplayIndicatorController
             MockHttpServletRequest req3 = new MockHttpServletRequest("GET", "/web/dashboard/display/DisplayIndicator");
             MockHttpServletResponse resp3 = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req3.getSession(), loggedInInfo);
             req3.setParameter("indicatorId", "1");
             PageRequests.open(req3, resp3);
-            assertThat(new DisplayIndicator2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new DisplayIndicatorController().execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp3.getStatus()).isEqualTo(400);
 
-            // ExportResults2Action
+            // ExportResultsController
             MockHttpServletRequest req4 = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
             MockHttpServletResponse resp4 = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
             req4.setParameter("indicatorId", "1");
             PageRequests.open(req4, resp4);
-            assertThat(new ExportResults2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new ExportResultsController().execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp4.getStatus()).isEqualTo(400);
         } finally {
             PageRequests.clear();
@@ -507,7 +507,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("ExportResults2Action denies export when _demographic read privilege is missing")
+    @DisplayName("ExportResultsController denies export when _demographic read privilege is missing")
     void shouldDenyExport_whenDemographicReadPrivilegeIsMissing() throws Exception {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(DashboardManager.class);
@@ -520,7 +520,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse resp = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
             PageRequests.open(req, resp);
-            assertThat(new ExportResults2Action().execute()).isEqualTo("unauthorized");
+            assertThat(new ExportResultsController().execute()).isEqualTo("unauthorized");
         } finally {
             PageRequests.clear();
         }

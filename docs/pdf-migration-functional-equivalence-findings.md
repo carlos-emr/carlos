@@ -31,7 +31,7 @@
 
 ### H1: Doc2PDF — Messenger Letter Generation (Different)
 
-**Entry point**: `ManageDocument2Action.parseJSP2PDF()` → `Doc2PDF.parseJSP2PDF()`
+**Entry point**: `ManageDocumentController.parseJSP2PDF()` → `Doc2PDF.parseJSP2PDF()`
 
 **Develop pipeline**:
 ```
@@ -89,7 +89,7 @@ HTML string → Jsoup.parse() → configureJsoupForXhtml()
 
 ### H2: ConvertToEdoc — HRM Document Conversion (Equivalent + Improved)
 
-**Entry point**: `ManageDocument2Action.convertToEdoc()` → `ConvertToEdoc.renderPDF()`
+**Entry point**: `ManageDocumentController.convertToEdoc()` → `ConvertToEdoc.renderPDF()`
 
 **Key finding**: ConvertToEdoc already used Flying Saucer as a fallback renderer on develop. The primary conversion path uses `InternalEDocConverter` (wkhtmltopdf). The PR change is minimal:
 

@@ -30,7 +30,7 @@ import java.util.Calendar;
 import java.util.Date;
 
 /**
- * Narrow form-binding DTO for {@code ClinicMessage2Action}, exposing only editable clinic message
+ * Narrow form-binding DTO for {@code ClinicMessageController}, exposing only editable clinic message
  * fields instead of binding directly to the {@link SystemMessage} JPA entity.
  *
  * @since 2026-12-13

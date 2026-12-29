@@ -23,7 +23,7 @@
 --%>
 <%--
   Purpose: Scriptlet-free administration view for browsing, downloading, and archiving Ontario MOH EDT files.
-  Paired action: OnMohFiles2Action populates mohFilesViewModel, roleName, pageLang.
+  Paired action: OnMohFilesController populates mohFilesViewModel, roleName, pageLang.
   Client interactions are handled exclusively by external script js/billing-on-moh-files.js.
   @since 2026-12-19
 --%>

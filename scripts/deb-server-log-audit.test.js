@@ -70,12 +70,12 @@ test('should take the frame from a LogSafe.exceptionTrace line, which has no par
   // LogSafe.exceptionTrace prints "  at pkg.Class.method:N"; the matcher once required "(", so every
   // LogSafe-logged event lost its @Frame and frame-pinned baseline entries explained nothing.
   const r = audit(t, [
-    '2026-12-08 04:40:11,612 ERROR mailbox.Upload2Action (Upload2Action.java:371) - Delete failed:',
+    '2026-12-08 04:40:11,612 ERROR mailbox.UploadController (UploadController.java:371) - Delete failed:',
     'io.github.carlos_emr.carlos.utility.FileValidationException',
     '  at io.github.carlos_emr.carlos.utility.PathValidationUtils.validateStrictFileName:412',
-    '  at io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action.deleteUpload:371',
+    '  at io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController.deleteUpload:371',
   ], { baseline: fs.readFileSync(BASELINE, 'utf8') });
-  assert.match(r.out, /KNOWN +1 +ERROR mailbox\.Upload2Action \(Upload2Action\.java:371\) @PathValidationUtils\.validateStrictFileName :: io\.github\.carlos_emr\.carlos\.utility\.FileValidationException\n/);
+  assert.match(r.out, /KNOWN +1 +ERROR mailbox\.UploadController \(UploadController\.java:371\) @PathValidationUtils\.validateStrictFileName :: io\.github\.carlos_emr\.carlos\.utility\.FileValidationException\n/);
   assert.equal(r.status, 0, r.out);
 });
 
@@ -214,7 +214,7 @@ test('should match each shipped baseline entry against the event it was written 
   // that silently stopped matching (a typo, an escaped space) fails here.
   const lines = [
     '2026-10-08 04:41:40,319 ERROR action.Log (Log.java:73) - CSRF violation: (user:<anonymous>, ip:127.0.0.1, method:POST, error:Required Token is missing from the Request)',
-    '2026-10-08 04:37:51,825 ERROR pageUtil.PrintAppointmentReceipt2Action (PrintAppointmentReceipt2Action.java:173) - user home: /var/lib/carlos-emr',
+    '2026-10-08 04:37:51,825 ERROR pageUtil.PrintAppointmentReceiptController (PrintAppointmentReceiptController.java:173) - user home: /var/lib/carlos-emr',
     '2026-10-08 04:43:26,812 ERROR dao.DemographicPharmacyDaoImpl (DemographicPharmacyDaoImpl.java:149) - UNKNOWN PHARMACY TO UNLINK',
   ];
   const r = audit(t, lines, { baseline: fs.readFileSync(BASELINE, 'utf8') });
@@ -433,7 +433,7 @@ const invalidLabPair = [
   'ca.uhn.hl7v2.HL7Exception',
   '  at ca.uhn.hl7v2.parser.XMLParser.parse:181',
   'Caused by: org.xml.sax.SAXParseException',
-  `2026-12-05 18:00:01,101 ERROR pageUtil.InsideLabUpload2Action (InsideLabUpload2Action.java:205) - [lab-upload ${ownUpload}] Error occurred while processing uploaded lab file: `,
+  `2026-12-05 18:00:01,101 ERROR pageUtil.InsideLabUploadController (InsideLabUploadController.java:205) - [lab-upload ${ownUpload}] Error occurred while processing uploaded lab file: `,
   'java.lang.RuntimeException',
   'Caused by: ca.uhn.hl7v2.HL7Exception',
   'Caused by: org.xml.sax.SAXParseException',

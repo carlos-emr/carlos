@@ -7,7 +7,7 @@
  * button, and read back what reached MariaDB. SQL here only arranges owned fixtures, reads the owned patient's rows
  * and removes them: every positive clinical action goes through the page.
  *
- * The amendment contract these checks verify is AddPrevention2Action's: saving an existing record archives it
+ * The amendment contract these checks verify is AddPreventionController's: saving an existing record archives it
  * (deleted=1, its own extension rows untouched) and stores one replacement whose previousId extension names it.
  */
 const fs = require('node:fs');

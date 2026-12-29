@@ -79,7 +79,7 @@ class CodeSearchService2ActionIntegrationTest extends CarlosWebTestBase {
         }
         mockRequest.addParameter("term", "fever");
 
-        assertThat(new CodeSearchService2Action().execute()).isEqualTo("none");
+        assertThat(new CodeSearchServiceController().execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -88,7 +88,7 @@ class CodeSearchService2ActionIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(false);
         mockRequest.addParameter("codingSystem", "icd9");
 
-        assertThatThrownBy(() -> new CodeSearchService2Action().execute())
+        assertThatThrownBy(() -> new CodeSearchServiceController().execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }
@@ -100,7 +100,7 @@ class CodeSearchService2ActionIntegrationTest extends CarlosWebTestBase {
     private JsonNode search(String codingSystem, String term) throws Exception {
         mockRequest.addParameter("codingSystem", codingSystem);
         mockRequest.addParameter("term", term);
-        new CodeSearchService2Action().execute();
+        new CodeSearchServiceController().execute();
         return new ObjectMapper().readTree(mockResponse.getContentAsString());
     }
 }

@@ -206,7 +206,7 @@ final class OlisSearchSessionStore {
         String token = generateHandle();
         PCOI_CACHE.put(sessionKey(session, token), state);
         session.setAttribute(SESSION_PCOI_STATE_ATTR, token);
-        session.setAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR, state.hubTopic());
+        session.setAttribute(SubmitOlisConsentContextController.SESSION_HUB_TOPIC_ATTR, state.hubTopic());
     }
 
     static Optional<StoredPcoiSession> consumePcoiSession(
@@ -222,13 +222,13 @@ final class OlisSearchSessionStore {
         StoredPcoiSession state = PCOI_CACHE.getIfPresent(cacheKey);
         if (state == null) {
             session.removeAttribute(SESSION_PCOI_STATE_ATTR);
-            session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+            session.removeAttribute(SubmitOlisConsentContextController.SESSION_HUB_TOPIC_ATTR);
             return Optional.empty();
         }
         if (state.expiresAt() != null && now != null && now.isAfter(state.expiresAt())) {
             PCOI_CACHE.invalidate(cacheKey);
             session.removeAttribute(SESSION_PCOI_STATE_ATTR);
-            session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+            session.removeAttribute(SubmitOlisConsentContextController.SESSION_HUB_TOPIC_ATTR);
             return Optional.empty();
         }
         // Validate ownership BEFORE removing session state so mismatched requests never destroy an active session.
@@ -241,7 +241,7 @@ final class OlisSearchSessionStore {
         }
         PCOI_CACHE.invalidate(cacheKey);
         session.removeAttribute(SESSION_PCOI_STATE_ATTR);
-        session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+        session.removeAttribute(SubmitOlisConsentContextController.SESSION_HUB_TOPIC_ATTR);
         return Optional.of(state);
     }
 

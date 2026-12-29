@@ -110,7 +110,7 @@
             %>
             <tr class="<%=toggleLine?"":"table-info"%>">
                 <td width="20px">
-                    <%-- AdminNewGroup2Action reads a membership from this pair: the name is
+                    <%-- AdminNewGroupController reads a membership from this pair: the name is
                          <mygroup_no><provider_no> and the value <mygroup_no> (see
                          MyGroupMembershipService). Encoding keeps both exact for any group name. --%>
                     <input type="checkbox"

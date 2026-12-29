@@ -394,7 +394,7 @@
 
             function returnToRx() {
                 // Modal frame navigations also consume history entries. Reopen the patient's
-                // existing workspace, including staged drafts, through RxChoosePatient2Action.
+                // existing workspace, including staged drafts, through RxChoosePatientController.
                 var ctx = "<%= request.getContextPath() %>";
                 var demoField = document.getElementById("demographicNo");
                 var demo = demoField ? demoField.value : "";

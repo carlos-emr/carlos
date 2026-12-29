@@ -329,7 +329,7 @@ public final class CdsExportPatientTableReadSupport {
                 null,
                 List.of("date_reviewed", "document_no", "id", "provider_no")),
         /**
-         * Additional reviewers of the patient's documents ({@code AddEditDocument2Action}: the
+         * Additional reviewers of the patient's documents ({@code AddEditDocumentController}: the
          * first review is {@code document.reviewer}, each later one a row here).
          */
         DOCUMENT_EXTRA_REVIEWERS(
@@ -1231,7 +1231,7 @@ public final class CdsExportPatientTableReadSupport {
             if (this == MEASUREMENTS_DELETED)
                 return "d.`demographicNo`=:patient and "
                         + NOT_LABORATORY_FILED.formatted("d.`originalId`");
-            // Deleting an observation (EctDeleteData2Action, a superseded HL7 version) moves the
+            // Deleting an observation (EctDeleteDataController, a superseded HL7 version) moves the
             // measurements row to measurementsDeleted but leaves its extensions keyed by the old
             // id, so an extension belongs to the patient through either owner. The owner ids are
             // gathered once in a derived table: two OR'ed EXISTS would defeat the semi-join and
@@ -1663,7 +1663,7 @@ public final class CdsExportPatientTableReadSupport {
     /**
      * A drug reason belongs to a chart only when its {@code demographicNo} and the owner of its
      * {@code drugId} are both that chart ({@link Plan#DRUG_REASONS}). CARLOS writes a reason only
-     * on the patient's own drug ({@code RxReason2Action}, {@code RxWriteScript2Action}), so a
+     * on the patient's own drug ({@code RxReasonController}, {@code RxWriteScriptController}), so a
      * reason on which the two disagree, or whose drug no longer exists, is shown in two charts
      * (the drug's prescription list and the named patient's flowsheet) or in none: it holds the
      * drug's owner and the named patient alike instead of being left out of both captures.
@@ -1796,7 +1796,7 @@ public final class CdsExportPatientTableReadSupport {
         // A projection limited to HL7 must prove that it is not hiding this patient's unknown
         // routing. Numeric lab IDs are local to each type; interpreting another route as HL7
         // would bind an unrelated result body. A DOC route is the inbox's link to a document
-        // (DocumentManagerImpl, ManageDocument2Action), written for every document assigned to a
+        // (DocumentManagerImpl, ManageDocumentController), written for every document assigned to a
         // patient; the document itself belongs to the Reports path. An MDS, CML or BCP route is a
         // legacy-format report, exported whole as a data summary in Reports, never read here;
         // a LaboratoryResults export without Reports captures and writes those data summaries

@@ -22,7 +22,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
-import io.github.carlos_emr.carlos.commn.web.SitesManage2Action;
+import io.github.carlos_emr.carlos.commn.web.SitesManageController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
@@ -152,7 +152,7 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
             site.setBgColor("#aabbcc");
             site.setStatus((byte) 1);
             req.setParameter("site.phone", TYPED);
-            var action = new SitesManage2Action();
+            var action = new SitesManageController();
             action.setSite(site);
             assertThat(action.execute()).isEqualTo("list");
         }

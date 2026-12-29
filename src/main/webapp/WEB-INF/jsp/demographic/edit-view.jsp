@@ -70,7 +70,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
 
 
-<%@ page import="io.github.carlos_emr.carlos.commn.web.Contact2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.web.ContactController" %>
 
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicRelationship" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.ProvinceNames" %>
@@ -107,7 +107,7 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ctx" value="${ pageContext.request.contextPath }"/>
-<%-- Retrieve all variables from request attributes (set by DemographicEdit2Action) --%>
+<%-- Retrieve all variables from request attributes (set by DemographicEditController) --%>
 <%
     String demographic_no = (String) request.getAttribute("demographic_no");
     Demographic demographic = (Demographic) request.getAttribute("demographic");
@@ -408,7 +408,7 @@
                                                                         ContactDao contactDao = (ContactDao) SpringUtils.getBean(ContactDao.class);
                                                                         DemographicContactDao dContactDao = (DemographicContactDao) SpringUtils.getBean(DemographicContactDao.class);
                                                                         List<DemographicContact> dContacts = dContactDao.findByDemographicNo(demographic.getDemographicNo());
-                                                                        dContacts = Contact2Action.fillContactNames(dContacts);
+                                                                        dContacts = ContactController.fillContactNames(dContacts);
                                                                         for (DemographicContact dContact : dContacts) {
                                                                             String sdm = (dContact.getSdm() != null && dContact.getSdm().equals("true")) ? "<span title=\"SDM\" >/SDM</span>" : "";
                                                                             String ec = (dContact.getEc() != null && dContact.getEc().equals("true")) ? "<span title=\"Emergency Contact\" >/EC</span>" : "";

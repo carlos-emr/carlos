@@ -50,7 +50,7 @@
       list listens on (#4993).
 
     Parameters:
-    - demographic_no:       Patient demographic number. Ignored when ForwardDemographicTickler2Action
+    - demographic_no:       Patient demographic number. Ignored when ForwardDemographicTicklerController
                             set PATIENT_DROPPED_FOR_DOCUMENT (the forwarding document is not that
                             patient's, #4839); the form then asks for a patient.
     - ticklerMessage:       Optional suggested text for the Reminder Message box. The opener only
@@ -63,7 +63,7 @@
     - updateParent:         Whether to update the parent encounter window (true/false)
     - recall:               If present, intended to mark this as a recall tickler.
                             NOTE: This parameter is currently read but not yet
-                            propagated to the tickler model. See DbTicklerAdd2Action.
+                            propagated to the tickler model. See DbTicklerAddController.
     - docType:              Optional legacy forward-from-document type (DOC, HRM or a lab
                             source); folded into the picker selection of that type
     - docId:                Optional legacy forward-from-document ID
@@ -100,7 +100,7 @@
 <%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentData" %>
-<%@ page import="io.github.carlos_emr.carlos.tickler.pageUtil.ForwardDemographicTickler2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.tickler.pageUtil.ForwardDemographicTicklerController" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -138,7 +138,7 @@
 
     // A document forward whose document is not this patient's drops the patient (#4839).
     boolean patientDroppedForDocument = Boolean.TRUE.equals(
-            request.getAttribute(ForwardDemographicTickler2Action.PATIENT_DROPPED_FOR_DOCUMENT));
+            request.getAttribute(ForwardDemographicTicklerController.PATIENT_DROPPED_FOR_DOCUMENT));
     String requestDemographicNo = null;
     if (!patientDroppedForDocument) {
         // The legacy forward action also reaches this JSP. Resolve the same actual patient

@@ -12,17 +12,17 @@
 
 | Decision | Choice | Why |
 |---|---|---|
-| Rendering | Server-rendered page images (PDFBox `PDFRenderer`, already used by `ManageDocument2Action`) with an SVG overlay in vanilla JavaScript. No PDF.js, no npm, no WebJars. | `pdfjs-dist` 6.0.227 carries CVE-2026-16633 (GHSA-hq66-cqwq-w95j, arbitrary JavaScript on opening a malicious PDF). Only 6.0.227 and 6.1.200 exist as WebJars and both are affected; the fix is 6.2.108, which is not published as a WebJar. The PR shipped 9.1 MB / 504 files to use four, and monkey-patched a private PDF.js API. Inbound documents are untrusted PDFs. |
+| Rendering | Server-rendered page images (PDFBox `PDFRenderer`, already used by `ManageDocumentController`) with an SVG overlay in vanilla JavaScript. No PDF.js, no npm, no WebJars. | `pdfjs-dist` 6.0.227 carries CVE-2026-16633 (GHSA-hq66-cqwq-w95j, arbitrary JavaScript on opening a malicious PDF). Only 6.0.227 and 6.1.200 exist as WebJars and both are affected; the fix is 6.2.108, which is not published as a WebJar. The PR shipped 9.1 MB / 504 files to use four, and monkey-patched a private PDF.js API. Inbound documents are untrusted PDFs. |
 | Persistence | Annotations are **not** stored as data. Saving composes a new PDF and files it as a **new `document` row** for the same patient. The original file is never modified, and neither is a filed copy: after a save the marks stay on the viewer page and can still be moved, edited or deleted, but saving again files another new copy rather than changing the one just filed. | Keeps the received document immutable as a clinical record. Removes the need for an annotation table, DAO, and Flyway migration. Matches the maintainer decision that a saved annotation *is* a new document. |
 | Composition | Server-side with PDFBox 3.0.7 (existing dependency). Appends to page content on a copy. Text uses the shipped DejaVu TrueType fonts. Signatures embed the provider's stored stamp at save time. | The browser sends a small JSON model, never PDF bytes. Embedding the signature at save time snapshots it, so a later signature change cannot rewrite history. |
-| Fax | Faxing always sends a **document row** (original or annotated copy) through `Fax2Action.prepareFax` → `CoverPage.jsp` → `queue`, with a session claim for `DOCUMENT`. | Reuses the eForm staging pattern exactly. Also closes an existing gap: `queue()` currently consumes a claim only for `EFORM` and otherwise accepts any client-supplied path inside the document store. |
+| Fax | Faxing always sends a **document row** (original or annotated copy) through `FaxController.prepareFax` → `CoverPage.jsp` → `queue`, with a session claim for `DOCUMENT`. | Reuses the eForm staging pattern exactly. Also closes an existing gap: `queue()` currently consumes a claim only for `EFORM` and otherwise accepts any client-supplied path inside the document store. |
 | OCR | Performed upstream before the file reaches CARLOS. Stored files are stable for their whole life. | Word boxes for snap-to-text highlighting COULD safely be computed once per document and cached, and no fingerprint check would be needed on the render path. They are not cached today — see the endpoint table below; this is a known, available optimisation. |
 
 ## 2. Findings that drove the replacement
 
 - **Vulnerable, unpatchable dependency.** OSV reports exactly one advisory against `pdfjs-dist` 6.0.227: CVE-2026-16633, introduced 5.6.83, fixed 6.2.108, CVSS 3.1 8.1 High. Maven Central's `maven-metadata.xml` for `org.webjars.npm:pdfjs-dist` lists 71 versions; the only 6.x entries are 6.0.227 and 6.1.200. `dependency-review` and Socket Security both passed on the PR, so this class of issue is invisible to current CI.
-- **Destructive save.** `SaveAnnotatedDocument2Action` replaced the stored file at `doc.getFilePath()` with browser-supplied bytes via a replace-move. No backup, no new version.
-- **Fax queue trusts the client for documents.** `Fax2Action.queue()` calls `revalidateEformBindingBeforePromotion`, which returns immediately for non-eForm types. `validateFaxInputs` then accepts any existing file under `DOCUMENT_DIR`, and the circle-of-care check runs on the client-submitted `demographicNo`, which nothing ties to the file.
+- **Destructive save.** `SaveAnnotatedDocumentController` replaced the stored file at `doc.getFilePath()` with browser-supplied bytes via a replace-move. No backup, no new version.
+- **Fax queue trusts the client for documents.** `FaxController.queue()` calls `revalidateEformBindingBeforePromotion`, which returns immediately for non-eForm types. `validateFaxInputs` then accepts any existing file under `DOCUMENT_DIR`, and the circle-of-care check runs on the client-submitted `demographicNo`, which nothing ties to the file.
 - **Branch hygiene.** `add-basic-fax` had merged `develop`, so retargeting to `release/2026.08` dragged in 55 unrelated commits touching 38 files. The fax work alone is 29 files, +2521/−97. That rebuild already exists on `claude/pr-2897-branch-target-mknhis`.
 
 ## 3. User flow
@@ -37,13 +37,13 @@
 sequenceDiagram
     autonumber
     participant B as Browser
-    participant A as AnnotateDocument2Action
-    participant M as ManageDocument2Action
-    participant T as DocumentTextBoxes2Action
-    participant S as SaveAnnotatedDocument2Action
+    participant A as AnnotateDocumentController
+    participant M as ManageDocumentController
+    participant T as DocumentTextBoxesController
+    participant S as SaveAnnotatedDocumentController
     participant V as AnnotatedDocumentService
     participant C as AnnotatedDocumentComposer
-    participant F as Fax2Action
+    participant F as FaxController
 
     B->>A: GET /documentManager/AnnotateDocument?docId=N
     A-->>B: annotateDocument.jsp (pages, tools)
@@ -69,21 +69,21 @@ Names follow `docs/architecture/layer-names.md`. Package: `io.github.carlos_emr.
 
 | Class | Role | Verb | Privilege |
 |---|---|---|---|
-| `AnnotateDocument2Action` (`documentManager.actions`) | View gate. Loads document metadata and forwards to `/WEB-INF/jsp/documentManager/annotateDocument.jsp`. Rejects non-PDF. | GET | `_edoc` write, circle-of-care on the document's patient |
-| `ManageDocument2Action.showPage` (existing) | Add a bounded `dpi` parameter (allowlist 96, 144, 192; default 96) and include it in the cache key. Everything else unchanged. | GET | `_edoc` read (existing) |
-| `DocumentTextBoxes2Action` (`documentManager.actions`) | Returns word bounding boxes for one page as JSON, in normalized page coordinates, from `PDFTextStripper` `TextPosition`s. Extracted per request; nothing is cached on the server, and the client keeps them only for the life of one page load. Empty list when the page has no text layer. | GET | `_edoc` read, circle-of-care |
+| `AnnotateDocumentController` (`documentManager.actions`) | View gate. Loads document metadata and forwards to `/WEB-INF/jsp/documentManager/annotateDocument.jsp`. Rejects non-PDF. | GET | `_edoc` write, circle-of-care on the document's patient |
+| `ManageDocumentController.showPage` (existing) | Add a bounded `dpi` parameter (allowlist 96, 144, 192; default 96) and include it in the cache key. Everything else unchanged. | GET | `_edoc` read (existing) |
+| `DocumentTextBoxesController` (`documentManager.actions`) | Returns word bounding boxes for one page as JSON, in normalized page coordinates, from `PDFTextStripper` `TextPosition`s. Extracted per request; nothing is cached on the server, and the client keeps them only for the life of one page load. Empty list when the page has no text layer. | GET | `_edoc` read, circle-of-care |
 | `DocumentAnnotationDto` | Immutable carrier: `type`, `page`, `x`, `y`, `w`, `h`, `points`, `text`, `color`, `strokeWidth`, `fontSize`. | — | — |
 | `DocumentAnnotationParser` | JSON → `List<DocumentAnnotationDto>` with the limits in section 6. Throws `IllegalArgumentException` with a non-PHI message. | — | — |
 | `AnnotatedDocumentComposer` | PDFBox composition per section 7. Pure function of source path, annotations, signature path → bytes. No DAO access. | — | — |
 | `AnnotatedDocumentService` | Orchestrates: authorize, load source via `EDocUtil.getDoc`, compose, write the new file into `DOCUMENT_DIR`, create the new document row through `EDoc` + `EDocUtil.addDocumentSQL` (which also writes `ctl_document`), audit via `LogAction`. Returns the new document number. | — | — |
-| `SaveAnnotatedDocument2Action` (`documentManager.actions`) | POST only. Rejects GET/HEAD with 405 before any side effect. Reads the JSON body, calls the service, writes `{"documentNo": n}`. Registered in `unconditionalMutators()` of `MutatorActionGetRejectionContractUnitTest`. | POST | `_edoc` write, circle-of-care |
-| `Fax2Action.prepareFax` (existing) | New `DOCUMENT` branch beside `EFORM`: derive the patient from `ctl_document`, resolve the file with `PathValidationUtils`, copy to app temp via `NioFileManager.createTempFile`, `recordClaimedFaxFilePathInSession`, set the same request attributes as the eForm path. | GET (existing verb rules) | `_fax` read, `_edoc` read, circle-of-care |
-| `Fax2Action.queue` (existing) | Generalize claim consumption: `DOCUMENT` must consume a matching claim or be rejected with 403 and the staged copy deleted. `EFORM` behaviour unchanged. | POST | existing |
-| `FaxDocument2Action` (PR, reduced) | Becomes a thin entry that checks fax accounts and redirects to `prepareFax` for `DOCUMENT`. The `annotate` and `preview` results go away. | GET | existing |
+| `SaveAnnotatedDocumentController` (`documentManager.actions`) | POST only. Rejects GET/HEAD with 405 before any side effect. Reads the JSON body, calls the service, writes `{"documentNo": n}`. Registered in `unconditionalMutators()` of `MutatorActionGetRejectionContractUnitTest`. | POST | `_edoc` write, circle-of-care |
+| `FaxController.prepareFax` (existing) | New `DOCUMENT` branch beside `EFORM`: derive the patient from `ctl_document`, resolve the file with `PathValidationUtils`, copy to app temp via `NioFileManager.createTempFile`, `recordClaimedFaxFilePathInSession`, set the same request attributes as the eForm path. | GET (existing verb rules) | `_fax` read, `_edoc` read, circle-of-care |
+| `FaxController.queue` (existing) | Generalize claim consumption: `DOCUMENT` must consume a matching claim or be rejected with 403 and the staged copy deleted. `EFORM` behaviour unchanged. | POST | existing |
+| `FaxDocumentController` (PR, reduced) | Becomes a thin entry that checks fax accounts and redirects to `prepareFax` for `DOCUMENT`. The `annotate` and `preview` results go away. | GET | existing |
 
 Removed from the PR: `ServeDocument2Action`, `FaxAnnotateViewer.jsp`, the `org.webjars.npm:pdfjs-dist` dependency and its lock entry, the `.mjs` and `^/webjars/.*` additions to `struts.action.excludePattern`, and the hardcoded PDF.js version string.
 
-Kept from the PR: the Fax button and tooltip on `showDocument.jsp`, `FaxRecipientSearch2Action` and `faxRecipientAutocomplete.js`, `faxNotAvailable.jsp`, the `ProviderSignatureStamp2Action` JSON 403, the `CoverPage.jsp` i18n work, and all `faxAnnotateViewer.*`, `coverPage.*`, and `faxNotAvailable.*` resource keys. The viewer keys are reused by the new page.
+Kept from the PR: the Fax button and tooltip on `showDocument.jsp`, `FaxRecipientSearchController` and `faxRecipientAutocomplete.js`, `faxNotAvailable.jsp`, the `ProviderSignatureStampController` JSON 403, the `CoverPage.jsp` i18n work, and all `faxAnnotateViewer.*`, `coverPage.*`, and `faxNotAvailable.*` resource keys. The viewer keys are reused by the new page.
 
 ## 5. The new document row
 
@@ -158,7 +158,7 @@ Fax output is rasterized by the gateway, so the annotated copy on screen and the
 - Every action checks `SecurityInfoManager.hasPrivilege` first and `isAllowedAccessToPatientRecord` against the patient derived from `ctl_document`, never from a request parameter.
 - The browser never supplies PDF bytes, file names, or paths. Only `docId`, page numbers, a DPI from an allowlist, and the JSON model.
 - All file paths go through `PathValidationUtils`. The composer reads from app temp and the service writes only into `DOCUMENT_DIR`.
-- `SaveAnnotatedDocument2Action` reads the CSRF token from the `CSRF-TOKEN` header. The viewer page includes `/WEB-INF/jspf/csrf-token.jspf`.
+- `SaveAnnotatedDocumentController` reads the CSRF token from the `CSRF-TOKEN` header. The viewer page includes `/WEB-INF/jspf/csrf-token.jspf`.
 - The viewer page sets a `Content-Security-Policy` header. Its JavaScript moves to a static file under `src/main/webapp/js/`, so the only inline blocks left are ones the page cannot do without: the server-resolved configuration object and the CSRF bootstrap in `csrf-token.jspf`. Those are admitted by a per-response `'nonce-'` in `script-src` rather than by `'unsafe-inline'`, which would also admit anything injected. `LogoutBroadcastFilter` injects a third inline block into every authenticated HTML page and reads the same nonce, published by the page as the `cspNonce` request attribute; without that it would be dropped and idle logout would stop working on this page alone. The eForm servlets already set per-page CSP, using `'unsafe-inline'`.
 
   A CSP that blocks a page's own inline script fails **silently** in the DOM — the viewer simply renders nothing and every save is rejected with an empty CSRF token — and is reported only on the browser console. `scripts/e2e/fax/annotate-document-playwright-checks.js` therefore asserts the header is present, that it carries a nonce, that both inline blocks actually executed, and that the console logged no CSP violation.
@@ -167,7 +167,7 @@ Fax output is rasterized by the gateway, so the annotated copy on screen and the
 
 ## 9. Fax integration
 
-Entry from the viewer or from Show Document is the same URL shape `AddEForm2Action.redirectToPreparedFax` already uses:
+Entry from the viewer or from Show Document is the same URL shape `AddEFormController.redirectToPreparedFax` already uses:
 
 ```
 /fax/faxAction?method=prepareFax&transactionType=DOCUMENT&transactionId=<documentNo>&demographicNo=<n>
@@ -195,7 +195,7 @@ Entry from the viewer or from Show Document is the same URL shape `AddEForm2Acti
 Plain HTML, CSS, and one static JavaScript file. No framework, no library.
 
 - Each page is an `<img>` from `showPage` at the current DPI, with an absolutely positioned `<svg>` of the same size on top. Annotations are SVG elements positioned from normalized coordinates × rendered size, so zoom is a DPI change and a re-layout.
-- Tools: **select** (move any mark; click to delete it, or to edit a text/date note), **text**, **highlight** (drag a rectangle; when the page has word boxes, the rectangle snaps to the words it covers), **draw** (pointer events → simplified polyline), **signature** (places the stored stamp; the drawing modal is kept for providers with no stamp and posts to the existing `ProviderSignatureStamp2Action`), **date** (today, editable). Text, date and signature marks can also be dragged from the placing tools (text, date, signature), and a click on a text or date note re-opens it for editing from select, text or date (clearing it removes the note), so marks can be adjusted without leaving the tool in use. A click that does not move a signature in a placing tool still places the new mark there. The drawing tools (highlight, draw) never grab, because strokes are routinely drawn across existing marks; ink and highlights move only in select. Moves are clamped so the mark stays on its page, matching the parser's `x + w <= 1` bound; a note is sized to its full text width, spaces included, as the composer measures it (note text keeps its whitespace), so a short note reaches the right margin and a note that would overrun the page (placed, moved or edited) is pulled back onto it, since the composer refuses text past the page edge. Notes are measured in the annotation font; a note placed or edited before that font has loaded is refitted once it arrives.
+- Tools: **select** (move any mark; click to delete it, or to edit a text/date note), **text**, **highlight** (drag a rectangle; when the page has word boxes, the rectangle snaps to the words it covers), **draw** (pointer events → simplified polyline), **signature** (places the stored stamp; the drawing modal is kept for providers with no stamp and posts to the existing `ProviderSignatureStampController`), **date** (today, editable). Text, date and signature marks can also be dragged from the placing tools (text, date, signature), and a click on a text or date note re-opens it for editing from select, text or date (clearing it removes the note), so marks can be adjusted without leaving the tool in use. A click that does not move a signature in a placing tool still places the new mark there. The drawing tools (highlight, draw) never grab, because strokes are routinely drawn across existing marks; ink and highlights move only in select. Moves are clamped so the mark stays on its page, matching the parser's `x + w <= 1` bound; a note is sized to its full text width, spaces included, as the composer measures it (note text keeps its whitespace), so a short note reaches the right margin and a note that would overrun the page (placed, moved or edited) is pulled back onto it, since the composer refuses text past the page edge. Notes are measured in the annotation font; a note placed or edited before that font has loaded is refitted once it arrives.
 - Page navigation and page count from `numberofpages`.
 - **Save** and **Save and fax**. After save the page shows the new document number and a link to it. Nothing on the page can modify a saved document: the marks stay on the page and can still be moved, edited or deleted, and any such change re-enables Save, which files another new copy. While a save is in flight, marks cannot be added, moved, edited or deleted, and Save is disabled while a mark is being dragged or a stroke is being drawn, so a save never snapshots the page mid-gesture. A drag is tracked in page coordinates and its preview is kept across redraws, so a scroll, a resize or the annotation font arriving mid-drag leaves the mark under the pointer. Every gesture (a stroke, a move, a click on a mark) acts as the tool and colour it started with, so a second pointer switching the toolbar mid-gesture changes nothing about it.
 - Reuses the PR's `faxAnnotateViewer.*` resource keys.
@@ -209,17 +209,17 @@ Plain HTML, CSS, and one static JavaScript file. No framework, no library.
 - `src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/AnnotatedDocumentComposer.java`
 - `src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/AnnotatedDocumentService.java`
 - `src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/package-info.java`
-- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AnnotateDocument2Action.java`
-- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentTextBoxes2Action.java`
+- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AnnotateDocumentController.java`
+- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentTextBoxesController.java`
 - `src/main/webapp/WEB-INF/jsp/documentManager/annotateDocument.jsp`
 - `src/main/webapp/js/documentAnnotate.js`
 
 **Change**
 
-- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SaveAnnotatedDocument2Action.java` (rewrite: JSON in, new document out)
-- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java` (`dpi` on `showPage`, cache key)
-- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/FaxDocument2Action.java` (reduce to redirect)
-- `src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java` (`DOCUMENT` branch, claim consumption)
+- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SaveAnnotatedDocumentController.java` (rewrite: JSON in, new document out)
+- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocumentController.java` (`dpi` on `showPage`, cache key)
+- `src/main/java/io/github/carlos_emr/carlos/documentManager/actions/FaxDocumentController.java` (reduce to redirect)
+- `src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java` (`DOCUMENT` branch, claim consumption)
 - `src/main/webapp/WEB-INF/jsp/documentManager/showDocument.jsp` (Annotate button)
 - `src/main/webapp/WEB-INF/classes/struts-document.xml` (routes)
 - `src/main/webapp/WEB-INF/classes/struts.xml` (remove `.mjs` and `/webjars/`)
@@ -243,10 +243,10 @@ All names follow `should<Action>_<context><Condition>` with one underscore.
 | `DocumentAnnotationParserUnitTest` | `CarlosUnitTestBase` | every limit in section 6; rejects unknown type, out-of-range page, bad colour, oversized body |
 | `AnnotatedDocumentComposerUnitTest` | `CarlosUnitTestBase` | output starts with `%PDF`; page count unchanged; source file bytes unchanged after compose; rotated page places a box on the same ink (render both, compare pixel region); missing signature raises the documented exception |
 | `AnnotatedDocumentServiceUnitTest` | `CarlosUnitTestBase` | creates one new row with copied fields and `source` provenance; original `docfilename` untouched; audit log written; privilege failure creates nothing |
-| `SaveAnnotatedDocument2ActionUnitTest` | `CarlosUnitTestBase` | GET → 405 with `verifyNoInteractions` on the service; POST happy path returns JSON; circle-of-care failure → 403 |
-| `DocumentTextBoxes2ActionUnitTest` | `CarlosUnitTestBase` | normalized boxes for a text PDF; empty list for an image-only PDF; privilege |
-| `ManageDocument2ActionShowPageDpiUnitTest` | `CarlosUnitTestBase` | allowlisted DPI accepted, others fall back to 96; cache key includes DPI |
-| `Fax2ActionDocumentClaimUnitTest` | `CarlosUnitTestBase` | `prepareFax` DOCUMENT records a claim on an app-temp copy; `queue` DOCUMENT without a claim → 403 and copy deleted; with claim → promoted; `EFORM` path unchanged |
+| `SaveAnnotatedDocumentControllerUnitTest` | `CarlosUnitTestBase` | GET → 405 with `verifyNoInteractions` on the service; POST happy path returns JSON; circle-of-care failure → 403 |
+| `DocumentTextBoxesControllerUnitTest` | `CarlosUnitTestBase` | normalized boxes for a text PDF; empty list for an image-only PDF; privilege |
+| `ManageDocumentControllerShowPageDpiUnitTest` | `CarlosUnitTestBase` | allowlisted DPI accepted, others fall back to 96; cache key includes DPI |
+| `FaxControllerDocumentClaimUnitTest` | `CarlosUnitTestBase` | `prepareFax` DOCUMENT records a claim on an app-temp copy; `queue` DOCUMENT without a claim → 403 and copy deleted; with claim → promoted; `EFORM` path unchanged |
 | `MutatorActionGetRejectionContractUnitTest` | existing | manifest updated |
 | `scripts/e2e/fax/annotate-document-playwright-checks.js` | Playwright | open viewer, place a highlight and a signature, save, assert a new document appears in the chart and the original is byte-identical; save-and-fax reaches the cover page |
 
@@ -277,7 +277,7 @@ Security is the primary requirement for this feature, so the decision in section
 
 ## 16. Hardening the parser this design does use
 
-The chosen design still parses untrusted PDFs, on the server, with PDFBox. CARLOS already does this for every document view and every fax preview, so nothing here is new exposure, but the feature adds a composition step and heavier use of page rendering. These controls apply to `showPage`, `DocumentTextBoxes2Action`, and `AnnotatedDocumentComposer` alike, and the first three should also be applied to the existing `ManageDocument2Action` render path in the same PR.
+The chosen design still parses untrusted PDFs, on the server, with PDFBox. CARLOS already does this for every document view and every fax preview, so nothing here is new exposure, but the feature adds a composition step and heavier use of page rendering. These controls apply to `showPage`, `DocumentTextBoxesController`, and `AnnotatedDocumentComposer` alike, and the first three should also be applied to the existing `ManageDocumentController` render path in the same PR.
 
 1. **Bounded memory.** Load with `Loader.loadPDF(file, IOUtils.createTempFileOnlyStreamCache())`, as `createCacheVersion2` already does, so object streams spill to disk rather than heap.
 2. **Bounded output.** Before rendering, compute the page's CropBox at the requested DPI and refuse any page over 30 megapixels with a 422. A crafted page box of 200 by 200 inches at 144 dpi would otherwise request 830 megapixels. Today's `showPage` has no such bound.

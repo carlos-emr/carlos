@@ -431,7 +431,7 @@ test('a module failure displays text without inserting response HTML', () => {
 test('resolved issue refresh has a real address and the correct module handler', () => {
   const routes = pageRoutes().filter((route) => route.address === '/encounter/displayResolvedIssues');
   assert.deepEqual(routes.map((route) => route.controller),
-    ['io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayResolvedIssues2Action']);
+    ['io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayResolvedIssuesController']);
 });
 
 for (const failedModule of ['unresolvedIssues', 'resolvedIssues']) {

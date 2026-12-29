@@ -56,7 +56,7 @@
 // get form parameters
     RptReportConfigData tableObj = new RptReportConfigData();
 
-    // Writes are handled exclusively in POST-only ReportFormOrder2Action (#6628).
+    // Writes are handled exclusively in POST-only ReportFormOrderController (#6628).
     String submitMoveHere = bundle.getString("report.reportFormOrder.button.moveHere");
     // get display data
     Vector vecConfigObj = tableObj.getConfigObj(SAVE_AS, reportId);

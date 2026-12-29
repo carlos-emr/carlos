@@ -203,7 +203,7 @@ class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
-            var action = new BillingUpdateBilling2Action();
+            var action = new BillingUpdateBillingController();
             ReflectionTestUtils.setField(action, "securityInfoManager", access);
             action.setBillingNo(String.valueOf(billingNo));
             action.setReceiptBillingNo(java.util.Arrays.stream(receipt).mapToObj(String::valueOf).toArray(String[]::new));

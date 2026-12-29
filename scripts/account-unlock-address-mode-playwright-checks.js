@@ -5,7 +5,7 @@
  *
  * With `login_lock` unset (the packaged default) LoginList keys are client addresses, not
  * usernames. A site-restricted administrator (one holding `_site_access_privacy`) used to see an
- * empty Unlock Account list and every direct unlock was refused, because UnLock2Action filtered by
+ * empty Unlock Account list and every direct unlock was refused, because UnLockController filtered by
  * the usernames of the administrator's sites. The filter now applies only when login_lock=true.
  *
  * User path: wrong passwords on the login form for a THROWAWAY login until Login2Action refuses

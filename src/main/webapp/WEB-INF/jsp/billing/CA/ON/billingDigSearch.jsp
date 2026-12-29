@@ -34,7 +34,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%
-    // ViewBillingDiagSearch2Action enforces _billing r and assembles the
+    // ViewBillingDiagSearchController enforces _billing r and assembles the
     // view model with the DiagnosticCodeDao lookups + name2 JS-path
     // parsing the JSP body used to perform inline. Defensive fallback:
     // empty stub if forwarded here without the canonical action.
@@ -140,7 +140,7 @@
                 <%-- Prefixed name: a control named with a bare numeric dx code made
                      CSRFGuard's form.elements[...] lookup resolve it as an index and
                      throw, so the update form never received its token (#4130).
-                     BillingDiagUpdate2Action reads desc_<code>. --%>
+                     BillingDiagUpdateController reads desc_<code>. --%>
                 <td style="width:88%"><input type="text" class="form-control" style="margin-bottom: 0px;"
                                              name="desc_<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
                                              value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>">&nbsp;<input type="submit" class="btn btn-secondary"

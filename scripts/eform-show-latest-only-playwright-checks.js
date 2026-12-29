@@ -4,7 +4,7 @@
 // eform.showLatestFormOnly, copied onto each saved copy) lists only the patient's newest saved copy in the
 // E-Chart's eForms box, while the patient's eForm list keeps every copy.
 // User path: E-Chart ▸
-//   1. the eForms box (EctDisplayEForm2Action ▸ EFormDataDao.isLatestShowLatestFormOnlyPatientForm) lists the
+//   1. the eForms box (EctDisplayEFormController ▸ EFormDataDao.isLatestShowLatestFormOnlyPatientForm) lists the
 //      newest live flagged copy and a copy that predates enabling the setting. The older flagged copy and
 //      deleted copy are hidden. Both copies of the ordinary eForm remain visible.
 //   2. the eForms box's list link (eform/efmpatientformlist) shows every live copy of both eForms.

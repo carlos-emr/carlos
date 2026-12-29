@@ -208,7 +208,7 @@ class OlisConsentWithdrawalUnitTest {
         PageRequests.response(response);
         OlisConfigDao settings = mock(OlisConfigDao.class);
         when(settings.findSingleton()).thenReturn(Optional.of(config));
-        new RecordOlisConsentDecision2Action(
+        new RecordOlisConsentDecisionController(
                 olis.rights, olis.availability, settings, olis.coordinator, charts, olis.gateway).execute();
         return new ObjectMapper().readTree(response.getContentAsString());
     }

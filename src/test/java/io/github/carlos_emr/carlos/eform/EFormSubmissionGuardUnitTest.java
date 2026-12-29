@@ -65,7 +65,7 @@ class EFormSubmissionGuardUnitTest extends CarlosUnitTestBase {
             assertThat(claim.storageCommitted()).isTrue();
             assertThat(claim.canRetry()).isFalse();
         }
-        // A lost commit acknowledgement: neither saved nor retryable, so AddEForm2Action says it could not confirm.
+        // A lost commit acknowledgement: neither saved nor retryable, so AddEFormController says it could not confirm.
         transactions.failCommit = true;
         try (var claim = EFormSubmissionGuard.attempt(session, issue(), "1", "123").claim()) {
             assertThatThrownBy(() -> template.executeWithoutResult(tx -> claim.storageStarted()))

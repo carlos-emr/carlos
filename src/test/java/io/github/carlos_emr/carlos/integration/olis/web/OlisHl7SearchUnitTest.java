@@ -124,7 +124,7 @@ class OlisHl7SearchUnitTest {
         olis.olisAnswers(OlisHl7GatewayHarness.reply("AE", "AE", "109", 0)
                 .replace("FAKE-TEXT", "<b>FAKE\\T\\1</b> is not valid"));
 
-        try (LogCapture page = LogCapture.forLogger(ExecuteOlisQuery2Action.class);
+        try (LogCapture page = LogCapture.forLogger(ExecuteOlisQueryController.class);
                 LogCapture gateway = LogCapture.forLogger(OlisQueryGateway.class)) {
             assertThat(search().get("message").asText()).contains("<b>FAKE&1</b> is not valid (109)");
             assertThat(page.messages()).noneMatch(line -> line.contains("FAKE"));
@@ -550,7 +550,7 @@ class OlisHl7SearchUnitTest {
     private JsonNode search() throws Exception {
         response = new MockHttpServletResponse();
         PageRequests.response(response);
-        new ExecuteOlisQuery2Action(olis.rights, olis.availability, settings, charts, olis.gateway,
+        new ExecuteOlisQueryController(olis.rights, olis.availability, settings, charts, olis.gateway,
                 new OlisFhirBundleParser(), olis.coordinator, codeLists,
                 mock(OlisInboxIngestionService.class), new OlisPatientResolver(mock(LabRoutingLookupDao.class),
                         charts, new DemographicMergeResolver(mock(DemographicMergedDao.class)))).execute();

@@ -65,7 +65,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * page, so the printout carries exactly what goes on paper.
  *
  * @see PreventionPrintPdf
- * @see PreventionPrint2Action
+ * @see PreventionPrintController
  * @since 2026-10-16
  */
 public class PreventionPrintLoader {

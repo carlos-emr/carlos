@@ -130,7 +130,7 @@ class BillStatusJspIntegrationTest {
         return server.request(PAGE).render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-            request.setAttribute(BillingReProcessBill2Action.NOT_SAVED, notSaved);
+            request.setAttribute(BillingReProcessBillController.NOT_SAVED, notSaved);
         }).assertOk().document().select("[role=alert]").eachText();
     }
 }

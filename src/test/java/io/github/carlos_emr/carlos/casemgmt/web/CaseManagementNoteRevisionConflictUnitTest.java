@@ -68,7 +68,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("casemgmt")
 class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManager manager;
@@ -79,7 +79,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
         action.request = request;
@@ -1551,11 +1551,11 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @CsvSource({"true,windowClose", "false,windowCloseError"})
     void shouldWaitForTheFirstSaveAndStoreOneNote_whenTheSecondClickArrivesDuringIt(boolean sameText, String answer) throws Exception {
         signAndSaveForm(true);
-        CaseManagementEntry2Action first = action;
+        CaseManagementEntryController first = action;
         var second = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
         doAnswer(call -> {
             // The second request has an action of its own, as in the application.
-            action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+            action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
             action.caseManagementMgr = manager;
             injectDependency(action, "securityInfoManager",
                     org.springframework.test.util.ReflectionTestUtils.getField(first, "securityInfoManager"));

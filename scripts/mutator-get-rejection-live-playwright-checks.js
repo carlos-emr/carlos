@@ -195,7 +195,7 @@ async function main() {
     // UNCONDITIONAL half of the mutator contract. The conditional half rejects
     // GET only when a mutation-intent parameter is present, and supplying one
     // against a live deployment is the request that performs the mutation if
-    // the guard is broken -- so those are covered by the focused *2ActionTest
+    // the guard is broken -- so those are covered by the focused test
     // CLAUDE.md requires instead. Saying "12 routes refused GET" without
     // saying so invites reading it as the whole contract.
     const notProbed = conditionalMutatorClasses().map((name) => name.split('.').pop()).sort();

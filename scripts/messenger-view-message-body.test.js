@@ -17,7 +17,7 @@ const test = require('node:test');
 const ROOT = path.join(__dirname, '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/messenger/ViewMessage.jsp'), 'utf8');
 const ACTION = fs.readFileSync(path.join(ROOT,
-  'src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgHandleMessages2Action.java'), 'utf8');
+  'src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgHandleMessagesController.java'), 'utf8');
 
 // The HandleMessages form, from its opening tag to its closing tag, without JSP comments.
 function handleMessagesForm() {

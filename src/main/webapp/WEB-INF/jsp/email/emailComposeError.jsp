@@ -9,7 +9,7 @@
     Features: Confirm saved-form recovery and retry this window's restored draft.
         Keep the page independent of the eForm viewer to avoid empty templates and broken relative links.
     Parameters: errorMessage (String) request attribute containing the localized failure message.
-    Access control: Reached only through EmailCompose2Action's _email write privilege check.
+    Access control: Reached only through EmailComposeController's _email write privilege check.
     @since 2026-11-04
 --%>
 <%@ page contentType="text/html; charset=UTF-8" %>

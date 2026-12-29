@@ -46,7 +46,7 @@ class DxAssociationsUploadJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(dxResearchLoadAssociations2Action.class, dxResearchLoadAssociations2Action::new)
+                .controller(DxResearchLoadAssociationsController.class, DxResearchLoadAssociationsController::new)
                 .grantRole("doctor", "x", security)
                 .bean(DxDao.class, ASSOCIATIONS)
                 .start();

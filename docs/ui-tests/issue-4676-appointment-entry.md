@@ -36,7 +36,7 @@ checked, and loading the appointment's patient checked that patient's read privi
   appointment list (and the query of the provider's day that filled it) are removed. A request
   carrying `appointmentList` is now an ordinary entry for its own `demographicNo`.
 - Every entry's `appointmentNo` is checked against its row before the chart is loaded or
-  remembered (`EctIncomingEncounter2Action.ownAppointment`): absent, empty or `0` opens the chart
+  remembered (`EctIncomingEncounterController.ownAppointment`): absent, empty or `0` opens the chart
   without an appointment, as before; a malformed number is refused as before; an appointment that
   does not exist, is another patient's or is booked without a patient is refused with 400. An
   accepted appointment is remembered by the row's own number.
@@ -65,7 +65,7 @@ entries send no appointment or `0`, so no page's entry changes.
   `debian/carlos-ctl.pin` fallback commit `325482a`, stamped 1.2.0 because that tag is not
   published), lintian clean, installed fresh with `scripts/deb-docker-validation.sh up` and the
   Ontario demo dataset (`carlos-ctl check` clean, `:443`). `chart-entry-appointment-ownership`
-  **PASS**es 4/4 steps and leaves no fixture rows. With the pre-fix `EctIncomingEncounter2Action`
+  **PASS**es 4/4 steps and leaves no fixture rows. With the pre-fix `EctIncomingEncounterController`
   and `EctSessionBean` classes swapped into the installed webapp it **FAIL**s at the refusal step:
   every hostile entry answered 302 and opened a chart. A throwaway variant that only logged those
   answers then showed the overwrite itself: B's notes panel named the logged-in provider instead of

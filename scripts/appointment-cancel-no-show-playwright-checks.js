@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The edit popup's "No show" and "Cancel Appt" buttons. Both post the form to appointment/UpdateRecord
- * with buttoncancel set, a branch of AppointmentUpdateRecord2Action that changes only the status.
+ * with buttoncancel set, a branch of AppointmentUpdateRecordController that changes only the status.
  * appointment-lifecycle cancels through the status select instead, so no check pressed either button.
  *
  * User path (throwaway login, its own day sheet): Schedule ▸ the appointment's own link ▸ edit popup

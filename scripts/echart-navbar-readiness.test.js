@@ -149,7 +149,7 @@ test('the chart asks for the eConsult box next to the consultations', () => {
   const econsult = urls.findIndex(url => url.startsWith('/carlos/encounter/displayEconsultation?'));
   assert.ok(econsult > 0, 'no request for the eConsult box');
   assert.match(urls[econsult - 1], /\/encounter\/displayConsultation\?/);
-  // The box's id and command are the action's own (EctDisplayEconsult2Action.getCmd).
+  // The box's id and command are the action's own (EctDisplayEconsultController.getCmd).
   assert.equal(new URLSearchParams(requests[econsult].options.postBody).get('cmd'), 'eConsult');
   assert.equal(elements.eConsult.parent, elements.leftNavBar);
 });

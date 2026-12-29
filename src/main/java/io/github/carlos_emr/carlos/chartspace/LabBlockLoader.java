@@ -34,7 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayLabAction22Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayLabController;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -43,7 +43,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Data logic of the ChartSpace Labs block (#4349).
  *
- * <p>Lists what the legacy eChart's Lab Result box lists ({@link EctDisplayLabAction22Action}): the
+ * <p>Lists what the legacy eChart's Lab Result box lists ({@link EctDisplayLabController}): the
  * latest visible version of each of the patient's labs, in that box's order, with the abnormal
  * flag, whether the signed-in provider has opened it, and the legacy viewer for its lab type.</p>
  *
@@ -184,7 +184,7 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
             }
             // Load once per version. A missing service date leaves no cache entry, so it can be retried.
             Long millis = serviceDates.get(lab.getSegmentID(), id -> {
-                Date parsed = new EctDisplayLabAction22Action.ServiceDateLoader(lab).determineResultDate(info);
+                Date parsed = new EctDisplayLabController.ServiceDateLoader(lab).determineResultDate(info);
                 return parsed == null ? null : parsed.getTime();
             });
             // Cache.get can return null when the mapping has no value. Fall back only for this read.

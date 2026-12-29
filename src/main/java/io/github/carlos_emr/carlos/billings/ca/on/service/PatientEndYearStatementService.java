@@ -73,7 +73,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *   <li>{@link #writePdfResponse} — render the JasperReports PDF to the response
  *       output stream. This is the path that previously held a
  *       JDBC call inside
- *       {@code PatientEndYearStatement2Action}; the renderer now consumes detached rows.</li>
+ *       {@code PatientEndYearStatementController}; the renderer now consumes detached rows.</li>
  * </ul>
  *
  * @since 2026-04-26

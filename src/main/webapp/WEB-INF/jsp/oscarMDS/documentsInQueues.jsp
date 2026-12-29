@@ -44,7 +44,7 @@
     height=800, width=1000) shares the same Bootstrap lg-breakpoint
     gutter as Doc Upload and the other inbox sub-pages.
 
-    Required request attributes (set by DmsInboxManage2Action#execute when
+    Required request attributes (set by DmsInboxManageController#execute when
     method=getDocumentsInQueues):
       queueIdNames         Map<Integer,String>  — queue id → display name
       queueDocNos          Map<Integer,List>    — queue id → doc/lab ids

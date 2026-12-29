@@ -591,7 +591,7 @@ class CdsExportNativeDemographicAssemblerUnitTest {
     @Test
     void shouldAccountForAFormerMostResponsiblePhysician_whenOnlyAnArchiveSnapshotNamesThem()
             throws Exception {
-        // DemographicUpdate2Action archives the patient row on every save; after reception
+        // DemographicUpdateController archives the patient row on every save; after reception
         // changes the physician from 17 to 99, older archive rows still name 17.
         var current = rows.get("demographic").getFirst();
         var values = new LinkedHashMap<>(current.fields());
@@ -834,8 +834,8 @@ class CdsExportNativeDemographicAssemblerUnitTest {
     /**
      * The row shapes that CARLOS's own forms write. add-form-personal.jsp preselects newsletter
      * "Unknown", country of origin "-1", an empty title and spoken language, and English;
-     * DemographicAddRecord2Action stores the empty referring-physician wrapper. A later Master
-     * Record save (DemographicUpdate2Action) writes one demographicExt row per listed key, empty
+     * DemographicAddRecordController stores the empty referring-physician wrapper. A later Master
+     * Record save (DemographicUpdateController) writes one demographicExt row per listed key, empty
      * for blank fields, with rxInteractionWarningLevel "0". contact.jsp links a contact with
      * consent "1"; DemographicPharmacyDaoImpl links a pharmacy with the model's consent TRUE.
      */

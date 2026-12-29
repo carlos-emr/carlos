@@ -37,24 +37,24 @@
 
 <%@ page import="java.util.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.web.AdminNewGroup2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.AdminNewGroupController" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
 
 <%--
-    Reached only through admin/AdminNewGroup (AdminNewGroup2Action), which checks the privilege,
+    Reached only through admin/AdminNewGroup (AdminNewGroupController), which checks the privilege,
     refuses a Delete that is not a POST, and performs the Delete of Search/Edit/Delete Groups
     before forwarding here. The page therefore never reads group members out of the request: it
     renders the Add a Group form, or the deletion notice when the action set
-    AdminNewGroup2Action.MEMBERS_DELETED_ATTRIBUTE.
+    AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE.
 --%>
 <%
     ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
     UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    boolean membersDeleted = request.getAttribute(AdminNewGroup2Action.MEMBERS_DELETED_ATTRIBUTE) != null;
+    boolean membersDeleted = request.getAttribute(AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE) != null;
 
     String curProvider_no = (String) session.getAttribute("user");
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");

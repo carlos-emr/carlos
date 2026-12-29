@@ -138,7 +138,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasPrivilege("_admin", "r")).thenReturn(true);
         when(serviceClientDao.findAll()).thenReturn(List.of(client()));
 
-        String result = new ClientManage2Action().execute();
+        String result = new ClientManageController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(methodSecurity, never()).hasAdminWrite();
@@ -154,7 +154,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasPrivilege("_admin", "r")).thenReturn(true);
         when(serviceClientDao.findAll()).thenReturn(List.of(client()));
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString()).get(0);
         assertThat(json.has("secret")).isFalse();
@@ -169,7 +169,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasPrivilege("_admin", "r")).thenReturn(true);
         when(serviceAccessTokenDao.findAll()).thenReturn(List.of(accessToken()));
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString()).get(0);
         assertThat(json.has("tokenId")).isFalse();
@@ -193,7 +193,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
             org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 71);
             return null;
         }).when(serviceClientDao).persist(any(ServiceClient.class));
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
         verify(serviceClientDao).persist(capture.capture());
         assertThat(capture.getValue().getLifetime()).isEqualTo(stored);
         assertThat(MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isTrue();
@@ -208,7 +208,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(false);
 
-        ClientManage2Action action = new ClientManage2Action();
+        ClientManageController action = new ClientManageController();
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -223,7 +223,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("method", "add");
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
-        String result = new ClientManage2Action().execute();
+        String result = new ClientManageController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -237,7 +237,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("method", "delete");
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isFalse();
@@ -254,7 +254,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(oauthClientRevocationService.deleteClient(7))
                 .thenReturn(new io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService.DeletionResult(true, 2, 1));
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isTrue();
@@ -277,7 +277,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(oauthClientRevocationService.deleteClient(999))
                 .thenReturn(io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService.DeletionResult.notFound());
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isFalse();
@@ -295,7 +295,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         ServiceAccessToken token = accessToken();
         when(serviceAccessTokenDao.find(42)).thenReturn(token);
 
-        String result = new ClientManage2Action().execute();
+        String result = new ClientManageController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         JsonNode json = MAPPER.readTree(response.getContentAsString());
@@ -318,7 +318,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
         when(serviceAccessTokenDao.find(999)).thenReturn(null);
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isFalse();
@@ -335,7 +335,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("id", id);
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isFalse();
@@ -353,7 +353,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("id", id);
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isFalse();
@@ -377,7 +377,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
                     .thenReturn(null);
         }
 
-        new ClientManage2Action().execute();
+        new ClientManageController().execute();
 
         assertThat(MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isTrue();
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
@@ -397,7 +397,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
                         any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("FAKE-audit-store-unavailable"));
 
-        String result = new ClientManage2Action().execute();
+        String result = new ClientManageController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         JsonNode json = MAPPER.readTree(response.getContentAsString());
@@ -413,7 +413,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("id", "42");
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
-        String result = new ClientManage2Action().execute();
+        String result = new ClientManageController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -429,7 +429,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(false);
 
-        ClientManage2Action action = new ClientManage2Action();
+        ClientManageController action = new ClientManageController();
         org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
@@ -442,7 +442,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), nullable(String.class)))
                 .thenReturn(true);
 
-        String result = new GetPublicKey2Action().execute();
+        String result = new GetPublicKeyController().execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -458,7 +458,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), nullable(String.class)))
                 .thenReturn(false);
 
-        GetPublicKey2Action action = new GetPublicKey2Action();
+        GetPublicKeyController action = new GetPublicKeyController();
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -473,7 +473,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), nullable(String.class)))
                 .thenReturn(true);
 
-        new GetPublicKey2Action().execute();
+        new GetPublicKeyController().execute();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         JsonNode json = MAPPER.readTree(response.getContentAsString());
@@ -494,7 +494,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(publicKeyDao.find("service")).thenReturn(publicKey);
 
-        new GetPublicKey2Action().execute();
+        new GetPublicKeyController().execute();
 
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isTrue();

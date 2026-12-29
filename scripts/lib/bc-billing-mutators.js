@@ -26,7 +26,7 @@ const h = require('./playwright-harness');
 const bc = require('./bc-billing-fixture');
 const { seedAppointment } = require('./gap-billing-support');
 
-/** The provider-scoped property rows BC Billing Preferences saves (SaveBillingPreferences2Action). */
+/** The provider-scoped property rows BC Billing Preferences saves (SaveBillingPreferencesController). */
 const PREFERENCE_PROPERTIES = ['default_billing_form', 'default_billing_provider', 'bc_default_service_location',
   'invoice_payee_info', 'invoice_payee_display_clinic', 'auto_populate_refer'];
 

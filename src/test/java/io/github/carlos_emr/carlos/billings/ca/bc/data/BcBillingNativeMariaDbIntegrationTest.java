@@ -5,7 +5,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTa2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTaController;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -274,7 +274,7 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
             context.when(CurrentRequest::getServletContext).thenReturn(request.getServletContext());
-            var action = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReport2Action();
+            var action = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController();
             org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
             action.setDocFormat("pdf");
             action.setRepType(report);
@@ -356,7 +356,7 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         try (var context = Mockito.mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            var importer = new GenTa2Action();
+            var importer = new GenTaController();
             org.springframework.test.util.ReflectionTestUtils.setField(importer, "s21Dao", headers);
             importer.execute();
             return response;

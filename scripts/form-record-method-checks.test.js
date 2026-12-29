@@ -45,7 +45,7 @@ for (const change of ['method', 'origin', 'route', 'patient', 'repeated-patient'
   });
 }
 
-// Save & Exit answers with its completion page (HTTP 200, no redirect); FrmForm2Action records readings only here.
+// Save & Exit answers with its completion page (HTTP 200, no redirect); FrmFormController records readings only here.
 const exit = () => {
   const values = payload();
   values.set('value(formId)', '17'); values.set('submit', 'exit');

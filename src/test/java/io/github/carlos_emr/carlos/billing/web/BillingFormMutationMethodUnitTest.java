@@ -29,9 +29,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @DisplayName("Generic billing form mutation method boundaries")
 class BillingFormMutationMethodUnitTest extends CarlosUnitTestBase {
     static Stream<Arguments> rejectedMethods() {
-        return Stream.of(DbManageBillingformAdd2Action.class, DbManageBillingformDelete2Action.class,
-                DbManageBillingformDx2Action.class, DbManageBillingformPremium2Action.class,
-                DbManageBillingformPremiumDelete2Action.class, DbManageBillingformService2Action.class)
+        return Stream.of(DbManageBillingformAddController.class, DbManageBillingformDeleteController.class,
+                DbManageBillingformDxController.class, DbManageBillingformPremiumController.class,
+                DbManageBillingformPremiumDeleteController.class, DbManageBillingformServiceController.class)
                 .flatMap(action -> Stream.of("GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE",
                         "post", "PoSt", "POſT").map(method -> Arguments.of(action, method)));
     }

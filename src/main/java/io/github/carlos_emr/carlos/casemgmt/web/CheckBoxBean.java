@@ -71,7 +71,7 @@ public class CheckBoxBean implements Serializable {
         this.issueDisplay = issueDisplay;
     }
 
-    /* this is for debugging in CaseManagementEntry2Action - noteSave(), please keep it for future development
+    /* this is for debugging in CaseManagementEntryController - noteSave(), please keep it for future development
     @Override
     public String toString() {
         return "CheckBoxBean{" +

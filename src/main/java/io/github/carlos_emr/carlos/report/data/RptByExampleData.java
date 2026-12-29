@@ -61,7 +61,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * <p>Two audit records describe a run, both by query hash and never by SQL text or result value:
  * the INFO line of {@link #audit} (diagnostics only: a packaged install logs at WARN, so it is
  * usually not written) and the {@code log} table row of {@link #auditRow}, which is the audit
- * trail. {@link io.github.carlos_emr.carlos.report.pageUtil.RptByExample2Action} writes that row
+ * trail. {@link io.github.carlos_emr.carlos.report.pageUtil.RptByExampleController} writes that row
  * once per run, with the run's final outcome (finding 357).</p>
  *
  * <p>Two independent boundaries decide what a query may read. The application validator

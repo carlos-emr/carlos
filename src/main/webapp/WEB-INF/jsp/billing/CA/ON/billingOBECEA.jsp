@@ -27,7 +27,7 @@
 --%>
 <%--
     billingOBECEA.jsp (view) - Ontario EDT OBEC Response Report Generator.
-    Rendered by BillingDocumentErrorReportUpload2Action on the "error" result
+    Rendered by BillingDocumentErrorReportUploadController on the "error" result
     so the operator can re-upload an OBEC response file. Auth and any
     project_home / homepath wiring is handled upstream by the action and
     by CarlosProperties; this view is purely presentational.

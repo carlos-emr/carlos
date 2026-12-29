@@ -55,7 +55,7 @@ import org.junit.jupiter.api.io.TempDir;
  * declares. A wrapper supplies only what {@code Index2.jsp} supplied before the include: the
  * scriptlet variables {@code roleName$}, {@code bPrincipalControl} and {@code bPrincipalDisplay},
  * the {@code bean} and {@code ctx} request attributes, and the attributes
- * {@code EctIncomingEncounter2Action.setEncounterAttributes} sets (synthetic FAKE values).</p>
+ * {@code EctIncomingEncounterController.setEncounterAttributes} sets (synthetic FAKE values).</p>
  *
  * <p>The tags these renders reach look their collaborators up per call:
  * {@code DemographicNameAgeTag} builds a new {@code DemographicData}, whose instance fields read
@@ -273,7 +273,7 @@ class EncounterIncludeFragmentsJspIntegrationTest {
     /**
      * What a signed-in chart request carried into Index2.jsp: the session's role, provider and
      * LoggedInInfo, the chart's EctSessionBean as {@code bean}, the context path as {@code ctx},
-     * and the attributes EctIncomingEncounter2Action.setEncounterAttributes sets.
+     * and the attributes EctIncomingEncounterController.setEncounterAttributes sets.
      */
     private static void openEncounter(HttpServletRequest request, String role) {
         request.getSession().setAttribute("userrole", role);

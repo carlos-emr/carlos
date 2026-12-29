@@ -29,7 +29,7 @@
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Empty stub. ViewGenReport2Action enforces _billing w + POST and runs the
+<%-- Empty stub. ViewGenReportController enforces _billing w + POST and runs the
      SOLO_REPORT pass via OhipReportGenerationService (BillActivity persist +
      OHIP/HTML file write), then chains to ViewGenGroupReport (hybrid clinics)
      or ViewBillingOHIPreport (otherwise). The 24 inline DAO scriptlets the

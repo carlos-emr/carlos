@@ -27,7 +27,7 @@ import static org.mockito.Mockito.*;
 class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseIssueChangeBeforePersistence_whenCallerHasOnlyDemographicRead() throws Exception {
-        var action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        var action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         var request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         action.request = request;
         action.response = new MockHttpServletResponse();
@@ -57,7 +57,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings={"makeIssue","issueAdd","issueDelete","issueChange","submitChangeDiagnosis","ajaxChangeDiagnosis"})
     void shouldRefuseEveryIssueMutationBeforeRestoringSession_whenCallerHasNoIssueWrite(String method) throws Exception {
-        var action=mock(CaseManagementEntry2Action.class,CALLS_REAL_METHODS);
+        var action=mock(CaseManagementEntryController.class,CALLS_REAL_METHODS);
         action.request=new MockHttpServletRequest("POST","/CaseManagementEntry");
         action.response=new MockHttpServletResponse();
         ((MockHttpServletRequest)action.request).setParameter("method",method);((MockHttpServletRequest)action.request).setParameter("demographicNo","101");
@@ -327,7 +327,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(fixture.form.getIssueCheckList().get(0).getIssue()).isSameAs(rendered);
     }
 
-    record Fixture(CaseManagementEntry2Action action,CaseManagementManager manager,CaseManagementEntryFormBean form) {}
+    record Fixture(CaseManagementEntryController action,CaseManagementManager manager,CaseManagementEntryFormBean form) {}
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
@@ -401,7 +401,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         fixture.action.setDemographicNo("101");
         postSearchPage(fixture, row);
 
-        try (var _ = mockConstruction(CaseManagementView2Action.class)) {
+        try (var _ = mockConstruction(CaseManagementViewController.class)) {
             assertThat(fixture.action.execute()).isEqualTo("view");
         }
 
@@ -558,7 +558,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     Fixture issueFixture(boolean accessible) {
-        var action=mock(CaseManagementEntry2Action.class,CALLS_REAL_METHODS);
+        var action=mock(CaseManagementEntryController.class,CALLS_REAL_METHODS);
         var request=new MockHttpServletRequest("POST","/CaseManagementEntry");action.request=request;
         action.response=new MockHttpServletResponse();request.setParameter("demographicNo","101");
         request.setParameter("issueResolved","true");request.getSession().setAttribute("userrole","doctor");

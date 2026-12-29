@@ -64,7 +64,7 @@
     String startDate = request.getParameter("startDate");
     String endDate = request.getParameter("endDate");
     Properties prop = null;
-    // Provider list and name map are populated by LogReport2Action using parameterized SQL.
+    // Provider list and name map are populated by LogReportController using parameterized SQL.
     @SuppressWarnings("unchecked")
     java.util.Vector<Properties> vecProvider = (java.util.Vector<Properties>) request.getAttribute("vecProvider");
     Properties propName = (Properties) request.getAttribute("propName");

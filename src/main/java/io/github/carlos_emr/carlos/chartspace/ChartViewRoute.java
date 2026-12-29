@@ -65,7 +65,7 @@ public final class ChartViewRoute {
      * legacy notes frame: the appointment, the note to open ({@code noteId} with its patient,
      * {@code selectId}) and what the program queue and case-management navigation send
      * ({@code userName}, {@code casetoEncounter}, {@code updateParent}).
-     * When the frame opens, the legacy entry point ({@code EctIncomingEncounter2Action}) checks the
+     * When the frame opens, the legacy entry point ({@code EctIncomingEncounterController}) checks the
      * patient, {@code appointmentNo} (a number, and the patient's own appointment),
      * {@code providerNo} and {@code curProviderNo} (format), and the length and format of
      * {@code reason}, {@code reasonCode}, {@code encType}, {@code userName},
@@ -73,7 +73,7 @@ public final class ChartViewRoute {
      * refused or dropped). {@code noteId} is passed on only as a number ({@code casemgmt/forward.jsp})
      * and the note editor checks that the note is the patient's. The address goes on naming it after
      * the note was saved again, so the editor opens its newest version, or the provider's draft of
-     * it ({@code CaseManagementEntry2Action.edit()}). The others are not validated on
+     * it ({@code CaseManagementEntryController.edit()}). The others are not validated on
      * that path: {@code selectId} is compared with the patient only by the POST note-attach path,
      * not when the frame opens, so callers must not rely on any check of it or of
      * {@code casetoEncounter}, {@code updateParent}, {@code providerview}, {@code apptProvider_no}

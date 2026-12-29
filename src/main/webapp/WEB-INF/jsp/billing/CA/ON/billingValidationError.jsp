@@ -31,8 +31,8 @@
   view is purely user-facing guidance.
 
   PageServletConfiguration names it as the answer to that exception for every Ontario
-  billing controller, so it covers ViewBillingOnReview2Action (addToPatientDx with non-numeric
-  demographic_no) and BillingCorrection2Action (unparseable
+  billing controller, so it covers ViewBillingOnReviewController (addToPatientDx with non-numeric
+  demographic_no) and BillingCorrectionController (unparseable
   xml_appointment_date and unparseable bill admission/billing date) without
   per-action duplication.
 

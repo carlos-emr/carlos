@@ -13,11 +13,11 @@
  *      Send Message (messenger/CreateMessage);
  *   A: Schedule ▸ Msg ▸ B's reply.
  *
- * What the code means to do (MsgHandleMessages2Action with MessagingManagerImpl): Reply addresses the
+ * What the code means to do (MsgHandleMessagesController with MessagingManagerImpl): Reply addresses the
  * original sender only (getReplyToSender: sentbyNo at sentByLocation), so CreateMessage.jsp ticks that
  * one Local Member even when another recipient of the original is listed too; the subject gains "Re:",
  * the original is quoted with ">" lines, and the original's linked patient (msgDemoMap) rides along as
- * demographic_no, which MsgCreateMessage2Action links to the reply. Sending writes one messagelisttbl
+ * demographic_no, which MsgCreateMessageController links to the reply. Sending writes one messagelisttbl
  * row per ticked recipient (status new) and none for the sender. Reading marks the reader's own
  * delivery row read.
  *

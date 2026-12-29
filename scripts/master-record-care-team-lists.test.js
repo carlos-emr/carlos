@@ -24,7 +24,7 @@ const FORM = fs.readFileSync(
   path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'edit-form-clinical.jsp'), 'utf8');
 const ACTION = fs.readFileSync(
   path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'demographic', 'pageUtil',
-    'DemographicEdit2Action.java'), 'utf8');
+    'DemographicEditController.java'), 'utf8');
 
 /** The field each list posts, and the request attribute its options come from. */
 const LISTS = [

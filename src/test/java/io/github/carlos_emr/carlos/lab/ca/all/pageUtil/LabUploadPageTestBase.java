@@ -122,7 +122,7 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            InsideLabUpload2Action action = new InsideLabUpload2Action();
+            InsideLabUploadController action = new InsideLabUploadController();
             action.setImportFiles(List.of(file.toFile()));
             action.setImportFilesFileName(List.of(fileName));
             action.setImportFilesContentType(List.of("text/plain"));

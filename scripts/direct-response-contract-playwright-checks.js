@@ -13,7 +13,7 @@
  *
  * THE TWO GATES (read from the source, pinned here). BackupDownload checks the privilege itself (_admin r or
  * _admin.backup r) on every request. OscarDownload requires both a server-armed session directory attribute
- * and per-request authorization: `obecdownload` is armed only when Obec2Action POST generates an OBEC batch
+ * and per-request authorization: `obecdownload` is armed only when ObecController POST generates an OBEC batch
  * under DOCUMENT_DIR/obec and OscarDownload enforces `_report r`, `OBECE*.TXT` naming, canonical containment
  * under DOCUMENT_DIR/obec, and a session-issued download token; `ohipdownload` / `homepath` enforce canonical
  * `HOME_DIR` containment plus province-specific billing authorization (`BillingOnFileAccessService` in ON,
@@ -44,7 +44,7 @@
  *     there with a nested marker file in place to prove nothing is read below the served directory;
  *   - the log viewer's gate is the intended OR: a login holding `_admin.reporting` r alone is served the viewer
  *     (HTTP 200, #logForm) and neither backup route admits it, while a login holding neither `_admin` nor
- *     `_admin.reporting` is refused. The gate action (ViewOscarLogging2Action) ignores SERVERLOGGING; only the
+ *     `_admin.reporting` is refused. The gate action (ViewOscarLoggingController) ignores SERVERLOGGING; only the
  *     Administration menu entry (admin.jsp:505) checks it, so the property does not hide the page;
  *   - every download body is the file and never an HTML page, and no error is sent as an attachment;
  *   - OscarDownload's OBEC key refuses a stored-document file to a login that holds `_report` r and nothing
@@ -113,7 +113,7 @@ const ROLE_EXPECTATIONS = {
 };
 const ROLES = ['doctor', 'nurse', 'receptionist'];
 
-// The pages that arm OscarDownload's keys and who may open them (Obec2Action: _report r; ViewBillingOnMri2Action: _billing r).
+// The pages that arm OscarDownload's keys and who may open them (ObecController: _report r; ViewBillingOnMriController: _billing r).
 const KEYS = {
   obecdownload: {
     page: 'oscarReport/obec', pageHas: /id="obecForm"/, seed: 'obec', label: 'OBEC',
@@ -514,7 +514,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.logGate, async () => {
-    // The gate is _admin OR _admin.reporting (ViewOscarLogging2Action; admin.jsp lists Server Log under both): intended, so it is asserted, not logged.
+    // The gate is _admin OR _admin.reporting (ViewOscarLoggingController; admin.jsp lists Server Log under both): intended, so it is asserted, not logged.
     const admitted = await get('reportingOnly', R.log(LOG_DATE, 'general'), 'log viewer');
     h.assert(admitted.status === 200 && admitted.fromApp && /id="logForm"/.test(admitted.text),
       `A login holding only _admin.reporting r got HTTP ${admitted.status}, not the log viewer`);

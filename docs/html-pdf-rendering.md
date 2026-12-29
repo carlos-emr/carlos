@@ -62,7 +62,7 @@ The module is a **view renderer**. The controllers (the page classes and the man
 are unchanged; the model is a typed request and result; the renderer never sees an HTTP request.
 
 ```
-Controllers: FormsManagerImpl, FaxDocumentManagerImpl, HRMUtil, EmailManager, MsgAttachPDF2Action ...
+Controllers: FormsManagerImpl, FaxDocumentManagerImpl, HRMUtil, EmailManager, MsgAttachPDFController ...
    │  legacy contracts: a Path or null, sendError
 Legacy facades (thin, static): ConvertToEdoc, Doc2PDF
    │  HtmlPdfRenderRequest ──► HtmlPdfRenderResult
@@ -411,10 +411,10 @@ What callers do with a failure:
 
 - `HRMPDFCreator.printPdf` declares `PDFGenerationException` and throws it, with a fixed message, when
   an HTML report cannot be converted; it deletes the converted temporary PDF once copied.
-  `HRMUtil.renderHRM` names the report in the exception; `PrintHRMReport2Action` answers with its
+  `HRMUtil.renderHRM` names the report in the exception; `PrintHRMReportController` answers with its
   existing 500, "Unable to generate HRM PDF"; the consultation print action already catches it.
   An attachment of a type that is never printed, such as rich text, is not a failure:
-  `HrmAttachmentNotPrintableException` makes `PrintHRMReport2Action` answer 422 with a page that asks
+  `HrmAttachmentNotPrintableException` makes `PrintHRMReportController` answer 422 with a page that asks
   for the download instead, and the report page does not offer Print for it
   (`HrmAttachmentFormat.isPrintable`).
 - `EmailManager.createMessageAttachment` throws `EmailSendingException("Encrypted message could not

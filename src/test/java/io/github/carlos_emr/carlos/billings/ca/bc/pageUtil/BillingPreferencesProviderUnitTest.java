@@ -117,7 +117,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"", "222222"})
     void shouldStoreEveryPreference_underTheSignedInProvider(String postedProviderNo) {
-        SaveBillingPreferences2Action save = new SaveBillingPreferences2Action();
+        SaveBillingPreferencesController save = new SaveBillingPreferencesController();
         save.setProviderNo(postedProviderNo);
         save.setReferral("2");
         save.setPayeeProviderNo("CUSTOM");
@@ -143,7 +143,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRefuseWith405_whenTheSaveIsNotPosted(String httpMethod) throws Exception {
         when(request.getMethod()).thenReturn(httpMethod);
-        SaveBillingPreferences2Action save = new SaveBillingPreferences2Action();
+        SaveBillingPreferencesController save = new SaveBillingPreferencesController();
         save.setDefaultBillingForm("ER");
 
         assertThat(save.execute()).isEqualTo("none");
@@ -166,7 +166,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         own.setValue("true");
         when(propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.auto_populate_refer, SIGNED_IN)).thenReturn(List.of(own));
         // The page disables the box then, so the form posts nothing for it.
-        SaveBillingPreferences2Action save = new SaveBillingPreferences2Action();
+        SaveBillingPreferencesController save = new SaveBillingPreferencesController();
         save.setReferral("1");
         save.setPayeeProviderNo("NONE");
         save.setDefaultBillingForm("clinicdefault");
@@ -194,7 +194,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferences2Action view = new ViewBillingPreferences2Action();
+            ViewBillingPreferencesController view = new ViewBillingPreferencesController();
 
             view.execute();
 
@@ -214,7 +214,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferences2Action view = new ViewBillingPreferences2Action();
+            ViewBillingPreferencesController view = new ViewBillingPreferencesController();
 
             assertThat(view.execute()).isEqualTo("success");
 
@@ -243,7 +243,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferences2Action view = new ViewBillingPreferences2Action();
+            ViewBillingPreferencesController view = new ViewBillingPreferencesController();
             view.setProviderNo(requestedProviderNo);
 
             view.execute();

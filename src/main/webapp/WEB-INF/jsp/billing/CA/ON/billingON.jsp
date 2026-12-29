@@ -516,7 +516,7 @@
             <c:set var="__statusUri"><carlos:encode value='${formModel.requestContext.requestParamEchoes["status"]}' context='uriComponent'/></c:set>
             <c:set var="__startTimeUri"><carlos:encode value='${formModel.requestContext.requestParamEchoes["start_time"]}' context='uriComponent'/></c:set>
             <%-- billRegion MUST stay on every self-navigation out of this page.
-                 Billing2Action routes on it and only falls back to the
+                 BillingController routes on it and only falls back to the
                  deployment-wide `billregion` property when it is absent; an
                  install that never set that property (or a future regression in
                  the fall-back) sends the request to billingBC.jsp, which queries
@@ -555,7 +555,7 @@
         function prepareBack() {
             document.forms[0].services_checked.value = "<carlos:encode value='${formModel.requestContext.requestParamEchoes["services_checked"]}' context='javaScript'/>";
             if (document.forms[0].services_checked.value == "") document.forms[0].services_checked.value = 0;
-            // Use the relative URL (path + query) — BillingOnSave2Action's open-redirect
+            // Use the relative URL (path + query) — BillingOnSaveController's open-redirect
             // guard rejects absolute URLs (must start with "/", not "//"). Sending
             // location.href here previously triggered a "Rejected url_back parameter"
             // WARN and the post-save redirect lost the form context.

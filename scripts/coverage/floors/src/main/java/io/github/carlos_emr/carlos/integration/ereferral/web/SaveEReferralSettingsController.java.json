@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/SaveEReferralSettingsController.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.49122807017544,
+    "instructions": 96.89703808180536,
+    "branches": 88.57142857142857,
+    "sourceBlob": "d9b8883113ee74b40eee7f74691172b25b1e9f80"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

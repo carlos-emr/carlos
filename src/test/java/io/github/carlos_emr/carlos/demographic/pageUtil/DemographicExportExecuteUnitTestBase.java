@@ -86,7 +86,7 @@ import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 
 /**
- * Runs {@link DemographicExportAction42Action#execute()} for whole charts: the real per-patient
+ * Runs {@link DemographicExportController#execute()} for whole charts: the real per-patient
  * loop, the real XML, ReadMe, export log, archive and download, over a temporary export directory
  * and document store.
  *
@@ -231,7 +231,7 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
                 // synchronous test stream
             }
         });
-        action.setTemplate(String.valueOf(DemographicExportAction42Action.CMS4));
+        action.setTemplate(String.valueOf(DemographicExportController.CMS4));
         action.setPatientSet(PATIENT_SET);
         action.setProviderNo("-1");
         action.setPgpReady("No");

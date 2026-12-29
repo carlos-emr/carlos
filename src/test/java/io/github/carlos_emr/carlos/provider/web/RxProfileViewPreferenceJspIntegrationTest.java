@@ -62,7 +62,7 @@ class RxProfileViewPreferenceJspIntegrationTest {
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .controller(ProviderProperty2Action.class, ProviderProperty2Action::new)
+                .controller(ProviderPropertyController.class, ProviderPropertyController::new)
                 .bean(ProviderManager2.class, mock(ProviderManager2.class))
                 .bean(SecurityInfoManager.class, SECURITY)
                 .bean(UserPropertyDAO.class, PROPERTIES)

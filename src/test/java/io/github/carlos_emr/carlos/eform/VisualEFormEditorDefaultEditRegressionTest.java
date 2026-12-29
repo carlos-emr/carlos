@@ -14,7 +14,7 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.eform.gate.ViewVisualEFormEditor2Action;
+import io.github.carlos_emr.carlos.eform.gate.ViewVisualEFormEditorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -109,7 +109,7 @@ class VisualEFormEditorDefaultEditRegressionTest {
                 .contains("var INITIAL_EFORM_FID = <%= visualEditorInitialFid %>;")
                 .contains("if (INITIAL_EFORM_FID > 0) { loadEformById(INITIAL_EFORM_FID); }")
                 .doesNotContain("request.getParameter(\"fid\")");
-        assertThat(PageRoutes.of("/eform/visualEformEditor").controllerType()).isEqualTo(ViewVisualEFormEditor2Action.class);
+        assertThat(PageRoutes.of("/eform/visualEformEditor").controllerType()).isEqualTo(ViewVisualEFormEditorController.class);
     }
 
     @Test

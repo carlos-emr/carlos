@@ -27,7 +27,7 @@
 --%>
 <%--
     Issue Editor: issue list view (Administration > eChart > Issue Editor).
-    Rendered by IssueAdmin2Action (route issueAdmin) as its "list" result.
+    Rendered by IssueAdminController (route issueAdmin) as its "list" result.
     Full HTML5 document so CsrfGuardScriptInjectionFilter injects CSRFGuard tokens.
 
     @since 2006-11-30

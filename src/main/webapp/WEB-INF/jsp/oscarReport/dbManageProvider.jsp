@@ -22,10 +22,10 @@
 <%--
     dbManageProvider.jsp (WEB-INF view)
 
-    View fragment for DbManageProvider2Action.
+    View fragment for DbManageProviderController.
     Refreshes the opener window and closes the popup after provider list update.
 
-    Request Attributes (set by DbManageProvider2Action):
+    Request Attributes (set by DbManageProviderController):
     - action (String): the report action type (e.g. "visitreport")
 
     @since 2026-04-05

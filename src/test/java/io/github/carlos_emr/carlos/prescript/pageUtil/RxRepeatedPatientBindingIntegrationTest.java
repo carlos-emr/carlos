@@ -58,11 +58,11 @@ import static org.mockito.Mockito.when;
  *
  * <p>SearchDrug3's Save posts the drug form, which carries a hidden {@code demographicNo}, and
  * {@code rx-patient-context.js} used to add {@code demographicNo} to the URL as well, so two values
- * arrived. While {@link RxWriteScript2Action} took them for an {@code int demographicNo}, every
+ * arrived. While {@link RxWriteScriptController} took them for an {@code int demographicNo}, every
  * prescription save was refused. The patient is resolved from the request by
  * {@link RxSessionBeanResolver}, which accepts repeated equal values, so the controller must not take
- * {@code demographicNo} itself. The same holds for {@link RxChoosePatient2Action} and
- * {@link RxSearchDrug2Action}, whose String property turned the repeat into "1001, 1001".</p>
+ * {@code demographicNo} itself. The same holds for {@link RxChoosePatientController} and
+ * {@link RxSearchDrugController}, whose String property turned the repeat into "1001, 1001".</p>
  *
  * @since 2026-09-24
  */
@@ -82,8 +82,8 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
         // Collaborators that the controllers resolve; none is used by these requests.
         replaceSpringUtilsBean(RxManager.class, mock(RxManager.class));
         replaceSpringUtilsBean(RxSubmissionReceiptService.class, mock(RxSubmissionReceiptService.class));
-        pages = new PageServletFixture(applicationContext, RxWriteScript2Action.class, RxChoosePatient2Action.class,
-                RxSearchDrug2Action.class);
+        pages = new PageServletFixture(applicationContext, RxWriteScriptController.class, RxChoosePatientController.class,
+                RxSearchDrugController.class);
     }
 
     @AfterEach

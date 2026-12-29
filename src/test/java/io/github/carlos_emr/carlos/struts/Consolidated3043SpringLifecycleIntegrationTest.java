@@ -25,36 +25,36 @@ package io.github.carlos_emr.carlos.struts;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
-import io.github.carlos_emr.carlos.admin.web.ManageFlowsheets2Action;
-import io.github.carlos_emr.carlos.admin.web.UnLock2Action;
+import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController;
+import io.github.carlos_emr.carlos.admin.web.UnLockController;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentCutRecord2Action;
-import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentDeleteRecord2Action;
-import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentUpdateRecord2Action;
+import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentCutRecordController;
+import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentDeleteRecordController;
+import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentUpdateRecordController;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl;
-import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2Action;
+import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatusController;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormService2Action;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ManageCss2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormServiceController;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ManageCssController;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
-import io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManage2Action;
-import io.github.carlos_emr.carlos.documentManager.actions.DocumentPreview2Action;
+import io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController;
+import io.github.carlos_emr.carlos.documentManager.actions.DocumentPreviewController;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContacts2Action;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDx2Action;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMsg2Action;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPregnancy2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContactsController;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDxController;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMsgController;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPregnancyController;
 import io.github.carlos_emr.carlos.event.EventService;
 import io.github.carlos_emr.carlos.form.BCAR2020FormSaveService;
-import io.github.carlos_emr.carlos.form.FrmBCAR20202Action;
+import io.github.carlos_emr.carlos.form.FrmBCAR2020Controller;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.FormsManager;
@@ -65,18 +65,18 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
-import io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessages2Action;
-import io.github.carlos_emr.carlos.prescript.gate.ViewAddRxComment2Action;
-import io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2Action;
-import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceipt2Action;
-import io.github.carlos_emr.carlos.schedule.web.ScheduleDateSave2Action;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController;
+import io.github.carlos_emr.carlos.prescript.gate.ViewAddRxCommentController;
+import io.github.carlos_emr.carlos.prevention.pageUtil.AddPreventionController;
+import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceiptController;
+import io.github.carlos_emr.carlos.schedule.web.ScheduleDateSaveController;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
-import io.github.carlos_emr.carlos.security.MfaActions2Action;
+import io.github.carlos_emr.carlos.security.MfaController;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.tickler.TicklerData;
-import io.github.carlos_emr.carlos.tickler.pageUtil.AddTickler2Action;
-import io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerMain2Action;
-import io.github.carlos_emr.carlos.tickler.pageUtil.EditTickler2Action;
+import io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController;
+import io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerMainController;
+import io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.aopalliance.intercept.MethodInterceptor;
@@ -127,7 +127,7 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
         assertThat(contextBean).isInstanceOf(AppointmentStatusMgrImpl.class);
         assertThat(springUtilsBean).isSameAs(contextBean);
 
-        AppointmentStatus2Action action = new AppointmentStatus2Action();
+        AppointmentStatusController action = new AppointmentStatusController();
         assertThat(action.getApptStatusMgr()).isSameAs(contextBean);
     }
 
@@ -143,12 +143,12 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
             var originalBeanFactory = SpringUtils.getBeanFactory();
             ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", brokenContext.getBeanFactory());
             try {
-                assertThatThrownBy(AppointmentStatus2Action::new)
+                assertThatThrownBy(AppointmentStatusController::new)
                         .isInstanceOf(BeanCreationException.class)
                         .hasRootCauseMessage("Appointment status service initialization failed");
                 try (GenericWebApplicationContext pages = PageServletFixture.createContext(
-                        new MockServletContext(), brokenContext, List.of(AppointmentStatus2Action.class))) {
-                    assertThatThrownBy(() -> pages.getBean(AppointmentStatus2Action.class))
+                        new MockServletContext(), brokenContext, List.of(AppointmentStatusController.class))) {
+                    assertThatThrownBy(() -> pages.getBean(AppointmentStatusController.class))
                             .hasRootCauseMessage("Appointment status service initialization failed");
                 }
             } finally {
@@ -173,7 +173,7 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
         LoggedInInfo firstUser = mock(LoggedInInfo.class);
         LoggedInInfo secondUser = mock(LoggedInInfo.class);
 
-        try (PageServletFixture pages = new PageServletFixture(applicationContext, AddTickler2Action.class)) {
+        try (PageServletFixture pages = new PageServletFixture(applicationContext, AddTicklerController.class)) {
             for (LoggedInInfo user : List.of(firstUser, secondUser)) {
                 MockHttpServletRequest request = pages.request("POST", "/tickler/AddTickler");
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
@@ -214,32 +214,32 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
         assertThat(SpringUtils.getBean(SecurityInfoManager.class)).isNotNull();
         assertThat(SpringUtils.getBean(TicklerManager.class)).isNotNull();
 
-        assertThat(new AddTickler2Action()).isNotNull();
-        assertThat(new DbTicklerMain2Action()).isNotNull();
-        assertThat(new EditTickler2Action()).isNotNull();
+        assertThat(new AddTicklerController()).isNotNull();
+        assertThat(new DbTicklerMainController()).isNotNull();
+        assertThat(new EditTicklerController()).isNotNull();
         assertThat(new TicklerData()).isNotNull();
-        assertThat(new UnLock2Action()).isNotNull();
-        assertThat(new ManageFlowsheets2Action()).isNotNull();
-        assertThat(new AppointmentCutRecord2Action()).isNotNull();
-        assertThat(new AppointmentDeleteRecord2Action()).isNotNull();
-        assertThat(new AppointmentUpdateRecord2Action()).isNotNull();
-        assertThat(new ScheduleDateSave2Action()).isNotNull();
-        assertThat(new PrintAppointmentReceipt2Action()).isNotNull();
-        assertThat(new ManageBillingFormService2Action()).isNotNull();
-        assertThat(new ManageCss2Action()).isNotNull();
-        assertThat(new CaseManagementView2Action()).isNotNull();
-        assertThat(new CaseManagementEntry2Action()).isNotNull();
-        assertThat(new DmsInboxManage2Action()).isNotNull();
-        assertThat(new DocumentPreview2Action()).isNotNull();
-        assertThat(new EctDisplayContacts2Action()).isNotNull();
-        assertThat(new EctDisplayDx2Action()).isNotNull();
-        assertThat(new EctDisplayMsg2Action()).isNotNull();
-        assertThat(new EctDisplayPregnancy2Action()).isNotNull();
-        assertThat(new FrmBCAR20202Action()).isNotNull();
+        assertThat(new UnLockController()).isNotNull();
+        assertThat(new ManageFlowsheetsController()).isNotNull();
+        assertThat(new AppointmentCutRecordController()).isNotNull();
+        assertThat(new AppointmentDeleteRecordController()).isNotNull();
+        assertThat(new AppointmentUpdateRecordController()).isNotNull();
+        assertThat(new ScheduleDateSaveController()).isNotNull();
+        assertThat(new PrintAppointmentReceiptController()).isNotNull();
+        assertThat(new ManageBillingFormServiceController()).isNotNull();
+        assertThat(new ManageCssController()).isNotNull();
+        assertThat(new CaseManagementViewController()).isNotNull();
+        assertThat(new CaseManagementEntryController()).isNotNull();
+        assertThat(new DmsInboxManageController()).isNotNull();
+        assertThat(new DocumentPreviewController()).isNotNull();
+        assertThat(new EctDisplayContactsController()).isNotNull();
+        assertThat(new EctDisplayDxController()).isNotNull();
+        assertThat(new EctDisplayMsgController()).isNotNull();
+        assertThat(new EctDisplayPregnancyController()).isNotNull();
+        assertThat(new FrmBCAR2020Controller()).isNotNull();
         assertThat(new Login2Action()).isNotNull();
-        assertThat(new MfaActions2Action()).isNotNull();
-        assertThat(new MsgDisplayMessages2Action()).isNotNull();
-        assertThat(new ViewAddRxComment2Action()).isNotNull();
-        assertThat(new AddPrevention2Action()).isNotNull();
+        assertThat(new MfaController()).isNotNull();
+        assertThat(new MsgDisplayMessagesController()).isNotNull();
+        assertThat(new ViewAddRxCommentController()).isNotNull();
+        assertThat(new AddPreventionController()).isNotNull();
     }
 }

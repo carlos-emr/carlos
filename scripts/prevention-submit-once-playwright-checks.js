@@ -8,7 +8,7 @@
  * an immunization > the add form (AddPreventionData.jsp) > Save.
  *
  * Each rendering of the form carries its own one-time submission token (carlosPreventionSubmission),
- * and AddPrevention2Action answers a repeat of the same rendering from the first save's outcome.
+ * and AddPreventionController answers a repeat of the same rendering from the first save's outcome.
  * Asserted:
  *   1. The form renders a token. A double click on Save stores exactly one prevention, and the popup
  *      ends on the close page as a single click does.

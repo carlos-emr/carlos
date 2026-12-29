@@ -1184,7 +1184,7 @@ const TEARDOWN_LOGOUT_TIMEOUT_MS = 10000;
  * window", is answered Cancel by the harness, and gets a blank page. Logging out invalidates the
  * session, and OscarSessionListener then drops every lock it held, whatever state the pages are in.
  *
- * HOW. The way a user logs out: GET /logoutPage, whose page POSTs its own form to /logout (Logout2Action
+ * HOW. The way a user logs out: GET /logoutPage, whose page POSTs its own form to /logout (LogoutController
  * refuses a GET). A context that never signed in has no session cookie and is left alone. Any failure
  * is logged as a warning and swallowed: a teardown must never turn a passing check red.
  *

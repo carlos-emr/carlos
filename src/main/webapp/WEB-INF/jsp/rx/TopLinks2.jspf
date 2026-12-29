@@ -78,7 +78,7 @@ function getDrugRefStatus(autoRefresh = false) {
 			if (check === 1 && response.headers.get('X-DrugRef-Verify-Cache') === 'HIT') {
 				setTimeout(recheckDrugRefWhenVisible, 60000);
 			}
-			// !json.lastUpdate, not === 'updating'. RxUpdateDrugref2Action.verify()
+			// !json.lastUpdate, not === 'updating'. RxUpdateDrugrefController.verify()
 			// answers HTTP 200 with lastUpdate null when the DrugRef lookup itself
 			// failed, so the old test never matched a real outage: it fell through
 			// to the else branch and rendered new Date(null), i.e. a 1969 date,

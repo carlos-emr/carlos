@@ -320,7 +320,7 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
                     .thenReturn(displayPreferences);
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new EctIncomingEncounter2Action().execute();
+            return new EctIncomingEncounterController().execute();
         }
     }
 

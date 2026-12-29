@@ -176,8 +176,8 @@ class EFormRenderMessageUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"eform/actions/AddEForm2Action.java", "fax/action/Fax2Action.java",
-            "eform/util/EFormSavedRenderResponse.java", "documentManager/actions/DocumentPreview2Action.java"})
+    @ValueSource(strings = {"eform/actions/AddEFormController.java", "fax/action/FaxController.java",
+            "eform/util/EFormSavedRenderResponse.java", "documentManager/actions/DocumentPreviewController.java"})
     @DisplayName("should keep no English render-failure text in the actions that show it")
     void shouldTakeTheTextFromTheBundle_inEveryCallSite(String source) throws IOException {
         String java = Files.readString(JAVA.resolve(source), StandardCharsets.UTF_8);
@@ -197,20 +197,20 @@ class EFormRenderMessageUnitTest {
     /** Each action's own render-failure messages, as it takes them from {@link EFormRenderMessage}. */
     static Stream<Arguments> callSiteMessages() {
         return Stream.of(
-                Arguments.of("eform/actions/AddEForm2Action.java", List.of(
+                Arguments.of("eform/actions/AddEFormController.java", List.of(
                         "EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS.text(request)",
                         "EFormRenderMessage.NOT_DOWNLOADED.text(request)",
                         "EFormRenderMessage.EDOC_FAILURE.text(request)",
                         "EFormRenderMessage.DOWNLOAD_FAILURE.text(request)",
                         "EFormRenderMessage.PREVIEW_NOT_GENERATED.text(request)")),
-                Arguments.of("fax/action/Fax2Action.java", List.of(
+                Arguments.of("fax/action/FaxController.java", List.of(
                         "EFormRenderMessage.NOT_FAXED.text(request)",
                         "EFormRenderMessage.FAX_NOT_PREPARED.text(request)",
                         "EFormRenderMessage.FAX_DOCUMENT_NOT_PREPARED.text(request)")),
                 Arguments.of("eform/util/EFormSavedRenderResponse.java", List.of(
                         "(edoc ? EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS : EFormRenderMessage.NOT_DOWNLOADED).text(request)",
                         "request.setAttribute(\"missingContentMessage\", message);")),
-                Arguments.of("documentManager/actions/DocumentPreview2Action.java", List.of(
+                Arguments.of("documentManager/actions/DocumentPreviewController.java", List.of(
                         "EFORM_RENDER_FAILED(\"eform_render_failed\", EFormRenderMessage.PREVIEW_RENDER_FAILED)",
                         "EFORM_RENDER_BUSY(\"eform_render_busy\", EFormRenderMessage.PREVIEW_RENDER_BUSY)",
                         "EFORM_APPROVAL_INVALID(\"eform_approval_invalid\", EFormRenderMessage.PREVIEW_APPROVAL_INVALID)",
@@ -221,7 +221,7 @@ class EFormRenderMessageUnitTest {
     /**
      * The check above only finds English left behind; this one fails when an action stops using one
      * of its render-failure messages (dropped, or replaced by a blank string). The behaviour on each
-     * failure path is covered by the actions' own tests, such as {@code Fax2ActionIncompleteRenderUnitTest}
+     * failure path is covered by the actions' own tests, such as {@code FaxControllerIncompleteRenderUnitTest}
      * and {@code EFormSavedRenderResponseUnitTest}.
      */
     @ParameterizedTest(name = "{0}")
@@ -234,8 +234,8 @@ class EFormRenderMessageUnitTest {
 
     @Test
     @DisplayName("should give the document fax path's preparation failure from the bundle")
-    void shouldTranslateTheDocumentFaxFailure_inFax2Action() throws IOException {
-        String java = Files.readString(JAVA.resolve("fax/action/Fax2Action.java"), StandardCharsets.UTF_8);
+    void shouldTranslateTheDocumentFaxFailure_inFaxController() throws IOException {
+        String java = Files.readString(JAVA.resolve("fax/action/FaxController.java"), StandardCharsets.UTF_8);
         assertThat(java).contains("EFormRenderMessage.FAX_DOCUMENT_NOT_PREPARED.text(request)");
     }
 

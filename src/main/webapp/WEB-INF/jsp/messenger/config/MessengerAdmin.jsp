@@ -56,7 +56,7 @@
   
   Dependencies:
   - jQuery and jQuery UI libraries
-  - MessengerAdmin2Action for backend processing
+  - MsgMessengerAdminController for backend processing
   - MsgMessengerGroupData for data access
   
   @since 2003

@@ -10,7 +10,7 @@
  * one marker-named queue through the page and asserts both rows, posts a blank name and asserts
  * 400 with no new rows, then replays the request as GET/HEAD with a second marker name (a name no
  * row can carry) and asserts 405 and no row in the LAST step. The read-only-user denial is covered
- * by DmsInboxManage2ActionUnitTest; it needs a second, restricted login this harness does not seed.
+ * by DmsInboxManageControllerUnitTest; it needs a second, restricted login this harness does not seed.
  *
  * Fixtures: queue / secObjectName rows whose name or description carries the run marker;
  * cleanup deletes only those and asserts they are gone.

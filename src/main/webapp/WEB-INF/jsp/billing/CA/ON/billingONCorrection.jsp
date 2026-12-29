@@ -394,7 +394,7 @@
         </table>
         </c:if>
 
-        <%-- Form posts to UpdateBillingOnCorrection2Action (POST-only).
+        <%-- Form posts to UpdateBillingOnCorrectionController (POST-only).
              The legacy URL was /BillingONCorrection with a hidden
              method=updateInvoice param; the new sibling action makes the
              update workflow its own URL endpoint, removing the

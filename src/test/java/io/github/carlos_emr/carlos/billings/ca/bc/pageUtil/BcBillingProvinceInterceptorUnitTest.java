@@ -5,7 +5,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.billings.ca.pageUtil.Billing2Action;
+import io.github.carlos_emr.carlos.billings.ca.pageUtil.BillingController;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -68,10 +68,10 @@ class BcBillingProvinceInterceptorUnitTest {
 
     @Test
     void shouldRetainTheGenericProvinceRouter_onOntario() throws Exception {
-        Billing2Action router = mock(Billing2Action.class);
+        BillingController router = mock(BillingController.class);
         when(router.execute()).thenReturn("ON");
 
-        MockHttpServletResponse response = send("ON", Billing2Action.class, router, "/billing");
+        MockHttpServletResponse response = send("ON", BillingController.class, router, "/billing");
 
         assertThat("forward:" + response.getForwardedUrl()).isEqualTo(PageRoutes.of("/billing").outcomes().get("ON"));
     }

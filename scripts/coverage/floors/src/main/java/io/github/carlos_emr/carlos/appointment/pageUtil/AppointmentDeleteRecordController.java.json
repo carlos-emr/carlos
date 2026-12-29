@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentDeleteRecordController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 73.6842105263158,
+    "instructions": 80.59701492537313,
+    "branches": 100.0,
+    "sourceBlob": "d3a33b7e6e3cbee12b76cf24dfb573a4e9d30146"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

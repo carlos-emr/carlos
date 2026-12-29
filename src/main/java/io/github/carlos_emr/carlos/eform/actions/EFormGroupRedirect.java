@@ -23,7 +23,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * group).
  *
  * <p>Each of them used to FORWARD its POST to {@code /eform/efmmanageformgroups}, whose gate
- * ({@code ViewEFormPage2Action}) refuses POST there, so every successful change ended on
+ * ({@code ViewEFormPageController}) refuses POST there, so every successful change ended on
  * "CARLOS Error: 405" (issue #4130, the same defect {@link EFormListRedirect} fixed for the
  * delete and restore actions). A redirect starts a new GET, and the group the operator was
  * working on travels as {@code group_view}, URL-encoded so request data cannot change the path
@@ -31,7 +31,7 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * <p>Schedule mode ({@code scheduleNav=1}) is the Administration shell opened with the schedule's
  * top navigation bar. The standalone groups page cannot render that header, so a native (full
- * page) submission made there returns through the shell instead, as {@code DelImage2Action} does.
+ * page) submission made there returns through the shell instead, as {@code DelImageController} does.
  * An AJAX submission (the shell's {@code registerFormSubmit}) has its response inserted into the
  * shell's panel, so it keeps the groups page and only carries the flag on.
  *

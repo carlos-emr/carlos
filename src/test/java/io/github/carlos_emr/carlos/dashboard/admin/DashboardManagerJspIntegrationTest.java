@@ -147,7 +147,7 @@ class DashboardManagerJspIntegrationTest {
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             var writes = org.springframework.transaction.support.TransactionOperations.withoutTransaction();
-            assertThat(new DashboardManager2Action(manager, security, writes).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new DashboardManagerController(manager, security, writes).execute()).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
     }

@@ -41,12 +41,12 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnDisplay2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnDisplayController;
 
 /**
  * Assembles {@link BillingOnDisplayViewModel} for {@code billingONDisplay.jsp}
  * (the "Billing Correction" form). Extracted from the previously bare
- * {@link ViewBillingOnDisplay2Action} so the action stays a thin gate
+ * {@link ViewBillingOnDisplayController} so the action stays a thin gate
  * (security check + assembler invocation) and the parameter-resolution +
  * DB-fan-out logic is testable in isolation. Mirrors the
  * {@link BillingOnStatusViewModelAssembler} shape.

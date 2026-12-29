@@ -272,7 +272,7 @@
 
   /**
    * What a widget's data is read for: its type and settings, as text that does not depend on key
-   * order. A block answer names the ones it was read for (ChartSpaceBlockAction); the title is
+   * order. A block answer names the ones it was read for (ChartSpaceBlockController); the title is
    * not part of it, since it changes only the box's heading.
    */
   function readKey(widget) {

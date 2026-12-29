@@ -74,7 +74,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     private MockedStatic<CurrentRequest> servletContext;
     private MockedStatic<CarlosProperties> properties;
     private MockHttpServletRequest request;
-    private BcPrivateBillingStatement2Action action;
+    private BcPrivateBillingStatementController action;
     private final BcPayeeAndClinicDisplayResolver payees = mock(BcPayeeAndClinicDisplayResolver.class);
 
     @BeforeEach
@@ -107,7 +107,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         when(demographics.getDemographic(loggedInInfo, PATIENT)).thenReturn(fakePatient());
 
         ClinicData clinicData = mock(ClinicData.class);
-        action = new BcPrivateBillingStatement2Action(
+        action = new BcPrivateBillingStatementController(
                 security,
                 repository,
                 mock(ProviderDao.class),
@@ -184,7 +184,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
         assertThat(repository.findUnpaidSummaries("%")).extracting(BcPrivateBillingSummary::demographicNo)
                 .contains(PATIENT, OTHER_PATIENT);
 
-        assertThat(action.execute()).isEqualTo(BcPrivateBillingStatement2Action.RESULT_LIST);
+        assertThat(action.execute()).isEqualTo(BcPrivateBillingStatementController.RESULT_LIST);
 
         @SuppressWarnings("unchecked")
         List<BcPrivateBillingSummary> listed = (List<BcPrivateBillingSummary>) request.getAttribute("bills");
@@ -398,7 +398,7 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
     private List<BcPrivateBillingPreview> previews(int patient, String recipientId) throws Exception {
         request.setParameter("billIds",
                 "[{\"demographicNumber\":" + patient + ",\"recipientId\":\"" + recipientId + "\"}]");
-        assertThat(action.preview()).isEqualTo(BcPrivateBillingStatement2Action.RESULT_PREVIEW);
+        assertThat(action.preview()).isEqualTo(BcPrivateBillingStatementController.RESULT_PREVIEW);
         @SuppressWarnings("unchecked")
         List<BcPrivateBillingPreview> statements = (List<BcPrivateBillingPreview>) request.getAttribute("patientBills");
         return statements;

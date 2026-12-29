@@ -23,7 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Renders the fax cover page, the {@code preview} result of {@code fax/faxAction}'s prepareFax,
- * with the request attributes Fax2Action sets for an eForm fax.
+ * with the request attributes FaxController sets for an eForm fax.
  *
  * <p>CoverPage.jsp has no {@code pageEncoding} and web.xml sets none, so Jasper reads it as
  * ISO-8859-1. The "Loading preview" status used to end in a literal U+2026 (an ellipsis), which
@@ -197,7 +197,7 @@ class FaxCoverPageJspIntegrationTest {
         assertThat(page.select("#signatureNotAppliedWarning ~ form#coverPageForm #btnSend")).hasSize(1);
     }
 
-    /** What Fax2Action.prepareFax leaves for its {@code preview} result once the PDF is staged. */
+    /** What FaxController.prepareFax leaves for its {@code preview} result once the PDF is staged. */
     private static void prepareFax(HttpServletRequest request, String transactionType) {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");

@@ -50,8 +50,8 @@ import io.github.carlos_emr.carlos.utility.DateRange;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Shared mutation service for the three OHIP-extract action entry points:
- * {@code ViewGenReport2Action} (SOLO_REPORT), {@code ViewGenGroupReport2Action}
- * (GROUP_REPORT), and {@code ViewGenSimulation2Action} (SIMULATION).
+ * {@code ViewGenReportController} (SOLO_REPORT), {@code ViewGenGroupReportController}
+ * (GROUP_REPORT), and {@code ViewGenSimulationController} (SIMULATION).
  *
  * <p>Iterates billable providers, runs {@link OhipClaimExtractService} per
  * provider to generate the OHIP claim file / HTML preview, and (in report

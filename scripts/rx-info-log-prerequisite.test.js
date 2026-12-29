@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { requiredRxServerLog, verifyActiveRxServerLog } = require('./lib/rx-server-log-prerequisite');
 
-const warning = '2026-10-19 04:50:00,001 WARN pageUtil.RxWriteScript2Action (RxWriteScript2Action.java:651) - listPreviousInstructions: invalid randomId\n';
+const warning = '2026-10-19 04:50:00,001 WARN pageUtil.RxWriteScriptController (RxWriteScriptController.java:651) - listPreviousInstructions: invalid randomId\n';
 
 function fixture(t, contents = '') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rx-log-prerequisite-'));
@@ -75,7 +75,7 @@ test('fresh output from another logger cannot satisfy the application control', 
   const file = fixture(t);
   const reader = requiredRxServerLog({ LAB_UPLOAD_SERVER_LOG: file });
   await assert.rejects(verifyActiveRxServerLog(reader,
-    probeSession(() => fs.appendFileSync(file, warning.replace('pageUtil.RxWriteScript2Action', 'other.Application'))),
+    probeSession(() => fs.appendFileSync(file, warning.replace('pageUtil.RxWriteScriptController', 'other.Application'))),
     rx, { timeout: 0 }), error => error instanceof SkipCheck);
 });
 

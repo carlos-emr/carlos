@@ -20,7 +20,7 @@ import org.apache.commons.codec.digest.DigestUtils;
  * Lets one rendering of the Add a Provider Record form add one provider. With automatic provider
  * numbers nothing else stops a second click: it is given a number of its own.
  *
- * <p>The page that answers the post also writes the provider. {@link ProviderAddARecord2Action}
+ * <p>The page that answers the post also writes the provider. {@link ProviderAddARecordController}
  * therefore runs that page itself for a claimed submission ({@link #render}) and closes the claim
  * once it has run. The page reports when its transaction is about to commit
  * ({@link #storageStarted}) and when every write is done ({@link #saved}); both do nothing for a

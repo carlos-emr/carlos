@@ -105,7 +105,7 @@ class ProviderAddARecordJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(FORM, "/WEB-INF/jsp/admin/provideraddarecord.jsp", "/WEB-INF/jsp/common/phoneFormError.jsp",
                         "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-                .controller(ProviderAddARecord2Action.class, ProviderAddARecord2Action::new)
+                .controller(ProviderAddARecordController.class, ProviderAddARecordController::new)
                 .grantRole("admin", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))

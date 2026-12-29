@@ -144,7 +144,7 @@ class ImmunizationSetListJspIntegrationTest {
         PageRequests.clear();
         PageRequests.request(request);
         PageRequests.response(response);
-        EctImmInitConfigDeleteImmuSet2Action action = new EctImmInitConfigDeleteImmuSet2Action();
+        EctImmInitConfigDeleteImmuSetController action = new EctImmInitConfigDeleteImmuSetController();
         request.setParameter("chkSetId", "41");
         request.setParameter(name, value);
         assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();

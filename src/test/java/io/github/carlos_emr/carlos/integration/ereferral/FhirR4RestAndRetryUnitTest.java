@@ -812,7 +812,7 @@ class FhirR4RestAndRetryUnitTest {
         prov.setProviderNo("999998");
         staff.setLoggedInProvider(prov);
 
-        // M2: ViewEReferralWorkqueue2Action filters out Patient 2002
+        // M2: ViewEReferralWorkqueueController filters out Patient 2002
         try {
             MockHttpServletRequest wqReq = new MockHttpServletRequest("GET", "/carlos/ereferral/viewWorkqueue");
             wqReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
@@ -821,7 +821,7 @@ class FhirR4RestAndRetryUnitTest {
             PageRequests.request(wqReq);
             PageRequests.response(wqResp);
 
-            var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action(
+            var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController(
                     sec, onAvail, reqDao, mock(EReferralCommunicationDao.class),
                     mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
             assertThat(wqAction.execute()).isEqualTo("success");
@@ -840,7 +840,7 @@ class FhirR4RestAndRetryUnitTest {
             wqAction.execute();
             assertThat(wqResp.getStatus()).isEqualTo(400);
 
-            // M4: SendEReferralMessage2Action stages outbound EReferralMessageLog when directMessagingEnabled
+            // M4: SendEReferralMessageController stages outbound EReferralMessageLog when directMessagingEnabled
             EReferralConfig cfg = new EReferralConfig();
             cfg.setId(1);
             cfg.setEnabled(true);
@@ -857,7 +857,7 @@ class FhirR4RestAndRetryUnitTest {
             PageRequests.request(sendReq);
             PageRequests.response(sendResp);
 
-            var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action(
+            var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController(
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
             sendAction.setServiceRequestId("fake-sr-1001");
             sendAction.setMessageText("FAKE clinician clarification");
@@ -880,14 +880,14 @@ class FhirR4RestAndRetryUnitTest {
             verify(commDao).persist(any());
             verify(msgLogDao).persist(any(EReferralMessageLog.class));
 
-            // M6: SaveEReferralSettings2Action rejects invalid pccgEndpointUrl and allowedPartnerOrigins with 400
+            // M6: SaveEReferralSettingsController rejects invalid pccgEndpointUrl and allowedPartnerOrigins with 400
             MockHttpServletRequest saveReq = new MockHttpServletRequest("POST", "/carlos/admin/ereferral/saveSettings");
             saveReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse saveResp1 = new MockHttpServletResponse();
             PageRequests.request(saveReq);
             PageRequests.response(saveResp1);
 
-            var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action(sec, onAvail, cfgDao, msgLogDao,
+            var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController(sec, onAvail, cfgDao, msgLogDao,
                     mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class),
                     new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator(), null, fixedClock);
             saveAction.setPccgEndpointUrl("http://insecure.example.test/pccg");
@@ -1276,7 +1276,7 @@ class FhirR4RestAndRetryUnitTest {
                 MockHttpServletResponse sendResp = new MockHttpServletResponse();
                 PageRequests.request(sendReq);
                 PageRequests.response(sendResp);
-                var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action(
+                var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController(
                         sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
                 sendAction.setServiceRequestId("fake-sr-multi-comm");
                 sendAction.setMessageText(bodyText);

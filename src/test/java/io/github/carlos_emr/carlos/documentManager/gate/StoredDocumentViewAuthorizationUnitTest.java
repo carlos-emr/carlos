@@ -14,7 +14,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.mds.gate.ViewSplit2Action;
+import io.github.carlos_emr.carlos.mds.gate.ViewSplitController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.AfterEach;
@@ -63,7 +63,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     }
     @AfterEach void cleanup() { servlet.close(); }
     String open(String view) throws Exception {
-        return "split".equals(view) ? new ViewSplit2Action().execute() : new ViewStoredDocumentRead2Action().execute();
+        return "split".equals(view) ? new ViewSplitController().execute() : new ViewStoredDocumentReadController().execute();
     }
     QueueDocumentLink queue(int number, String status) {
         QueueDocumentLink link = new QueueDocumentLink(); link.setQueueId(number); link.setStatus(status); return link;
@@ -118,7 +118,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
 
     @Test void actualShowDocumentRouteUsesThePatientAndQueueAwareGate() {
         assertThat(PageRoutes.of("/documentManager/ViewShowDocument").controllerType())
-                .isEqualTo(ViewStoredDocumentRead2Action.class);
+                .isEqualTo(ViewStoredDocumentReadController.class);
     }
 
     @ParameterizedTest @ValueSource(strings = {"show", "split"})

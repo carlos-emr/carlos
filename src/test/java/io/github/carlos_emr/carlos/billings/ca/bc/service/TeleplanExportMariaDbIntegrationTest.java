@@ -7,9 +7,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
-import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionActionWCB2Action;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2Action;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBillingController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -150,7 +150,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var generated = new MockHttpServletResponse();
         PageRequests.open(generate, generated);
         try {
-            var action = new GenerateTeleplanFile2Action();
+            var action = new GenerateTeleplanFileController();
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
             assertThat(action.execute()).isEqualTo("success");
             assertThat(generated.getStatus()).isEqualTo(200);
@@ -161,7 +161,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             assertThat(batch).containsEntry("teleplan_msp_practitioners", "91234");
             assertThat(batch).containsEntry("teleplan_html_practitioners", "91234");
 
-            var downloads = new DownloadBilling2Action(security, SpringUtils.getBean(BillActivityDao.class),
+            var downloads = new DownloadBillingController(security, SpringUtils.getBean(BillActivityDao.class),
                     SpringUtils.getBean(ProviderDataDao.class));
             for (String type : java.util.List.of("msp", "html")) {
                 var request = new MockHttpServletRequest("GET", "/billing/CA/BC/DownloadBilling");
@@ -429,7 +429,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(saved.response().getStatus()).isEqualTo(200);
         assertThat(saved.result()).isEqualTo("saveAndClose");
         wcbId = ((Number) saved.request().getAttribute("WCBFormId")).intValue();
-        // BillingSaveBilling2Action stores the link on the claim, never on the clinical form.
+        // BillingSaveBillingController stores the link on the claim, never on the clinical form.
         jdbc.update("UPDATE billingmaster SET billing_code='19950',billingstatus='W',wcb_id=? WHERE billingmaster_no=?",wcbId,MASTER);
         assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
         assertThat(jdbc.queryForObject("SELECT bill_amount FROM wcb WHERE id=?",String.class,wcbId)).isNull();
@@ -445,7 +445,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         PageRequests.open(request, response);
         try {
-            var action=new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action();
+            var action=new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController();
             var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
             when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
                     org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
@@ -582,7 +582,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         when(patients.getDemographic(login, "985560")).thenReturn(worker);
         PageRequests.open(request, response);
         try {
-            var action = new TeleplanCorrectionActionWCB2Action();
+            var action = new TeleplanCorrectionWcbController();
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
             ReflectionTestUtils.setField(action, "demographicManager", patients);
             action.setStatus("W");

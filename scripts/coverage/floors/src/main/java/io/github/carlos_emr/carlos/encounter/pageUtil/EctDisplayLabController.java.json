@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 95.23809523809524,
+    "instructions": 92.73743016759776,
+    "branches": 80.76923076923077,
+    "sourceBlob": "5254b3ed293f30904758a636de82bf90c46ffcfc"
+  },
+  "evidenceSha256": "8cfbb15480edee2b65bb844c6db759134f962398889b6914ade3fc94f33af01f"
+}

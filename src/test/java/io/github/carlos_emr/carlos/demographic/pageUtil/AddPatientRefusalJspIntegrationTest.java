@@ -266,7 +266,7 @@ class AddPatientRefusalJspIntegrationTest {
         }).assertOk().document();
     }
 
-    /** The session a doctor's login leaves, and what DemographicAdd2Action sets for the page. */
+    /** The session a doctor's login leaves, and what DemographicAddController sets for the page. */
     private static void prepare(HttpServletRequest request) {
         var session = request.getSession();
         session.setAttribute("userrole", "doctor");

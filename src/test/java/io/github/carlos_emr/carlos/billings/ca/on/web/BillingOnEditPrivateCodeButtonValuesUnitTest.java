@@ -64,7 +64,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Manage Private Billing Code (issue #5140): {@link ViewBillingOnEditPrivateCode2Action} saves or deletes
+ * Manage Private Billing Code (issue #5140): {@link ViewBillingOnEditPrivateCodeController} saves or deletes
  * only when the posted {@code submit} value is "Save" or "Delete", so the page's buttons must post those
  * values in every language and translate only their labels. With a translated Save value, French, Spanish,
  * Polish and Portuguese users could not add or change a private code. The browser check
@@ -126,7 +126,7 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     private String post(String submit) throws Exception {
         mockRequest = new MockHttpServletRequest("POST", "/billing/CA/ON/ViewBillingONEditPrivateCode");
         mockRequest.addParameter("submit", submit);
-        return new ViewBillingOnEditPrivateCode2Action(mockSecurityInfoManager, mockAssembler, mockPersister).execute();
+        return new ViewBillingOnEditPrivateCodeController(mockSecurityInfoManager, mockAssembler, mockPersister).execute();
     }
 
     @Test

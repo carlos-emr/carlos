@@ -57,7 +57,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
-import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeatController;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -127,7 +127,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @see SecurityTokenManager for token-based authentication
  * @see io.github.carlos_emr.carlos.login.Login2Action for standard login authentication
- * @see io.github.carlos_emr.carlos.login.Logout2Action for logout and session cleanup
+ * @see io.github.carlos_emr.carlos.login.LogoutController for logout and session cleanup
  * @since 2026-02-10
  */
 public class LoginFilter implements Filter {
@@ -347,7 +347,7 @@ public class LoginFilter implements Filter {
     private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll", SCHEDULE_PAGE};
 
     /** The poll of every open window, told by its answer and not by a redirect that the sign-in is over. */
-    private static final String[] HEARTBEAT = {SessionHeartbeat2Action.PATH};
+    private static final String[] HEARTBEAT = {SessionHeartbeatController.PATH};
 
     /**
      * URLs exempt from inactivity timeout redirect.
@@ -570,7 +570,7 @@ public class LoginFilter implements Filter {
                             && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)
                             && !isSignInFrameAsset(requestURI, contextPath)) {
                         if (matchesExemption(requestURI, contextPath, HEARTBEAT)) {
-                            SessionHeartbeat2Action.answerIdle(httpResponse);
+                            SessionHeartbeatController.answerIdle(httpResponse);
                             return;
                         }
                         httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));

@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidat
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel;
-import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action;
+import io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfigController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -891,9 +891,9 @@ class HrmSkippedReportRetryIntegrationTest {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            new ViewHrmConfig2Action(security, new HrmFeatureAvailability(() -> "ON"), null, runDao, alertDao).execute();
+            new ViewHrmConfigController(security, new HrmFeatureAvailability(() -> "ON"), null, runDao, alertDao).execute();
         }
-        return (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfig2Action.VIEW_MODEL_ATTR);
+        return (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfigController.VIEW_MODEL_ATTR);
     }
 
     /** Polls every half hour while the server cannot be reached. */

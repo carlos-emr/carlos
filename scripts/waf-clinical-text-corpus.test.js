@@ -512,7 +512,7 @@ test('shouldUseTheRxCommentNamespaceOnlyInRxMainSources', () => {
     assert.match(file, /^(?:java\/io\/github\/carlos_emr\/carlos\/prescript\/|webapp\/WEB-INF\/jsp\/rx\/|webapp\/WEB-INF\/jsp\/carlosrx\/prescribe\.jsp$)/,
       `${file}: the global exclusion's Rx namespace must not acquire an unrelated consumer`);
   }
-  assert.ok(consumers.includes('java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java'));
+  assert.ok(consumers.includes('java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java'));
   assert.ok(consumers.includes('webapp/WEB-INF/jsp/rx/prescribe.jsp'));
   assert.ok(consumers.includes('webapp/WEB-INF/jsp/carlosrx/prescribe.jsp'));
 });

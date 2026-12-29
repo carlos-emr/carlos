@@ -62,7 +62,7 @@ class EformDataUriCarrierWafExclusionRegressionTest {
     private static final Path TOOLBAR_JS = resolveProjectPath(
             Path.of("src", "main", "webapp", "eform", "eformFloatingToolbar", "eform_floating_toolbar.js"));
     private static final Path ACTION = resolveProjectPath(Path.of("src", "main", "java", "io", "github",
-            "carlos_emr", "carlos", "eform", "actions", "AddEForm2Action.java"));
+            "carlos_emr", "carlos", "eform", "actions", "AddEFormController.java"));
 
     /** Every ctl action in a rule, whatever its kind (ruleEngine, ruleRemoveById, ...). */
     private static final Pattern CTL_ACTION = Pattern.compile("ctl:([^,\"\\\\\\s]+)");

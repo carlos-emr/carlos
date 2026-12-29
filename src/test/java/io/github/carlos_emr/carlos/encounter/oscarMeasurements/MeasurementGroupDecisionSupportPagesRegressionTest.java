@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementGroupDecisionSupport2Action;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementGroupDecisionSupportController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -80,7 +80,7 @@ class MeasurementGroupDecisionSupportPagesRegressionTest {
     void shouldMapTheAction_toTheCompletePage() {
         PageRoutes.Route route = PageRoutes.of("/" + ROUTE);
 
-        assertThat(route.controllerType()).isEqualTo(EctMeasurementGroupDecisionSupport2Action.class);
+        assertThat(route.controllerType()).isEqualTo(EctMeasurementGroupDecisionSupportController.class);
         assertThat(route.page("success"))
                 .isEqualTo("/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDScomplete.jsp");
     }

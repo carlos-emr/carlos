@@ -63,7 +63,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
-    // The same shape ClientImage2Action accepts: one positive patient number, no leading zero.
+    // The same shape ClientImageController accepts: one positive patient number, no leading zero.
     String[] photoPatientValues = request.getParameterValues("demographicNo");
     String photoDemographicNo = null;
     if (photoPatientValues != null && photoPatientValues.length == 1
@@ -72,7 +72,7 @@
             Integer.parseInt(photoPatientValues[0]);
             photoDemographicNo = photoPatientValues[0];
         } catch (NumberFormatException ignored) {
-            // An overflow names no patient, just as in ClientImage2Action.
+            // An overflow names no patient, just as in ClientImageController.
         }
     }
     pageContext.setAttribute("photoDemographicNo", photoDemographicNo);

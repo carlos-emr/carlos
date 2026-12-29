@@ -290,9 +290,9 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
         mockRequest.setContextPath(PageServletFixture.CONTEXT_PATH);
         mockRequest.setServletPath(ROUTE);
         mockRequest.setRequestURI(PageServletFixture.CONTEXT_PATH + ROUTE);
-        List<CaseManagementEntry2Action> built = new ArrayList<>();
-        try (PageServletFixture pages = PageServletFixture.with(CaseManagementEntry2Action.class, () -> {
-            CaseManagementEntry2Action action = new CaseManagementEntry2Action();
+        List<CaseManagementEntryController> built = new ArrayList<>();
+        try (PageServletFixture pages = PageServletFixture.with(CaseManagementEntryController.class, () -> {
+            CaseManagementEntryController action = new CaseManagementEntryController();
             action.caseManagementMgr = manager;
             ReflectionTestUtils.setField(action, "securityInfoManager", mockSecurityInfoManager);
             ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
@@ -321,5 +321,5 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
     }
 
     /** The controller after the request and what the browser was shown; {@code null} if the controller answered itself. */
-    private record BoundSave(CaseManagementEntry2Action action, String page) { }
+    private record BoundSave(CaseManagementEntryController action, String page) { }
 }

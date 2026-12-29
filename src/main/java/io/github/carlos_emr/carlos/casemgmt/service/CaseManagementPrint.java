@@ -275,7 +275,7 @@ public class CaseManagementPrint {
      * Security Note: This method accesses Protected Health Information (PHI). Ensure the
      * LoggedInInfo contains valid provider credentials with appropriate access privileges.
      *
-     * This method was originally in CaseManagementEntry2Action but has been moved to this
+     * This method was originally in CaseManagementEntryController but has been moved to this
      * service class to enable code reuse between classic E-Chart and flat E-Chart interfaces.
      *
      * @param loggedInInfo LoggedInInfo the authenticated session information containing provider and facility context

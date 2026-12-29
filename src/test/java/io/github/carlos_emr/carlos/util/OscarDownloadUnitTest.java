@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.util;
 
-import io.github.carlos_emr.carlos.report.pageUtil.Obec2Action;
+import io.github.carlos_emr.carlos.report.pageUtil.ObecController;
 import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessService;
@@ -393,14 +393,14 @@ class OscarDownloadUnitTest {
             batch.setProviderOhipNo("11111");
             Mockito.when(billActivityDao.findCurrentByFilename(name)).thenReturn(List.of(batch));
         }
-        String entry = Obec2Action.DOWNLOAD_PREFIX + name;
+        String entry = ObecController.DOWNLOAD_PREFIX + name;
         if (mode.equals("obec") || mode.equals("evicted")) {
-            BoundedSessionAttributes.put(request.getSession(), Obec2Action.DOWNLOAD_CATEGORY, entry, Boolean.TRUE);
+            BoundedSessionAttributes.put(request.getSession(), ObecController.DOWNLOAD_CATEGORY, entry, Boolean.TRUE);
         }
         if (mode.equals("evicted")) {
             for (int i = 0; i < BoundedSessionAttributes.MAX_ENTRIES; i++) {
-                BoundedSessionAttributes.put(request.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
-                        Obec2Action.DOWNLOAD_PREFIX + "OBECE" + (1000 + i) + ".TXT", Boolean.TRUE);
+                BoundedSessionAttributes.put(request.getSession(), ObecController.DOWNLOAD_CATEGORY,
+                        ObecController.DOWNLOAD_PREFIX + "OBECE" + (1000 + i) + ".TXT", Boolean.TRUE);
             }
         }
         if (mode.equals("unregistered-flag")) request.getSession().setAttribute(entry, Boolean.TRUE);
@@ -546,8 +546,8 @@ class OscarDownloadUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(blankReq.getSession(), login);
         blankReq.getSession().setAttribute("user", "999998");
         blankReq.getSession().setAttribute("obecdownload", obecDir.toString());
-        BoundedSessionAttributes.put(blankReq.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
-                Obec2Action.DOWNLOAD_PREFIX + obecName, Boolean.TRUE);
+        BoundedSessionAttributes.put(blankReq.getSession(), ObecController.DOWNLOAD_CATEGORY,
+                ObecController.DOWNLOAD_PREFIX + obecName, Boolean.TRUE);
         blankReq.addParameter("homepath", "obecdownload");
         blankReq.addParameter("filename", obecName);
         var blankResp = new MockHttpServletResponse();
@@ -617,8 +617,8 @@ class OscarDownloadUnitTest {
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), login);
             req.getSession().setAttribute("user", "999998");
             req.getSession().setAttribute("obecdownload", obecDir.toString());
-            BoundedSessionAttributes.put(req.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
-                    Obec2Action.DOWNLOAD_PREFIX + name, Boolean.TRUE);
+            BoundedSessionAttributes.put(req.getSession(), ObecController.DOWNLOAD_CATEGORY,
+                    ObecController.DOWNLOAD_PREFIX + name, Boolean.TRUE);
             req.addParameter("homepath", "obecdownload");
             req.addParameter("filename", name);
             var resp = new MockHttpServletResponse();
@@ -631,8 +631,8 @@ class OscarDownloadUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(okReq.getSession(), login);
         okReq.getSession().setAttribute("user", "999998");
         okReq.getSession().setAttribute("obecdownload", obecDir.toString());
-        BoundedSessionAttributes.put(okReq.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
-                Obec2Action.DOWNLOAD_PREFIX + validName, Boolean.TRUE);
+        BoundedSessionAttributes.put(okReq.getSession(), ObecController.DOWNLOAD_CATEGORY,
+                ObecController.DOWNLOAD_PREFIX + validName, Boolean.TRUE);
         okReq.addParameter("homepath", "obecdownload");
         okReq.addParameter("filename", validName);
         var okResp = new MockHttpServletResponse();
@@ -664,8 +664,8 @@ class OscarDownloadUnitTest {
         nonObecReq.getSession().setAttribute("obecdownload", obecDir.toString());
         // Token and _report r present, so only the OBEC filename pattern can refuse this request.
         Mockito.when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(true);
-        BoundedSessionAttributes.put(nonObecReq.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
-                Obec2Action.DOWNLOAD_PREFIX + "notobec.txt", Boolean.TRUE);
+        BoundedSessionAttributes.put(nonObecReq.getSession(), ObecController.DOWNLOAD_CATEGORY,
+                ObecController.DOWNLOAD_PREFIX + "notobec.txt", Boolean.TRUE);
         nonObecReq.addParameter("homepath", "obecdownload");
         nonObecReq.addParameter("filename", "notobec.txt");
         var nonObecResp = new MockHttpServletResponse();
@@ -677,8 +677,8 @@ class OscarDownloadUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(normObecReq.getSession(), login);
         normObecReq.getSession().setAttribute("user", "999998");
         normObecReq.getSession().setAttribute("obecdownload", obecDir.toString());
-        BoundedSessionAttributes.put(normObecReq.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
-                Obec2Action.DOWNLOAD_PREFIX + obecName, Boolean.TRUE);
+        BoundedSessionAttributes.put(normObecReq.getSession(), ObecController.DOWNLOAD_CATEGORY,
+                ObecController.DOWNLOAD_PREFIX + obecName, Boolean.TRUE);
         normObecReq.addParameter("homepath", "obecdownload");
         normObecReq.addParameter("filename", " " + obecName);
         var normObecResp = new MockHttpServletResponse();
@@ -689,8 +689,8 @@ class OscarDownloadUnitTest {
         var noLoginReq = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
         noLoginReq.getSession().setAttribute("user", "999998");
         noLoginReq.getSession().setAttribute("obecdownload", obecDir.toString());
-        BoundedSessionAttributes.put(noLoginReq.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
-                Obec2Action.DOWNLOAD_PREFIX + obecName, Boolean.TRUE);
+        BoundedSessionAttributes.put(noLoginReq.getSession(), ObecController.DOWNLOAD_CATEGORY,
+                ObecController.DOWNLOAD_PREFIX + obecName, Boolean.TRUE);
         noLoginReq.addParameter("homepath", "obecdownload");
         noLoginReq.addParameter("filename", obecName);
         var noLoginResp = new MockHttpServletResponse();

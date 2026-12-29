@@ -25,7 +25,7 @@
 --%>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
 "http://www.w3.org/TR/html4/loose.dtd">
-<%-- This JSP is the multi-site admin site detail page. Its fields post as site.* (SitesManage2Action.getSite());
+<%-- This JSP is the multi-site admin site detail page. Its fields post as site.* (SitesManageController.getSite());
      each one is filled from that site, so an opened site shows its stored values and its Save updates it. --%>
 <%@ include file="/taglibs.jsp" %>
 <%@ taglib uri="carlos" prefix="carlos" %>

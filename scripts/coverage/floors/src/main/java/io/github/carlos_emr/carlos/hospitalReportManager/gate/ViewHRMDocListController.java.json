@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/gate/ViewHRMDocListController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 52,
+    "lines": 97.5,
+    "instructions": 96.37,
+    "branches": 85.29411764705883,
+    "sourceBlob": "6845c3d05c3bfea1253ebe3bce4cfd0989e90573"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

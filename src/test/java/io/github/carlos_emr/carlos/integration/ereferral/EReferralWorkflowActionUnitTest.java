@@ -43,12 +43,12 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -137,7 +137,7 @@ class EReferralWorkflowActionUnitTest {
         config.setPccgEndpointUrl("HTTPS://partner.example.test/fhir");
         var settings = mock(EReferralConfigDao.class);
         when(settings.findSingleton()).thenReturn(Optional.of(config));
-        var action = new ViewEReferralDetail2Action(security, availability, requests,
+        var action = new ViewEReferralDetailController(security, availability, requests,
                 mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), settings,
@@ -176,7 +176,7 @@ class EReferralWorkflowActionUnitTest {
         when(settings.findSingletonForUpdate()).thenReturn(Optional.of(config));
         var credential = mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class);
         when(credential.isStored()).thenReturn(true);
-        var action = new SaveEReferralSettings2Action(security, availability, settings,
+        var action = new SaveEReferralSettingsController(security, availability, settings,
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
                 credential, new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator(),
                 null, java.time.Clock.systemUTC());
@@ -215,7 +215,7 @@ class EReferralWorkflowActionUnitTest {
         when(settings.findSingleton()).thenReturn(Optional.of(config));
         var communications = mock(EReferralCommunicationDao.class);
         var messages = mock(EReferralMessageLogDao.class);
-        var action = new SendEReferralMessage2Action(
+        var action = new SendEReferralMessageController(
                 security, availability, settings, requests, communications, messages, null);
         action.setTransactionManager(null);
         action.setCaseManagementManager(programs);
@@ -238,7 +238,7 @@ class EReferralWorkflowActionUnitTest {
         var revocations = mock(EReferralRevocationService.class);
         when(revocations.revokeAndErasePhi(eq("FAKE-workflow"), eq("999998"), isNull(), anyString(), eq(true)))
                 .thenReturn(new EReferralRevocationService.RevocationReceipt("FAKE-workflow", false, 0, 0, null, false));
-        var action = new RevokeEReferralRequest2Action(security, availability, requests, revocations);
+        var action = new RevokeEReferralRequestController(security, availability, requests, revocations);
         action.setCaseManagementManager(programs);
         action.setServiceRequestId("FAKE-workflow");
         action.execute();
@@ -255,13 +255,13 @@ class EReferralWorkflowActionUnitTest {
         var workflow = mock(EReferralWorkflowService.class);
         if (convert) {
             when(workflow.convertToReferral(referral, "999998")).thenReturn(changed);
-            var action = new ConvertEConsultToReferral2Action(security, availability, requests, workflow);
+            var action = new ConvertEConsultToReferralController(security, availability, requests, workflow);
             action.setCaseManagementManager(programs);
             action.setServiceRequestId("FAKE-workflow");
             action.execute();
         } else {
             when(workflow.reconcileCorrection(referral, "999998", "FAKE-version")).thenReturn(changed);
-            var action = new ReconcileEReferralCorrection2Action(security, availability, requests,
+            var action = new ReconcileEReferralCorrectionController(security, availability, requests,
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
                     null, workflow);
             action.setCorrectionVersion("FAKE-version");

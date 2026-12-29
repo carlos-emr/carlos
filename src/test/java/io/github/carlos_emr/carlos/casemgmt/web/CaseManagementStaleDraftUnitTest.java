@@ -331,7 +331,7 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
     }
 
     private CaseManagementEntryFormBean openChart() throws Exception {
-        CaseManagementEntry2Action action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         action.request = request;
         action.response = response;
         action.caseManagementMgr = manager;
@@ -341,7 +341,7 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         doReturn("40").when(action).getDemoAge(anyString());
         doReturn("1986-01-01").when(action).getDemoDOB(anyString());
         try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementView2Action.class)) {
+             var _ = mockConstruction(CaseManagementViewController.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action.edit()).isEqualTo("view");
         }

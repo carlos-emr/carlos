@@ -43,7 +43,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
-import io.github.carlos_emr.carlos.lab.pageUtil.FileLabs2Action;
+import io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -217,7 +217,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("ajax", "yes");
         request.setParameter("flaggedLabs", selected());
         request.setParameter("selectedProviders", "{\"providers\":[\"" + providerNo + "\"]}");
-        new ReportReassign2Action(security, favoritesDao, patientLinks, providerDao).execute();
+        new ReportReassignController(security, favoritesDao, patientLinks, providerDao).execute();
     }
 
     /** The Inbox's Send to MRP for the report, naming {@link #PATIENT}, whose MRP is {@link #MRP}. */
@@ -236,7 +236,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("demoId", String.valueOf(PATIENT));
         request.setParameter("docLabId", String.valueOf(reportId));
         request.setParameter("docLabType", "HRM");
-        new SendMostResponProv2Action(demographics, security, patientLinks, providerDao).execute();
+        new SendMostResponProvController(demographics, security, patientLinks, providerDao).execute();
     }
 
     /** Lets the user read {@link #OTHER_PATIENT}'s chart, so a relink is a conflict, not a refusal. */
@@ -259,7 +259,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", selected());
-        new FileLabs2Action().execute();
+        new FileLabsController().execute();
     }
 
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
@@ -381,7 +381,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
         request.setParameter("selectedProviders", "{\"providers\":[\"" + RECIPIENT + "\"]}");
 
-        new ReportReassign2Action(security, favoritesDao, patientLinks, providerDao).execute();
+        new ReportReassignController(security, favoritesDao, patientLinks, providerDao).execute();
 
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(routingRowsOf(missing)).isEmpty();
@@ -455,7 +455,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
 
-        new FileLabs2Action().execute();
+        new FileLabsController().execute();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(routingRowsOf(missing)).isEmpty();

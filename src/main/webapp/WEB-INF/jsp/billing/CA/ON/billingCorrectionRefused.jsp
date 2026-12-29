@@ -10,7 +10,7 @@
     and the service's transaction rolled the whole correction back: nothing in
     the submission was saved.
 
-    Request attributes (set by UpdateBillingOnCorrection2Action):
+    Request attributes (set by UpdateBillingOnCorrectionController):
       correctionRefusalKey       bundle key of the reason
                                  (billing.billingCorrection.refused.*)
       correctionRefusalArgument  the reason's {0}: a service code, or null.

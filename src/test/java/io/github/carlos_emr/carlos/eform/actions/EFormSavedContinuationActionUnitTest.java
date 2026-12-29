@@ -78,8 +78,8 @@ class EFormSavedContinuationActionUnitTest {
 
     private String execute(Operation operation) {
         return operation == Operation.EDOC
-                ? new SaveEFormAsEDoc2Action(security, documents, approvals, forms).execute()
-                : new DownloadEFormPdf2Action(security, documents, approvals, patients, forms).execute();
+                ? new SaveEFormAsEDocController(security, documents, approvals, forms).execute()
+                : new DownloadEFormPdfController(security, documents, approvals, patients, forms).execute();
     }
 
     private void ticket(Operation operation) {

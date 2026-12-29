@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.test.examples;
 
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
-import io.github.carlos_emr.carlos.tickler.pageUtil.AddTickler2Action;
+import io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -47,7 +47,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     @Mock
     private TicklerManager mockTicklerManager;
 
-    private AddTickler2Action action;
+    private AddTicklerController action;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -56,15 +56,15 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
 
         // Create action instance
-        action = new AddTickler2Action();
+        action = new AddTicklerController();
 
-        // Since AddTickler2Action initializes its dependencies at field declaration time,
+        // Since AddTicklerController initializes its dependencies at field declaration time,
         // we need to inject our mocks using reflection
-        java.lang.reflect.Field ticklerManagerField = AddTickler2Action.class.getDeclaredField("ticklerManager");
+        java.lang.reflect.Field ticklerManagerField = AddTicklerController.class.getDeclaredField("ticklerManager");
         ticklerManagerField.setAccessible(true);
         ticklerManagerField.set(action, mockTicklerManager);
 
-        java.lang.reflect.Field securityManagerField = AddTickler2Action.class.getDeclaredField("securityInfoManager");
+        java.lang.reflect.Field securityManagerField = AddTicklerController.class.getDeclaredField("securityInfoManager");
         securityManagerField.setAccessible(true);
         securityManagerField.set(action, mockSecurityInfoManager);
     }
@@ -99,7 +99,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         // The legacy attribute must not override the authenticated provider.
         setSessionAttribute("user", "other_provider");
 
-        // AddTickler2Action uses "demo" not "demographic_no"
+        // AddTicklerController uses "demo" not "demographic_no"
         addRequestParameter("demo", "123");
         addRequestParameter("message", "Test tickler message");
         addRequestParameter("priority", "High");
@@ -156,7 +156,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     @Test
     @DisplayName("Should handle method-based routing")
     void testMethodBasedAction() throws Exception {
-        // AddTickler2Action doesn't use method-based routing, only has execute()
+        // AddTicklerController doesn't use method-based routing, only has execute()
         allowTicklerForPatient(12345);
         addRequestParameter("demo", "12345");
         addRequestParameter("message", "Test");
@@ -219,7 +219,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         // it with reflection in setUp()
 
         // Verify the action has our mock injected
-        java.lang.reflect.Field ticklerManagerField = AddTickler2Action.class.getDeclaredField("ticklerManager");
+        java.lang.reflect.Field ticklerManagerField = AddTicklerController.class.getDeclaredField("ticklerManager");
         ticklerManagerField.setAccessible(true);
         TicklerManager managerInAction = (TicklerManager) ticklerManagerField.get(action);
 
@@ -238,7 +238,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         // When
         String result = executeAction(action);
 
-        // Then - AddTickler2Action doesn't handle AJAX differently anymore
+        // Then - AddTicklerController doesn't handle AJAX differently anymore
         assertThat(result).isEqualTo("close");
         verify(mockTicklerManager).addTickler(same(mockLoggedInInfo), any(Tickler.class));
     }

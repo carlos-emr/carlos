@@ -180,7 +180,7 @@ async function workflow(s) {
       await download.delete();
     }
     const type = response.headers()['content-type'] || '';
-    // CreateBillingReport2Action.cfgHeader sends csv as application/csv.
+    // CreateBillingReportController.cfgHeader sends csv as application/csv.
     h.assert(/^application\/csv\b/i.test(type), `${REPORTS[repType].what} came back as ${JSON.stringify(type)}`);
     const text = bytes.toString('utf8');
     h.assert(!text.startsWith('%PDF-') && !/<html|<!doctype/i.test(text.slice(0, 512)), `${REPORTS[repType].what} is a PDF or an HTML page`);

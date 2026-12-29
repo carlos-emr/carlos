@@ -116,17 +116,17 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
         request.setParameter("timeline", timeline.version());
         request.setParameter("drug", "#12");
         assertThat(renderedHeight()).isEqualTo(600);
-        var row = MeasurementGraphAction22Action.timelineData(PATIENT, new String[]{"#12"}, timeline.version()).getFirst();
+        var row = MeasurementGraphController.timelineData(PATIENT, new String[]{"#12"}, timeline.version()).getFirst();
         assertThat(row).containsEntry("name", "Compound").containsEntry("point", true);
         assertThat(row.get("start")).isEqualTo(row.get("end"));
         drug.setEndDate(java.sql.Date.valueOf("2026-04-10"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> MeasurementGraphAction22Action
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> MeasurementGraphController
                 .timelineData(PATIENT, new String[]{"#12"}, timeline.version())).isInstanceOf(IllegalArgumentException.class);
         var revised = MedicationTimeline.load(PATIENT, null);
-        assertThat(MeasurementGraphAction22Action.timelineData(PATIENT, new String[]{"#12"}, revised.version())
+        assertThat(MeasurementGraphController.timelineData(PATIENT, new String[]{"#12"}, revised.version())
                 .getFirst()).containsEntry("point", false);
         var cleared = MedicationTimeline.load(PATIENT, new String[0]);
-        assertThat(MeasurementGraphAction22Action.timelineData(PATIENT, null, cleared.version())).isEmpty();
+        assertThat(MeasurementGraphController.timelineData(PATIENT, null, cleared.version())).isEmpty();
     }
 
     @ParameterizedTest
@@ -222,7 +222,7 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
                         return null;
                     });
 
-            assertThat(new MeasurementGraphAction22Action().execute()).isEqualTo("none");
+            assertThat(new MeasurementGraphController().execute()).isEqualTo("none");
         }
         return height.get();
     }

@@ -7,7 +7,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.dashboard.admin.ExportResults2Action;
+import io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DashboardBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
 import io.github.carlos_emr.carlos.dashboard.handler.AbstractQueryHandler;
@@ -85,10 +85,10 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         PageRequests.open(request, new MockHttpServletResponse());
         return request;
     }
-    private DisplayDrilldown2Action shared(MockHttpServletRequest request) {
+    private DisplayDrilldownController shared(MockHttpServletRequest request) {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            return new DisplayDrilldown2Action() {
+            return new DisplayDrilldownController() {
                 @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo actor, List<IndicatorTemplate> templates, String name) { return indicator; }
                 @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetNameAndMatricLabel(LoggedInInfo actor, List<IndicatorTemplate> templates, String name, String label) { return indicator; }
             };
@@ -114,7 +114,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse export(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        assertEquals("none", new ExportResults2Action().execute());
+        assertEquals("none", new ExportResultsController().execute());
         return response;
     }
 
@@ -243,7 +243,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
             return new DashboardBean();
         }).when(manager).getDashboard(actor, 0);
 
-        assertEquals("success", new DisplayDashboard2Action().execute());
+        assertEquals("success", new DisplayDashboardController().execute());
         assertEquals(LOGIN_PROVIDER, dashboard.getAttribute("dashboardProviderNo"));
         assertSame(heading, dashboard.getAttribute("preferredProvider"));
         verify(providers, never()).getProviders(any(), anyBoolean());

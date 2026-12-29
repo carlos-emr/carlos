@@ -47,7 +47,7 @@
  *      and a new row in the `document` table.
  *   2. A second upload is accepted and filed. (The same-second name-collision
  *      path and its 409 + actionable-message contract are pinned by
- *      AddEditDocument2ActionUnitTest, not here -- driving the popup twice takes
+ *      AddEditDocumentControllerUnitTest, not here -- driving the popup twice takes
  *      seconds, so the timestamp-prefixed names never actually collide.)
  *
  * Requires the deb-install env contract (docs/ui-tests/deb-install-validation.md §6):
@@ -449,7 +449,7 @@ async function main({cancellation}) {
     // collide, and the two uploaders answer a collision differently anyway
     // (legacy html5MultiUpload -> 409 + oscar_error; modern documentUpload ->
     // 200 + JSON {error}). The same-second collision and its 409 contract are
-    // pinned deterministically by AddEditDocument2ActionUnitTest
+    // pinned deterministically by AddEditDocumentControllerUnitTest
     // (shouldReturnConflict_whenHtml5UploadNameAlreadyTaken). Here we only
     // confirm a second real upload is accepted and filed.
     const second = await openUploadPopup(context, recorder);
@@ -468,7 +468,7 @@ async function main({cancellation}) {
     // ---- 3. eDocs from the chart: the document must ATTACH to the patient ----
     // This is the path the tester meant by "upload not working from edocs": the
     // chart's documents "+" opens ViewDocumentReport?...&mode=add (the exact URL
-    // EctDisplayDocs2Action puts on that button) and the form posts to
+    // EctDisplayDocsController puts on that button) and the form posts to
     // addEditDocument. Two defects hid here, and both were invisible to a check
     // that only watched the HTTP status:
     //   - Struts 7 collapsed the form's duplicate functionId/functionid fields
@@ -538,7 +538,7 @@ async function main({cancellation}) {
     // Add Link: the SAME case-collapse defect, on a route nothing else drives.
     //
     // The Add Link form posts both functionId and functionid, exactly like the
-    // upload form above, so AddEditHtml2Action needed the same lowercase alias.
+    // upload form above, so AddEditHtmlController needed the same lowercase alias.
     // That fix had a unit test proving that a request may set it, but nothing anywhere asserted its EFFECT -- deleting the
     // alias would have re-orphaned every link and HTML document, attached to no
     // chart, with the whole suite still green. Assert the persisted row, not the
@@ -595,7 +595,7 @@ async function main({cancellation}) {
       await edocsPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await cancellation.throwIfCancelled();
 
-      // AddEditHtml2Action APPENDS " (link)" to the description before saving, so match on
+      // AddEditHtmlController APPENDS " (link)" to the description before saving, so match on
       // the prefix rather than for equality -- an exact match finds nothing and looks
       // identical to "the link was filed against no patient", which is the defect this
       // assertion exists to catch.
@@ -607,7 +607,7 @@ async function main({cancellation}) {
         linkAttached.split(/\s+/).filter(Boolean).includes(String(edocsDemo)),
         `Add Link attached to module_id ${JSON.stringify(linkAttached)}, expected ${edocsDemo}. `
           + 'A link filed against no patient is the functionId/functionid case-collapse defect on '
-          + 'AddEditHtml2Action.',
+          + 'AddEditHtmlController.',
       );
     }
 

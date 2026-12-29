@@ -71,7 +71,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Clean-room unit tests for Batch 8b1 {@code r2.2} delta methods:
- * {@link CaseManagementEntry2Action#issueNoteSaveJson()} and
+ * {@link CaseManagementEntryController#issueNoteSaveJson()} and
  * {@link AlphaHandler#getOBXFinalResultCount()}.
  *
  * @since 2026-12-19
@@ -84,7 +84,7 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private CaseManagementEntry2Action action;
+    private CaseManagementEntryController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CaseManagementManager manager;
@@ -93,7 +93,7 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
 
     @BeforeEach
     void setUp() {
-        action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
         action.request = request;

@@ -45,8 +45,8 @@ class OriginalWritersPolicyUnitTest {
             "commn/dao/forms/Rourke2017Dao.java", "locks and checks the chart in LegacyRourkeRevision before saving",
             "form/ClinicalFormService.java", "only persists through ClinicalFormDao, which checks the mapped table",
             "form/pageUtil/ShownEncounterForms.java", "changes the list of forms",
-            "form/pageUtil/FrmSelect2Action.java", "changes the list of forms",
-            "form/pageUtil/FrmForm2Action.java", "writes measurements; its form goes through FrmRecordHelp",
+            "form/pageUtil/FrmSelectController.java", "changes the list of forms",
+            "form/pageUtil/FrmFormController.java", "writes measurements; its form goes through FrmRecordHelp",
             "commn/dao/forms/RehabStudyFormDao.java", "is called by RehabStudyFormService, which asks",
             "billings/ca/bc/pageUtil/WCBForm.java", "fills an empty page");
 

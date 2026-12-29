@@ -58,7 +58,7 @@
                    label always matches the filter that ran.
 
     Security:
-        RptFluBilling2Action is the authority and requires read rights on
+        RptFluBillingController is the authority and requires read rights on
         _report, so that is the effective requirement. The <security:oscarSec>
         gate below is defence in depth for direct dispatches and additionally
         accepts _admin.reporting; a user holding only _admin.reporting is

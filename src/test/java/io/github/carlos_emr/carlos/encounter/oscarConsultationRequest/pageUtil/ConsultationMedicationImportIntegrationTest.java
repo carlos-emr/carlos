@@ -266,7 +266,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         response = new MockHttpServletResponse();
         request.setParameter("method", method);
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        assertThat(new ConsultationClinicalData2Action().execute()).isNull();
+        assertThat(new ConsultationClinicalDataController().execute()).isNull();
         JsonNode json = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(json.path("noteType").asText())
                 .isEqualTo(method.equals(ACTIVE) ? "Medications" : "LongTermMedications");

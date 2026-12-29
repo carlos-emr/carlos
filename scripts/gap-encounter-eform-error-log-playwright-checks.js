@@ -8,7 +8,7 @@
  * Asserts against MariaDB that the broken template's eform.stable becomes 0 after the page error and
  * the clean template stays 1; that the report is a POST answered 200; and, as the last step, that a
  * plain GET of eform/logEformError for the clean template (a link or image tag anywhere would do it)
- * is refused and leaves the template stable. That step fails today: EformLogError2Action accepts GET
+ * is refused and leaves the template stable. That step fails today: EformLogErrorController accepts GET
  * and flips the flag, so any clinician-visible page can mark any eForm unstable.
  * Fixtures: three owned eForm templates; the broken one's deliberate page error is the only one consumed
  * from the strict recorder. Cleanup deletes all three templates and asserts them gone.

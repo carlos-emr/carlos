@@ -261,14 +261,14 @@
             : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
     pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
     pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
-    // The schedule's routing asks the same (ViewProviderControl2Action): without the right to either
+    // The schedule's routing asks the same (ViewProviderControlController): without the right to either
     // schedule, or for an ER clerk, the legacy page opens whatever is chosen here, so the choice is not offered.
     io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
             SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
     pageContext.setAttribute("scheduleWorkspaceOffered",
-            io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
+            io.github.carlos_emr.carlos.providers.gate.ViewProviderControlController.mayOpenWorkspace(
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_day")
-                    || io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
+                    || io.github.carlos_emr.carlos.providers.gate.ViewProviderControlController.mayOpenWorkspace(
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
     pageContext.setAttribute("canEditProviderColour",
             scheduleRights.hasPrivilege(loggedInInfo, "_pref", "w", null));

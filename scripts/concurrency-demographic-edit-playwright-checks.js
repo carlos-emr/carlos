@@ -10,7 +10,7 @@
  * form it loaded BEFORE B's save, changes the city and saves.
  *
  * Asserted: B's save lands (control); A's save is answered by a page, not a server error; and B's
- * phone number is NOT silently reverted to the stale blank A's form carried. DemographicUpdate2Action
+ * phone number is NOT silently reverted to the stale blank A's form carried. DemographicUpdateController
  * rewrites every column from the posted form with no version / last-update comparison, so a refusal
  * or a merge is the correct behaviour and a silent overwrite is the defect. Fails at the last step.
  *
@@ -99,7 +99,7 @@ function makeWorkflow({ prime }) {
     await s.step('session A\'s stale save is answered normally, not by a server error', async () => {
       // A deliberate 409 Conflict is the refusal the header calls correct; only other 4xx/5xx answers are the defect.
       h.assert(outcome.status < 400 || outcome.status === 409,
-        `Session A's stale save answered HTTP ${outcome.status}: its form carried an empty demographicExt id, so DemographicUpdate2Action `
+        `Session A's stale save answered HTTP ${outcome.status}: its form carried an empty demographicExt id, so DemographicUpdateController `
         + 'INSERTed a second demographicExt row that session B\'s save had already created (uk_demo_ext violation) and the whole save rolled back. '
         + `Afterwards phone ${outcome.phone === phoneB ? 'was kept' : 'was reverted'}, city ${outcome.city === cityA ? 'was stored' : 'was not stored'}.`);
     });
@@ -107,7 +107,7 @@ function makeWorkflow({ prime }) {
       const phone = sql.value(col('phone'));
       h.assert(phone === phoneB,
         `Session A's stale save silently reverted session B's phone number (phone is now ${phone === '' ? 'blank' : 'another value'}). `
-        + 'DemographicUpdate2Action overwrites every column with no version or last-update comparison, so the later save wins without any warning to either user.');
+        + 'DemographicUpdateController overwrites every column with no version or last-update comparison, so the later save wins without any warning to either user.');
     });
   };
 }

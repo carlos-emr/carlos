@@ -58,7 +58,7 @@ import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestEndpointDispatc
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -495,7 +495,7 @@ class SmartAuthorizationServerUnitTest {
             PageRequests.clear();
             PageRequests.request(request);
             PageRequests.response(new MockHttpServletResponse());
-            new io.github.carlos_emr.carlos.login.Logout2Action().logout();
+            new io.github.carlos_emr.carlos.login.LogoutController().logout();
 
             assertThat(departing.isInvalid()).isTrue();
             assertThat(sessions.getRegisteredSession(42)).isSameAs(local ? second.getSession() : null);
@@ -573,7 +573,7 @@ class SmartAuthorizationServerUnitTest {
         request.setSecure(true);
         staff.setSession(request.getSession());
         request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-        var action = new CreateSmartLaunch2Action(securityInfoManager, launchService);
+        var action = new CreateSmartLaunchController(securityInfoManager, launchService);
         action.setDemographicNo(1001);
         String handle;
         try {

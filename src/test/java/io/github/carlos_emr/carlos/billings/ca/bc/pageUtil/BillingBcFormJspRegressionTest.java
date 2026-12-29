@@ -172,9 +172,9 @@ class BillingBcFormJspRegressionTest {
     @Test
     @DisplayName("should show the updated invoice's own whole receipt after Update Invoice")
     void shouldRedirectToUpdatedInvoice_afterUpdateInvoice() throws IOException {
-        // BillingUpdateBilling2ActionUnitTest shows where the update redirects to.
+        // BillingUpdateBillingControllerUnitTest shows where the update redirects to.
         assertThat(PageRoutes.of("/billing/CA/BC/UpdateBilling").controllerType())
-                .isEqualTo(BillingUpdateBilling2Action.class);
+                .isEqualTo(BillingUpdateBillingController.class);
         assertThat(read(BILL_RECEIPT_JSP)).containsSubsequence(
                 "<form action=\"${pageContext.request.contextPath}/billing/CA/BC/UpdateBilling\" method=\"post\">",
                 "<c:forEach var=\"receiptBillingNo\" items=\"${requestScope.receiptBillingNos}\">",

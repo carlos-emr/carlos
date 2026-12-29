@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/TriggerOlisPollController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 89.28571428571429,
+    "instructions": 90.8256880733945,
+    "branches": 85.71428571428571,
+    "sourceBlob": "f40638a2989c992fc7772dbccedb6c548867d575"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

@@ -23,7 +23,7 @@
 
     Purpose:
         Scriptlet-free MVC fragment for List View and Reader Mode inbox pages.
-        Consumes the immutable InboxPageViewModel prepared by DmsInboxManage2Action.
+        Consumes the immutable InboxPageViewModel prepared by DmsInboxManageController.
 
     @since 2026-12-19
 --%>

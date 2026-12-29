@@ -16,7 +16,7 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
  * The version of a tickler the Edit Tickler form was rendered from.
  *
  * <p>The edit popup posts the status, priority, assignee and service date it showed, and
- * {@code EditTickler2Action} wrote every one that differed from the stored row. A popup opened
+ * {@code EditTicklerController} wrote every one that differed from the stored row. A popup opened
  * before another user completed or deleted the task therefore put it back to Active when it only
  * meant to change the priority. The form now carries this version as {@value #PARAMETER}; the
  * action locks the row, computes the version again and refuses a form that no longer matches.</p>

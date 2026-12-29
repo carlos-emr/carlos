@@ -13,7 +13,7 @@ counts and controls below remain the historical results of this issue's original
 | Reader | Was | Now |
 |---|---|---|
 | Chart print MRP line (`CaseManagementPrint.getMRP`) | the last-entered chart's family doctor | the printed patient's `demographic.provider_no` |
-| Legacy encounter save (`EctSaveEncounter2Action`, `/encounter/SaveEncounter2`) | patient and revision from the bean and the session `eChartID`; appointment signed from the bean | patient, revision (`eChartId` field) and appointment from the request, checked under the patient's row lock by `EChartRevisionPersister` |
+| Legacy encounter save (`EctSaveEncounterController`, `/encounter/SaveEncounter2`) | patient and revision from the bean and the session `eChartID`; appointment signed from the bean | patient, revision (`eChartId` field) and appointment from the request, checked under the patient's row lock by `EChartRevisionPersister` |
 | Notes service new note (`NotesService.getCurrentNote`) | visit type from the bean | from this patient's own entry |
 | `encounterPrint.jsp`, `echarthistoryprint.jsp` | printed the bean; the history print overwrote the bean | request-owned bean for the request's patient, patient-level access, encoded output |
 | `TimeOut.jsp`, `concurrencyError.jsp` | refresh decision and recovered text from the bean | from the save's own request |
@@ -25,7 +25,7 @@ counts and controls below remain the historical results of this issue's original
 The legacy print refusal contract retains the shared clinical gate's policy (#5448):
 an omitted patient reaches the print page's required-patient check and returns **400**;
 a supplied malformed, zero, overflowing or more-than-ten-digit patient ID is refused by
-`ViewClinical2Action` with **400**, before the print page runs. Conflicting patient
+`ViewClinicalController` with **400**, before the print page runs. Conflicting patient
 aliases (or repeated parameters naming different patients) return **403**. The
 `echart-two-patient-isolation` workflow checks both print routes in both patient
 directions for each case, requires that neither patient's name appears in a refused
@@ -152,7 +152,7 @@ Found while testing, outside this issue's readers:
    short). Fixed here, with the list bound to the request's patient.
 4. `NotesService.saveNote` dereferenced a missing body (`POST /ws/rs/notes/{demographicNo}/save`
    without one), as SonarCloud reported; it now saves nothing, as for an empty note.
-5. `EctImmCreateImmunizationSetConfig2Action` and `EctImmInitConfigDeleteImmuSet2Action` (templates,
+5. `EctImmCreateImmunizationSetConfigController` and `EctImmInitConfigDeleteImmuSetController` (templates,
    not patient data) do not check the request method themselves; `HttpMethodGuardFilter` refuses
    GET on both routes. Not changed here (#4811, item 20).
 
@@ -183,7 +183,7 @@ and JSP (comments removed) for the replaced names, so a reintroduction fails the
 ### Verification of this part
 
 - **Java tests.** Unit tests per fix (`MsgAttachmentStagingUnitTest`, `BcBillStagingUnitTest`,
-  `ViewStoreApptInSession2ActionUnitTest`, the Messenger, BC billing, year-end, Health Tracker,
+  `ViewStoreApptInSessionControllerUnitTest`, the Messenger, BC billing, year-end, Health Tracker,
   Disease Registry and PMM action tests) and the source pin above. The full suite was run before
   pushing.
 - **`session-state-two-window-isolation`** (new) drives six of these in two windows of one login,
@@ -387,7 +387,7 @@ them gone.
   that nothing set, so the chart it would have opened was an error page. The view action now names
   the listing patient (digits only, for a view opened from a patient's list), the button posts the
   message shown, and the view reads its mode (`from`) from its own request rather than the session,
-  where another window's view could change it (`MsgViewMessage2ActionUnitTest`).
+  where another window's view could change it (`MsgViewMessageControllerUnitTest`).
 - The CI `tests` job had failed since the message view's Compose link changed, on an assertion that
   still expected the old link (`ScheduleNavigationAssetRegressionTest`), and the i18n check refused
   the attach popup's hard-coded `lang="en"`, which now follows the request's locale. SpotBugs flagged
@@ -420,7 +420,7 @@ this record, found the following; each was fixed here.
   for another patient, attachments released) showed the compose page again with its subject, body,
   patient and attachments, but no recipient ticked, so sending again, as the notices say, answered
   "No valid recipients selected." The recipients ticked on the refused message are ticked again
-  (`MsgCreateMessage2ActionTest`). Both tests fail without their fix.
+  (`MsgCreateMessageControllerTest`). Both tests fail without their fix.
 - **Assertions that could not fail, in the checks:**
   - `pmm-attach-note-two-window-isolation` asserted that C's copy has no appointment, but the
     source charts were opened without one. Each source chart is now entered for a visit of its

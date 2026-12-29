@@ -309,8 +309,8 @@ Every server-side reader of this header in CARLOS goes through `RequestNegotiati
 | `LogoutBroadcastFilter` | appended its heartbeat `<script>` to `text/html` AJAX replies |
 | `CsrfGuardScriptInjectionFilter` | injected the CSRFGuard `<script>` tag into AJAX replies |
 | `PrivacyStatementAppendingFilter` | appended the confidentiality statement into AJAX reply bodies |
-| `EctDisplayAction.finalizeForward` | took `forward()` instead of `include()`, so Tomcat 11 truncated the encounter panel at the 8KB buffer boundary |
-| `CaseManagementView2Action.listNotes` | same truncation, for the notes list |
+| `EctDisplayController.finalizeForward` | took `forward()` instead of `include()`, so Tomcat 11 truncated the encounter panel at the 8KB buffer boundary |
+| `CaseManagementViewController.listNotes` | same truncation, for the notes list |
 | `providercontrol.jsp` / `provideraddstatus.jsp` | left the appointment-status reply as `text/html` instead of `text/plain`, so the decorating filters appended their script blocks to it |
 | `efmformmanager.jsp` / `efmimagemanager.jsp` | would have re-emitted the jQuery `<script>` tags into an AJAX fragment (these two already split the header; they now share the one implementation) |
 
@@ -381,7 +381,7 @@ CSRF validation. SOAP/REST endpoints use their own authentication (OAuth 1.0a).
 
 `POST /oneId/login` uses its own CSRF protection. `OneIdLoginPageBootstrap` puts a signed
 `oneIdLaunchToken` in the login form without opening an anonymous session. The token is valid
-for 15 minutes. `OneIdLogin2Action` checks the browser's origin information and verifies the token
+for 15 minutes. `OneIdLoginController` checks the browser's origin information and verifies the token
 using the shared ONE ID keyring. A same-origin submission with an expired token receives a
 `303` redirect to `/index?login=oneIdExpired`, where the user can start again. The same
 redirect applies to a pre-upgrade form with `CSRF-TOKEN` and no launch token when the

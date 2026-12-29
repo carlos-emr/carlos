@@ -30,7 +30,7 @@
     Purpose:
     Licence popup reached from the "License" link on prescription, eform,
     prevention, provider-signature and admin screens via the extensionless
-    address /encounter/ViewLicense (ViewClinical2Action).
+    address /encounter/ViewLicense (ViewClinicalController).
 
     Content contract:
     The page states the CARLOS licence first, then reproduces the upstream

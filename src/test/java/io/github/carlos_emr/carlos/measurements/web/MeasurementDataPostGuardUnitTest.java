@@ -25,21 +25,21 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
 
     private void withAction(ThrowingConsumer work) throws Exception {
-        Object previous = ReflectionTestUtils.getField(MeasurementData2Action.class, "measurementDao");
+        Object previous = ReflectionTestUtils.getField(MeasurementDataController.class, "measurementDao");
         replaceSpringUtilsBean(MeasurementDao.class, measurements);
         replaceSpringUtilsBean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class));
         replaceSpringUtilsBean(OscarAppointmentDao.class, appointments);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         // The base grants every privilege; the chart's own restriction is a separate check (granted here, denied in
-        // MeasurementData2ActionMethodGuardUnitTest).
+        // MeasurementDataControllerMethodGuardUnitTest).
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class)))
                 .thenReturn(true);
-        MeasurementData2Action action = new MeasurementData2Action();
-        ReflectionTestUtils.setField(MeasurementData2Action.class, "measurementDao", measurements);
+        MeasurementDataController action = new MeasurementDataController();
+        ReflectionTestUtils.setField(MeasurementDataController.class, "measurementDao", measurements);
         try { work.run(action); }
-        finally { ReflectionTestUtils.setField(MeasurementData2Action.class, "measurementDao", previous); }
+        finally { ReflectionTestUtils.setField(MeasurementDataController.class, "measurementDao", previous); }
     }
-    @FunctionalInterface private interface ThrowingConsumer { void run(MeasurementData2Action action) throws Exception; }
+    @FunctionalInterface private interface ThrowingConsumer { void run(MeasurementDataController action) throws Exception; }
 
     @ParameterizedTest
     @CsvSource({"GET,saveMeasurement", "HEAD,saveMeasurement", "PUT,saveMeasurement", "DELETE,saveMeasurement", "GET,saveValues", "HEAD,saveValues"})

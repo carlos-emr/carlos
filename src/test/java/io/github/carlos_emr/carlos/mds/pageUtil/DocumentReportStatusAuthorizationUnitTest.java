@@ -60,7 +60,7 @@ class DocumentReportStatusAuthorizationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            if (comment) new ReportStatusUpdate2Action().addComment(); else new ReportStatusUpdate2Action().executemain();
+            if (comment) new ReportStatusUpdateController().addComment(); else new ReportStatusUpdateController().executemain();
         }
     }
 

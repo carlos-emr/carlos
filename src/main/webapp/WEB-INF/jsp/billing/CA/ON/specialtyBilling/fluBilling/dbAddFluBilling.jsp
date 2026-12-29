@@ -23,10 +23,10 @@
 <%--
     dbAddFluBilling.jsp (WEB-INF view)
 
-    View fragment for FluBillingAdd2Action.
+    View fragment for FluBillingAddController.
     Renders success/failure confirmation and closes the popup.
 
-    Request Attributes (set by FluBillingAdd2Action):
+    Request Attributes (set by FluBillingAddController):
     - billSaved (Boolean): true if billing was saved successfully
 
     @since 2026-04-05

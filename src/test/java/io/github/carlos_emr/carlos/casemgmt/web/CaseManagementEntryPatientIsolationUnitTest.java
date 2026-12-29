@@ -127,7 +127,7 @@ class CaseManagementEntryPatientIsolationUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         when(properties.getProperty("billregion", "")).thenReturn("ON");
-        CaseManagementEntry2Action action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+        CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         action.request = request;
         try (var configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);

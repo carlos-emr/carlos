@@ -285,7 +285,7 @@ class DhdrConsentActionsUnitTest {
     @DisplayName("dhdr/consentDecision")
     class Decision {
 
-        private final RecordDhdrConsentDecision2Action action = new RecordDhdrConsentDecision2Action(security,
+        private final RecordDhdrConsentDecisionController action = new RecordDhdrConsentDecisionController(security,
                 availabilityResolver, new DhdrConsentDecisionValidator(), consentService, searchService, assembler);
 
         private void decided(DhdrConsentStep step) {
@@ -488,7 +488,7 @@ class DhdrConsentActionsUnitTest {
     @DisplayName("dhdr/consentContext")
     class Context {
 
-        private final SubmitDhdrConsentContext2Action action = new SubmitDhdrConsentContext2Action(security,
+        private final SubmitDhdrConsentContextController action = new SubmitDhdrConsentContextController(security,
                 availabilityResolver, stepValidator, consentService, searchService, assembler);
 
         private void continued(DhdrConsentStep step) {
@@ -622,7 +622,7 @@ class DhdrConsentActionsUnitTest {
     @DisplayName("dhdr/viewletAttempt")
     class Attempt {
 
-        private final RecordDhdrViewletAttempt2Action action = new RecordDhdrViewletAttempt2Action(security,
+        private final RecordDhdrViewletAttemptController action = new RecordDhdrViewletAttemptController(security,
                 availabilityResolver, stepValidator, consentService, searchService, assembler);
 
         private void recorded(DhdrConsentStep step) {
@@ -734,7 +734,7 @@ class DhdrConsentActionsUnitTest {
         // A mock that runs the real validator, so the posted arrays it receives can be verified.
         private final DhdrConsentStepValidator validator =
                 mock(DhdrConsentStepValidator.class, delegatesTo(stepValidator));
-        private final RecordDhdrViewletOutcome2Action action = new RecordDhdrViewletOutcome2Action(security,
+        private final RecordDhdrViewletOutcomeController action = new RecordDhdrViewletOutcomeController(security,
                 availabilityResolver, validator, consentService, searchService, assembler);
 
         private void recorded(DhdrConsentStep step) {
@@ -872,7 +872,7 @@ class DhdrConsentActionsUnitTest {
     @DisplayName("dhdr/consentSession")
     class Session {
 
-        private final CheckDhdrConsentSession2Action action = new CheckDhdrConsentSession2Action(security,
+        private final CheckDhdrConsentSessionController action = new CheckDhdrConsentSessionController(security,
                 availabilityResolver, stepValidator, consentService, searchService, assembler);
 
         private void checked(DhdrConsentStep step) {

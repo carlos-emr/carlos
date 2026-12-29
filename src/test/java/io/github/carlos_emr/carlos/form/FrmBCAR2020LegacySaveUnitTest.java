@@ -11,7 +11,7 @@ import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
-import io.github.carlos_emr.carlos.commn.web.Pregnancy2Action;
+import io.github.carlos_emr.carlos.commn.web.PregnancyController;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -126,7 +126,7 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
         request.setParameter("formId", formId);
         request.setParameter("submit", "update".equals(operation) ? "save" : operation);
         if ("update".equals(operation)) request.setParameter("update", "true");
-        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+        assertThat(new FrmController().execute()).isEqualTo("failure");
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getRedirectedUrl()).isNull();
@@ -138,7 +138,7 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"0", "7"})
     void shouldReturnErrorWithoutASuccessAudit_throughThePregnancyAction(String formId) throws Exception {
         request.setParameter("formId", formId);
-        assertThat(new Pregnancy2Action().saveFormAjax()).isNull();
+        assertThat(new PregnancyController().saveFormAjax()).isNull();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("value").asText()).isEqualTo("error");
         assertThat(response.getContentType()).startsWith("application/json");
         logActionMock.verifyNoInteractions();

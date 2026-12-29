@@ -79,7 +79,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  *
  * <p>The FAKE values carry quotes and markup, so the same renders show that each value comes back exactly as
  * saved and creates no element or attribute of its own. Last, each field's posted value must reach its
- * column through the save ({@link WCBAction22Action}).</p>
+ * column through the save ({@link WcbFormController}).</p>
  */
 @Tag("unit")
 @Tag("billing")
@@ -401,7 +401,7 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
         };
         try (MockedStatic<CurrentRequest> _ = mockStatic(CurrentRequest.class)) {
             for (String value : values) {
-                WCBAction22Action save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"),
+                WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"),
                         Map.of(field.name(), value));
 
                 Object saved = column.invoke(save.getWCB());
@@ -415,7 +415,7 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
             }
             if (field.kind() == Kind.CHECKBOX) {
                 // A clear box posts nothing.
-                WCBAction22Action save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"));
+                WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"));
                 assertThat(column.invoke(save.getWCB())).as("formNeeded clear, saved").isEqualTo(0);
             }
         }
@@ -423,12 +423,12 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
 
     /** The save of a request with these fields; a later value replaces an earlier one. */
     @SafeVarargs
-    private static WCBAction22Action post(Map<String, String>... fields) {
+    private static WcbFormController post(Map<String, String>... fields) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/formwcb");
         for (Map<String, String> some : fields) {
             some.forEach(request::setParameter);
         }
-        WCBAction22Action save = new WCBAction22Action();
+        WcbFormController save = new WcbFormController();
         assertThat(FormBinder.bind(save, request, Locale.ENGLISH)).as("refused values").isEmpty();
         return save;
     }

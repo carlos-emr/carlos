@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // eform-template-outputs: what an eForm's action template sends out when the eForm is submitted (the
-// <!-- <template> ... </template> --> block that AddEForm2Action ▸ EFormUtil.writeEformTemplate runs): a message,
+// <!-- <template> ... </template> --> block that AddEFormController ▸ EFormUtil.writeEformTemplate runs): a message,
 // a tickler and a patient document. eform-template-provider covers the template's preventions and notes.
 // User path: E-Chart ▸ eForms ▸ Add ▸ the fixture eForm ▸ Submit. The template asks for
 //   1. a <message> to the login: it is in the login's Messenger inbox (schedule ▸ Msg);

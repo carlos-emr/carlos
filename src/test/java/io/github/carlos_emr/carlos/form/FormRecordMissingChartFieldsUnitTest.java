@@ -194,7 +194,7 @@ class FormRecordMissingChartFieldsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldCopyAMissingSexAsEmpty_inTheMeasurementFormSave() throws Exception {
         // The save copies the chart's sex into the form's properties; the action needs a full request to run.
-        String action = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmForm2Action.java"),
+        String action = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormController.java"),
                 StandardCharsets.UTF_8);
         assertThat(action).contains("props.setProperty(\"gender\", StringUtils.defaultString(demo.getSex()));");
     }

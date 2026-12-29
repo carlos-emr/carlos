@@ -125,7 +125,7 @@ public class MsgEncounterPdfComposer {
     }
 
     /**
-     * {@link #compose} with the chart's own services, for {@link MsgAttachPDF2Action}: made when an
+     * {@link #compose} with the chart's own services, for {@link MsgAttachPDFController}: made when an
      * encounter is printed, not with the action, so building the action looks nothing up.
      */
     static byte[] composeWithChartServices(HttpServletRequest request, LoggedInInfo loggedInInfo, int demographicNo,

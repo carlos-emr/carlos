@@ -84,7 +84,7 @@ class NativeFormAssetUnitTest {
     private Exchange request(String manifest, String path, String etag) throws Exception {
         Exchange exchange = Exchange.get("/form/nativeAsset", "manifest", manifest, "path", path);
         if (etag != null) exchange.request.addHeader("If-None-Match", etag);
-        assertThat(new NativeFormAsset2Action(audit, catalog, security).execute()).isEqualTo("none");
+        assertThat(new NativeFormAssetController(audit, catalog, security).execute()).isEqualTo("none");
         return exchange;
     }
 
@@ -214,7 +214,7 @@ class NativeFormAssetUnitTest {
         Exchange exchange = Exchange.get("/form/nativeAsset", "manifest", WebFixture.MANIFEST, "path", "assets/body.svg");
         exchange.request.setMethod("POST");
 
-        new NativeFormAsset2Action(audit, catalog, security).execute();
+        new NativeFormAssetController(audit, catalog, security).execute();
 
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         assertThat(exchange.response.getHeader("Allow")).isEqualTo("GET, HEAD");

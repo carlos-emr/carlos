@@ -164,9 +164,9 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         link(signed, RIGHT);
         request.setMethod("GET");
 
-        assertThat(new GroupNoteSelect2Action().execute()).isEqualTo("success");
+        assertThat(new GroupNoteSelectController().execute()).isEqualTo("success");
 
-        assertThat(currentMembers()).extracting(GroupNoteSelect2Action.Member::id).containsExactlyInAnyOrder("202", "203");
+        assertThat(currentMembers()).extracting(GroupNoteSelectController.Member::id).containsExactlyInAnyOrder("202", "203");
     }
 
     @Test
@@ -174,10 +174,10 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         link(signed, RIGHT);
         request.setMethod("GET");
 
-        assertThat(new GroupNoteSelect2Action().execute()).isEqualTo("success");
+        assertThat(new GroupNoteSelectController().execute()).isEqualTo("success");
 
-        assertThat(currentMembers()).filteredOn(GroupNoteSelect2Action.Member::earlierVersion)
-                .extracting(GroupNoteSelect2Action.Member::id).containsExactly("203");
+        assertThat(currentMembers()).filteredOn(GroupNoteSelectController.Member::earlierVersion)
+                .extracting(GroupNoteSelectController.Member::id).containsExactly("203");
     }
 
     /** The chart window asks about these charts when its note is saved again. */
@@ -185,7 +185,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     void shouldReportHowManyChartsHoldTheNote_whenTheSelectionIsSaved() throws Exception {
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
-        GroupNoteSelect2Action action = new GroupNoteSelect2Action();
+        GroupNoteSelectController action = new GroupNoteSelectController();
 
         assertThat(action.save()).isEqualTo("none");
 
@@ -200,7 +200,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     void shouldWithdrawEveryRecipient_whenTheGroupIsClearedAfterTheNoteWasSavedAgain() throws Exception {
         request.setMethod("POST");
 
-        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");
+        assertThat(new GroupNoteSelectController().save()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
@@ -213,7 +213,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");
+        assertThat(new GroupNoteSelectController().save()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
@@ -227,7 +227,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(new GroupNoteSelect2Action().save()).isEqualTo("none");
+        assertThat(new GroupNoteSelectController().save()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(activeRecipients(shared)).containsExactlyInAnyOrder(RIGHT, WRONG);
@@ -235,8 +235,8 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     }
 
     @SuppressWarnings("unchecked")
-    private List<GroupNoteSelect2Action.Member> currentMembers() {
-        return (List<GroupNoteSelect2Action.Member>) request.getAttribute("groupNoteCurrentMembers");
+    private List<GroupNoteSelectController.Member> currentMembers() {
+        return (List<GroupNoteSelectController.Member>) request.getAttribute("groupNoteCurrentMembers");
     }
 
     private CaseManagementNote revisionOf(CaseManagementNote note, String text) {

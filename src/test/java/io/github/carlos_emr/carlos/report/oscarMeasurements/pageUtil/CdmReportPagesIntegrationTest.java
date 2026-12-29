@@ -94,13 +94,13 @@ class CdmReportPagesIntegrationTest {
                 .bean(MeasurementGroupDao.class, groups).bean(MeasurementTypeDao.class, types)
                 .bean(MeasurementDao.class, measurements).bean(ValidationsDao.class, mock(ValidationsDao.class))
                 .bean(FormsDao.class, REPORTS)
-                .controller(RptSelectCDMReport2Action.class, RptSelectCDMReport2Action::new)
-                .controller(RptInitializePatientsMetGuidelineCDMReport2Action.class,
-                        RptInitializePatientsMetGuidelineCDMReport2Action::new)
-                .controller(RptInitializePatientsInAbnormalRangeCDMReport2Action.class,
-                        RptInitializePatientsInAbnormalRangeCDMReport2Action::new)
-                .controller(RptInitializeFrequencyOfRelevantTestsCDMReport2Action.class,
-                        RptInitializeFrequencyOfRelevantTestsCDMReport2Action::new)
+                .controller(RptSelectCDMReportController.class, RptSelectCDMReportController::new)
+                .controller(RptInitializePatientsMetGuidelineCDMReportController.class,
+                        RptInitializePatientsMetGuidelineCDMReportController::new)
+                .controller(RptInitializePatientsInAbnormalRangeCDMReportController.class,
+                        RptInitializePatientsInAbnormalRangeCDMReportController::new)
+                .controller(RptInitializeFrequencyOfRelevantTestsCDMReportController.class,
+                        RptInitializeFrequencyOfRelevantTestsCDMReportController::new)
                 .start();
     }
 

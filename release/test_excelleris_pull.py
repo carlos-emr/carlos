@@ -296,7 +296,7 @@ class InspectPullTest(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# LabUploadEnvelope: must open exactly the way LabUpload2Action opens it
+# LabUploadEnvelope: must open exactly the way LabUploadController opens it
 # ---------------------------------------------------------------------------
 
 

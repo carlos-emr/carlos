@@ -254,7 +254,7 @@ class OlisConsentDecisionAuditUnitTest {
                         mock(OlisTransactionLogDao.class), overrideLog, mock(OlisAlertEventDao.class),
                         ContextServiceHarness.CLOCK));
 
-        new SubmitOlisConsentContext2Action(security, available, configs, patients, grants, launchContexts, endpoints,
+        new SubmitOlisConsentContextController(security, available, configs, patients, grants, launchContexts, endpoints,
                 users, coordinator, ContextServiceHarness.CLOCK).execute();
     }
 

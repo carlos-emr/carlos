@@ -28,7 +28,7 @@
  *
  * CARLOS connects with jdbcCompliantTruncation=false, so an emailLog value longer than its
  * column used to be cut short with no error: the audit record no longer matched what was sent.
- * The compose page now refuses such a field before sending, and EmailSend2Action refuses it
+ * The compose page now refuses such a field before sending, and EmailSendController refuses it
  * again server-side before anything is persisted or sent.
  *
  * Operator path: Administration > Manage Emails > "Copy and Open as New Email to Patient"

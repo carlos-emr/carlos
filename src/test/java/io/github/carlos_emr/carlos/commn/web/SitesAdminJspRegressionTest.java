@@ -84,7 +84,7 @@ class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/admin/ManageSites");
         fields.forEach(field -> request.setParameter("site." + field, "7"));
         PageRequests.open(request, new MockHttpServletResponse());
-        SitesManage2Action action = new SitesManage2Action();
+        SitesManageController action = new SitesManageController();
 
         assertThat(FormBinder.bind(action, request, Locale.CANADA)).as("fields without a readable value").isEmpty();
 
@@ -92,7 +92,7 @@ class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
         for (String field : fields) {
             assertThat(site.getPropertyValue(field)).as("the form's site.%s", field).hasToString("7");
         }
-        assertThat(FormShape.of(SitesManage2Action.class).names().keySet()).isNotEmpty()
+        assertThat(FormShape.of(SitesManageController.class).names().keySet()).isNotEmpty()
                 .allMatch(name -> name.matches("site\\.\\w+"));
     }
 

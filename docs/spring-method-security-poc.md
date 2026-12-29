@@ -2,7 +2,7 @@
 
 CARLOS EMR can run Spring Security 7 method-security interceptors in front of
 Spring-managed Struts 2 action beans. The initial proof of concept applies
-`@PreAuthorize` to `SecurityDelete2Action#execute()` while keeping the existing
+`@PreAuthorize` to `SecurityDeleteController#execute()` while keeping the existing
 manual privilege check as defense in depth during rollout.
 
 ## Feasibility findings
@@ -53,12 +53,12 @@ For an action to be protected before `execute()` runs:
 6. The method should retain the existing explicit `SecurityInfoManager` check
    until the migration has enough coverage to remove manual checks safely.
 
-`SecurityDelete2Action` uses a bean name equal to its Struts `class` value so the
+`SecurityDeleteController` uses a bean name equal to its Struts `class` value so the
 current Struts mapping can resolve the Spring bean without changing the URL or
 result configuration.
 
 `CarlosMethodSecurity#hasAdminWrite()` intentionally keeps the legacy
-`SecurityDelete2Action` policy of allowing either `_admin w` or
+`SecurityDeleteController` policy of allowing either `_admin w` or
 `_admin.userAdmin w`. `SecurityInfoManager` checks the requested security object
 directly, so future migrations should add named helpers only for shared policies
 that need this kind of multi-object compatibility.

@@ -10,17 +10,17 @@ import java.util.stream.Stream;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.eform.actions.AddGroup2Action;
-import io.github.carlos_emr.carlos.eform.actions.AddToGroup2Action;
-import io.github.carlos_emr.carlos.eform.actions.DelEForm2Action;
-import io.github.carlos_emr.carlos.eform.actions.DelImage2Action;
-import io.github.carlos_emr.carlos.eform.actions.DeleteGroup2Action;
-import io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action;
-import io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action;
-import io.github.carlos_emr.carlos.eform.actions.RemoveFromGroup2Action;
-import io.github.carlos_emr.carlos.eform.actions.RestoreEForm2Action;
-import io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.eform.actions.AddGroupController;
+import io.github.carlos_emr.carlos.eform.actions.AddToGroupController;
+import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
+import io.github.carlos_emr.carlos.eform.actions.DelImageController;
+import io.github.carlos_emr.carlos.eform.actions.DeleteGroupController;
+import io.github.carlos_emr.carlos.eform.actions.HtmlEditController;
+import io.github.carlos_emr.carlos.eform.actions.ManageEFormController;
+import io.github.carlos_emr.carlos.eform.actions.RemoveFromGroupController;
+import io.github.carlos_emr.carlos.eform.actions.RestoreEFormController;
+import io.github.carlos_emr.carlos.eform.upload.HtmlUploadController;
+import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -53,17 +53,17 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
 
     static Stream<Arguments> libraryActions() {
         return Stream.of(
-                route("eform/editForm", HtmlEdit2Action::new),
-                route("eform/uploadHtml", HtmlUpload2Action::new),
-                route("eform/manageEForm", ManageEForm2Action::new),
-                route("eform/imageUpload", ImageUpload2Action::new),
-                route("eform/deleteImage", DelImage2Action::new),
-                Arguments.of("eform/restoreEForm", (ActionFactory) RestoreEForm2Action::new),
-                Arguments.of("eform/delEForm", (ActionFactory) DelEForm2Action::new),
-                route("eform/addGroup", AddGroup2Action::new),
-                route("eform/addToGroup", AddToGroup2Action::new),
-                route("eforms/removeFromGroup", RemoveFromGroup2Action::new),
-                route("eforms/delGroup", DeleteGroup2Action::new));
+                route("eform/editForm", HtmlEditController::new),
+                route("eform/uploadHtml", HtmlUploadController::new),
+                route("eform/manageEForm", ManageEFormController::new),
+                route("eform/imageUpload", ImageUploadController::new),
+                route("eform/deleteImage", DelImageController::new),
+                Arguments.of("eform/restoreEForm", (ActionFactory) RestoreEFormController::new),
+                Arguments.of("eform/delEForm", (ActionFactory) DelEFormController::new),
+                route("eform/addGroup", AddGroupController::new),
+                route("eform/addToGroup", AddToGroupController::new),
+                route("eforms/removeFromGroup", RemoveFromGroupController::new),
+                route("eforms/delGroup", DeleteGroupController::new));
     }
 
     private static Arguments route(String name, Supplier<PageSupport> action) {
@@ -90,18 +90,18 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            AddGroup2Action add = new AddGroup2Action();
+            AddGroupController add = new AddGroupController();
             add.setGroupName(groupName);
             assertThat(add.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "0"));
 
-            AddToGroup2Action addTemplate = new AddToGroup2Action();
+            AddToGroupController addTemplate = new AddToGroupController();
             addTemplate.setGroupName(groupName);
             addTemplate.setFid("42");
             assertThat(addTemplate.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "42"));
 
-            assertThat(new DeleteGroup2Action().execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
+            assertThat(new DeleteGroupController().execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
             forms.verify(() -> EFormUtil.delEFormGroup(groupName));
         }
     }
@@ -109,7 +109,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseUploadValidation_whenOnlyClinicalWriteHeld() {
         assertRefused("eform/uploadHtml", () -> {
-            HtmlUpload2Action upload = new HtmlUpload2Action();
+            HtmlUploadController upload = new HtmlUploadController();
             upload.setFormName("Synthetic template");
             upload.validate();
         });
@@ -127,7 +127,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            HtmlUpload2Action upload = new HtmlUpload2Action();
+            HtmlUploadController upload = new HtmlUploadController();
             upload.setFormName("Synthetic template");
             upload.validate();
 

@@ -58,7 +58,7 @@ import static org.mockito.Mockito.*;
  * @since 2026-10-25
  */
 class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNoteDaoBaseIntegrationTest {
-    private CaseManagementView2Action action;
+    private CaseManagementViewController action;
     private CaseManagementManager manager;
     private MockHttpServletRequest request;
     private CaseManagementNote note;
@@ -113,7 +113,7 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
         Secrole reporter = new Secrole();
         reporter.setRoleName("doctor");
         when(reporters.getRole("1")).thenReturn(reporter);
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         action.request = request;
         action.response = new MockHttpServletResponse();
         action.caseManagementMgr = manager;

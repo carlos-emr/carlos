@@ -814,9 +814,9 @@ This ensures consistent behavior across all browser versions and configurations.
 ### Server-Side AJAX Detection Methods
 
 Beyond the three HTTP header-based filters above, several server-side 2Actions use **query/form parameters** to detect AJAX requests:
-- `EctMeasurements2Action` — checks `request.getParameter("ajax")` to return different JSP results
-- `EctSaveEncounter2Action` — checks `submitMethod=ajax` parameter
-- `CaseManagementEntry2Action` — checks `ajax` parameter, returns `"issueList_ajax"` result
+- `EctMeasurementsController` — checks `request.getParameter("ajax")` to return different JSP results
+- `EctSaveEncounterController` — checks `submitMethod=ajax` parameter
+- `CaseManagementEntryController` — checks `ajax` parameter, returns `"issueList_ajax"` result
 - `CreateLabLabel2Action` — checks `ajaxcall` parameter
 
 These parameter-based detections are independent of HTTP headers and will continue working after migration without any changes. However, they are important context: the server-side code was designed for AJAX from the start, and the header-based detection is the critical contract to preserve.
@@ -856,17 +856,17 @@ fetch(url, {
 **All AJAX-targeted actions read parameters via `request.getParameter()`** — none parse the request body directly (no `getInputStream()` or `getReader()` usage). This means the `Content-Type: application/x-www-form-urlencoded` requirement is absolute. Switching to `application/json` bodies would silently break ALL parameter reads.
 
 **4 actions return `text/javascript` content type** (legacy pattern — actual content is JSON):
-- `DocumentPreview2Action.generateResponse()`
+- `DocumentPreviewController.generateResponse()`
 - `ConsultationAttachDocs2Action.generateResponse()`
-- `ConsultationClinicalData2Action` (4 response paths)
-- `EctConsultationFormRequest2Action.generateResponse()`
+- `ConsultationClinicalDataController` (4 response paths)
+- `EctConsultationFormRequestController.generateResponse()`
 
 These work today because Prototype treats the response as text regardless. With `fetch()`, callers using `response.json()` will still work, but `Content-Type` sniffing would be wrong. Not a breaking issue, but worth noting for future cleanup.
 
 **4 actions write JSON without setting Content-Type** (defaults to container default):
-- `CaseManagementEntry2Action.isNoteEdited()`, `.ajaxsave()`
-- `CaseManagementView2Action.listNotes()`
-- `DmsInboxManage2Action.isDocumentLinkedToDemographic()`, `.isLabLinkedToDemographic()`
+- `CaseManagementEntryController.isNoteEdited()`, `.ajaxsave()`
+- `CaseManagementViewController.listNotes()`
+- `DmsInboxManageController.isDocumentLinkedToDemographic()`, `.isLabLinkedToDemographic()`
 
 Callers must parse via `JSON.parse(responseText)` (not `response.json()` which may fail on wrong content-type).
 

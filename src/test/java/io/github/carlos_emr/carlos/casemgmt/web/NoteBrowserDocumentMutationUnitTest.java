@@ -68,7 +68,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
 
-    static class TestDeleteAction extends NoteBrowserDocumentDelete2Action {
+    static class TestDeleteAction extends NoteBrowserDocumentDeleteController {
         final List<String> deleted = new ArrayList<>();
         boolean fail;
         @Override protected void deleteDocument(String docNo) throws DocumentMutationException {
@@ -79,7 +79,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    static class TestUndeleteAction extends NoteBrowserDocumentUndelete2Action {
+    static class TestUndeleteAction extends NoteBrowserDocumentUndeleteController {
         final List<String> undeleted = new ArrayList<>();
         boolean fail;
         @Override protected void undeleteDocument(String docNo) throws DocumentMutationException {
@@ -90,7 +90,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    static class TestRefileAction extends NoteBrowserDocumentRefile2Action {
+    static class TestRefileAction extends NoteBrowserDocumentRefileController {
         final List<String[]> refiles = new ArrayList<>();
         boolean fail;
         @Override protected void refileDocument(String docNo, String queue) throws DocumentMutationException {
@@ -420,7 +420,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "1001");
         mockRequest.setParameter("demographic_no", "1001");
         mockRequest.setParameter("chartContext", original);
-        AbstractNoteBrowserDocumentMutation2Action action = nativeAction(operation);
+        AbstractNoteBrowserDocumentMutationController action = nativeAction(operation);
 
         String outcome;
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
@@ -442,7 +442,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"Delete", "Undelete", "Refile"})
     @DisplayName("native legacy mutations omit the absent context from the actual redirect")
     void shouldPreserveLegacyRequests_withoutAddingBlankChartContext(String operation) throws Exception {
-        AbstractNoteBrowserDocumentMutation2Action action = nativeAction(operation);
+        AbstractNoteBrowserDocumentMutationController action = nativeAction(operation);
         mockRequest.setParameter("demographicNo", "1001");
         String outcome;
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
@@ -472,7 +472,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
             case "ambiguous" -> new String[]{original, later};
             default -> new String[]{original};
         });
-        AbstractNoteBrowserDocumentMutation2Action action = nativeAction(operation);
+        AbstractNoteBrowserDocumentMutationController action = nativeAction(operation);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             documents.verifyNoInteractions();
@@ -480,20 +480,20 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
 
-    private AbstractNoteBrowserDocumentMutation2Action nativeAction(String operation) {
-        AbstractNoteBrowserDocumentMutation2Action action = switch (operation) {
+    private AbstractNoteBrowserDocumentMutationController nativeAction(String operation) {
+        AbstractNoteBrowserDocumentMutationController action = switch (operation) {
             case "Delete" -> {
-                NoteBrowserDocumentDelete2Action delete = new NoteBrowserDocumentDelete2Action();
+                NoteBrowserDocumentDeleteController delete = new NoteBrowserDocumentDeleteController();
                 delete.setDelDocumentNo("42");
                 yield delete;
             }
             case "Undelete" -> {
-                NoteBrowserDocumentUndelete2Action undelete = new NoteBrowserDocumentUndelete2Action();
+                NoteBrowserDocumentUndeleteController undelete = new NoteBrowserDocumentUndeleteController();
                 undelete.setUndelDocumentNo("42");
                 yield undelete;
             }
             case "Refile" -> {
-                NoteBrowserDocumentRefile2Action refile = new NoteBrowserDocumentRefile2Action();
+                NoteBrowserDocumentRefileController refile = new NoteBrowserDocumentRefileController();
                 refile.setRefileDocumentNo("42");
                 refile.setQueueId("7");
                 yield refile;

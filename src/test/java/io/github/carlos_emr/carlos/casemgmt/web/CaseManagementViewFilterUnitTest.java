@@ -57,7 +57,7 @@ import static org.mockito.Mockito.*;
  */
 @Tag("unit")
 class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
-    private CaseManagementView2Action action;
+    private CaseManagementViewController action;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private NoteService noteService;
@@ -65,7 +65,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
         action.request = request;

@@ -46,9 +46,9 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
-import io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action;
-import io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action;
-import io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action;
+import io.github.carlos_emr.carlos.programs.web.ProgramAdminController;
+import io.github.carlos_emr.carlos.programs.web.ProgramReferralController;
+import io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
@@ -216,7 +216,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
                 context.when(CurrentRequest::getRequest).thenReturn(request);
                 context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-                ProgramReferral2Action action = new ProgramReferral2Action();
+                ProgramReferralController action = new ProgramReferralController();
                 action.setMethod("refer");
                 action.getReferralForm().setProgramId(10);
                 action.getReferralForm().setDemographicNo(100);
@@ -1198,7 +1198,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
     class ProgramActionMethodGuardTests {
 
         @Test
-        @DisplayName("should reject GET on mutator methods across ProgramAdmin2Action, ProgramReferral2Action, and ProgramWaitlist2Action")
+        @DisplayName("should reject GET on mutator methods across ProgramAdminController, ProgramReferralController, and ProgramWaitlistController")
         void shouldReturn405_whenProgramMutatorsCalledWithGet() throws Exception {
             for (String method : List.of("save", "activate", "deactivate", "addStaff", "removeStaff")) {
                 MockHttpServletRequest req = new MockHttpServletRequest("GET", "/programs/ProgramAdmin");
@@ -1207,7 +1207,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                     sac.when(CurrentRequest::getRequest).thenReturn(req);
                     sac.when(CurrentRequest::getResponse).thenReturn(resp);
-                    ProgramAdmin2Action action = new ProgramAdmin2Action();
+                    ProgramAdminController action = new ProgramAdminController();
                     action.setMethod(method);
                     assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                     assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -1220,7 +1220,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(refReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(refResp);
-                ProgramReferral2Action action = new ProgramReferral2Action();
+                ProgramReferralController action = new ProgramReferralController();
                 action.setMethod("refer");
                 assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(refResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -1233,7 +1233,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                     sac.when(CurrentRequest::getRequest).thenReturn(wlReq);
                     sac.when(CurrentRequest::getResponse).thenReturn(wlResp);
-                    ProgramWaitlist2Action action = new ProgramWaitlist2Action();
+                    ProgramWaitlistController action = new ProgramWaitlistController();
                     action.setMethod(method);
                     assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                     assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

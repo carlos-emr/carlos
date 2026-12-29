@@ -33,7 +33,7 @@ import java.util.List;
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler#assemble}
  * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulation2Action})
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulationController})
  * and exposed to the JSP as request attribute {@code simulationModel}.</p>
  *
  * <p>The simulation HTML preview is built when

@@ -36,7 +36,7 @@ Do not revive legacy compressed names such as `3rd`, `Dig`, `Db`, `Obj`,
 
 | Suffix | Lifecycle | What it does | Example |
 |---|---|---|---|
-| `*Action` | per-request (Struts2) | Privilege check + parse params + delegate + return result string. **No business logic.** | `ViewBillingOn2Action` |
+| `*Action` | per-request (Struts2) | Privilege check + parse params + delegate + return result string. **No business logic.** | `ViewBillingOnController` |
 | `*ViewModelAssembler` | `@Service` | Builds the `*ViewModel` for **exactly one** JSP. Read-only orchestration. | `BillingOnFormViewModelAssembler` |
 | `*ViewModel` | DTO/record | Immutable view-state for one JSP. No behavior beyond accessors. | `BillingOnFormViewModel` |
 | `*Command` | DTO/record | Typed input for a write or validation use case. No persistence behavior. | `BillingCorrectionSubmitCommand` |

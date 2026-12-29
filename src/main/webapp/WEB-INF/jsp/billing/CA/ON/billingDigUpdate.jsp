@@ -31,7 +31,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    // BillingDiagUpdate2Action enforces _billing w + POST and runs the
+    // BillingDiagUpdateController enforces _billing w + POST and runs the
     // DiagnosticCodeDao.merge mutation through a persister; this JSP just
     // shows the success/error banner. Defensive fallback: if a caller forwards
     // here without going through the action, show the error banner — never

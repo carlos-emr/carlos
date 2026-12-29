@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
  * None of these methods checks privileges. {@code addPharmacy},
  * {@code removePharmacy}, {@code getDemographicPharmacy} and
  * {@code savePharmacyInfo} have had no production caller since the unused
- * {@code Contact2Action} pharmacy routes were removed (issue #3509); they stay
+ * {@code ContactController} pharmacy routes were removed (issue #3509); they stay
  * for the planned move of {@code PharmacyService} off its DAOs. A new caller
  * must authorize the request for the owning patient first. The former
  * {@code setDoNotContact} was removed rather than kept, because it wrote a

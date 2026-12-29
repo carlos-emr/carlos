@@ -33,7 +33,7 @@ package io.github.carlos_emr.carlos.web;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.exception.UserSessionNotFoundException;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
-import io.github.carlos_emr.carlos.fax.action.Fax2Action;
+import io.github.carlos_emr.carlos.fax.action.FaxController;
 import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
@@ -85,7 +85,7 @@ public class OscarSessionListener implements HttpSessionListener {
         }
 
         try {
-            Fax2Action.clearClaimedFaxFilePathsLockForSession(id);
+            FaxController.clearClaimedFaxFilePathsLockForSession(id);
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Failed to clear claimed fax file path locks for destroyed session {}",
                     sessionRef, e);

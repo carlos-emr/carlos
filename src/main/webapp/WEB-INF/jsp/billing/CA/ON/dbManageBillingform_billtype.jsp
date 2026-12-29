@@ -23,7 +23,7 @@
 <%--
     dbManageBillingform_billtype.jsp (WEB-INF view)
 
-    View fragment for ManageBillingFormBillTypeSave2Action (ON billing).
+    View fragment for ManageBillingFormBillTypeSaveController (ON billing).
     Submits the parent window's service form and closes the popup.
 
     @since 2026-04-05

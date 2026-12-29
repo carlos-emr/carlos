@@ -74,7 +74,7 @@
             </tr>
         </table>
         <%
-            // All business logic (soft-delete) is handled by LotNrDeleteRecord2Action.
+            // All business logic (soft-delete) is handled by LotNrDeleteRecordController.
             // This JSP only displays the outcome.
             String resultMsg = (String) request.getAttribute("resultMsg");
         %>

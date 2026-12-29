@@ -193,9 +193,9 @@ public class Example2Action extends ActionSupport {
 ```
 
 ### 2Action Categories:
-1. **Simple Execute**: Single `execute()` method (e.g., `AddTickler2Action`)
+1. **Simple Execute**: Single `execute()` method (e.g., `AddTicklerController`)
 2. **Method-Based**: Route via `method` parameter (e.g., `SystemMessage2Action`)
-3. **Inheritance-Based**: Extend `EctDisplayAction` for encounter components
+3. **Inheritance-Based**: Extend `EctDisplayController` for encounter components
 
 ### Struts 7.5.1 Notes
 
@@ -564,7 +564,7 @@ Located in `/scripts` directory within the container (copied from `.devcontainer
 CARLOS EMR uses a unique incremental migration approach from Struts 1.x to Struts 2.x using a "2Action" naming convention that allows both frameworks to coexist during the transition period.
 
 #### **2Action Naming Convention & Structure**
-- **Naming Pattern**: All migrated Struts2 actions follow `*2Action.java` naming (e.g., `AddTickler2Action`, `DisplayDashboard2Action`, `Login2Action`)
+- **Naming Pattern**: All migrated Struts2 actions follow `*2Action.java` naming (e.g., `AddTicklerController`, `DisplayDashboardController`, `Login2Action`)
 - **Class Structure**:
   ```java
   public class Example2Action extends ActionSupport {
@@ -588,7 +588,7 @@ CARLOS EMR uses a unique incremental migration approach from Struts 1.x to Strut
 
 **1. Simple Execute Actions**
 - Single `execute()` method handling all logic
-- Examples: `AddTickler2Action`, `EditTickler2Action`
+- Examples: `AddTicklerController`, `EditTicklerController`
 - Return simple result strings like "success", "close", "error"
 
 **2. Method-Based Actions**
@@ -598,8 +598,8 @@ CARLOS EMR uses a unique incremental migration approach from Struts 1.x to Strut
 - Allows multiple related operations in one action class
 
 **3. Inheritance-Based Actions**
-- Extend specialized base classes like `EctDisplayAction`
-- Examples: `EctDisplayMeasurements2Action`, `EctDisplayRx2Action`
+- Extend specialized base classes like `EctDisplayController`
+- Examples: `EctDisplayMeasurementsController`, `EctDisplayRxController`
 - Inherit common functionality while implementing specific `getInfo()` methods
 - Used for encounter display components in left navbar
 
@@ -1060,11 +1060,11 @@ src/main/java/io/github/carlos_emr/carlos/fhir/                               # 
 ### 2Action Migration Examples
 ```bash
 # Study These 2Action Implementations
-src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/AddTickler2Action.java      # Simple execute pattern
+src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/AddTicklerController.java      # Simple execute pattern
 src/main/java/io/github/carlos_emr/carlos/admin/SystemMessage2Action.java              # Method-based routing
 src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplay*2Action.java
 # Base Classes for 2Actions
-src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java
+src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayController.java
 ```
 
 ### Spring Integration Patterns

@@ -74,7 +74,7 @@ public class BillingFormConfigurationService {
     /**
      * Action #1: Atomically remove every CtlBillingService + CtlDiagCode +
      * CtlBillingType row for the given service-type id. Mid-loop failure
-     * rolls back every prior remove. Used by ManageBillingFormDelete2Action.
+     * rolls back every prior remove. Used by ManageBillingFormDeleteController.
      */
     public void deleteServiceTypeAndCascade(String typeid) {
         for (CtlBillingService b : ctlBillingServiceDao.findByServiceType(typeid)) {
@@ -89,7 +89,7 @@ public class BillingFormConfigurationService {
     /**
      * Action #2: Atomically replace every CtlBillingService row for the
      * given service-type id with the supplied list. Used by
-     * ManageBillingFormService2Action.
+     * ManageBillingFormServiceController.
      */
     public void replaceServiceCodes(String typeid, List<CtlBillingService> replacement) {
         for (CtlBillingService b : ctlBillingServiceDao.findByServiceType(typeid)) {
@@ -103,7 +103,7 @@ public class BillingFormConfigurationService {
     /**
      * Action #3: Atomically replace every CtlDiagCode row for the given
      * service-type id with the supplied list. Used by
-     * ManageBillingFormDiag2Action.
+     * ManageBillingFormDiagController.
      */
     public void replaceDiagCodes(String typeid, List<CtlDiagCode> replacement) {
         for (CtlDiagCode d : ctlDiagCodeDao.findByServiceType(typeid)) {
@@ -116,7 +116,7 @@ public class BillingFormConfigurationService {
 
     /**
      * Action #4: Atomically persist a batch of premium service-code rows.
-     * Used by ManageBillingFormPremium2Action.
+     * Used by ManageBillingFormPremiumController.
      */
     public void addPremiumServiceCodes(List<CtlBillingServicePremium> premiums) {
         for (CtlBillingServicePremium p : premiums) {
@@ -126,7 +126,7 @@ public class BillingFormConfigurationService {
 
     /**
      * Action #5: Atomically remove every premium row matching any of the
-     * given service codes. Used by ManageBillingFormPremiumDelete2Action.
+     * given service codes. Used by ManageBillingFormPremiumDeleteController.
      */
     public void removePremiumServiceCodes(List<String> serviceCodes) {
         for (String code : serviceCodes) {
@@ -139,7 +139,7 @@ public class BillingFormConfigurationService {
     /**
      * Action #6: Atomically add a new billing-form configuration: 3 service
      * rows + 1 seed diagnostic-code row + (optionally) a billing-type row.
-     * Used by ManageBillingFormAdd2Action.
+     * Used by ManageBillingFormAddController.
      */
     public void addBillingForm(List<CtlBillingService> services,
                                CtlDiagCode seedDiagCode,
@@ -155,7 +155,7 @@ public class BillingFormConfigurationService {
 
     /**
      * Action #7: Atomically persist a batch of clinic-location rows. Used
-     * by ManageBillingLocationSave2Action.
+     * by ManageBillingLocationSaveController.
      */
     public void saveLocations(List<ClinicLocation> locations) {
         for (ClinicLocation loc : locations) {
@@ -165,7 +165,7 @@ public class BillingFormConfigurationService {
 
     /**
      * Action #8: Atomically update the bill-type association for a service
-     * type. Used by ManageBillingFormBillTypeSave2Action.
+     * type. Used by ManageBillingFormBillTypeSaveController.
      *
      * @return {@code false} when an update was requested for a missing row
      */

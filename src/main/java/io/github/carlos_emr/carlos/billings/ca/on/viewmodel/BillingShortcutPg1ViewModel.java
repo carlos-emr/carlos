@@ -35,7 +35,7 @@ import java.util.Properties;
  * <p>Built by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler}
  * via
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1View2Action}
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1ViewController}
  * and exposed to the JSP as request attribute {@code shortcutPg1Model}. Captures
  * the demographic + provider lookups, the billing-history rows, the
  * service-code grid, and the validation messages needed by the page.</p>

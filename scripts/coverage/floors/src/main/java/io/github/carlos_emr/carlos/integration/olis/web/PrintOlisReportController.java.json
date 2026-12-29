@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/PrintOlisReportController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 162,
+    "lines": 74.69135802469135,
+    "instructions": 80.0,
+    "branches": 53.57142857142857,
+    "sourceBlob": "93689a7db4f20e91585e8c099d84c1dacde9a001"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

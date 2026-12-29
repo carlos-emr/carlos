@@ -61,12 +61,12 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException.Reason;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionController;
 
 /**
  * Business-logic service for the Ontario billing correction workflow,
  * extracted from the legacy action path now represented by
- * {@link BillingCorrection2Action} so the action remains a thin Struts gate.
+ * {@link BillingCorrectionController} so the action remains a thin Struts gate.
  *
  * <p>Two public entry points map 1:1 to the two HTTP-level operations the
  * legacy action exposed:</p>

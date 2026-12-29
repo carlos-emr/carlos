@@ -3,7 +3,7 @@
     This software is published under the GPL GNU General Public License.
 
     "groupSaved" result of appointment/appointmentgrouprecords (the Group
-    Appointment page), answered by ViewAppointmentSelfPost2Action to a repeat of
+    Appointment page), answered by ViewAppointmentSelfPostController to a repeat of
     a rendering whose group action (Add Group Appointment, Group Update, Group
     Cancel or Group Delete) already saved: a double click, a re-click while a
     slow save was out, or a reload of the result. The page's one-time submission

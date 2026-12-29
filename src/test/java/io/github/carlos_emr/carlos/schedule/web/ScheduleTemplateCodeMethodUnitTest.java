@@ -37,7 +37,7 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
                 var response = new MockHttpServletResponse();
                 servlet.when(CurrentRequest::getResponse).thenReturn(response);
                 request.setParameter("dboperation", operation);
-                assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(PageSupport.NONE);
+                assertThat(new ScheduleTemplateCodeSettingController().execute()).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
             }
@@ -66,7 +66,7 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ScheduleTemplateCodeSettingController().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             if ("Save".equals(operation)) {
                 org.mockito.Mockito.verify(dao).persist(any());
@@ -94,7 +94,7 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ScheduleTemplateCodeSettingController().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(request.getAttribute("colourRefused")).isEqualTo(Boolean.TRUE);
             org.mockito.Mockito.verifyNoInteractions(dao);
@@ -118,7 +118,7 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new ScheduleTemplateCodeSetting2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ScheduleTemplateCodeSettingController().execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             org.mockito.Mockito.verify(dao).persist(saved.capture());
         }

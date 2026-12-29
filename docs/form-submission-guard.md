@@ -44,7 +44,7 @@ Add again issues a fresh token for an intentional later pregnancy.
 
 The Messenger compose page uses `MESSENGER_SEND` for every way a message is written: new,
 reply, reply all, forward, and a refused send shown again. `CreateMessage.jsp` issues the token
-itself, so each rendering has its own. `MsgCreateMessage2Action` claims it before it validates
+itself, so each rendering has its own. `MsgCreateMessageController` claims it before it validates
 anything or takes the compose window's attachments, and stores the message and its delivery rows
 in the one observed transaction. What it records for a repeat is the message id, who the message
 was sent to, and a SHA-256 of what was submitted (recipients, subject, body, linked patient).
@@ -63,7 +63,7 @@ Submit And Print Preview and Submit And Fax. The spinner that covers the page st
 click, but not a second Enter, and the print preview and the fax cover page are rendered straight
 from the POST, so a reload sends the form again. `ConsultationFormRequest.jsp` issues a token at
 each rendering of a new request, a refused one shown again included.
-`EctConsultationFormRequest2Action` claims it after the privilege checks and before it validates
+`EctConsultationFormRequestController` claims it after the privilege checks and before it validates
 anything, because the first save has used up a drawn signature and the signature check would ask a
 repeat to sign again. What it records (`ConsultationCreateSubmission`) is the request's id, a
 SHA-256 of the posted fields, and whether the save warned that the signature was left out. A
@@ -78,7 +78,7 @@ Sign and Bill in the chart (`ChartNotes.jsp`), and Save and Exit in the classic 
 (`casemgmt/CaseManagementEntry.jsp`). All of them post `method=saveAndExit` to
 `CaseManagementEntry`. The first save lets go of the note's lock and, when no other window needs
 it, of the editor in the session, so a second click used to read that the note was not saved.
-`CaseManagementEntry2Action.saveAndExit` claims the token before it saves and records
+`CaseManagementEntryController.saveAndExit` claims the token before it saves and records
 `ChartNoteSubmission`: the note's id, the editor on the page (`encounterDraftEditor`) and a
 SHA-256 of the posted fields. The session keeps no text of the note.
 
@@ -101,7 +101,7 @@ its four group actions: Add Group Appointment, Group Update, Group Cancel and Gr
 Update needs it most: its first click removes the appointments it names and books them again, so
 a second click of the same page met changed versions and was answered with the 409 appointment
 conflict page, telling a user whose change had saved that nothing was saved. The actions still
-write from the page's scriptlet, so the gate, `ViewAppointmentSelfPost2Action`, holds the claim
+write from the page's scriptlet, so the gate, `ViewAppointmentSelfPostController`, holds the claim
 (`AppointmentGroupSubmission`):
 
 - After its method and privilege checks, and before the page validates or writes anything, the
@@ -129,7 +129,7 @@ under "Stale Edit Appointment forms" below.
 Add a Provider Record (`admin/ProviderAddARecord`) uses `PROVIDER_ADD`, with no binding. With
 automatic provider numbers (`AUTO_GENERATE_PROVIDER_NO`) a second click was given a number of its
 own and added the provider twice. The page that answers the post also writes the provider, so
-`ProviderAddARecord2Action` runs it for a claimed submission in the same way as the group gate
+`ProviderAddARecordController` runs it for a claimed submission in the same way as the group gate
 above (`ProviderAddSubmission`):
 
 - It claims the token after the privilege, method, site and phone checks. The phone error page
@@ -250,7 +250,7 @@ otherwise refuse the repeat as a duplicate of the patient it just created.
 2. Render the token into the form as `FormSubmissionGuard.PARAMETER`. In a scriptlet page, encode
    the token for the HTML attribute: `<carlos:encode ... context="htmlAttribute"/>` or
    `SafeEncode.forHtmlAttribute(...)`. A page assembled by an action can set a request attribute
-   instead (see `ViewBillingOnReview2Action`). A page that echoes every request parameter back
+   instead (see `ViewBillingOnReviewController`). A page that echoes every request parameter back
    (the Ontario bill review) must skip `carlosFormSubmission`.
 3. In the action, call `attempt()` after the method and privilege checks. Handle the verdicts as
    in the table above, wrap the save in `try (Claim claim = attempt.claim())`, and show
@@ -260,7 +260,7 @@ otherwise refuse the repeat as a duplicate of the patient it just created.
 form-specific state (the DHIR review, opener-session effects) and stay separate.
 
 `EFormSubmissionGuard` frees a token by the same rule. When a submission fails after its storage
-transaction started, `AddEForm2Action` keeps the token spent and answers HTTP 409 with its own
+transaction started, `AddEFormController` keeps the token spent and answers HTTP 409 with its own
 text, never the replay refusal `eform.submitUnavailable` (#4424). After a confirmed commit,
 `eform.submitSavedStepIncomplete` says the eForm was saved and names the step that did not
 complete: Add to Documents, the chart notes and other entries the template writes, the fax,
@@ -281,16 +281,16 @@ provider.
 
 ## Stale Master Record edits: `DemographicEditVersion`
 
-The Master Record edit form posts every field, and `DemographicUpdate2Action` used to write all of
+The Master Record edit form posts every field, and `DemographicUpdateController` used to write all of
 them back. A form opened before another user's save put that user's changes back (a cleared phone
 number). For a patient whose extension rows did not exist yet, it also inserted them a second time
 and failed on `uk_demo_ext` with HTTP 500.
 
-- `DemographicEdit2Action` renders `demographicVersion` into the form. This is a SHA-256 over the
+- `DemographicEditController` renders `demographicVersion` into the form. This is a SHA-256 over the
   patient row, the `demographicExt` rows the form writes (`editedExtensionKeys()`) and the
   `demographiccust` row. A hash is used rather than `lastUpdateDate` because that column is stored
   to the second.
-- `DemographicUpdate2Action` runs every write in one transaction after
+- `DemographicUpdateController` runs every write in one transaction after
   `DemographicDao.findForUpdate()` locks the patient row. A posted version that no longer matches
   is refused before anything is written: HTTP 409 with
   `/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp`. That page lists each field where the
@@ -315,7 +315,7 @@ clicked on the day sheet, was silently undone.
   second on every write). A redisplay of posted fields (the patient search round trip, a
   text-length retry) keeps the version those fields came from. This is the token the REST edit
   already uses; there is no second scheme.
-- `AppointmentUpdateRecord2Action` (Update Appt, Update & Receipt, Cancel Appt, No Show) writes
+- `AppointmentUpdateRecordController` (Update Appt, Update & Receipt, Cancel Appt, No Show) writes
   through `ScheduleManager.updateAppointment(loggedInInfo, id, version, edit)`: `findForUpdate`
   locks the row, the version is compared, and the archive row and the update commit together.
   Delete and Cut use `ScheduleManager.removeAppointment(loggedInInfo, id, version)` the same way;
@@ -348,7 +348,7 @@ stores none of its fields and leaves session B's cancellation in place.
 Two tickler screens wrote over another user's change in the same way.
 
 **Edit Tickler popup.** The popup posts the status, priority, assignee and service date it showed,
-and `EditTickler2Action` wrote each one that differed from the stored row. A popup opened before
+and `EditTicklerController` wrote each one that differed from the stored row. A popup opened before
 another user completed the task put it back to Active when it only meant to raise the priority.
 
 - `ticklerEdit.jsp` renders `ticklerVersion` (`TicklerEditVersion.of`): a SHA-256 over the fields
@@ -371,7 +371,7 @@ brought it back as Completed.
   bulk form of `ticklerMain.jsp` and `ticklerDemoMain.jsp`) wraps the form's `submit()` and posts
   the ticked rows as `ticklerRendered` (`<tickler_no>:<status>` pairs in one field, so a long list
   does not multiply request parameters).
-- `DbTicklerMain2Action` and `DbTicklerDemoMain2Action` call
+- `DbTicklerMainController` and `DbTicklerDemoMainController` call
   `TicklerManager.updateStatusIfCurrent(..., renderedStatus, status)`. Under the row lock it
   returns `APPLIED`, `UNCHANGED` (the task already has the requested status) or `STALE` (the
   status is no longer the one the list showed). Without a rendered status the change is applied
@@ -405,7 +405,7 @@ a lock flag or the MFA switch was silently undone (ledger finding 355).
   changed elsewhere after the page was opened (the user's own change, a forced reset at sign-in,
   a hash upgrade at sign-in) also makes the page stale, as does Reset MFA, whose save stamps
   `lastUpdateDate`.
-- `SecurityUpdate2Action` validates the user name and password as before (a refused value writes
+- `SecurityUpdateController` validates the user name and password as before (a refused value writes
   nothing and shows its message) and then calls `SecurityRecordUpdateService.update()`. In one
   transaction it locks the row (`SecurityDao.findForUpdate()`, a locking read that is refreshed),
   compares the version and writes. The write is the one the scriptlet made: the password is hashed

@@ -115,7 +115,7 @@ Existing `.jrxml` rows in `report_letters` remain downloadable from **Manage Let
 
 ## Refusals
 
-When an uploaded template is rejected, `ManagePatientLetters2Action` responds with HTTP `400` (`503` on transient renderer memory busyness), stores nothing, and lists every problem (`PatientLetterTemplateException.Problem`) in `#letterUploadFailed`:
+When an uploaded template is rejected, `ManagePatientLettersController` responds with HTTP `400` (`503` on transient renderer memory busyness), stores nothing, and lists every problem (`PatientLetterTemplateException.Problem`) in `#letterUploadFailed`:
 
 | `Reason` | UI Message Key & Text (`oscarResources`) | What to change |
 |---|---|---|
@@ -135,13 +135,13 @@ When an uploaded template is rejected, `ManagePatientLetters2Action` responds wi
 
 ### Five defense-in-depth layers
 
-1. **Privilege separation (`PatientLetterTemplateAccess`)**: Listing (`ViewManageLetters2Action`), uploading (`ManagePatientLetters2Action`), previewing (`PreviewPatientLetter2Action`), downloading (`DownloadPatientLetters2Action`), and archiving (`DeletePatientLetters2Action`) letter templates require `_admin` write or `_admin.reporting` write. Clinical letter generation (`GeneratePatientLetters2Action`, `GenerateEnvelopes2Action`) requires `_report` read.
-2. **No JasperReports in patient letters (`PatientLetterArchitectureUnitTest`)**: No class in `io.github.carlos_emr.carlos.report.letter`, `PatientLetterBatchService`, `ManageLetters`, or any `*PatientLetter*2Action` / `ViewManageLetters2Action` may reference `net.sf.jasperreports`. Stored `.jrxml` rows are never compiled or passed to JasperReports.
-3. **Default-deny parser and re-parse on every use (`PatientLetterTemplateParser`)**: Strips an optional leading UTF-8 BOM, rejects control characters and invalid UTF-8, checks elements/attributes (`PatientLetterTemplateVocabulary`), CSS (`PatientLetterCss`), raster `data:` URIs (`PatientLetterImage`), placeholders, and conditions into a brand-new canonical DOM. Only canonical UTF-8 HTML is persisted on upload, and stored database bytes are re-parsed cleanly before every preview (`PreviewPatientLetter2Action`) or batch generation (`PatientLetterBatchService`).
+1. **Privilege separation (`PatientLetterTemplateAccess`)**: Listing (`ViewManageLettersController`), uploading (`ManagePatientLettersController`), previewing (`PreviewPatientLetterController`), downloading (`DownloadPatientLettersController`), and archiving (`DeletePatientLettersController`) letter templates require `_admin` write or `_admin.reporting` write. Clinical letter generation (`GeneratePatientLettersController`, `GenerateEnvelopesController`) requires `_report` read.
+2. **No JasperReports in patient letters (`PatientLetterArchitectureUnitTest`)**: No class in `io.github.carlos_emr.carlos.report.letter`, `PatientLetterBatchService`, `ManageLetters`, or any `*PatientLetter*2Action` / `ViewManageLettersController` may reference `net.sf.jasperreports`. Stored `.jrxml` rows are never compiled or passed to JasperReports.
+3. **Default-deny parser and re-parse on every use (`PatientLetterTemplateParser`)**: Strips an optional leading UTF-8 BOM, rejects control characters and invalid UTF-8, checks elements/attributes (`PatientLetterTemplateVocabulary`), CSS (`PatientLetterCss`), raster `data:` URIs (`PatientLetterImage`), placeholders, and conditions into a brand-new canonical DOM. Only canonical UTF-8 HTML is persisted on upload, and stored database bytes are re-parsed cleanly before every preview (`PreviewPatientLetterController`) or batch generation (`PatientLetterBatchService`).
 4. **Text-node-only patient substitution (`PatientLetterHtmlComposer`)**: Evaluates `data-carlos-if` / `data-carlos-unless` structurally and replaces `${token}` values only with jsoup `TextNode` instances (and `<br>` for newlines). Values never participate in HTML parsing or placeholder re-expansion.
-5. **Isolated PDF printing and sandboxed downloads (`PatientLetterPdfService`, `DownloadPatientLetters2Action`)**:
+5. **Isolated PDF printing and sandboxed downloads (`PatientLetterPdfService`, `DownloadPatientLettersController`)**:
    - `PatientLetterPdfService` invokes `HtmlPdfRenderService` using a fresh owner-only (`rwx------`) empty temp directory as both `baseDirectory` and the only `allowedDirectories` entry, refuses any non-`INFO` degradation (such as `SAFE_MODE`, `TEXT_ONLY`, `IMAGE_UNAVAILABLE`, `FALLBACK_FONT_UNAVAILABLE`), retries `IMAGES_OMITTED_FOR_MEMORY` up to 3 attempts before failing cleanly (`BUSY`), verifies `%PDF`, enforces `<= 20` pages, and deletes the temporary directory in `finally`.
-   - `DownloadPatientLetters2Action` never serves templates inline as active HTML documents (`application/octet-stream`, `Content-Disposition: attachment; filename="letter-template-<id>.html"` or `.jrxml` / `-starter.html`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`). `PreviewPatientLetter2Action` streams inline `application/pdf` with `nosniff`.
+   - `DownloadPatientLettersController` never serves templates inline as active HTML documents (`application/octet-stream`, `Content-Disposition: attachment; filename="letter-template-<id>.html"` or `.jrxml` / `-starter.html`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`). `PreviewPatientLetterController` streams inline `application/pdf` with `nosniff`.
 
 ### Why `.jrxml` was retired rather than restricted (JasperReports 7.1.0 facts)
 

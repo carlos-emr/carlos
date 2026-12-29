@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicEditDemographicJs2Action;
+import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicEditDemographicJsController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -70,7 +70,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
         allowPrivilege("_demographic", "w");
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            assertThat(new ViewDemographicEditDemographicJs2Action().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(new ViewDemographicEditDemographicJsController().execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(bytes);
         assertThat(mockResponse.getContentType()).startsWith("application/javascript");
@@ -79,7 +79,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
 
     @Test
     void legacyRouteRetainsItsReadCheckAndResult() throws Exception {
-        var action = new ViewDemographicEditDemographicJs2Action();
+        var action = new ViewDemographicEditDemographicJsController();
         allowPrivilege("_demographic", "r");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         denyPrivilege("_demographic", "r");

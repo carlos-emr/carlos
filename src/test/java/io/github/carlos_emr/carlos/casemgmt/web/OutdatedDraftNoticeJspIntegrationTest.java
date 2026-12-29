@@ -38,7 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
- * Renders the text of a draft that can no longer be saved, as {@code CaseManagementEntry2Action.edit()}
+ * Renders the text of a draft that can no longer be saved, as {@code CaseManagementEntryController.edit()}
  * hands it to the chart's note panel and to the classic note editor.
  *
  * @since 2026-12-24
@@ -173,7 +173,7 @@ class OutdatedDraftNoticeJspIntegrationTest {
                 .document();
     }
 
-    /** The session and request state CaseManagementEntry2Action.edit() leaves for both pages. */
+    /** The session and request state CaseManagementEntryController.edit() leaves for both pages. */
     private static void openChart(HttpServletRequest request, boolean outdatedDraft) {
         HttpSession session = request.getSession();
         session.setAttribute("userrole", "doctor");

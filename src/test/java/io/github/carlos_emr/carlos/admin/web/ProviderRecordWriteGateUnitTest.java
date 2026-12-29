@@ -46,8 +46,8 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            assertThatThrownBy(new ProviderAddARecord2Action()::execute).isInstanceOf(SecurityException.class);
-            assertThatThrownBy(new ProviderUpdate2Action()::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(new ProviderAddARecordController()::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(new ProviderUpdateController()::execute).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -61,8 +61,8 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            assertThat(new ProviderAddARecord2Action().execute()).isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdate2Action().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ProviderAddARecordController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ProviderUpdateController().execute()).isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -73,7 +73,7 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = request(verb);
         try (var context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
-            for (PageSupport action : List.of(new ProviderAddARecord2Action(), new ProviderUpdate2Action())) {
+            for (PageSupport action : List.of(new ProviderAddARecordController(), new ProviderUpdateController())) {
                 MockHttpServletResponse response = new MockHttpServletResponse();
                 context.when(CurrentRequest::getResponse).thenReturn(response);
 

@@ -55,7 +55,7 @@
         <p class="text-muted small">
             <fmt:message key="eform.renderMissingContent.msgDecision"/>
         </p>
-        <%-- The eForm is ALREADY SAVED at this point: AddEForm2Action persists it before the render
+        <%-- The eForm is ALREADY SAVED at this point: AddEFormController persists it before the render
              runs, so this page is about PDF delivery only. Saying so explicitly is what stops a
              clinician treating Cancel as an undo and re-submitting, which would create a second
              eform_data row for one clinical act. --%>

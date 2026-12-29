@@ -50,7 +50,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidato
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminGatewayLog2Action;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminGatewayLogController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
@@ -116,7 +116,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Tier 1 protocol conformance tests for {@link OneAccessGatewayClient},
- * {@link OneAccessGatewayTransactionLogService}, and {@link OneIdAdminGatewayLog2Action} against an
+ * {@link OneAccessGatewayTransactionLogService}, and {@link OneIdAdminGatewayLogController} against an
  * independent loopback mTLS HTTPS Provider Gateway test server ({@code needClientAuth=true},
  * harness-only CA, zero production loopback bypasses).
  *
@@ -826,7 +826,7 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
         when(txLogDao.countFiltered(any(), any(), any(), eq("DHIR"), eq("SUCCESS"), eq("GW-123"), any(), any()))
                 .thenReturn(0L);
 
-        OneIdAdminGatewayLog2Action action = new OneIdAdminGatewayLog2Action(
+        OneIdAdminGatewayLogController action = new OneIdAdminGatewayLogController(
                 new OneIdFeatureAvailability(() -> "ON"),
                 securityInfoManager,
                 profileLoader,
@@ -1452,7 +1452,7 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq(OneIdPrivileges.ADMIN_AUDIT), eq("r"), eq(null)))
                 .thenReturn(false);
 
-        OneIdAdminGatewayLog2Action action = new OneIdAdminGatewayLog2Action(
+        OneIdAdminGatewayLogController action = new OneIdAdminGatewayLogController(
                 new OneIdFeatureAvailability(() -> "ON"),
                 securityInfoManager,
                 profileLoader,

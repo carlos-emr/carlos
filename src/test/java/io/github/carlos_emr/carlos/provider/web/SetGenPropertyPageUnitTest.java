@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The generic preference page (provider/setGenProperty.jsp) shows a text box for the two preferences that
- * ProviderProperty2Action sends it without a drop-down list: the OntarioMD username and the consultation cut-off date.
+ * ProviderPropertyController sends it without a drop-down list: the OntarioMD username and the consultation cut-off date.
  * The page's validateForm() and provider_form_validations.js refuse the box with id {@code numericFormField} unless it
  * is all digits. That id was fixed, so an OntarioMD username had to be all digits too. The page has no EL
  * implementation in unit tests, so this reads the box's id from the page and works it out for each preference. The

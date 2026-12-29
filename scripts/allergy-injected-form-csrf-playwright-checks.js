@@ -377,7 +377,7 @@ async function workflow(s) {
     const form = page.locator('#RxAddAllergyForm');
     await form.locator('#reactionDescription').fill(`${marker} stale`);
     await form.locator('[name="nonDrug"]').selectOption('on');
-    // Logout2Action is POST-only; logout.jsp posts to it the same way.
+    // LogoutController is POST-only; logout.jsp posts to it the same way.
     const logout = await context.request.post(h.appUrl(s.config.baseUrl, '/logout'), { maxRedirects: 0 });
     h.assert([302, 303].includes(logout.status()), `Logging out answered HTTP ${logout.status()}`);
     const probe = await context.request.get(h.appUrl(s.config.baseUrl, `/rx/showAllergy?demographicNo=${patient}`), { maxRedirects: 0 });

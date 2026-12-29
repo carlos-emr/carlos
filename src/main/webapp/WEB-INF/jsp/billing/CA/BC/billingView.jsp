@@ -66,7 +66,7 @@
 <%
 
     String color = "", colorflag = "";
-    // This request's invoice (BillingView2Action), never the one viewed last in any window (#4673).
+    // This request's invoice (BillingViewController), never the one viewed last in any window (#4673).
     BillingViewBean bean = (BillingViewBean) request.getAttribute("billingViewBean");
     DemographicData demoData = new DemographicData();
     Demographic demo = demoData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());

@@ -28,7 +28,7 @@
 <%--
     billingDeleteWithBillNo.jsp (view) - Ontario billing deletion result (known bill number).
     Displays success and closes the popup.
-    Rendered by BillingDeleteWithBillNo2Action.
+    Rendered by BillingDeleteWithBillNoController.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>

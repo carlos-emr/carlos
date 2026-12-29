@@ -26,7 +26,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * Flat form-binding DTO for {@code ClinicManage2Action}, exposing only editable clinic
+ * Flat form-binding DTO for {@code ClinicManageController}, exposing only editable clinic
  * configuration fields and excluding the primary key and transient FHIR contact metadata.
  *
  * @since 2026-12-06

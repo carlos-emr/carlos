@@ -18,7 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Renders the Disease Registry quick-list editor, the view of
  * {@code oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems}
- * ({@link dxResearchLoadQuickListItems2Action}), with the quick-list name that action keeps in the
+ * ({@link DxResearchLoadQuickListItemsController}), with the quick-list name that action keeps in the
  * session. 72fedd972c50 (#6305) changed the heading's dash from the raw UTF-8 bytes of an em dash,
  * which Jasper misread in this encoding-less page as U+00E2 U+0080 U+0094, to {@code &#8212;}: the
  * heading must read as an em dash (U+2014) and then the list's name. Before #6336 the packaged

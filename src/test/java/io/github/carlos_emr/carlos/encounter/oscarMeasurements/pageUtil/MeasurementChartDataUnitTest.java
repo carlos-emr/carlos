@@ -21,7 +21,7 @@ class MeasurementChartDataUnitTest {
         var previous = java.util.TimeZone.getDefault();
         try {
             java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Toronto"));
-            var method = MeasurementGraphAction22Action.class.getDeclaredMethod("collectionDay", Map.class, String.class);
+            var method = MeasurementGraphController.class.getDeclaredMethod("collectionDay", Map.class, String.class);
             method.setAccessible(true);
             var actual = (MeasurementChart.Day) method.invoke(null, Map.of("collDate", source), "FAKE test");
             String date = source.substring(0, 10);
@@ -39,7 +39,7 @@ class MeasurementChartDataUnitTest {
             "2024-03-10 02:30-05:00,2024-03-10T07:30:00Z",
             "2024-03-10 02:30:00.123456789-05:00,2024-03-10T07:30:00.123456789Z"})
     void shouldPreserveTimestampInstant_whenCdsCollectionDateHasOffset(String source, String instant) throws Exception {
-        var method = MeasurementGraphAction22Action.class.getDeclaredMethod("collectionDay", Map.class, String.class);
+        var method = MeasurementGraphController.class.getDeclaredMethod("collectionDay", Map.class, String.class);
         method.setAccessible(true);
         var day = (MeasurementChart.Day) method.invoke(null, Map.of("collDate", source), "FAKE test");
         assertThat(day.getStart()).isEqualTo(new MeasurementChart.Day(Instant.parse(instant)).getStart());
@@ -48,7 +48,7 @@ class MeasurementChartDataUnitTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"2024-02-30 02:30:00-05:00", "2024-03-10 02:30:00+25:00", "2024-03-10 02:30:00-05:00 extra"})
     void shouldRejectInvalidCollectionTimestamp_withoutDiscardingOffsetOrTrailingText(String source) throws Exception {
-        var method = MeasurementGraphAction22Action.class.getDeclaredMethod("collectionDay", Map.class, String.class);
+        var method = MeasurementGraphController.class.getDeclaredMethod("collectionDay", Map.class, String.class);
         method.setAccessible(true);
         // #5853: an unreadable date names the test it belongs to, so the graph window can say which.
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> method.invoke(null, Map.of("collDate", source), "FAKE test"))
@@ -89,7 +89,7 @@ class MeasurementChartDataUnitTest {
                 when(instance.getPrescriptionScriptsByPatientRegionalIdentifier(101, "synthetic"))
                         .thenReturn(new RxPrescriptionData.Prescription[]{prescription}))) {
             long before = System.currentTimeMillis();
-            var intervals = MeasurementGraphAction22Action.getDrugDataSet(101, new String[]{"synthetic"});
+            var intervals = MeasurementGraphController.getDrugDataSet(101, new String[]{"synthetic"});
             assertThat(construction.constructed()).hasSize(1);
             assertThat(intervals).hasSize(1);
             assertThat(intervals.getFirst()).containsEntry("name", "Medication").containsEntry("start", 1_700_000_000_000L);
@@ -121,7 +121,7 @@ class MeasurementChartDataUnitTest {
             when(instance.getPrescriptionScriptsByPatientRegionalIdentifier(101, "din-b"))
                     .thenReturn(new RxPrescriptionData.Prescription[]{other});
         })) {
-            var intervals = MeasurementGraphAction22Action.getDrugDataSet(101, new String[]{"din-a", "din-b"});
+            var intervals = MeasurementGraphController.getDrugDataSet(101, new String[]{"din-a", "din-b"});
             assertThat(intervals).extracting(m -> m.get("row")).containsExactly("0", "0", "1");
             assertThat(intervals).extracting(m -> m.get("name"))
                     .containsExactly("SYNTHETIC BRAND", "SYNTHETIC BRAND", "SYNTHETIC BRAND");

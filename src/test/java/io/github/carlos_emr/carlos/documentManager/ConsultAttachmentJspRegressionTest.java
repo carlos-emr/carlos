@@ -122,7 +122,7 @@ class ConsultAttachmentJspRegressionTest {
         assertThat(jsp).contains("String demo = verifiedConsultPatient == null ? null : verifiedConsultPatient.toString();")
                 .contains("List<ConsultDocs> storedHRMDocuments = editSnapshot.storedHrms();")
                 .contains("thisForm = editSnapshot.form();")
-                .doesNotContain("consultUtil.estRequestFromId(", "EctViewRequest2Action.fillFormValues(LoggedInInfo");
+                .doesNotContain("consultUtil.estRequestFromId(", "EctViewRequestController.fillFormValues(LoggedInInfo");
     }
 
     @Test

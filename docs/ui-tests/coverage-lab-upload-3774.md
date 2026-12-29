@@ -31,7 +31,7 @@ After that merge, production and all test sources were clean-built at `3dee68471
 - `FileUploadCheckUnitTest` and `FileUploadCheckTransactionUnitTest`: commit/rollback, an ambient caller transaction, joined rollback-only work, and concurrent commit/duplicate versus rollback/retry. The latter uses a real H2 database and Spring `DataSourceTransactionManager`, checking persisted rows. The lock test observes the queued waiter before allowing the first upload to complete.
 - SOAP endpoint/regression and REST endpoint/upload tests, including response-lookup failure before commit.
 - `LabArchiveOwnershipUnitTest`, `LabUploadEntryPointsUnitTest`, Inside Lab, PathNet, and CML action tests.
-- `ABCDParserUnitTest`, `CMLHandlerUnitTest`, `FHIRCommunicationRequestHandlerUnitTest`, `UtilitiesUploadUnitTest`, and `SubmitLabByForm2ActionTest`.
+- `ABCDParserUnitTest`, `CMLHandlerUnitTest`, `FHIRCommunicationRequestHandlerUnitTest`, `UtilitiesUploadUnitTest`, and `SubmitLabByFormControllerTest`.
 
 `RecordingTransactionManager` models REQUIRED joins, rollback-only state, and REQUIRES_NEW suspend/resume. It complements the database-backed tests rather than replacing them.
 

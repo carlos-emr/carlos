@@ -19,8 +19,8 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
-    View template for DemographicUpdate2Action results.
-    All business logic is in DemographicUpdate2Action; this JSP only renders output
+    View template for DemographicUpdateController results.
+    All business logic is in DemographicUpdateController; this JSP only renders output
     using request attributes set by that action.
 
     Request attributes consumed:
@@ -54,7 +54,7 @@
         </tr>
     </table>
 
-    <%-- Read request attributes set by DemographicUpdate2Action --%>
+    <%-- Read request attributes set by DemographicUpdateController --%>
     <%
         java.util.List<String> fieldLengthValidationErrors =
             (java.util.List<String>) request.getAttribute("fieldLengthValidationErrors");

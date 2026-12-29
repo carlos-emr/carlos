@@ -28,7 +28,7 @@
 <%--
     billingResearchCodeUpdate.jsp (view) - Ontario billing research-code popup.
     Receives `code_*` checkboxes from billingONShortcut.jsp, has the
-    BillingResearchCodeUpdate2Action upstream collect them into three
+    BillingResearchCodeUpdateController upstream collect them into three
     request-scoped slots, then injects those values back into the opener's
     serviceform via a small JS handler. _billing w + POST-only is enforced
     by the action gate.

@@ -21,11 +21,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action;
-import io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2Action;
-import io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action;
-import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearch2Action;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurements2Action;
+import io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController;
+import io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController;
+import io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController;
+import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsController;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code /WEB-INF/jsp/}; the only way they become publicly reachable again is
  * if a controller (a) shows an {@code /encounter/*.jsp} or
  * {@code /casemgmt/*.jsp} path outside {@code /WEB-INF/}, or (b) takes over an
- * address from the shared {@link ViewClinical2Action} gate without a check of
+ * address from the shared {@link ViewClinicalController} gate without a check of
  * its own.
  *
  * @since 2026-04-14
@@ -70,8 +70,8 @@ class ClinicalRoutesTest {
     }
 
     private static boolean isViewGate(PageRoutes.Route route) {
-        return List.of(ViewClinical2Action.class.getName(), ViewMeasurementMap2Action.class.getName(),
-                ViewDxResearch2Action.class.getName()).contains(route.controller());
+        return List.of(ViewClinicalController.class.getName(), ViewMeasurementMapController.class.getName(),
+                ViewDxResearchController.class.getName()).contains(route.controller());
     }
 
     @ParameterizedTest
@@ -80,7 +80,7 @@ class ClinicalRoutesTest {
     @DisplayName("should let the administration gate decide who sees the measurement mapping")
     void shouldRouteMeasurementMapViews_throughAdminGate(String address) {
         assertThat(PageRoutes.of("/encounter/oscarMeasurements/" + address).controllerType())
-                .isEqualTo(ViewMeasurementMap2Action.class);
+                .isEqualTo(ViewMeasurementMapController.class);
     }
 
     @Test
@@ -115,8 +115,8 @@ class ClinicalRoutesTest {
         assertThat(PageRoutes.all()).filteredOn(route -> route.pages().contains(SUBMISSION_PAGE))
                 .isNotEmpty().noneMatch(ClinicalRoutesTest::isViewGate);
 
-        assertThat(PageRoutes.of("/encounter/Measurements").controllerType()).isEqualTo(EctMeasurements2Action.class);
-        assertThat(PageRoutes.of("/encounter/Measurements2").controllerType()).isEqualTo(EctMeasurements2Action.class);
+        assertThat(PageRoutes.of("/encounter/Measurements").controllerType()).isEqualTo(EctMeasurementsController.class);
+        assertThat(PageRoutes.of("/encounter/Measurements2").controllerType()).isEqualTo(EctMeasurementsController.class);
     }
 
     @ParameterizedTest
@@ -126,7 +126,7 @@ class ClinicalRoutesTest {
         PageRoutes.Route change =
                 PageRoutes.of("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction");
 
-        assertThat(change.controllerType()).isEqualTo(FlowSheetCustom2Action.class);
+        assertThat(change.controllerType()).isEqualTo(FlowSheetCustomController.class);
         assertThat(change.page(outcome)).isEqualTo(FLOWSHEET_EDITOR);
     }
 }

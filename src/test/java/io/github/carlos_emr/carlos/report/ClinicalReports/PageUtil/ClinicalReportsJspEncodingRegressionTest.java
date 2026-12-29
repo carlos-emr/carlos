@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Pins how the Clinical Reports page prints the values it gets back from a run.
  *
- * <p>{@code RunClinicalReport2Action} copies the posted criteria (each numerator's value, start and
+ * <p>{@code RunClinicalReportController} copies the posted criteria (each numerator's value, start and
  * end date) and the chosen {@code showfields} into request attributes, and the page printed them
  * back raw: in {@code value="..."} attributes and in the result table's headings. It also printed
  * stored text raw: measurement values in the result cells, the CSV box, and the numerator,
@@ -83,7 +83,7 @@ class ClinicalReportsJspEncodingRegressionTest extends io.github.carlos_emr.carl
             "\"\"",
             "request.getContextPath()",
             "re.getNumeratorCount()", "re.getDenominatorCount()",
-            // Set by RunClinicalReport2Action with Integer.toString.
+            // Set by RunClinicalReportController with Integer.toString.
             "request.getAttribute(\"numerator\")", "request.getAttribute(\"denominator\")",
             "request.getAttribute(\"percentage\")",
             // Keys from the shipped numerator/denominator definitions, used in script variable names.

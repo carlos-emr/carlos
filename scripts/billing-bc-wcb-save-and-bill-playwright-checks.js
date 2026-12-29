@@ -11,7 +11,7 @@
  * physician whose default billing form is the private (PRI) one. The bill form now shows the
  * handed-over values, and keeps the bill type when the physician changes. An MSP bill still turns
  * Private when such a physician is chosen, as in OSCAR 19: MSP is the list's resting value.
- * BillingBCSetup2ActionUnitTest covers the hand-off without a browser.
+ * BillingBCSetupControllerUnitTest covers the hand-off without a browser.
  *
  * User path: E-Chart ▸ Forms ▸ BC-WCB (billing/CA/BC/viewformwcb, opened here by its URL, as the
  * chart's form list opens it) ▸ fill in the report, ICD9, service code and second service code ▸

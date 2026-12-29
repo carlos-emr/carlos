@@ -452,7 +452,7 @@ Every code change must follow these security practices:
 ### Code Patterns
 
 - **Struts2 Actions**: New actions follow the `*2Action.java` naming convention
-  (e.g., `AddTickler2Action.java`). See existing actions for examples.
+  (e.g., `AddTicklerController.java`). See existing actions for examples.
 - **Spring Integration**: Use `SpringUtils.getBean()` for dependency injection
 - **Package namespace**: All new code uses `io.github.carlos_emr.carlos.*`
 - **Copyright headers**: New files use the CARLOS project header

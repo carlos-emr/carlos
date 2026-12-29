@@ -115,8 +115,8 @@ state; blindly retrying could add a duplicate comment.
   after flushed database writes, subclass selection and patient-link replacement.
 - `HrmReportAuditIntegrationTest` checks the audit row of each change against a database.
 - `HRMReportAccessUnitTest` and the per-route tests beside it (`HRMDisplayReport2ActionUnitTest`,
-  `ViewHRMDocList2ActionUnitTest`, `HRMDownloadFile2ActionPatientAccessUnitTest`,
-  `PrintHRMReport2ActionUnitTest`, `HRM2ActionUnitTest`, `HRMModifyDocument2ActionUnitTest`,
+  `ViewHRMDocListControllerUnitTest`, `HRMDownloadFile2ActionPatientAccessUnitTest`,
+  `PrintHRMReportControllerUnitTest`, `HRM2ActionUnitTest`, `HRMModifyDocument2ActionUnitTest`,
   `HRMUtilPatientAccessUnitTest`, `HRMPDFCreatorPatientAccessUnitTest`, `HRMResultsDataUnitTest`)
   check the permitted, locked and no-patient cases. `scripts/hrm-report-print-download-playwright-checks.js`
   checks the list, print and download refusals on an installed package.

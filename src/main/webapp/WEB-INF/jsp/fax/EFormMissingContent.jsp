@@ -25,7 +25,7 @@
     EFormMissingContent.jsp — informed approval for an incomplete eForm render.
 
     Purpose:
-      Shown by Fax2Action.prepareFax when required resources, layout, signature content, or timer
+      Shown by FaxController.prepareFax when required resources, layout, signature content, or timer
       behavior could not be represented. The page shows sanitized issue categories before the
       clinician may approve the exact incomplete render.
 
@@ -34,7 +34,7 @@
       returns to the prior page. Security and renderer-integrity failures remain non-overridable.
 
     Access control:
-      Reached only as an internal forward from Fax2Action.prepareFax, which enforces the _fax READ
+      Reached only as an internal forward from FaxController.prepareFax, which enforces the _fax READ
       security object before returning this result.
 
     @since 2026-07-23

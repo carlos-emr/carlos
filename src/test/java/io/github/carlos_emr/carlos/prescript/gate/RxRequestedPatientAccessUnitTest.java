@@ -81,19 +81,19 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     /** Every gate whose JSP resolves its Rx patient per request: {class, security object, privilege}. */
     static Stream<Arguments> patientResolvingGates() {
         return Stream.of(
-                Arguments.of(ViewDisplayMedHistory2Action.class, "_rx", "r"),
-                Arguments.of(ViewInteractionDisplay2Action.class, "_rx", "r"),
-                Arguments.of(ViewListDrugs2Action.class, "_rx", "r"),
-                Arguments.of(ViewManagePharmacy22Action.class, "_rx", "w"),
-                Arguments.of(ViewPreview22Action.class, "_rx", "r"),
-                Arguments.of(ViewPrint2Action.class, "_rx", "r"),
-                Arguments.of(ViewPrintDrugProfile22Action.class, "_rx", "r"),
-                Arguments.of(ViewShowPreviousPrints2Action.class, "_rx", "r"),
-                Arguments.of(ViewSideLinksEditFavorites22Action.class, "_rx", "r"),
-                Arguments.of(ViewSideLinksNoEditFavorites22Action.class, "_rx", "r"),
-                Arguments.of(ViewSideLinksNoEditFavorites2Action.class, "_rx", "r"),
-                Arguments.of(ViewStaticScript2Action.class, "_rx", "r"),
-                Arguments.of(ViewViewPharmacy2Action.class, "_rx", "r"));
+                Arguments.of(ViewDisplayMedHistoryController.class, "_rx", "r"),
+                Arguments.of(ViewInteractionDisplayController.class, "_rx", "r"),
+                Arguments.of(ViewListDrugsController.class, "_rx", "r"),
+                Arguments.of(ViewManagePharmacy2Controller.class, "_rx", "w"),
+                Arguments.of(ViewPreview2Controller.class, "_rx", "r"),
+                Arguments.of(ViewPrintController.class, "_rx", "r"),
+                Arguments.of(ViewPrintDrugProfile2Controller.class, "_rx", "r"),
+                Arguments.of(ViewShowPreviousPrintsController.class, "_rx", "r"),
+                Arguments.of(ViewSideLinksEditFavorites2Controller.class, "_rx", "r"),
+                Arguments.of(ViewSideLinksNoEditFavorites2Controller.class, "_rx", "r"),
+                Arguments.of(ViewSideLinksNoEditFavoritesController.class, "_rx", "r"),
+                Arguments.of(ViewStaticScriptController.class, "_rx", "r"),
+                Arguments.of(ViewViewPharmacyController.class, "_rx", "r"));
     }
 
     @BeforeEach
@@ -202,7 +202,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                                                    String privilege) throws Exception {
         request.removeParameter("demographicNo");
 
-        if (gate == ViewPrint2Action.class) assertThat(run(gate)).isEqualTo(PageSupport.SUCCESS);
+        if (gate == ViewPrintController.class) assertThat(run(gate)).isEqualTo(PageSupport.SUCCESS);
         else assertThatThrownBy(() -> run(gate)).isInstanceOf(SecurityException.class);
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
@@ -219,7 +219,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, DEMOGRAPHIC_NO)).thenReturn(false);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
-        if (gate == ViewPrint2Action.class) {
+        if (gate == ViewPrintController.class) {
             assertThat(run(gate)).isEqualTo(PageSupport.SUCCESS);
             verify(securityInfoManager, never()).hasPrivilege(loggedInInfo, object, privilege, DEMOGRAPHIC_NO);
             verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
@@ -235,7 +235,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefuseChooser_whenRequestedPatientIsMalformed(String demographicNo) {
         request.setParameter("demographicNo", demographicNo);
 
-        assertThatThrownBy(() -> run(ViewPrint2Action.class)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> run(ViewPrintController.class)).isInstanceOf(SecurityException.class);
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
@@ -244,7 +244,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         request.removeParameter("demographicNo");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> run(ViewPrint2Action.class)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> run(ViewPrintController.class)).isInstanceOf(SecurityException.class);
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
@@ -269,7 +269,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         request.removeParameter("demographicNo");
         request.addParameter("demographicNo", "42abc");
 
-        assertThatThrownBy(() -> run(ViewPrintDrugProfile22Action.class))
+        assertThatThrownBy(() -> run(ViewPrintDrugProfile2Controller.class))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }
@@ -279,7 +279,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenGlobalPrivilegeIsDenied() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> run(ViewPrintDrugProfile22Action.class))
+        assertThatThrownBy(() -> run(ViewPrintDrugProfile2Controller.class))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());

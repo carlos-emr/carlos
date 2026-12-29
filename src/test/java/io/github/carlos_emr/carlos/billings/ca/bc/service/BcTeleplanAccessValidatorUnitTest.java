@@ -35,7 +35,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReportController;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -53,7 +53,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link BcTeleplanAccessValidator}, {@link ViewBillingTeleplanGroupReport2Action},
+ * Unit tests for {@link BcTeleplanAccessValidator}, {@link ViewBillingTeleplanGroupReportController},
  * and the archive bookmark.
  *
  * @since 2026-12-06
@@ -108,7 +108,7 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
 
-            assertThatThrownBy(() -> new ViewBillingTeleplanGroupReport2Action().execute())
+            assertThatThrownBy(() -> new ViewBillingTeleplanGroupReportController().execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_admin.billing");
         }
@@ -124,17 +124,17 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
 
-            assertThat(new ViewBillingTeleplanGroupReport2Action().execute()).isEqualTo("success");
+            assertThat(new ViewBillingTeleplanGroupReportController().execute()).isEqualTo("success");
         }
 
-        var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE);
+        var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReportController.SCOPE_ATTRIBUTE);
         assertThat(scope.unrestricted()).isFalse();
         assertThat(scope.permitsOhipNo("11111")).isTrue();
         assertThat(scope.permitsOhipNo("22222")).isFalse();
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
         // Read access lists the caller's archive but offers no provider the generator would accept.
         var readOnlyGenerate = (BcTeleplanAccessValidator.Scope) request.getAttribute(
-                ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+                ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
         assertThat(readOnlyGenerate.permitsOhipNo("11111")).isFalse();
 
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
@@ -143,10 +143,10 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(writerRequest);
 
-            assertThat(new ViewBillingTeleplanGroupReport2Action().execute()).isEqualTo("success");
+            assertThat(new ViewBillingTeleplanGroupReportController().execute()).isEqualTo("success");
         }
         var generate = (BcTeleplanAccessValidator.Scope) writerRequest.getAttribute(
-                ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+                ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
         assertThat(generate.unrestricted()).isFalse();
         assertThat(generate.permitsOhipNo("11111")).isTrue();
         assertThat(generate.permitsOhipNo("22222")).isFalse();

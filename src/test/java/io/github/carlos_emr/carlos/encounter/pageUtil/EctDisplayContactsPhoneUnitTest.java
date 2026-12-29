@@ -49,7 +49,7 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         try (var context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = new EctDisplayContacts2Action();
+            var action = new EctDisplayContactsController();
             assertThat(action.getInfo(bean, request, panel)).isTrue();
         }
         assertThat(panel.getItem(0).getTitle()).endsWith(display);

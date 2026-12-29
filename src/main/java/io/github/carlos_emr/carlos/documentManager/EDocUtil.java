@@ -1174,7 +1174,7 @@ public final class EDocUtil {
 
     /**
      * Builds the tickler section of the document-information fragment
-     * ({@code ManageDocument2Action#doViewDocumentInfo}), which writes it into the page as HTML.
+     * ({@code ManageDocumentController#doViewDocumentInfo}), which writes it into the page as HTML.
      * Each message is stored text, so it is HTML-encoded with the null-safe {@link SafeEncode}:
      * a tickler with no message prints an empty line, not the word {@code null} (issue #3057).
      *

@@ -63,7 +63,7 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const TIMEOUT = 30000;
-// CaseManagementEntry2Action appends "\n[Signed on <date> by <provider>]" when it signs.
+// CaseManagementEntryController appends "\n[Signed on <date> by <provider>]" when it signs.
 const SIGNATURE_STAMP = /\[Signed on [^\]\n]+\]/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // The month names flatpickr's French locale writes into the field: no abbreviation period.

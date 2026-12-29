@@ -84,7 +84,7 @@ class DhdrRxLinksJspRegressionUnitTest {
     void shouldMapRoute_toFragment() {
         PageRoutes.Route links = PageRoutes.of("/dhdr/rxLinks");
 
-        assertThat(links.controllerType()).isEqualTo(ViewDhdrRxLinks2Action.class);
+        assertThat(links.controllerType()).isEqualTo(ViewDhdrRxLinksController.class);
         assertThat(links.page("success")).isEqualTo("/WEB-INF/jsp/dhdr/rxLinks.jsp");
     }
 

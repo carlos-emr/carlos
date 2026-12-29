@@ -105,11 +105,11 @@ class CdsExportWebActionsUnitTest {
         for (PageSupport action :
                 java.util.List.of(
                         submission(),
-                        new CdsExportControl2Action(web, exports, security),
-                        new CdsExportStatus2Action(web, exports, security),
-                        new CdsExportDownload2Action(web, exports, artifacts, security),
-                        new CdsExportReport2Action(web, exports, security))) {
-            request.setMethod(action instanceof CdsExportStatus2Action ? "GET" : "POST");
+                        new CdsExportControlController(web, exports, security),
+                        new CdsExportStatusController(web, exports, security),
+                        new CdsExportDownloadController(web, exports, artifacts, security),
+                        new CdsExportReportController(web, exports, security))) {
+            request.setMethod(action instanceof CdsExportStatusController ? "GET" : "POST");
             response = new MockHttpServletResponse();
             PageRequests.response(response);
             assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
@@ -118,7 +118,7 @@ class CdsExportWebActionsUnitTest {
         }
         request.setMethod("GET");
         var assembler = mock(CdsExportViewModelAssembler.class);
-        assertThatThrownBy(() -> new ViewCdsExport2Action(web, assembler, security).execute())
+        assertThatThrownBy(() -> new ViewCdsExportController(web, assembler, security).execute())
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(exports, artifacts, assembler);
         if (state.equals("absent")) verifyNoInteractions(access, security);
@@ -145,7 +145,7 @@ class CdsExportWebActionsUnitTest {
     void shouldResumeOnlyTheObservedJobRevision_andReturnItsDurableState() throws Exception {
         request.setMethod("POST");
         var job = job();
-        var action = new CdsExportControl2Action(web, exports, security);
+        var action = new CdsExportControlController(web, exports, security);
         action.setRunId(job.id());
         action.setOperation("resume");
         action.setExpectedRevision(12);
@@ -179,7 +179,7 @@ class CdsExportWebActionsUnitTest {
                         "2026-11-10T00:00:01Z",
                         java.util.List.of());
         when(exports.report(viewer, id)).thenReturn(report);
-        var action = new CdsExportReport2Action(web, exports, security);
+        var action = new CdsExportReportController(web, exports, security);
         action.setRunId(id);
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -228,12 +228,12 @@ class CdsExportWebActionsUnitTest {
     void shouldRejectNonPostSubmissionAndControl_beforeAnyService(String method) throws Exception {
         request.setMethod(method);
         var parser = mock(CdsExportWebCommandParser.class);
-        assertThat(new SubmitCdsExport2Action(web, parser, exports, security).execute())
+        assertThat(new SubmitCdsExportController(web, parser, exports, security).execute())
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
         PageRequests.response(response);
-        assertThat(new CdsExportControl2Action(web, exports, security).execute())
+        assertThat(new CdsExportControlController(web, exports, security).execute())
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, parser, security);
@@ -259,11 +259,11 @@ class CdsExportWebActionsUnitTest {
         for (PageSupport action :
                 java.util.List.of(
                         submission(),
-                        new CdsExportControl2Action(web, exports, security),
-                        new CdsExportStatus2Action(web, exports, security),
-                        new CdsExportDownload2Action(web, exports, artifacts, security),
-                        new CdsExportReport2Action(web, exports, security))) {
-            request.setMethod(action instanceof CdsExportStatus2Action ? "GET" : "POST");
+                        new CdsExportControlController(web, exports, security),
+                        new CdsExportStatusController(web, exports, security),
+                        new CdsExportDownloadController(web, exports, artifacts, security),
+                        new CdsExportReportController(web, exports, security))) {
+            request.setMethod(action instanceof CdsExportStatusController ? "GET" : "POST");
             response = new MockHttpServletResponse();
             PageRequests.response(response);
             assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.NONE);
@@ -271,7 +271,7 @@ class CdsExportWebActionsUnitTest {
         }
         request.setMethod("GET");
         var assembler = mock(CdsExportViewModelAssembler.class);
-        assertThatThrownBy(() -> new ViewCdsExport2Action(web, assembler, security).execute())
+        assertThatThrownBy(() -> new ViewCdsExportController(web, assembler, security).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (" + denied + ")");
         verifyNoInteractions(exports, access, artifacts, assembler);
@@ -347,7 +347,7 @@ class CdsExportWebActionsUnitTest {
             org.mockito.Mockito.doThrow(new java.io.IOException("synthetic private path"))
                     .when(download)
                     .close();
-        var action = new CdsExportDownload2Action(web, exports, artifacts, security);
+        var action = new CdsExportDownloadController(web, exports, artifacts, security);
         action.setRunId(job().id());
         action.setArtifact("package");
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -507,7 +507,7 @@ class CdsExportWebActionsUnitTest {
     @Test
     void shouldRequireARevision_beforeAnyDurableControl() throws Exception {
         request.setMethod("POST");
-        var action = new CdsExportControl2Action(web, exports, security);
+        var action = new CdsExportControlController(web, exports, security);
         action.setRunId(job().id());
         action.setOperation("cancel");
         action.execute();
@@ -518,7 +518,7 @@ class CdsExportWebActionsUnitTest {
     @Test
     void shouldPassTheObservedRevision_andReportAConflictWithoutSuccess() throws Exception {
         request.setMethod("POST");
-        var action = new CdsExportControl2Action(web, exports, security);
+        var action = new CdsExportControlController(web, exports, security);
         var job = job();
         action.setRunId(job.id());
         action.setOperation("cancel");
@@ -536,7 +536,7 @@ class CdsExportWebActionsUnitTest {
 
     @Test
     void shouldRecoverSubmissionByKey_withoutRecreatingTheIntent() throws Exception {
-        var action = new CdsExportStatus2Action(web, exports, security);
+        var action = new CdsExportStatusController(web, exports, security);
         action.setSubmissionKey("saved-key");
         when(exports.submission(viewer, "saved-key")).thenReturn(job());
         action.execute();
@@ -546,7 +546,7 @@ class CdsExportWebActionsUnitTest {
 
     @Test
     void shouldKeepObservationParametersUnambiguous_forWebActionsContract() throws Exception {
-        var action = new CdsExportStatus2Action(web, exports, security);
+        var action = new CdsExportStatusController(web, exports, security);
         action.setSubmissionKey("saved-key");
         action.setRunId(job().id());
         action.execute();
@@ -561,7 +561,7 @@ class CdsExportWebActionsUnitTest {
             throws Exception {
         if (background != null) request.addParameter("autoRefresh", background);
         var job = job();
-        var action = new CdsExportStatus2Action(web, exports, security);
+        var action = new CdsExportStatusController(web, exports, security);
         action.setRunId(job.id());
         when(exports.observe(viewer, job.id())).thenReturn(job);
         action.execute();
@@ -575,7 +575,7 @@ class CdsExportWebActionsUnitTest {
     @ValueSource(strings = {"TRUE", "1", "invalid", ""})
     void shouldRejectMalformedBackgroundFlags_beforeReadingJobData(String flag) throws Exception {
         request.addParameter("autoRefresh", flag);
-        var action = new CdsExportStatus2Action(web, exports, security);
+        var action = new CdsExportStatusController(web, exports, security);
         action.setRunId(job().id());
         action.execute();
         assertThat(response.getStatus()).isEqualTo(400);
@@ -585,7 +585,7 @@ class CdsExportWebActionsUnitTest {
     @Test
     void shouldRejectRepeatedBackgroundFlags_beforeReadingJobData() throws Exception {
         request.addParameter("autoRefresh", "true", "false");
-        var action = new CdsExportStatus2Action(web, exports, security);
+        var action = new CdsExportStatusController(web, exports, security);
         action.setRunId(job().id());
         action.execute();
         assertThat(response.getStatus()).isEqualTo(400);
@@ -605,7 +605,7 @@ class CdsExportWebActionsUnitTest {
                         java.util.List.of(),
                         java.util.List.of());
         when(assembler.assemble(viewer)).thenReturn(model);
-        assertThat(new ViewCdsExport2Action(web, assembler, security).execute())
+        assertThat(new ViewCdsExportController(web, assembler, security).execute())
                 .isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -674,11 +674,11 @@ class CdsExportWebActionsUnitTest {
                 mock(
                         io.github.carlos_emr.carlos.demographic.cdsexport.service
                                 .CdsExportArtifactService.class);
-        new CdsExportDownload2Action(web, exports, artifacts, security).execute();
+        new CdsExportDownloadController(web, exports, artifacts, security).execute();
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
         PageRequests.response(response);
-        new CdsExportReport2Action(web, exports, security).execute();
+        new CdsExportReportController(web, exports, security).execute();
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, artifacts);
     }
@@ -709,7 +709,7 @@ class CdsExportWebActionsUnitTest {
                         })
                 .when(download)
                 .writeTo(any());
-        var action = new CdsExportDownload2Action(web, exports, artifacts, security);
+        var action = new CdsExportDownloadController(web, exports, artifacts, security);
         action.setRunId(id);
         action.setArtifact("package");
         action.execute();
@@ -737,7 +737,7 @@ class CdsExportWebActionsUnitTest {
                                 .CdsExportArtifactUnavailableException(
                                 io.github.carlos_emr.carlos.demographic.cdsexport.support
                                         .CdsExportArtifactUnavailableException.Kind.PACKAGE));
-        var action = new CdsExportDownload2Action(web, exports, artifacts, security);
+        var action = new CdsExportDownloadController(web, exports, artifacts, security);
         action.setRunId(id);
         action.setArtifact("package");
         action.execute();
@@ -808,9 +808,9 @@ class CdsExportWebActionsUnitTest {
                 .doesNotContain("FAKE-42");
     }
 
-    private SubmitCdsExport2Action submission() {
+    private SubmitCdsExportController submission() {
         var action =
-                new SubmitCdsExport2Action(web, new CdsExportWebCommandParser(), exports, security);
+                new SubmitCdsExportController(web, new CdsExportWebCommandParser(), exports, security);
         action.setSubmissionKey("submission");
         action.setProviderNo("999998");
         action.setProfile("omd-5.2");

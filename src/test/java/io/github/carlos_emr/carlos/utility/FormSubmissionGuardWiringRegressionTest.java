@@ -82,7 +82,7 @@ class FormSubmissionGuardWiringRegressionTest {
     void shouldRenderTheActionIssuedToken_inTheOntarioBillReview() throws IOException {
         String review = read(JSP.resolve(Path.of("billing", "CA", "ON", "billingONReview.jsp")));
         String action = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "billings", "ca",
-                "on", "web", "ViewBillingOnReview2Action.java"));
+                "on", "web", "ViewBillingOnReviewController.java"));
 
         assertThat(review).contains("name=\"" + FormSubmissionGuard.PARAMETER + "\" value=\"<carlos:encode value='${formSubmissionToken}'");
         assertThat(action).contains("request.setAttribute(\"formSubmissionToken\", FormSubmissionGuard.issue(");

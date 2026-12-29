@@ -78,7 +78,7 @@ class AppointmentArchiveBeforeStatusWriteRegressionTest {
 
     @Test
     void shouldArchiveAppointment_beforeChartSignAndExitStatusChange() throws IOException {
-        String body = body("casemgmt/web/CaseManagementEntry2Action.java",
+        String body = body("casemgmt/web/CaseManagementEntryController.java",
                 "new ApptStatusData()", "appointmentDao.merge(appointment)");
         assertArchivedBefore(body, "appointment.setStatus(");
     }

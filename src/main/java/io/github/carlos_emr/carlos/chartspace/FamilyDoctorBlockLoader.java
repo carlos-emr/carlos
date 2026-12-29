@@ -33,7 +33,7 @@ import java.util.List;
 
 /**
  * The ChartSpace Family Doctor box (#4349): one row with the patient's family doctor, as the legacy
- * box shows it ({@code EctDisplayFamilyDoctor2Action}): a professional contact in the family doctor
+ * box shows it ({@code EctDisplayFamilyDoctorController}): a professional contact in the family doctor
  * role, else the master record's family doctor. The row opens the master record. Read access to the
  * patient's demographic record is required, as on the legacy box.
  *

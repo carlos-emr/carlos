@@ -47,7 +47,7 @@ data-migration gaps in that PR closed rather than copied.
     looked up afresh (`belongsToPatient`): a document re-filed or an HRM report re-assigned to
     another patient since it was attached is left out, and `syncAttachments` detaches such a
     row (audited) when the tickler is next saved, so a tickler never surfaces another patient's
-    item. The list JSON (`TicklerList2Action.ownedLinks`), the REST converter and the document
+    item. The list JSON (`TicklerListController.ownedLinks`), the REST converter and the document
     browser's `EDocUtil.getHtmlTicklers` (which compares the tickler's patient with the
     document's current filing) apply the same rule. The page overload
     (`listAttachments(loggedInInfo, ticklers)`) fetches the rows of a whole page in one query and
@@ -76,7 +76,7 @@ data-migration gaps in that PR closed rather than copied.
   through Save and Close unchanged, since the reader had no way to un-check it.
 - `requireAttachable(loggedInInfo, demographicNo, ids)` runs the same rights and ownership
   checks without writing, for flows that create the tickler and attach in one step: the lab
-  macro (`ReportMacro2Action`) checks before any side effect and refuses the whole macro,
+  macro (`ReportMacroController`) checks before any side effect and refuses the whole macro,
   acknowledgement included, when the lab may not be attached to that patient; otherwise it
   acknowledges, persists the tickler and attaches through `syncAttachments`.
 - Restricted types on edit: a reader who lacks read on an attachment's type (or, for documents,
@@ -90,7 +90,7 @@ data-migration gaps in that PR closed rather than copied.
   "never shown" into "unchecked"; a type with nothing rendered is only ever added to. The
   rendered list can only narrow removals: a value naming a row that is not stored has no effect,
   and every add-side check still applies. Submissions without the marker (a page opened before
-  the list existed; new-tickler flows such as `DbTicklerAdd2Action` and the lab macro, which have
+  the list existed; new-tickler flows such as `DbTicklerAddController` and the lab macro, which have
   no stored rows to protect) use the three-argument overload and its save-time inference: an
   empty submission for a type the caller cannot read leaves it alone, and a document the caller
   cannot read is kept. A caller who cannot read a type at save time may still only resubmit its
@@ -103,13 +103,13 @@ data-migration gaps in that PR closed rather than copied.
   each link is first gated on `_tickler` read for the tickler's patient (cached per patient and
   page) and only then on its type.
 - Picker endpoint: `previewDocs?method=fetchTicklerDocuments&demographicNo=N`
-  (`DocumentPreview2Action`), gated by `_tickler` read on the patient, per-type read gates for
+  (`DocumentPreviewController`), gated by `_tickler` read on the patient, per-type read gates for
   each section, selection enabled by `_tickler` write; a non-positive or non-numeric
   `demographicNo` is a 400.
-- Actions: `DbTicklerAdd2Action` folds the legacy forward-from-document `docType`/`docId` pair
-  into the picker selection and records the session provider as creator; `EditTickler2Action`
+- Actions: `DbTicklerAddController` folds the legacy forward-from-document `docType`/`docId` pair
+  into the picker selection and records the session provider as creator; `EditTicklerController`
   is POST-only (405 otherwise, registered in `MutatorActionGetRejectionContractUnitTest`) and
-  syncs attachments only with the marker; `ReportMacro2Action` attaches the lab through the
+  syncs attachments only with the marker; `ReportMacroController` attaches the lab through the
   service (`requireAttachable` before the acknowledgement and the tickler, then
   `syncAttachments`), so the request's `segmentID`/`labType`/`demographicNo` are checked
   against the patient's routing and the caller's `_tickler` write right before anything is
@@ -129,7 +129,7 @@ data-migration gaps in that PR closed rather than copied.
 
 ## Verification
 - Unit: `TicklerAttachmentServiceUnitTest`, `TicklerAttachmentParametersUnitTest`,
-  `EditTickler2ActionUnitTest`, `DbTicklerAdd2ActionUnitTest`, `DocumentPreview2ActionUnitTest`.
+  `EditTicklerControllerUnitTest`, `DbTicklerAddControllerUnitTest`, `DocumentPreviewControllerUnitTest`.
 - Integration: `TicklerDocsDaoIntegrationTest`.
 - Browser: `scripts/tickler-attachments-playwright-checks.js`
   (`npm run test:tickler-attachments-playwright`, suite tier `core`, needs the demo dataset).

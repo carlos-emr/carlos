@@ -95,10 +95,10 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
             beans.registerBean(ProgramManager2.class, () -> programs);
             beans.registerBean(UserPropertyDAO.class, () -> properties);
             beans.registerBean(DemographicMergedDao.class, () -> merges);
-            beans.register(DemographicMergeResolver.class, MasterRecordViewModelAssembler.class, DemographicEdit2Action.class);
+            beans.register(DemographicMergeResolver.class, MasterRecordViewModelAssembler.class, DemographicEditController.class);
             beans.refresh();
-            assertThat(beans.getBean(DemographicEdit2Action.class))
-                    .isInstanceOf(DemographicEdit2Action.class).isNotSameAs(beans.getBean(DemographicEdit2Action.class));
+            assertThat(beans.getBean(DemographicEditController.class))
+                    .isInstanceOf(DemographicEditController.class).isNotSameAs(beans.getBean(DemographicEditController.class));
         }
     }
 

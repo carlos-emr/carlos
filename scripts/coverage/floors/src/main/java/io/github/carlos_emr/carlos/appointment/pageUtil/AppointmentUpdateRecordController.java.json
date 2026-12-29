@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentUpdateRecordController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 135,
+    "lines": 89.10891089108911,
+    "instructions": 89.81670061099797,
+    "branches": 69.04761904761905,
+    "sourceBlob": "ed9d426105fcf20777b861527b3ce3ae0e5a3541"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

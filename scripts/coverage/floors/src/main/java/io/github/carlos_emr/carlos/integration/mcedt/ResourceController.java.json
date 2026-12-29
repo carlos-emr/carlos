@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/ResourceController.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 130,
+    "lines": 50.0,
+    "instructions": 50.0,
+    "branches": 100.0,
+    "sourceBlob": "dc8107b4295f66642703d487b85b0951e047c0cb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

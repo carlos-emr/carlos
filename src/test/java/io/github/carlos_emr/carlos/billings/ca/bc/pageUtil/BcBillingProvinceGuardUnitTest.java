@@ -59,9 +59,9 @@ import static org.mockito.Mockito.when;
 class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
 
     enum Route {
-        REPROCESS(BillingReProcessBill2Action::new, "list", "w"),
-        WCB_FORMS(ViewWcbForms2Action::new, PageSupport.SUCCESS, "r"),
-        PRIVATE_STATEMENT(ViewPrivateBillingStatement2Action::new, PageSupport.SUCCESS, "r");
+        REPROCESS(BillingReProcessBillController::new, "list", "w"),
+        WCB_FORMS(ViewWcbFormsController::new, PageSupport.SUCCESS, "r"),
+        PRIVATE_STATEMENT(ViewPrivateBillingStatementController::new, PageSupport.SUCCESS, "r");
 
         final Supplier<PageSupport> action;
         final String result;

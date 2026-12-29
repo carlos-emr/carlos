@@ -64,7 +64,7 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
              var security = mockStatic(McedtSecurity.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
-            var action = new Download2Action();
+            var action = new DownloadController();
             action.setServiceId("000123");
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             security.verify(() -> McedtSecurity.requireRead(request));
@@ -118,7 +118,7 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
              var factory = mockStatic(DelegateFactory.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
-            var action = spy(new Download2Action());
+            var action = spy(new DownloadController());
             action.setServiceId("000123");
             doAnswer(call -> call.getArgument(1, String[].class)[0])
                     .when(action).getText(eq("resourceAction.getResourceList.fault"), any(String[].class));

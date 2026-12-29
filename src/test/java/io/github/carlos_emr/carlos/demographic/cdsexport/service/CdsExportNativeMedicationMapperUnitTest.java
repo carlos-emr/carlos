@@ -592,7 +592,7 @@ class CdsExportNativeMedicationMapperUnitTest {
 
     @Test
     void shouldNeverExportTheProductStrengthUnit_asTheUnitOfACountedDose() throws Exception {
-        // RxWriteScript2Action.createNewRx: Amoxicillin 500 mg, "Take 1 tab TID".
+        // RxWriteScriptController.createNewRx: Amoxicillin 500 mg, "Take 1 tab TID".
         var fields = source();
         fields.put("dosage", "500.0mg");
         fields.put("unit", "mg");
@@ -1057,7 +1057,7 @@ class CdsExportNativeMedicationMapperUnitTest {
     @Test
     void shouldExportTheLongTermCopyOfAnImportedPrescription_withItsImportColumnsInsteadOfHolding()
             throws Exception {
-        // The Rx page's long-term toggle (RxWriteScript2Action.updateLongTermStatus) saves a copy
+        // The Rx page's long-term toggle (RxWriteScriptController.updateLongTermStatus) saves a copy
         // of an imported prescription with the import's provenance columns (Prescription.syncDrug)
         // and archives the imported row. No import unit claims the copy: it held the patient as
         // CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW.
@@ -1346,7 +1346,7 @@ class CdsExportNativeMedicationMapperUnitTest {
     @Test
     void shouldMapEveryDurationUnitCarlosReads_whateverCaseTheRxCardStored() throws Exception {
         // The Rx card's duration-unit box is free text (prescribe.jsp durationUnit_<id>,
-        // RxWriteScript2Action.updateProperty) and drugs.durunit is CHAR(1): "days", "wk" or "mo"
+        // RxWriteScriptController.updateProperty) and drugs.durunit is CHAR(1): "days", "wk" or "mo"
         // typed there are stored as d, w and m where the database truncates, and Prescription
         // .calcEndDate and RxUtil.findNDays read the unit ignoring case.
         for (var unit :

@@ -39,7 +39,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <%
     // Defensive top-of-page model resolver: callers that forward into this JSP
-    // directly (without going through ViewBillingReportControl2Action) get the
+    // directly (without going through ViewBillingReportControlController) get the
     // privilege check + assembler re-run inline so the body can stay 100% EL.
     %>
 <html>

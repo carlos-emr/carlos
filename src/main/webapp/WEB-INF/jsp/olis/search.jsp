@@ -25,7 +25,7 @@
     Result Viewer, Chart/Inbox Import, and PDF Print interface.
 
     Parameters:
-    Populated by ViewOlisSearch2Action (GET olis/search) after enforcing _lab r, Ontario region,
+    Populated by ViewOlisSearchController (GET olis/search) after enforcing _lab r, Ontario region,
     and OLIS enabled status. Emits PcoiFramePolicyResolver CSP frame-src headers.
 
     Security:

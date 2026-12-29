@@ -21,7 +21,7 @@
 
 /**
  * Where a saved revision of an original form page is, and how the answer to its save is checked. The routes and the
- * receipt are those of Frm2Action. form-revision-autosave.js decides what the user is told.
+ * receipt are those of FrmController. form-revision-autosave.js decides what the user is told.
  */
 class SavedFormRevision {
     /** Only a path of this application is ever called or opened. */

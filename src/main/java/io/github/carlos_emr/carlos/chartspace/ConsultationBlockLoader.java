@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayConsult2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayConsultController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Data logic of the ChartSpace Consultations block (#4349).
  *
- * <p>Lists what the legacy eChart's Consultations box lists ({@link EctDisplayConsult2Action}): the
+ * <p>Lists what the legacy eChart's Consultations box lists ({@link EctDisplayConsultController}): the
  * patient's consultation requests in that box's order, each labelled "Service - Specialist" and
  * dated by its referral date. A request older than the provider's warning period
  * ({@link UserProperty#CONSULTATION_TIME_PERIOD_WARNING}) that is not completed is flagged
@@ -109,7 +109,7 @@ public class ConsultationBlockLoader implements ChartSpaceBlockLoader {
             String path = "/encounter/ViewRequest?de=" + demographicNo + "&requestId="
                     + URLEncoder.encode(at(found.ids, idx), StandardCharsets.UTF_8);
             rows.add(new RowBlockDto.Row(
-                    EctDisplayConsult2Action.buildReferralLabel(at(found.service, idx), at(found.vSpecialist, idx)),
+                    EctDisplayConsultController.buildReferralLabel(at(found.service, idx), at(found.vSpecialist, idx)),
                     "", RowBlockDto.isoDay(date), "", path, flags, List.of(
                             new RowBlockDto.Detail("service", at(found.service, idx)),
                             new RowBlockDto.Detail("consultant", at(found.vSpecialist, idx)),

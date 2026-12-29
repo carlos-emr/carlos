@@ -50,7 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * legacy "include only one fragment" pattern.</p>
  *
  * <p>Pure read: privilege gating is performed by
- * {@code ManageBillingForm2Action}; this assembler runs after the gate.</p>
+ * {@code ManageBillingFormController}; this assembler runs after the gate.</p>
  *
  * @since 2026-04-25
  */

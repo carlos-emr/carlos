@@ -22,7 +22,7 @@
  *   3. That row then opens the newest record by id, with the date it shows.
  *
  * The read-only fallback (a provider without `_prevention w` keeps the list link
- * on every row) is covered by EctDisplayPrevention2ActionUnitTest.
+ * on every row) is covered by EctDisplayPreventionControllerUnitTest.
  *
  * Owns its FAKE-PW patient and every prevention and draft it creates, so it
  * needs a disposable database: TEST_PASSWORD, TEST_PIN and MYSQL_PASSWORD.

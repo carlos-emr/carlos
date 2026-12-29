@@ -155,7 +155,7 @@ class ConsultationFormRequestJspIntegrationTest {
         details.loadStoredRequest(info, Integer.toString(REQUEST), stored, List.of());
         details.editVersion = "FAKE-version";
         var form = new EctConsultationFormRequest2Form();
-        EctViewRequest2Action.fillStoredValues(info, form, stored, List.of());
+        EctViewRequestController.fillStoredValues(info, form, stored, List.of());
         return new ConsultationEditSnapshotLoader.Snapshot(PATIENT, details, form, List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), new ArrayList<>(), "", Map.of(), Map.of());
     }

@@ -25,8 +25,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.OnAddEdit3rdAddr2Action;
-import io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEdit2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.OnAddEdit3rdAddrController;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEditController;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnThirdPartyAddressEditViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -63,8 +63,8 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(BillingThirdPartyService.class)).thenReturn(service);
-            if (bc()) new OnAddEdit3rdAddr2Action().execute();
-            else new OnThirdPartyAddressEdit2Action(security, service).execute();
+            if (bc()) new OnAddEdit3rdAddrController().execute();
+            else new OnThirdPartyAddressEditController(security, service).execute();
         }
     }
 

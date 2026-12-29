@@ -35,7 +35,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -104,9 +104,9 @@ class EFormExportZipArchiverMetadataImportUnitTest {
 
     private Result runImport(byte[] zip, boolean existing) throws Exception {
         List<EForm> saved = new ArrayList<>();
-        try (MockedStatic<ImageUpload2Action> images = mockStatic(ImageUpload2Action.class);
+        try (MockedStatic<ImageUploadController> images = mockStatic(ImageUploadController.class);
              MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            images.when(ImageUpload2Action::getImageFolder).thenReturn(imageFolder.toFile());
+            images.when(ImageUploadController::getImageFolder).thenReturn(imageFolder.toFile());
             forms.when(() -> EFormUtil.formExistsInDB(any())).thenReturn(existing);
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(invocation -> {
                 saved.add(invocation.getArgument(0));
@@ -128,9 +128,9 @@ class EFormExportZipArchiverMetadataImportUnitTest {
         if (!variant.equals("missing-filename")) entries.put("form.html", utf8(HTML));
         List<EForm> saved = new ArrayList<>();
         try (var capture = LogCapture.forLogger(EFormExportZip.class);
-             MockedStatic<ImageUpload2Action> images = mockStatic(ImageUpload2Action.class);
+             MockedStatic<ImageUploadController> images = mockStatic(ImageUploadController.class);
              MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            images.when(ImageUpload2Action::getImageFolder).thenReturn(imageFolder.toFile());
+            images.when(ImageUploadController::getImageFolder).thenReturn(imageFolder.toFile());
             forms.when(() -> EFormUtil.formExistsInDB(any())).thenReturn(variant.equals("existing"));
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(call -> {saved.add(call.getArgument(0)); return "FAKE";});
             var errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip(entries)));
@@ -160,8 +160,8 @@ class EFormExportZipArchiverMetadataImportUnitTest {
         entries.put("kept.png", utf8("FAKE shared referenced image"));
         entries.put("unassigned.png", utf8("FAKE image from a shared location"));
         var saved = new ArrayList<EForm>();
-        try (var images = mockStatic(ImageUpload2Action.class); var forms = mockStatic(EFormUtil.class)) {
-            images.when(ImageUpload2Action::getImageFolder).thenReturn(imageFolder.toFile());
+        try (var images = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
+            images.when(ImageUploadController::getImageFolder).thenReturn(imageFolder.toFile());
             forms.when(() -> EFormUtil.formExistsInDB(any())).thenAnswer(call -> "FAKE existing".equals(call.getArgument(0)));
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(call -> { saved.add(call.getArgument(0)); return "1"; });
             assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip(entries))))
