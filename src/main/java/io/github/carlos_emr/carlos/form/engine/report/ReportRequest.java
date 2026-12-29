@@ -40,10 +40,34 @@ import java.util.Set;
  *        of one
  * @param correctedFrom release at capture for an explicitly corrected copy, null for all ordinary output
  * @param suggested those of them with a remark that says so. They need no mark where that can be read
+ * @param referenceOnlyOnOverflow show just the reference to the complete answer on the continuation page, without repeating its first lines
  */
 public record ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
                             List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
-                            Set<String> unsaved, Set<String> suggested, String language, String correctedFrom) {
+                            Set<String> unsaved, Set<String> suggested, String language, String correctedFrom, boolean referenceOnlyOnOverflow) {
+    /**
+     * Preserves the ordinary print layout by setting {@code referenceOnlyOnOverflow} to {@code false}.
+     * A field may show the opening lines of an answer continued on a later page.
+     *
+     * @param plan {@link FormPlan} supplying the report
+     * @param report String report identifier
+     * @param selection String of comma-separated selection IDs or null for the default
+     * @param answers {@link Answers} to print
+     * @param context {@link EvaluationContext} for expressions on the page
+     * @param undisplayed list of {@link Kept} values without a visible question
+     * @param unavailable map from operation or stored field keys to localized reason strings
+     * @param remarks map from {@link Cell} to localized remarks
+     * @param unsaved set of question IDs with unsaved answers
+     * @param suggested set of question IDs marked as suggestions
+     * @param language String language code used for the form
+     * @param correctedFrom String release digest at capture or null for ordinary output
+     */
+    public ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
+                         List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
+                         Set<String> unsaved, Set<String> suggested, String language, String correctedFrom) {
+        this(plan, report, selection, answers, context, undisplayed, unavailable, remarks, unsaved, suggested, language, correctedFrom, false);
+    }
+
     public ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
                          List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
                          Set<String> unsaved, Set<String> suggested, String language) {

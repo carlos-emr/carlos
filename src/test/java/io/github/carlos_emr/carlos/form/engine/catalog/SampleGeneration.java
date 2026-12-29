@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.function.Consumer;
@@ -101,10 +102,20 @@ public final class SampleGeneration {
 
     /** Writes policy and inventory without changing which generation is used. */
     public SampleGeneration write() {
+        return write(true);
+    }
+
+    private SampleGeneration write(boolean includeInventory) {
         try {
             Files.createDirectories(directory());
+            Path inventory = directory().resolve("inventory.json");
+            if (!includeInventory && !Files.notExists(inventory, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalStateException("A fresh generation without an inventory is required");
+            }
             Files.writeString(directory().resolve("policy.json"), policy.toString());
-            Files.copy(SamplePackage.directory("../inventory.json").normalize(), directory().resolve("inventory.json"), StandardCopyOption.REPLACE_EXISTING);
+            if (includeInventory) {
+                Files.copy(SamplePackage.directory("../inventory.json").normalize(), inventory, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
@@ -116,6 +127,17 @@ public final class SampleGeneration {
         write();
         use(root, name + '\n');
         return this;
+    }
+
+    /**
+     * Activates a fresh generation whose sources are already registered in the test database.
+     *
+     * @throws IllegalStateException if the absence of an inventory file cannot be confirmed
+     * @throws UncheckedIOException if the policy or current generation cannot be written
+     */
+    public void useWithoutInventory() {
+        write(false);
+        use(root, name + '\n');
     }
 
     public static void use(Path root, String current) {
