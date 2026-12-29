@@ -202,6 +202,9 @@ class PageExceptionResolverUnitTest {
                                 + " form values and existing entries before retrying."),
                 Arguments.of("/admin/GstReport", new BillingFileWriteException("FAKE-Patient", "FAKE-Patient.txt",
                         hidden()), file, null),
+                Arguments.of("/admin/GstReport", BillingFileWriteException.forReason(
+                        BillingFileWriteException.Reason.BUSY, hidden()), file,
+                        BillingFileWriteException.Reason.BUSY.publicMessage()),
                 Arguments.of("/admin/GstReport", new BillingDataLoadException("FAKE-Patient", hidden(),
                         BillingDataLoadException.Phase.values()[0], Map.of("patient", "FAKE-Patient")), file, null));
     }
@@ -216,8 +219,21 @@ class PageExceptionResolverUnitTest {
     void shouldShowOwnPage_forExpectedFailure(String address, Exception known, String page, String text)
             throws Exception {
         known.addSuppressed(hidden());
+        assertOwnPage(address, known, known, page, text);
+    }
+
+    @ParameterizedTest
+    @MethodSource("expectedFailures")
+    @DisplayName("should answer it in the same way when other exceptions are around it")
+    void shouldShowOwnPage_forExpectedFailureInsideOthers(String address, Exception known, String page, String text)
+            throws Exception {
+        assertOwnPage(address, known, new RuntimeException("FAKE-Patient", new IllegalStateException(known)), page, text);
+    }
+
+    private void assertOwnPage(String address, Exception known, Exception thrown, String page, String text)
+            throws Exception {
         PageRoutes.Route route = PageRoutes.of(address);
-        try (PageServletFixture billing = throwing(route, known)) {
+        try (PageServletFixture billing = throwing(route, thrown)) {
             MockHttpServletRequest request = billing.signedIn("GET", address);
 
             MockHttpServletResponse response = billing.send(request);
@@ -235,15 +251,18 @@ class PageExceptionResolverUnitTest {
         }
     }
 
-    @Test
-    @DisplayName("should answer an unknown mailbox resource with 400")
-    void shouldAnswerBadRequest_forUnknownMailboxResource() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should answer an unknown mailbox resource with 400, also when another exception is around it")
+    void shouldAnswerBadRequest_forUnknownMailboxResource(boolean inside) throws Exception {
         String address = "/mcedt/info";
-        try (PageServletFixture mailbox = throwing(PageRoutes.of(address), new McedtResourceIdException())) {
+        Exception known = new McedtResourceIdException();
+        try (PageServletFixture mailbox = throwing(PageRoutes.of(address), inside ? new RuntimeException(known) : known)) {
             MockHttpServletResponse response = mailbox.send(mailbox.signedIn("GET", address));
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getErrorMessage()).isNull();
+            assertThat(firstLine()).startsWith("Handled " + McedtResourceIdException.class.getName());
         }
     }
 

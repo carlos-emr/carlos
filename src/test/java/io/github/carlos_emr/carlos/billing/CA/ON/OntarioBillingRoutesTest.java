@@ -47,8 +47,11 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteExcept
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 
 @DisplayName("Ontario billing routes")
 @Tag("unit")
@@ -72,9 +75,12 @@ class OntarioBillingRoutesTest {
         String address = PageRoutes.of(OnMohLReportController.class).getFirst().address();
         OnMohLReportController controller = mock(OnMohLReportController.class);
         when(controller.execute(any(), any())).thenThrow(failure);
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin.billing"), eq(SecurityInfoManager.WRITE), isNull(String.class)))
+                .thenReturn(true);
 
         try (PageServletFixture pages = PageServletFixture.with(
-                OnMohLReportController.class, () -> controller, OntarioBillingFailures.class)) {
+                rights, OnMohLReportController.class, () -> controller, OntarioBillingFailures.class)) {
             MockHttpServletRequest request = pages.signedIn("GET", address);
             MockHttpServletResponse response = pages.send(request);
 
