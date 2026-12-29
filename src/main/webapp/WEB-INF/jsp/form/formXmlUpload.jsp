@@ -1,4 +1,4 @@
-<%@ page import="io.github.carlos_emr.CarlosProperties" %><%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %><%--
+<%@ page import="io.github.carlos_emr.CarlosProperties" %><%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -72,6 +72,8 @@
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -136,18 +138,11 @@
         <form action="${pageContext.request.contextPath}/form/xmlUpload" method="POST" enctype="multipart/form-data">
             <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
 
-            <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= SafeEncode.forHtmlContent(error) %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+            <c:if test="${not empty actionErrors}">
+                <div class="action-errors">
+                    <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+                </div>
+            </c:if>
 
 
             Select data in zip format:<br />

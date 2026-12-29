@@ -32,15 +32,14 @@ class ProcessMeasurementsSubmissionJspRegressionTest {
             "encounter", "oscarMeasurements", "ProcessMeasurementsSubmission.jsp"));
 
     @Test
-    @DisplayName("should render action errors with JSTL iteration and encoded EL values")
-    void shouldRenderActionErrors_withJstlAndEncodedValues() throws Exception {
+    @DisplayName("should render action errors with the tag that encodes them")
+    void shouldRenderActionErrors_withTheEncodingTag() throws Exception {
         String jsp = Files.readString(JSP);
 
         assertThat(jsp)
                 .contains("<%@ taglib prefix=\"c\" uri=\"jakarta.tags.core\" %>")
                 .contains("<c:if test=\"${not empty actionErrors}\">")
-                .contains("<c:forEach items=\"${actionErrors}\" var=\"error\">")
-                .contains("<li><carlos:encode value=\"${error}\"/></li>")
+                .contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"errorMessage\"/>")
                 .doesNotContain("<%= error %>")
                 .doesNotContain("for (String error : actionErrors)");
     }

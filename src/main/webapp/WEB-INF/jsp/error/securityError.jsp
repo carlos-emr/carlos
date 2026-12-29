@@ -44,6 +44,7 @@
 <% response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN); %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <html>
 <head>
@@ -70,18 +71,11 @@ You tried to access a resource with insufficient privileges.
         }
     }
 %>
-<% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
+<c:if test="${not empty actionErrors}">
     <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value='<%= error %>' context="html"/></li>
-            <% } %>
-        </ul>
+        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
     </div>
-<% } %>
+</c:if>
 
 </body>
 </html>

@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
@@ -77,16 +76,16 @@ public class SaveAssocController
         boolean editing = "edit".equals(this.getMode());
         BillingAssociationPersistence per = new BillingAssociationPersistence();
         if (!editing && !serviceCode.isEmpty() && per.assocExists(serviceCode)) {
-            addActionError(message("oscar.billing.CA.BC.billingBC.error.assocexists", serviceCode));
+            addActionError(getText("oscar.billing.CA.BC.billingBC.error.assocexists", new String[]{serviceCode}));
         }
         if (serviceCode.isEmpty() || !per.serviceCodeExists(serviceCode)) {
-            addActionError(message("oscar.billing.CA.BC.billingBC.error.invalidsvccode", serviceCode));
+            addActionError(getText("oscar.billing.CA.BC.billingBC.error.invalidsvccode", new String[]{serviceCode}));
         }
         List dxcodes = assoc.getDxCodes();
         for (Iterator iter = dxcodes.iterator(); iter.hasNext(); ) {
             String code = (String) iter.next();
             if (!per.dxcodeExists(code)) {
-                addActionError(message("oscar.billing.CA.BC.billingBC.error.invaliddxcode", code));
+                addActionError(getText("oscar.billing.CA.BC.billingBC.error.invaliddxcode", new String[]{code}));
             }
         }
         // Saving in spite of these errors stored a diagnosis with no service code, a second association for a code
@@ -99,11 +98,6 @@ public class SaveAssocController
         }
         per.saveServiceCodeAssociation(assoc, editing ? "edit" : "");
         return SUCCESS;
-    }
-
-    /** A bundle message naming a code. The messages are HTML (each ends in a line break), and the editor shows them so. */
-    private String message(String key, String code) {
-        return getText(key, new String[]{SafeEncode.forHtmlContent(code)});
     }
 
     @FormField

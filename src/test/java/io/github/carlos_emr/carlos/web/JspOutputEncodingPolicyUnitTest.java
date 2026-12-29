@@ -47,30 +47,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 class JspOutputEncodingPolicyUnitTest {
     private static final Path PROJECT_ROOT = Path.of(System.getProperty("basedir", "."));
-    private static final Path WEBAPP = PROJECT_ROOT.resolve("src/main/webapp");
+    static final Path WEBAPP = PROJECT_ROOT.resolve("src/main/webapp");
     private static final Path BASELINE = PROJECT_ROOT.resolve("src/test/resources/policy/jsp-raw-scriptlet-baseline.txt");
     private static final String WRITE_BASELINE = "carlos.jspRawOutput.writeBaseline";
 
     private static final Pattern JSP_FILE = Pattern.compile(".*\\.(?:jspf?|tagf?)$");
-    private static final Pattern JSP_COMMENT = Pattern.compile("<%--[\\s\\S]*?--%>");
+    static final Pattern JSP_COMMENT = Pattern.compile("<%--[\\s\\S]*?--%>");
     private static final String JSP_EXPRESSION = "<%=([\\s\\S]*?)%>";
     private static final String QUOTED = "'(?:[^'\\\\]|\\\\.)*+'|\"(?:[^\"\\\\]|\\\\.)*+\"";
-    private static final Pattern JSP_ACTION = Pattern.compile("<([\\w-]+:[\\w-]+)\\b"
+    static final Pattern JSP_ACTION = Pattern.compile("<([\\w-]+:[\\w-]+)\\b"
             + "((?:<%[\\s\\S]*?%>|" + QUOTED + "|[^'\">])*+)>");
-    private static final Pattern ATTRIBUTE = Pattern.compile("([\\w:-]+)\\s*=\\s*(" + QUOTED + ")");
-    private static final Pattern EL = Pattern.compile("[#$]\\{((?:" + QUOTED + "|[^'\"}])*+)}");
+    static final Pattern ATTRIBUTE = Pattern.compile("([\\w:-]+)\\s*=\\s*(" + QUOTED + ")");
+    static final Pattern EL = Pattern.compile("[#$]\\{((?:" + QUOTED + "|[^'\"}])*+)}");
     private static final Pattern REQUEST_REFERENCE = Pattern.compile(
             "(?<![\\w.])(?:param|paramValues|header|headerValues|cookie)\\s*[.\\[]");
     private static final Pattern CONSTANT_BRANCHES = Pattern.compile(
             "[^?:]+\\?\\s*(?:" + QUOTED + ")\\s*:\\s*(?:" + QUOTED + ")\\s*");
     private static final Pattern ENCODER = Pattern.compile("carlos:for\\w+\\s*\\(");
-    private static final Pattern SCRIPTLET = Pattern.compile(JSP_EXPRESSION);
+    static final Pattern SCRIPTLET = Pattern.compile(JSP_EXPRESSION);
     private static final Pattern ENCODE_VALUE = Pattern.compile(
             "(<carlos:encode\\s+value\\s*=\\s*['\"])\\s*" + JSP_EXPRESSION);
-    private static final Pattern SCRIPTLET_BLOCK = Pattern.compile("<%(?![=@-])([\\s\\S]*?)%>");
-    private static final Pattern JAVA_LITERAL_OR_COMMENT = Pattern.compile(
+    static final Pattern SCRIPTLET_BLOCK = Pattern.compile("<%(?![=@-])([\\s\\S]*?)%>");
+    static final Pattern JAVA_LITERAL_OR_COMMENT = Pattern.compile(
             "\"\"\"[\\s\\S]*?\"\"\"|" + QUOTED + "|/\\*[\\s\\S]*?\\*/|//[^\\r\\n]*");
-    private static final Pattern WRITER_CALL = Pattern.compile(
+    static final Pattern WRITER_CALL = Pattern.compile(
             "\\bout\\s*\\.\\s*(?:print|println|write|append)\\s*\\(");
 
     private record OutputCounts(int expressions, int writerCalls) {}
@@ -117,7 +117,7 @@ class JspOutputEncodingPolicyUnitTest {
         }
     }
 
-    private static boolean hasConstantBranches(String expression) {
+    static boolean hasConstantBranches(String expression) {
         String condition = expression;
         while (condition.startsWith("(") && condition.endsWith(")")) {
             condition = condition.substring(1, condition.length() - 1).strip();
@@ -251,7 +251,7 @@ class JspOutputEncodingPolicyUnitTest {
         }
     }
 
-    private static List<Path> jspFiles() throws IOException {
+    static List<Path> jspFiles() throws IOException {
         try (Stream<Path> paths = Files.walk(WEBAPP)) {
             return paths.filter(Files::isRegularFile)
                     .filter(path -> JSP_FILE.matcher(path.getFileName().toString()).matches())

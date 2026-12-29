@@ -5,15 +5,9 @@
 <% request.setAttribute("cdmForm", new io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.CdmReportFormState(request)); %>
     <c:if test="${not empty requestScope.actionErrors or not empty requestScope.fieldErrors}">
         <div class="action-errors" role="alert">
-            <ul>
-                <c:forEach var="error" items="${requestScope.actionErrors}">
-                    <li>${carlos:forHtml(error)}</li>
-                </c:forEach>
-                <c:forEach var="field" items="${requestScope.fieldErrors}">
-                    <c:forEach var="error" items="${field.value}">
-                        <li>${carlos:forHtml(error)}</li>
-                    </c:forEach>
-                </c:forEach>
-            </ul>
+            <carlos:messages value="${requestScope.actionErrors}" cssClass="errorMessage"/>
+            <c:forEach var="field" items="${requestScope.fieldErrors}">
+                <carlos:messages value="${field.value}" cssClass="errorMessage"/>
+            </c:forEach>
         </div>
     </c:if>

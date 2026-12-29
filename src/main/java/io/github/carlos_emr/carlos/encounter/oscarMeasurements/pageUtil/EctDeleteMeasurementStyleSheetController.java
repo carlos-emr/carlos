@@ -59,7 +59,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
-import org.owasp.encoder.Encode;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -97,11 +96,8 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
                     MeasurementCSSLocation location = lDao.find(cssId);
                     if (location != null && !dao.findByCssId(cssId).isEmpty()) {
                         List<String> errors = new ArrayList<>();
-                        // Error bundle contains embedded <li>...</li> and the JSP renders
-                        // actionErrors unencoded, so HTML-encode the DB-sourced {0} value
-                        // before substitution to prevent breakout of the list-item context.
                         errors.add(getText("error.encounter.Measurements.cannotDeleteStyleSheet",
-                                new String[]{Encode.forHtml(location.getLocation())}));
+                                new String[]{location.getLocation()}));
                         request.setAttribute("actionErrors", errors);
                         return "error";
                     }

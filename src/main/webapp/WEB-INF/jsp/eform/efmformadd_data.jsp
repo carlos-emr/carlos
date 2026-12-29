@@ -63,18 +63,11 @@
 
     <div id="hideshow" style="position: relative; z-index: 999;">
         <a href="javascript:hideDiv()">Hide Errors</a>
-        <span style="font-size: 10px; font-color: darkred;"> <%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value='<%= error %>' context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %> </span>
+        <span style="font-size: 10px; font-color: darkred;"> <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if> </span>
     </div>
 </c:if>
 

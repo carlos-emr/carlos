@@ -320,15 +320,16 @@ test('no stored clinical text is printed raw: every output is a CARLOS encoder (
   const printed = [...body.matchAll(/<%=([\s\S]*?)%>/g)].map(match => match[1].trim());
   assert.deepEqual(printed.filter(expression => /getAttribute/.test(expression)), [],
     'request attributes must never be printed through <%= %>');
-  // The only scriptlet outputs left are server-controlled URLs and the encoded error list. The
+  // The only scriptlet outputs left are server-controlled URLs. The
   // <base href> is the encoded context root alone, never the request origin (finding 363).
   const contextRootBase = 'io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/")';
   for (const expression of printed) {
     assert(expression === contextRootBase
-      || /^(request\.getContextPath\(\)|roleName2\$|true|error)$/.test(expression), expression);
+      || /^(request\.getContextPath\(\)|roleName2\$|true)$/.test(expression), expression);
   }
   assert(printed.includes(contextRootBase), 'the <base href> is the encoded context root');
-  assert(body.includes('<carlos:encode value="<%= error %>"/>'), 'action errors are encoded');
+  const errorList = '<carlos:messages value="${actionErrors}" cssClass="errorMessage"/>';
+  assert(body.includes(errorList), 'the error list is drawn by the tag that encodes each error');
   // A conditional tag controls visibility. It never renders the attribute as text.
   const historyGuard = '<c:if test="${not empty requestScope.fluShotHistoryWarning}">';
   const encodedHistory = '<carlos:encode value="${requestScope.fluShotHistoryWarning}"/>';
@@ -345,6 +346,7 @@ test('no stored clinical text is printed raw: every output is a CARLOS encoder (
   // ${requestScope.BPLastData} cannot hide behind an encoded one.
   const remaining = body
     .replace(historyGuard, '')
+    .replace(errorList, '')
     .replace(/<carlos:encode\s+value="[^"]*"\s*\/>/g, '')
     .replace(/\$\{carlos:for\w+\([^}]*\)\}/g, '');
   const rawEl = [...remaining.matchAll(/\$\{([^}]*)}/g)].map(match => match[1].trim());

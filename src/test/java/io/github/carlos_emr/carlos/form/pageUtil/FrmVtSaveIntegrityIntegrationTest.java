@@ -443,13 +443,4 @@ class FrmVtSaveIntegrityIntegrationTest {
         assertThat(formRows()).isEqualTo(1);
         assertThat(measurementRows()).isEqualTo(3);
     }
-
-    @Test
-    @DisplayName("should drop the list markup the shared bundle wraps messages in")
-    void shouldDropListMarkup_fromBundleMessage() {
-        assertThat(FrmFormController.withoutListMarkup("<li>Weight is not in the range 0 through 300</li>"))
-                .isEqualTo("Weight is not in the range 0 through 300");
-        assertThat(FrmFormController.withoutListMarkup(" plain ")).isEqualTo("plain");
-        assertThat(FrmFormController.withoutListMarkup(null)).isEmpty();
-    }
 }

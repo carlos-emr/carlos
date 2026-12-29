@@ -185,14 +185,14 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPutTheCodeIntoTheMessageAsText_forACodeWithMarkup() {
+    void shouldPutTheCodeIntoTheMessageAsTyped_forACodeWithMarkup() {
         action.setMode("");
         action.setXml_other1("<b>1</b>");
         action.setXml_diagnostic_detail1(DX);
 
         action.execute();
 
-        // The messages are HTML (each ends in a line break), so a typed code goes in as text.
-        assertThat(action.getActionErrors()).containsExactly("oscar.billing.CA.BC.billingBC.error.invalidsvccode:&lt;b&gt;1&lt;/b&gt;");
+        // The editor encodes the message, so a typed code goes in as it is.
+        assertThat(action.getActionErrors()).containsExactly("oscar.billing.CA.BC.billingBC.error.invalidsvccode:<b>1</b>");
     }
 }

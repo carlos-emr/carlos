@@ -333,8 +333,10 @@ calls, such as the ONE ID protocol, and such a handler has to protect itself.
 
 The JSP finds them as `actionErrors`, `actionMessages` and `fieldErrors` and shows them with
 `<carlos:messages value="…" cssClass="…"/>`. The tag encodes them, so a message never contains HTML, and it draws nothing
-if there are none. In the resource files an apostrophe is written twice, as described in
-[the translation standards](I18N-STANDARDS.md). A key that no file has is shown as it is.
+if there are none. For the same reason a text that Java code reads from the resource files has no tags, and a value goes
+into it as it is. `JspMessageListEncodingPolicyUnitTest` and `MessageMarkupUnitTest` check the pages and the texts. In the
+resource files an apostrophe is written twice, as described in [the translation standards](I18N-STANDARDS.md). A key that
+no file has is shown as it is.
 
 ## Uploads
 

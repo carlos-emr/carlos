@@ -44,7 +44,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
             Pattern.compile("<%=\\s*+((?:[^%]++|%(?!>))*+)%>");
     private static final Pattern ATTRIBUTE_START = Pattern.compile("([\\w:-]+)\\s*=\\s*([\"'])");
     private static final Pattern CONTROL_EXPRESSION = Pattern.compile(
-            "(?:empty css|not empty css|not empty groupName|not empty measurementType\\.lastData"
+            "(?:empty css|not empty css|not empty groupName|not empty actionErrors|not empty measurementType\\.lastData"
                     + "|fn:split\\(measurementType\\.measuringInstrc\\.substring\\(12\\), ','\\)"
                     + "|measurementType\\.measuringInstrc\\.startsWith\\('Choose radio'\\)"
                     + "|measurementTypes\\.measurementTypeVector|sessionScope\\[attributeName]\\.measuringInstructionList)");
@@ -136,7 +136,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
                 .contains("<fmt:param value=\"${patientNameAge}\"/>")
                 .contains("${carlos:forHtmlAttribute(carlos:forUriComponent(demo))}")
                 .contains("${carlos:forJavaScriptAttribute(carlos:forUriComponent(measurementType.type))}")
-                .contains("<carlos:encode value='<%= error %>' context=\"html\"/>")
+                .contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"errorMessage\"/>")
                 .contains("Trusted clinic decision-support template HTML")
                 .contains("<%=measurementManager.getDShtml(groupName)%>");
     }
@@ -294,8 +294,9 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
                 return true;
             }
         }
+        // carlos:messages encodes each text of the list it gets.
         return tagStart >= 0 && tagEnd >= expressionStart
-                && jsp.substring(tagStart, expressionStart).startsWith("<fmt:param ");
+                && (jsp.startsWith("<fmt:param ", tagStart) || jsp.startsWith("<carlos:messages ", tagStart));
     }
 
     private static String expectedEncoderForSink(String jsp, int expressionStart) {

@@ -19,6 +19,8 @@
 --%><%@ page contentType="text/html;charset=UTF-8" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 
 <fmt:setBundle basename="oscarResources"/>
 <%--
@@ -39,19 +41,10 @@
 <body class="p-4">
 <div class="alert alert-danger" role="alert">
     <h5 class="alert-heading"><fmt:message key="dms.error.uploadError"/></h5>
-    <%
-        java.util.Collection<String> uploadErrors =
-                (java.util.Collection<String>) request.getAttribute("actionErrors");
-        if (uploadErrors != null && !uploadErrors.isEmpty()) {
-    %>
-    <ul class="mb-0">
-        <% for (String uploadError : uploadErrors) { %>
-        <li><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(uploadError) %></li>
-        <% } %>
-    </ul>
-    <% } else { %>
-    <p class="mb-0"><fmt:message key="dms.addDocument.errorZeroSize"/></p>
-    <% } %>
+    <carlos:messages value="${actionErrors}" cssClass="errorMessage mb-0"/>
+    <c:if test="${empty actionErrors}">
+        <p class="mb-0"><fmt:message key="dms.addDocument.errorZeroSize"/></p>
+    </c:if>
 </div>
 <button type="button" class="btn btn-secondary" onclick="history.back();">
     <fmt:message key="global.btnBack"/>

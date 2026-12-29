@@ -706,18 +706,11 @@
                         <tr>
                             <td>
                                 <table width="100%" border="0" cellspacing="0" cellpadding="0">
-                                    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value="<%= error %>"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+                                    <c:if test="${not empty actionErrors}">
+                                        <div class="action-errors">
+                                            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+                                        </div>
+                                    </c:if>
                                     <tr>
                                         <td colspan="2">
 

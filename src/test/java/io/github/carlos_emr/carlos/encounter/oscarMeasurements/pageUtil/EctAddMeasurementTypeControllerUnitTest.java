@@ -82,7 +82,7 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         String codeAtLimit = "a".repeat(50);
         String code = codeAtLimit + "<";
-        String encodedCodeField = "The type " + codeAtLimit + "&lt;";
+        String codeField = "The type " + code;
 
         try (var servlet = mockStatic(CurrentRequest.class);
              var sessions = mockStatic(LoggedInInfo.class)) {
@@ -101,11 +101,11 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
             assertThat(action.execute()).isEqualTo("failure");
 
             assertThat(action.getActionErrors()).contains(
-                    "Invalid: " + encodedCodeField,
+                    "Invalid: " + codeField,
                     "Invalid: The type description Description!",
                     "Invalid: The display name Display name!",
                     "Invalid: The measuring instruction Instruction!");
-            verify(action).getText("errors.maxlength", new String[]{encodedCodeField, "50"});
+            verify(action).getText("errors.maxlength", new String[]{codeField, "50"});
             verify(dao, never()).persist(any());
         }
     }

@@ -521,27 +521,9 @@ public class FrmFormController extends PageSupport {
         }
     }
 
-    /**
-     * Adds a validation message for the clinician. The shared bundle wraps these messages in
-     * {@code <li>} for the old error tag; the form page lists and encodes them itself, so the
-     * wrapper is dropped here rather than printed as text.
-     */
+    /** Adds a validation message for the clinician. */
     private void addValidationError(String key, String... args) {
-        addActionError(withoutListMarkup(getText(key, args)));
-    }
-
-    static String withoutListMarkup(String message) {
-        if (message == null) {
-            return "";
-        }
-        String text = message.strip();
-        if (text.regionMatches(true, 0, "<li>", 0, 4)) {
-            text = text.substring(4);
-        }
-        if (text.regionMatches(true, Math.max(0, text.length() - 5), "</li>", 0, 5)) {
-            text = text.substring(0, text.length() - 5);
-        }
-        return text.strip();
+        addActionError(getText(key, args));
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

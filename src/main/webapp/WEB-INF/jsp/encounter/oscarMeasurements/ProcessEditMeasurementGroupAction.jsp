@@ -34,6 +34,8 @@
 %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
     String groupName = (String) session.getAttribute("groupName");
@@ -66,18 +68,11 @@
     <%-- No stylesheet: this page only shows "Processing..." while it submits itself, and the
          /styles.css it used to link does not exist (a 404 on every group save). --%>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
     <table>
         <form action="encounter/oscarMeasurements/SetupEditMeasurementGroup">
             <tr>

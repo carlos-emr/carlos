@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
@@ -159,7 +158,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
 
         String errorField = "The type " + type;
         if (!validate.matchRegExp(regExp, type)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{SafeEncode.forHtmlContent(errorField)}));
+            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
             isValid = false;
         }
         if (!checkMaxLength(validate, errorField, typeUp, TYPE_COLUMN_MAX_LENGTH)) {
@@ -171,7 +170,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
             addActionError(getText(ERRORS_REQUIRED, new String[]{"The type description"}));
             isValid = false;
         } else if (!validate.matchRegExp(regExp, typeDesc)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{SafeEncode.forHtmlContent(errorField)}));
+            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
             isValid = false;
         }
         if (!checkMaxLength(validate, errorField, typeDesc, TEXT_COLUMN_MAX_LENGTH)) {
@@ -183,7 +182,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
             addActionError(getText(ERRORS_REQUIRED, new String[]{"The display name"}));
             isValid = false;
         } else if (!validate.matchRegExp(regExp, typeDisplayName)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{SafeEncode.forHtmlContent(errorField)}));
+            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
             isValid = false;
         }
         if (!checkMaxLength(validate, errorField, typeDisplayName, TEXT_COLUMN_MAX_LENGTH)) {
@@ -192,7 +191,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
 
         errorField = "The measuring instruction " + measuringInstrc;
         if (!validate.matchRegExp(regExp, measuringInstrc)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{SafeEncode.forHtmlContent(errorField)}));
+            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
             isValid = false;
         }
         if (!checkMaxLength(validate, errorField, measuringInstrc, TEXT_COLUMN_MAX_LENGTH)) {
@@ -204,7 +203,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
             addActionError(getText(ERRORS_REQUIRED, new String[]{"The validation"}));
             isValid = false;
         } else if (!validate.matchRegExp(regExp, validation)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{SafeEncode.forHtmlContent(errorField)}));
+            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
             isValid = false;
         }
         if (!checkMaxLength(validate, errorField, validation, VALIDATION_COLUMN_MAX_LENGTH)) {
@@ -218,8 +217,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
      * stores it, and reports the field on the form when the value is too long.
      *
      * @param validate   the validator shared by this submission's checks
-     * @param errorField how the form names the field: its label followed by the submitted text.
-     *                   The form prints action errors as markup, so it is HTML-encoded here.
+     * @param errorField how the form names the field: its label followed by the submitted text
      * @param value      the submitted text of that same field; {@code null} has no length to check
      * @param maxLength  the width of the column that stores the value
      * @return {@code true} if the value fits its column
@@ -230,7 +228,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
             return true;
         }
         addActionError(getText(ERRORS_MAXLENGTH,
-                new String[]{SafeEncode.forHtmlContent(errorField), String.valueOf(maxLength)}));
+                new String[]{errorField, String.valueOf(maxLength)}));
         return false;
     }
 

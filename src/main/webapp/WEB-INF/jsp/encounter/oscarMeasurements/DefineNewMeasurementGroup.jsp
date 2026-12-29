@@ -36,6 +36,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 
 <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
 <html>
@@ -46,18 +47,11 @@
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DefineNewMeasurementGroup" onsubmit="return validateForm()" method="post">
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
             <tr class="MainTableTopRow">

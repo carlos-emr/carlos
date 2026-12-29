@@ -67,18 +67,11 @@
         }
     </script>
     <body topmargin="0" leftmargin="0" vlink="#0000FF" onload="window.focus();">
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value="<%= io.github.carlos_emr.carlos.utility.ActionMessageText.withoutListItem(error) %>" context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteData2" method="post">
         <table>
             <tr>

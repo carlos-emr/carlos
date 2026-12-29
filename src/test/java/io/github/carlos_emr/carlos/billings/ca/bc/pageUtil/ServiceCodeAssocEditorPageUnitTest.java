@@ -99,8 +99,8 @@ class ServiceCodeAssocEditorPageUnitTest {
     /** The refused editor shows these messages; they are formatted first, so a lone apostrophe would be dropped. */
     @ParameterizedTest
     @CsvSource({
-            "oscar.billing.CA.BC.billingBC.error.invaliddxcode, Diagnostic code: Z0000 doesn't exist in database<br/>",
-            "oscar.billing.CA.BC.billingBC.error.invalidsvccode, Service code: Z0000 doesn't exist in database<br/>",
+            "oscar.billing.CA.BC.billingBC.error.invaliddxcode, Diagnostic code: Z0000 doesn't exist in database",
+            "oscar.billing.CA.BC.billingBC.error.invalidsvccode, Service code: Z0000 doesn't exist in database",
     })
     void shouldKeepTheApostrophe_inTheEnglishMessages(String key, String expected) throws IOException {
         Properties bundle = new Properties();
@@ -138,7 +138,7 @@ class ServiceCodeAssocEditorPageUnitTest {
             bundle.load(reader);
         }
         // "Operacja nie powiodła się" (the operation failed), as the English says; it read "the operation succeeded".
-        assertThat(bundle.getProperty("oscar.billing.CA.BC.billingBC.error.assocexists")).startsWith("Operacja nie powiod&#X142;a si&#X119;");
+        assertThat(bundle.getProperty("oscar.billing.CA.BC.billingBC.error.assocexists")).startsWith("Operacja nie powiod\u0142a si\u0119");
     }
 
     @Test

@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.text.MessageFormat;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
@@ -69,7 +68,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -699,26 +697,6 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
 
         verify(measurements, never()).persist(any(Measurement.class));
         assertThat(answer).contains("\"success\":false").contains(reason).doesNotContain("<li>");
-    }
-
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "<li>WT is not in the range 0 through 300</li> | WT is not in the range 0 through 300",
-            "<li><b>WT</b> is invalid</li>                 | WT is invalid",
-            "<li>&lt;5 must be a numerical value</li>      | <5 must be a numerical value",
-            "<li>5 < 7 is invalid</li>                     | 5 < 7 is invalid"})
-    @DisplayName("should show a message of the validation as text, without its tags and with everything else")
-    void shouldTakeOnlyTheTags_fromAMessage(String message, String text) {
-        assertThat(MeasurementDataController.plainText(message)).isEqualTo(text);
-    }
-
-    @Test
-    @DisplayName("should read a message with very many opening brackets at once")
-    void shouldFinishAtOnce_forAMessageFullOfBrackets() {
-        String brackets = "<".repeat(200_000);
-
-        assertThat(assertTimeoutPreemptively(Duration.ofSeconds(5), () -> MeasurementDataController.plainText(brackets)))
-                .isEqualTo(brackets);
     }
 
     @ParameterizedTest

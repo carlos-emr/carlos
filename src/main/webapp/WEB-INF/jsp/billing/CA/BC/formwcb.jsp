@@ -429,18 +429,11 @@
     </head>
     <body onLoad="isformNeeded()" bgproperties="fixed" topmargin="0"
           leftmargin="0" rightmargin="0">
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= SafeEncode.forHtmlContent(error) %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
     <form name="WCBForm" action="${pageContext.request.contextPath}/billing/CA/BC/formwcb" method="post" onsubmit="return validateForm()">
         <input type="hidden" name="w_servicelocation" id="w_servicelocation" value="<%= SafeEncode.forHtmlAttribute(bound.getW_servicelocation()) %>"/>
 

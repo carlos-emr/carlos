@@ -82,18 +82,11 @@
     </head>
     <body
             onload="window.focus();">
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteData2" method="post">
         <input type="hidden" name="demographicNo" value="<%=demo%>">
 
@@ -103,7 +96,7 @@
                     <td>
                         <c:forEach var="msg" items="${messages}">
                             <div class="alert">
-                                ${msg}
+                                <carlos:encode value="${msg}"/>
                             </div>
                         </c:forEach>
                     </td>

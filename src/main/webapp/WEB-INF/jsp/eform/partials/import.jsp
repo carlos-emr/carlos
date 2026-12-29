@@ -87,18 +87,11 @@
         layer's own errors independently, or a rejected import shows nothing at
         all. Messages can embed the submitted filename, so they are encoded.
     --%>
-    <%
-        java.util.List<String> uploadErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-        if (uploadErrors != null && !uploadErrors.isEmpty()) {
-    %>
-    <div class="alert alert-danger" role="alert">
-        <ul class="action-errors mb-0">
-            <% for (String uploadError : uploadErrors) { %>
-                <li><carlos:encode value='<%= uploadError %>' context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-    <% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="alert alert-danger" role="alert">
+            <carlos:messages value="${actionErrors}" cssClass="action-errors mb-0"/>
+        </div>
+    </c:if>
 
     <%
         List<String> importErrors = (List<String>) request.getAttribute("importErrors");

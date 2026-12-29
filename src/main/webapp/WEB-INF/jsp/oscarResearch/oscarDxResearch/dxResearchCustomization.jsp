@@ -46,6 +46,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html>
@@ -59,18 +60,11 @@
 
     <body>
     <div class="container">
-<%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
+<c:if test="${not empty actionErrors}">
     <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value='<%= error %>' context="html"/></li>
-            <% } %>
-        </ul>
+        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
     </div>
-<% } %>
+</c:if>
 
         <%-- Page header matching search.jsp / report.jsp / tickler pattern --%>
         <div class="page-header-bar h-auto">

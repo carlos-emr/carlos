@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,7 +46,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -94,16 +94,12 @@ public class EctDefineNewMeasurementGroupController extends PageSupport {
             throw new SecurityException("missing required sec object (_admin.measurements)");
         }
 
-        // Error-bundle entries contain embedded HTML (<li>...</li>) and the target JSP renders
-        // actionErrors unencoded, so the {0} substitution must be HTML-encoded here.
-        String safeGroupName = SafeEncode.forHtmlContent(groupName);
-
         if (!MeasurementGroupCreationService.isValidGroupName(groupName)) {
-            return error(request, getText("errors.invalid", new String[]{safeGroupName}));
+            return error(request, getText("errors.invalid", new String[]{Objects.toString(groupName, "")}));
         }
         if (creationService.groupExists(groupName)) {
             return error(request, getText("error.encounter.addNewMeasurementGroup.duplicateGroupName",
-                    new String[]{safeGroupName}));
+                    new String[]{groupName}));
         }
 
         // nosemgrep: tainted-session-from-http-request -- groupName passed isValidGroupName ([\w ,.?], at most 100 characters); admin-only action

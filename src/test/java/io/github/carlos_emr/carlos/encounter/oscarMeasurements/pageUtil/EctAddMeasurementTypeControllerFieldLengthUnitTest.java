@@ -177,16 +177,16 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     }
 
     @Test
-    void shouldHtmlEncodeTheSubmittedText_whenReportingAnOverlongField() throws Exception {
+    void shouldKeepTheSubmittedTextAsTyped_whenReportingAnOverlongField() throws Exception {
         String tail = permittedText(COLUMN_WIDTH - 2);
         action.setTypeDesc("<b>" + tail);
 
         assertThat(action.execute()).isEqualTo("failure");
 
-        // The form prints each action error as markup, so the submitted text must arrive encoded.
+        // The form encodes each action error, so the submitted text must not arrive encoded already.
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
-                rendered("errors.invalid", new String[]{TextField.DESCRIPTION.label + "&lt;b&gt;" + tail}),
-                lengthError(TextField.DESCRIPTION.label + "&lt;b&gt;" + tail)));
+                rendered("errors.invalid", new String[]{TextField.DESCRIPTION.label + "<b>" + tail}),
+                lengthError(TextField.DESCRIPTION.label + "<b>" + tail)));
         verifyNoWrite();
     }
 
@@ -264,10 +264,10 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
 
         assertThat(action.execute()).isEqualTo("failure");
 
-        String encoded = "The validation " + "1".repeat(100) + "&lt;";
+        String field = "The validation " + overlong;
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(
-                rendered("errors.invalid", new String[]{encoded}),
-                rendered("errors.maxlength", new String[]{encoded, "100"})));
+                rendered("errors.invalid", new String[]{field}),
+                rendered("errors.maxlength", new String[]{field, "100"})));
         verifyNoWrite();
     }
 

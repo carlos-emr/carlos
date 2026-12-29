@@ -157,13 +157,16 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
         assertThat(request.getSession().getAttribute("groupName")).isNull();
     }
 
-    @Test
-    void shouldHtmlEncodeTheSubmittedName_inTheErrorMessage() throws Exception {
-        action.setGroupName("<b>x</b>");
+    /** The page encodes the message, so the name goes into it as it was typed; a missing one leaves its place empty. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"<b>x</b>"})
+    void shouldPutTheSubmittedNameAsTyped_inTheErrorMessage(String name) throws Exception {
+        action.setGroupName(name);
 
         action.execute();
 
-        verify(action).getText("errors.invalid", new String[]{"&lt;b&gt;x&lt;/b&gt;"});
+        verify(action).getText("errors.invalid", new String[]{name == null ? "" : name});
     }
 
     @Test

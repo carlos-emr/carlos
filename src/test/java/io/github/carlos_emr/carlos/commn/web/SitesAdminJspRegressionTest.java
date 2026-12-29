@@ -138,7 +138,7 @@ class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
     void shouldNameMissingFields_onForm() throws IOException {
         assertThat(read(DETAIL_JSP)).containsSubsequence(
                 "<c:forEach items=\"${missingFields}\" var=\"labelKey\">",
-                "<fmt:message key=\"errors.required\"><fmt:param><fmt:message key=\"${labelKey}\"/></fmt:param></fmt:message>");
+                "<li><fmt:message key=\"errors.required\"><fmt:param><fmt:message key=\"${labelKey}\"/></fmt:param></fmt:message></li>");
     }
 
     /** HttpMethodGuardFilter refuses GET with method=update, so the list's GET link opens with method=edit. */

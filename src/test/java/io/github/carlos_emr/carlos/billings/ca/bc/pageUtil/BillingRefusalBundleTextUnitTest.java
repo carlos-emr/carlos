@@ -95,7 +95,7 @@ class BillingRefusalBundleTextUnitTest {
         // pl defines this key twice; the later definition, the one shown, had a stray letter where its ":" belongs.
         String formatted = MessageFormat.format(bundle("pl").getProperty(PREFIX + "codeLastBilled"), "400", "14015");
 
-        assertThat(formatted).isEqualTo("400 dni min\u0119\u0142o od ostatniego rozliczenia kodu us\u0142ugi: 14015<br/>");
+        assertThat(formatted).isEqualTo("400 dni min\u0119\u0142o od ostatniego rozliczenia kodu us\u0142ugi: 14015");
     }
 
     @ParameterizedTest(name = "{0}")

@@ -90,10 +90,10 @@
                         </div>
                     </c:if>
                     <c:if test="${not empty missingFields}">
-                        <%-- errors.required is bundle text (the Struts 1 page printed it the same way); each argument is a label. --%>
+                        <%-- The sentence and the label in it both come from the language files, not from the request. --%>
                         <ul class="messages">
                             <c:forEach items="${missingFields}" var="labelKey">
-                                <fmt:message key="errors.required"><fmt:param><fmt:message key="${labelKey}"/></fmt:param></fmt:message>
+                                <li><fmt:message key="errors.required"><fmt:param><fmt:message key="${labelKey}"/></fmt:param></fmt:message></li>
                             </c:forEach>
                         </ul>
                     </c:if>

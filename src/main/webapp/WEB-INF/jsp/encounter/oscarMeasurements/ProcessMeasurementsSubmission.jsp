@@ -56,11 +56,7 @@
     <body<c:if test="${empty actionErrors}"> onload="closeWin();"</c:if>>
     <c:if test="${not empty actionErrors}">
     <div class="action-errors">
-        <ul>
-            <c:forEach items="${actionErrors}" var="error">
-                <li><carlos:encode value="${error}"/></li>
-            </c:forEach>
-        </ul>
+        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
     </div>
     </c:if>
     <c:if test="${not empty actionErrors}"><button type="button" onclick="history.back()"><fmt:message key="global.btnBack"/></button></c:if>

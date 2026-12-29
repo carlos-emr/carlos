@@ -82,7 +82,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldRefuseDeletionAndEncodeTheErrorParameter_whenTheStylesheetStillExists() throws Exception {
+    void shouldRefuseDeletionAndNameTheFile_whenTheStylesheetStillExists() throws Exception {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         MeasurementCSSLocation location = new MeasurementCSSLocation();
         location.setLocation("<script>owned</script>");
@@ -93,8 +93,9 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
                 eq("error.encounter.Measurements.cannotDeleteStyleSheet"), any(String[].class));
         assertThat(action.execute()).isEqualTo("error");
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("Stylesheet still in use"));
+        // The page encodes the message, so the name goes into it as it is.
         verify(action).getText("error.encounter.Measurements.cannotDeleteStyleSheet",
-                new String[]{"&lt;script&gt;owned&lt;/script&gt;"});
+                new String[]{"<script>owned</script>"});
         verify(styles, never()).remove(any(Integer.class));
         verify(styles, never()).remove(row);
         verify(locations, never()).remove(any(Integer.class));

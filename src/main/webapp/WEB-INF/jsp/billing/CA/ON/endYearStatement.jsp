@@ -177,11 +177,7 @@
         <div style="color:red">
             <c:if test="${not empty actionErrors}">
                 <div class="action-errors">
-                    <ul>
-                        <c:forEach var="err" items="${actionErrors}">
-                            <li><carlos:encode value='${err}' context='html'/></li>
-                        </c:forEach>
-                    </ul>
+                    <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
                 </div>
             </c:if>
         </div>

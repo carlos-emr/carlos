@@ -345,8 +345,8 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         BillingSessionBean bill = new BillingSessionBean();
         String key = BcBillStaging.open(request, bill);
         BillingCreateBillingController action = new BillingCreateBillingController();
-        action.addActionError("Diagnostic code: 9999 doesn't exist in database<br/>");
-        action.addActionError("Service code: FAKE1 requires a start time<br />");
+        action.addActionError("Diagnostic code: 9999 doesn't exist in database");
+        action.addActionError("Service code: FAKE1 requires a start time");
 
         assertThat(action.refuse(bill, List.of("oscar.billing.CA.BC.billingBC.wcb.error.enterfee")))
                 .isEqualTo(PageSupport.NONE);
@@ -356,7 +356,6 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         formRender.setSession(request.getSession());
         formRender.setParameter(BcBillStaging.KEY_PARAMETER, key);
         BillingSessionBean staged = BcBillStaging.resume(formRender);
-        // Each message is listed on its own, so the break that ended each one is dropped.
         assertThat(staged.takeRefusalMessages()).containsExactly(
                 "Diagnostic code: 9999 doesn't exist in database", "Service code: FAKE1 requires a start time");
         assertThat(staged.takeWcbFormNeeds()).containsExactly("oscar.billing.CA.BC.billingBC.wcb.error.enterfee");

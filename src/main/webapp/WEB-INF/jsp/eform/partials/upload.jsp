@@ -92,18 +92,11 @@
 
     The messages come from the multipart layer and can embed the submitted
     filename, so they are encoded rather than written raw.
---%><%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-        <div class="alert alert-danger" role="alert">
-            <ul class="action-errors mb-0">
-                <% for (String error : actionErrors) { %>
-                    <li><carlos:encode value='<%= error %>' context="html"/></li>
-                <% } %>
-            </ul>
-        </div>
-<% } %>
+--%><c:if test="${not empty actionErrors}">
+    <div class="alert alert-danger" role="alert">
+        <carlos:messages value="${actionErrors}" cssClass="action-errors mb-0"/>
+    </div>
+</c:if>
 
         <div class='uploadEformTitle'>
             <fmt:message key="eform.uploadhtml.formName"/> <span class="text-danger textExists" style='display:none;'>Name already exists</span><br>

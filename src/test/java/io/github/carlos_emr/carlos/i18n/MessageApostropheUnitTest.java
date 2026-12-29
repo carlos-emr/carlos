@@ -50,7 +50,7 @@ class MessageApostropheUnitTest {
     private static final Pattern FORMATTING_CALL = Pattern.compile(
             "(?:\\bgetText|\\bMessageFormat\\.format|new (?:java\\.text\\.)?MessageFormat|\\baddValidationError"
                     + "|new ValidationFailure)\\(");
-    private static final Pattern STRING_LITERAL = Pattern.compile("\"([\\w.\\-]+)\"");
+    static final Pattern STRING_LITERAL = Pattern.compile("\"([\\w.\\-]+)\"");
 
     /** Keys the scan cannot see because the caller holds them in a variable. */
     private static final Set<String> FORMATTED_THROUGH_A_VARIABLE = Set.of("errors.billing.ca.on.database",
@@ -74,7 +74,7 @@ class MessageApostropheUnitTest {
         }
     }
 
-    private static List<Path> files(String root, String... suffixes) throws IOException {
+    static List<Path> files(String root, String... suffixes) throws IOException {
         try (Stream<Path> files = Files.walk(Path.of(root))) {
             return files.filter(file -> Stream.of(suffixes).anyMatch(file.toString()::endsWith)).toList();
         }
@@ -128,7 +128,7 @@ class MessageApostropheUnitTest {
         return "";
     }
 
-    private static Properties messages(String language) throws IOException {
+    static Properties messages(String language) throws IOException {
         Properties messages = new Properties();
         try (InputStream in = Files.newInputStream(
                 Path.of("src/main/resources/oscarResources_" + language + ".properties"))) {
@@ -202,8 +202,8 @@ class MessageApostropheUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "fr|errors.range|<li>Taille ne se retrouve pas dans l'\u00e9tendue 50 \u00e0 250</li>",
-            "fr|errors.codeNotFound|<li>Taille n'est pas code 50 valide</li>",
+            "fr|errors.range|Taille ne se retrouve pas dans l'\u00e9tendue 50 \u00e0 250",
+            "fr|errors.codeNotFound|Taille n'est pas code 50 valide",
             "fr|admin.providerrole.msgNotAdded|Le r\u00f4le Taille n'est PAS ajout\u00e9. (50)",
             "fr|encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded"
                     + "|L'\u00e9tablissement Taille a \u00e9t\u00e9 enregistr\u00e9."

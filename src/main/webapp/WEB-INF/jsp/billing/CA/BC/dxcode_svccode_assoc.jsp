@@ -29,6 +29,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/rewrite-tag.tld" prefix="rewrite" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ page import="java.util.List" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociation" %>
 <html>
@@ -101,18 +102,11 @@
     %>
     <body bgcolor="#FFFFFF" text="#000000" rightmargin="0" leftmargin="0"
           topmargin="10" marginwidth="0" marginheight="0">
-    <h2><% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %></h2>
+    <h2><c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if></h2>
     <form id="bcCodeAssociationForm" name="bcCodeAssociationForm" action="${pageContext.request.contextPath}/billing/CA/BC/associateCodesAction" method="post">
         <input type="hidden" name="mode" id="mode" value="<carlos:encode value='<%= mode %>' context="htmlAttribute"/>"/>
         <table width="75%" border="1" align="center" cellpadding="3"

@@ -194,8 +194,7 @@ class BillingBcFormJspRegressionTest {
     @DisplayName("should list a refused Continue's reasons as text")
     void shouldListRefusalReasons_asText() throws IOException {
         assertThat(read(BILLING_BC_JSP))
-                .contains("java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute(\"actionErrors\");")
-                .contains("<li><%= SafeEncode.forHtmlContent(error) %></li>")
+                .contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"errorMessage\"/>")
                 .doesNotContain("<li><%= error %></li>");
     }
 

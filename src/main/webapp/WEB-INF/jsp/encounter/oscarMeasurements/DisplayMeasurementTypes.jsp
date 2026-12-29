@@ -38,7 +38,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="java.util.List" %>
 <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
 <html>
     <head>
@@ -55,18 +54,11 @@
 
     <body class="BodyStyle" vlink="#0000FF">
     <!--  -->
-    <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteMeasurementTypes" method="post">
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
             <tr class="MainTableTopRow">
@@ -87,18 +79,11 @@
                             <td>
                                 <table>
 
-                                <%
-                                    // Check if messages list is not empty
-                                    List<String> messages = (List<String>) request.getAttribute("messages");
-                                    if (messages != null && !messages.isEmpty()) {
-                                %>
+                                <c:if test="${not empty messages}">
                                     <tr>
-                                <%      for (String msg : messages) { %><%= msg %><br><%}%>
+                                    <c:forEach var="msg" items="${messages}"><carlos:encode value="${msg}"/><br></c:forEach>
                                     </tr>
-                                <%
-
-                                    }
-                                %>
+                                </c:if>
                                     <tr>
                                         <td>
                                     <tr>

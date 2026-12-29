@@ -76,18 +76,11 @@
     <%-- Session-level error and info messages --%>
     <%=WebUtils.popErrorAndInfoMessagesAsHtml(session)%>
 
- <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="alert alert-danger">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value="<%= io.github.carlos_emr.carlos.utility.ActionMessageText.withoutListItem(error) %>" context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="alert alert-danger">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
 
     <div class="page-header-bar d-flex align-items-center justify-content-between py-2 mb-3 border-bottom" id="header">
         <div class="d-flex align-items-center gap-2">

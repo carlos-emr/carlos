@@ -104,17 +104,10 @@
     <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
 </head>
     <body>
-    <%-- Validation messages echo the submitted service codes, so every one goes through the
-         null-safe CARLOS encoder. This is the only error renderer on the page: the raw
-         scriptlet loop and the Struts <s:actionerror/> tag that both used to live here were
-         removed so a message cannot reach the browser unencoded or twice. --%>
+    <%-- The only error list on this page. The messages echo the submitted service codes; the tag encodes them. --%>
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
-            <ul class="errorMessage">
-                <c:forEach items="${actionErrors}" var="error">
-                    <li><carlos:encode value="${error}"/></li>
-                </c:forEach>
-            </ul>
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
     <form id="supServiceCodeAssocActionForm" name="supServiceCodeAssocActionForm" action="${pageContext.request.contextPath}/billing/CA/BC/supServiceCodeAssocAction" method="post">

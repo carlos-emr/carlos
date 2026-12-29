@@ -127,20 +127,10 @@ class SupServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET"); assertThat(action.execute()).isEqualTo("success");
         verify(dao).getServiceCodeAssociationsPage(0);
     }
-    @Test void shouldStripLegacyBreakTags_fromRenderedErrors() {
-        // Every locale ends these bundle messages with <br/>, and some carry one mid-string.
-        // The JSP encodes what it is handed, so the tags must not survive this far.
-        bundleText = "Service code: 42 does not exist<br />in database<br/>";
-        action.setActionMode("edit"); action.setPrimaryCode(""); action.setSecondaryCode("11000");
-        assertThat(action.execute()).isEqualTo("success");
-        assertThat(request.getAttribute("actionErrors"))
-            .asInstanceOf(InstanceOfAssertFactories.list(String.class))
-            .containsExactly("Service code: 42 does not exist in database");
-    }
     @ParameterizedTest @ValueSource(booleans = {true, false})
     void shouldNameTheRefusedCode_inTheErrorMessage(boolean primary) {
         // The English text as it is once #4943 escapes its apostrophe for MessageFormat.
-        bundleText = "Service code: {0} doesn''t exist in database<br/>";
+        bundleText = "Service code: {0} doesn''t exist in database";
         action.setActionMode("edit");
         action.setPrimaryCode(primary ? "99999" : "00100"); action.setSecondaryCode(primary ? "11000" : "99999");
         assertThat(action.execute()).isEqualTo("success");

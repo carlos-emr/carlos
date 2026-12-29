@@ -74,7 +74,6 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
-import org.apache.commons.text.StringEscapeUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -377,7 +376,7 @@ public class MeasurementDataController extends PageSupport {
         if (dateObserved == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             List<String> errors = isValidMeasurementType(measurementType)
-                    ? List.of(plainText(MessageFormat.format(LocaleUtils.getMessage(request, "errors.invalidDate"), measurementType)))
+                    ? List.of(MessageFormat.format(LocaleUtils.getMessage(request, "errors.invalidDate"), measurementType))
                     : List.of();
             writeJson(objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", List.of("dateObserved"),
                     "errors", errors)));
@@ -438,16 +437,8 @@ public class MeasurementDataController extends PageSupport {
         EctValidation validation = new EctValidation();
         return new HealthTrackerMeasurementPersister(measurementDao, validation)
                 .validate(entry, validation.rulesOf(rows)).stream()
-                .map(failure -> plainText(getText(failure.messageKey(), failure.arguments())))
+                .map(failure -> getText(failure.messageKey(), failure.arguments()))
                 .toList();
-    }
-
-    /**
-     * The shared validation messages are list items for a page; the dialog shows them as text. A tag ends before the
-     * next "&lt;", so a message with many of them, which can hold what the user typed, is still read in one pass.
-     */
-    static String plainText(String message) {
-        return StringEscapeUtils.unescapeHtml4(message.replaceAll("<[^<>]*>", "")).trim();
     }
 
 

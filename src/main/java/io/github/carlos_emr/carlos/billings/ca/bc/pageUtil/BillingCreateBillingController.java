@@ -79,9 +79,6 @@ public class BillingCreateBillingController extends PageSupport {
     /** A billing form (service type) code as the bill form posts it. */
     private static final Pattern BILL_FORM_CODE = Pattern.compile("[A-Za-z0-9_-]{1,20}");
 
-    /** The line break a BC billing message ends in ({@code <br/>} or {@code <br />}). */
-    private static final Pattern TRAILING_BREAK = Pattern.compile("\\s*<br\\s*/?>\\s*$", Pattern.CASE_INSENSITIVE);
-
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
@@ -363,12 +360,7 @@ public class BillingCreateBillingController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     String refuse(BillingSessionBean bean, List<String> wcbFormNeeds) throws IOException {
-        List<String> messages = new ArrayList<>();
-        for (String message : getActionErrors()) {
-            // Each bundle message ends in a <br/> that laid them out in one block; the form lists them.
-            messages.add(TRAILING_BREAK.matcher(message).replaceFirst(""));
-        }
-        bean.holdRefusal(messages, wcbFormNeeds);
+        bean.holdRefusal(getActionErrors(), wcbFormNeeds);
         BcBillStaging.save(request, bean);
         response.sendRedirect(billingRedirect());
         return NONE;

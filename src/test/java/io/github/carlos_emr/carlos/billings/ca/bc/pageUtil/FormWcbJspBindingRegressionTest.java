@@ -434,19 +434,14 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should encode the page's other written values: errors, the bill's hidden fields and the provider name")
+    @DisplayName("should encode the page's other written values: the bill's hidden fields and the provider name")
     void shouldEncodeOtherWrittenValues_inTheForm() {
         Map<String, String> values = new LinkedHashMap<>();
-        values.put("error", "FAKE error " + HOSTILE);
         values.put("form.getW_lname() + \" \" + form.getW_fname()", "FAKE-Lname " + HOSTILE);
         values.put("form.getDemographic()", "42" + HOSTILE);
         values.put("form.getProviderNo()", "97001" + HOSTILE);
         values.put("(String) session.getAttribute(\"user\")", "97002" + HOSTILE);
         values.put("form.getW_pracname()", "FAKE-Provider " + HOSTILE);
-
-        Document errors = render(between("<% for (String error : actionErrors) { %>", "<% } %>"), values);
-        assertInert(errors);
-        assertThat(errors.select("li").text()).isEqualTo(values.get("error"));
 
         Document hidden = render(between("<input type=\"hidden\" name=\"demographic_name\"",
                 "<input type=\"hidden\" name=\"bNewForm\""), values);

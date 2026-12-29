@@ -1927,8 +1927,6 @@
             }
 
             var msg = "<fmt:message key="Errors.service.noServiceSelected"/>";
-            msg = msg.replace('<li>', '');
-            msg = msg.replace('</li>', '');
             // `service` is rendered three different ways: a hidden input paired with the
             // #serviceInput autocomplete (Health Care Team off), a hidden input fixed at "0"
             // (Health Care Team on), and no field at all on an eReferral, where the service is
@@ -2544,18 +2542,11 @@ if (userAgent != null) {
         </c:if>
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
-    <%
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="alert alert-danger m-2">
-        <ul class="mb-0">
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value='<%= error %>' context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+    <c:if test="${not empty actionErrors}">
+        <div class="alert alert-danger m-2">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage mb-0"/>
+        </div>
+    </c:if>
     <c:if test="${consultationEditConflict}">
         <c:url var="currentConsultationUrl" value="/encounter/ViewRequest"><c:param name="requestId" value="${reqId}"/></c:url>
         <p class="mx-2"><a target="_blank" rel="noopener" href="${carlos:forHtmlAttribute(currentConsultationUrl)}"><fmt:message key="consultation.editConflict.reopen"/></a></p>

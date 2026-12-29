@@ -82,6 +82,7 @@
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
     String demographic_no = request.getParameter("demographic_no");
@@ -417,18 +418,11 @@
 
             </td>
             <td valign="top" class="MainTableRightColumn">
-                <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value='<%= error %>' context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+                <c:if test="${not empty actionErrors}">
+                    <div class="action-errors">
+                        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+                    </div>
+                </c:if>
                 <% String val = "";
                     String saveAction = "encounter/Measurements2";
                     String comment = "";

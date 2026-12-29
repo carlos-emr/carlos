@@ -255,18 +255,11 @@
             <tr>
                 <td><form action="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearch" method="post">
                     <table>
-                        <% 
-    java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
-    if (actionErrors != null && !actionErrors.isEmpty()) {
-%>
-    <div class="action-errors">
-        <ul>
-            <% for (String error : actionErrors) { %>
-                <li><carlos:encode value='<%= error %>' context="html"/></li>
-            <% } %>
-        </ul>
-    </div>
-<% } %>
+                        <c:if test="${not empty actionErrors}">
+                            <div class="action-errors">
+                                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+                            </div>
+                        </c:if>
                         <tr>
                             <td id="codeSelectorTable">
 

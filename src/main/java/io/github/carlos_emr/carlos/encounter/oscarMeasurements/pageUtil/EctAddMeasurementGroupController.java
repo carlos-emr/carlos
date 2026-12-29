@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDispl
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -130,10 +129,8 @@ public class EctAddMeasurementGroupController extends PageSupport {
      * the session copy is shared with the group editor, which stores a different list there.
      */
     private String showAgain(HttpServletRequest request, HttpSession session, int cssId, String errorKey) {
-        // Error-bundle entries contain embedded HTML (<li>...</li>) and the JSP renders
-        // actionErrors unencoded, so the {0} substitution must be HTML-encoded here.
         List<String> errors = new ArrayList<>();
-        errors.add(getText(errorKey, new String[]{SafeEncode.forHtmlContent(groupName)}));
+        errors.add(getText(errorKey, new String[]{groupName}));
         request.setAttribute("actionErrors", errors);
         request.setAttribute("styleSheet", cssId);
         // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
