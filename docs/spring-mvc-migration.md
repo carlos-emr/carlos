@@ -1,23 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!--
-Where the numbered differences come from. Left the number on this page, right the entry in the register of the change:
-
- 1 = D22, D47    2 = D9     3 = D6, D52    4 = D7, D45    5 = D12, D46    6 = D11    7 = D37, D44, D55
- 8 = D34         9 = D40   10 = D31       11 = D23       12 = D1         13 = D36   14 = D48
-15 = D31        16 = D3    17 = D4, D46   18 = D57       19 = D33        20 = D35   21 = D32
-22 = D50        23 = D43   24 = D56       25 = D39
-26 = D41, D59   27 = D15   28 = D13       29 = D38       30 = D29, D42   31 = D49   32 = D51
-33 = D53        34 = D58   35 = D60       36 = D63
-37 = D65        38 = D66   39 = D64       40 = D67
-41 = D70        42 = D61   43 = D62       44 = D68        45 = D69        46 = D71
-47 = D72
-48 = D77, D78   49 = D84   50 = D81   51 = D76   52 = D79, D83   53 = D80   54 = D82   55 = D85   56 = D86
-The table of addresses: D35, D54
-
-To add a difference, take the next free number, whatever table it goes into, and add its source here. A number is never
-given to something else.
--->
 
 # From Struts to Spring MVC
 
@@ -171,7 +153,8 @@ left out everywhere. The number after `incident` is also on the page that the us
 ERROR … Unhandled java.lang.NullPointerException [incident 1b9d6bcd-…] in action io.github.carlos_emr.carlos.commn.web.ClinicManageController (POST) provider=999998 …
 WARN  … Authorization refused [incident 9b2f0c1e-…] java.lang.SecurityException in action … (GET) provider=999998: missing required sec object (_admin)
 WARN  … Handled … [incident 7c4a8d09-…] in action … (GET) provider=999998
-WARN  … A form with files was refused in part or in whole: upload.refused.tooLarge
+WARN  … A file of a form was refused: upload.refused.emptyFile
+WARN  … A form with files was refused: upload.refused.tooLarge
 ```
 
 `Handled` stands for a failure that a module shows on a page of its own. A refused upload has no number.
@@ -222,7 +205,7 @@ WARN  … A form with files was refused in part or in whole: upload.refused.tooL
 | A hand-written check for POST | [`@PostMapping`](web-pages.md#http-methods-and-operations) |
 | `<exception-mapping>` and `CarlosExceptionMappingInterceptor` | [`@ExceptionHandler`](web-pages.md#errors) and `PageExceptionResolver` |
 | The interceptor stack `carlosDefaultStack` | The interceptors in `PageServletConfiguration` |
-| The filters `struts2-prepare` and `struts2-execute` | The servlet `pages`, see [How an address reaches a controller](web-pages.md#how-an-address-reaches-a-controller) |
+| The filters `struts2-prepare` and `struts2-execute` | The servlet `pages`, see [How a request reaches a controller](architecture/mvc.md#how-a-request-reaches-a-controller) |
 | `SectionRootCompatibilityFilter` | An address like any other |
 | `scripts/validate_struts_actions.sh` | `scripts/validate_page_routes.py`, which checks the route table |
 | `scripts/lint/check-struts-dtd.sh` | `scripts/lint/check-no-struts.sh`, which refuses Struts anywhere in the application |
@@ -272,18 +255,3 @@ A fix for an older version still names the old classes. Git follows the renames 
   goes.
 - A new address goes into [the route table](web-pages.md#the-route-table) and
   [the other lists that name addresses](web-pages.md#other-lists-that-name-addresses).
-
-## How it was checked
-
-- **Recordings.** A fixed list of more than 100,000 requests went to the last version with Struts and to the new one, for
-  Ontario and British Columbia: without a session, as administrator, with the rights of a front desk, with no right and
-  with all rights. They included wrong methods, missing and unreadable values, broken uploads and whole sequences of work.
-  Status, headers, body, log, changed database rows and stored files had to be equal. Every difference had to be on a list
-  of intended ones, and an entry on that list that was not needed was an error too. All data was made up.
-- **The route table.** `src/test/resources/mvc/page-routes.tsv` has every address with its methods and its handler.
-  `PageRouteTableUnitTest` compares it with the controllers.
-- **Tests.** The tests of the old version, more than 83,000 cases, were kept and moved to the new classes. New ones run the
-  page servlet with and without a container.
-
-The recordings do not cover what a script does in the browser. Outside systems, such as DrugRef, OLIS and MCEDT, were not
-there: only refusals and failures could be compared.

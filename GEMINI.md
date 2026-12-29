@@ -172,60 +172,17 @@ PathValidationUtils.validateExistingPath(file, baseDir);
 
 ## Web Pages (Spring MVC)
 
-**Read [`docs/web-pages.md`](docs/web-pages.md) before you add or change a page.** It has a complete example, every
-argument and answer of a handler, and the tests. Spring MVC replaced Struts; what became of each part is in
-[`docs/spring-mvc-migration.md`](docs/spring-mvc-migration.md).
+**Read [`docs/web-pages.md`](docs/web-pages.md) before you add or change a page.** It begins with a small complete page and
+its tests. What goes wrong most easily:
 
-```java
-@Controller
-public class ExampleController {
-    private final ExampleService examples;                    // collaborators only, all of them final
-
-    public ExampleController(ExampleService examples) {
-        this.examples = examples;
-    }
-
-    @GetMapping("/example/Examples")
-    @RequiresPrivilege("_object")                             // MANDATORY: who may use it
-    public String show(Model model) {
-        model.addAttribute("examples", examples.all());
-        return "example/examples";                            // /WEB-INF/jsp/example/examples.jsp
-    }
-
-    @PostMapping("/example/ExamplesSave")                     // a write never answers GET
-    @RequiresPrivilege(value = "_object", level = SecurityInfoManager.WRITE)
-    public String save(@ModelAttribute ExampleForm form, LoggedInInfo user) {
-        examples.save(user, form);
-        return "redirect:/example/Examples";
-    }
-}
-```
-
-- **Rights**: every handler has exactly one mark, its own or that of its class: `@RequiresPrivilege`,
-  `@RequiresSignIn("why that is enough, or which right the handler checks")` or `@PublicPage`, which must also be on the
-  list of `LoginFilter`.
-- **Rights the handler checks itself**: a right for ONE patient, a right that depends on the request, and a second right
-  that is needed as well. Ask `SecurityInfoManager.hasPrivilege(user, "_object", "r", demographicNo)` and throw
-  `new SecurityException("missing required sec object (_object)")`. Never declare `@RequiresPrivilege` for a right that is
-  only checked for a patient.
-- **State**: one object serves all requests. No field for anything that belongs to a request, no `@Autowired` field, no
-  new `SpringUtils.getBean(...)`.
-- **Addresses**: each operation has its own address without extension. No parameter such as `method` or `action` chooses
-  an operation. Addresses that installed eForms or outside systems use stay as they are.
-- **Writes** never run for `GET` or `HEAD`. `@PostMapping` is enough. A handler that still chooses a write from a parameter
-  must refuse both itself before any side effect, see "GET/HEAD Rejection Contract" in `CLAUDE.md`.
-- **Input**: `@RequestParam`, or a class `XxxForm` with exactly the fields of the form, never an entity.
-- **Answer**: the name of a page, `redirect:/...` (parameters through `LocalAddress`), `forward:/...`, or `null` if the
-  handler has written the answer. Never build a page name or a target from a value of the request.
-- **Downloads and JSON** have an address of their own. Build and check the content first, then set the headers, then write,
-  then `return null`.
-- **Work**: business rules and transactions belong in a service. Access to patient data is audited.
-- **Errors**: let an exception go. Its text never goes on a page or into the log.
-- **JSPs** are below `src/main/webapp/WEB-INF/jsp/**`, and links lead to addresses, never to JSP files.
-- **Filters** that decide by address use `ContainerRequestPath.of(request)`, never the raw URI.
-- **Lists**: after a change of an address, an HTTP method or a handler, update the route table with
-  `mvn test -Dtest=PageRouteTableUnitTest -Dcarlos.updateRouteSnapshot=true`, and go through "Other lists that name
-  addresses" in the guide.
+- Every handler says who may use it, with `@RequiresPrivilege`, `@RequiresSignIn` or `@PublicPage`. A right for one patient
+  is asked in the handler with `SecurityInfoManager.hasPrivilege()`.
+- What changes something is a `@PostMapping`, and each operation has an address of its own.
+- One object answers all requests, so no field holds anything that belongs to a request.
+- A form class has exactly the fields of the form. It is never an entity.
+- The name of a page or the target of a redirect is never built from a value of the request.
+- After a change of an address, an HTTP method or a handler, update the route table and look through the other lists that
+  name addresses. The guide has both.
 
 ## Healthcare Domain Context
 
@@ -944,9 +901,9 @@ src/main/java/io/github/carlos_emr/carlos/fhir/                               # 
 
 ### Page Controller Examples
 ```bash
-src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/AddTicklerController.java      # Saves a form
-src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayController.java    # Base class of the chart panels (`EctDisplay*Controller`)
-src/test/java/io/github/carlos_emr/carlos/app/mvc/PageControllerExampleTest.java          # How to test a page
+src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ThirdPartyAddressController.java        # A form that saves
+src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCodeSearchController.java   # Lists to choose from
+src/test/java/io/github/carlos_emr/carlos/app/mvc/PageControllerExampleTest.java                     # The page of the guide with its tests
 ```
 
 ### Spring Integration Patterns

@@ -43,6 +43,8 @@ The report dialog offers the original report or a corrected copy of the saved re
 
 **A fault does not give anything back.** The addresses and names that the policy grants to an active package stay with it while it is damaged, missing, not approved or contested. `FormCatalog.routeProblem` and `nameProblem` say why, and the web layer answers with that explanation instead of passing the request to the original page. The site's own files are enough to know them, so nothing in the package has to be readable: the grants of the policy, and the names and the record table that the inventory gives to the granted sources.
 
+**Original pages that are still part of CARLOS.** Every writer of such a page calls `OriginalFormTable.requireWritable` before it adds a row. The call refuses when the engine has written to the table, or when an installed package claims its records, also one with a fault. This covers what the granted addresses do not: an address that the package leaves out, a window from before the installation, a server that cannot read its packages. `RemovedForms` explains the address of a form that CARLOS no longer has, because a bare "not found" would read like a lost record.
+
 An empty or missing root is a valid installation with no forms. History stays listed from the site inventory and the release table.
 
 ### Handler states
@@ -209,6 +211,8 @@ The page does not ask when the step itself saves: with `"save": "changed"` when 
 
 **What the paper shows.** It shows what the record holds, also when that cannot be right. When two members of an exclusive choice are both stored as yes, both are marked, and the contradiction is printed too. An answer that has only blanks, tabs and line breaks is printed like no answer: no note and no additional page. White space at both ends of a text is left out on paper only; the record, the history and the export keep it. The line with the name, sex and age of the patient stands above every page that the browser prints, unless the layout says `"patientLine": "screen"`. A PDF report names the patient with date of birth and health or chart number from the second page on and on every additional page, whatever `patientLine` says.
 
+**The statement of confidentiality.** `PrivacyStatementAppendingFilter` leaves `form/native` and `form/nativeHistory` alone. A page of the engine that the browser prints includes `WEB-INF/jsp/form/engine/printed-end.jspf` as its last lines instead.
+
 **The edges of a PDF report.** Every page has "Page n of m" and the day of printing at its foot, and the statement of confidentiality of the clinic. A sheet without room for all of a long statement shows as many of its first sentences as fit, and the whole statement stands on the added page if there is one; no page is added for the statement alone. A sheet without room for the first sentence says "Confidential". When answers are not saved, the words "UNSAVED ANSWERS" stand in bold in the line at the foot and once more at the upper edge, in both places outside the text of the form and outside every box of an answer, filled or empty. On a sheet whose upper margin is used they stand at the foot only, and on one without any room at the very upper edge. No mark is printed across a form.
 
 ### Two answers that exclude each other
@@ -321,7 +325,7 @@ All routes are extensionless page addresses, declared on the classes of `form/en
 
 Opening, saving, printing, exporting, a refused access and a missing handler are audited with form id, record and outcome, never with answers. Requests with duplicate parameters or an unknown record are refused. All pages use one content security policy: scripts and styles from this server only, no inline script or handler.
 
-Original addresses are matched by `aliases.paths` before the legacy views and forwarded with their parameters. Only an address that the policy grants to the package is matched, because it could belong to a page that CARLOS still serves.
+Original addresses are matched by `aliases.paths` before any original page runs. A GET is redirected to `form/native` with its parameters. A POST comes from a window that was open when the package was installed, and is refused with an explanation. Only an address that the policy grants to the package is matched, because it could belong to a page that CARLOS still serves.
 
 ### Page data
 

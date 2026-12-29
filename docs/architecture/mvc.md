@@ -16,7 +16,7 @@ Use this pattern for new pages and when modernizing a page in place. CARLOS uses
 
 Name classes by responsibility. The class that answers a page ends in `*Controller`. Avoid `New` and version suffixes. Keep public routes, persisted IDs and any existing session keys stable when renaming implementation classes.
 
-Use the smallest useful subset. A small JSON read needs no assembler and no JSP: its handler [writes the DTO to the response](../web-pages.md#downloads-and-json) with Jackson. A write that only redirects needs no page assembler. Reuse an existing loader or service when it already owns the rule. Follow [layer names](layer-names.md) and [library conventions](library-conventions.md). Moving an entire package or creating one interface per class adds no requirement to this pattern.
+Use the smallest useful subset. A small JSON read needs no assembler and no JSP: its handler [writes the DTO to the response](../web-pages.md#downloads-and-json) with `JsonResponseWriter`. A write that only redirects needs no page assembler. Reuse an existing loader or service when it already owns the rule. Follow [layer names](layer-names.md) and [library conventions](library-conventions.md). Moving an entire package or creating one interface per class adds no requirement to this pattern.
 
 ## Browser scripts and Content Security Policy
 
@@ -58,8 +58,74 @@ Before adding a library, identify the task it improves and compare it with the e
 
 ## Two examples to copy
 
-- **Billing review**. [ViewBillingOnReviewController](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnReviewController.java) receives a POST, invokes `BillingOnReviewDiagPersister` for the optional update, then uses `BillingOnReviewViewModelAssembler` for the review. The next save has a separate submission token. See [Ontario billing](../billing-ontario-module.md).
-- **ChartSpace**. [ViewChartSpaceController](../../src/main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceController.java) establishes chart context before requesting a page. [ChartSpaceViewModelAssembler](../../src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceViewModelAssembler.java) builds `csPage`. Independent loaders supply boxes after render. The [layout controller](../../src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutController.java) handles a small protocol and delegates storage to `ChartSpaceLayoutService`. A preview validates the same document without saving it.
+- **A form that saves**. [ThirdPartyAddressController](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ThirdPartyAddressController.java) is the address book for third-party bills in Ontario. Opening it, searching it, changing an address and adding one are four handlers with four addresses. A service reads and saves, and an assembler prepares the page. [Its test](../../src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/ThirdPartyAddressControllerUnitTest.java) sends requests through the page servlet.
+- **Lists to choose from**. [BillingCodeSearchController](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCodeSearchController.java) shows the diagnoses, service codes and referral doctors beside a bill in British Columbia. It has one service, `@GetMapping` for what only reads, `@PostMapping` for what the user has chosen or changed, and records for the forms.
+
+## How a request reaches a controller
+
+[Web pages](../web-pages.md) says how to write a page. This section is for a change around the pages: a servlet, a filter or the page servlet itself.
+
+### Servlets
+
+`src/main/webapp/WEB-INF/web.xml` divides the addresses between a few servlets:
+
+| Address | Servlet | Answer |
+| --- | --- | --- |
+| Everything that no other row takes | `pages` at `/`, the class `PageDispatcherServlet` | A page, or 404 if no controller has the address |
+| `*.css`, `*.js`, `*.json`, `*.map`, `*.wasm`, `*.html`, `*.htm`, the usual image and font types, and a few single files | `default`, the file servlet of Tomcat | The file |
+| `*.jsp`, `*.jspf` | `jsp` | The container draws pages with it. No browser can open a JSP below `WEB-INF` |
+| `/ws/…`, `/servlet/…`, `/form/createpdf`, `/csrfguard` and others | One servlet each | Web services, PDFs, images, scripts |
+
+A file of any other type is not sent to browsers. `WebXmlServletMappingUnitTest` fails for such a new file until its type is added to the servlet `default`, or its name to `src/test/resources/mvc/files-not-served.txt` if nobody should read it over the network.
+
+### Filters
+
+The filters of `web.xml` run before the servlet, in the order of their mappings. Pages rely on these:
+
+| Filter | What it does for a page |
+| --- | --- |
+| `RateLimitFilter`, `CanonicalRequestPathFilter` | Refuse too many requests with 429, and with 400 an address written in a way that filters and servlet could understand differently |
+| `DbConnectionFilter` | Stands before everything that uses the database, so that it closes old JDBC connections after the controller and the JSP are done (#5305) |
+| `RootEntryRedirectFilter` | Answers the root of the application and `/index` with the login page |
+| `CarlosCsrfGuardFilter` | Refuses a write without a valid token, see [CSRF protection](../csrf-protection-architecture.md) |
+| `CsrfGuardScriptInjectionFilter`, `LogoutBroadcastFilter` | Add their scripts to finished HTML pages |
+| `HttpMethodGuardFilter` | Refuses GET where the name of an address says that it writes |
+| `LoginFilter` | Sends everybody without a session to the login page, except for the addresses on its public list |
+| `UserActivityFilter` | Ends the session of a user who has been idle for too long |
+| `LegacyPageRedirectFilter` | Leads the OSCAR 19 `.jsp` addresses on its closed list to their pages |
+| `LoggedInUserFilter` | Puts the `LoggedInInfo` of the user into the session |
+| `NativeFormAddressFilter` | Leads the addresses of [an installed form](../native-forms/spec/runtime.md#http) to the form engine |
+| `ChartProgramContextFilter` | Refuses a request whose chart window belongs to another patient |
+| `PrivacyStatementAppendingFilter` | The last one. It adds nothing to what the servlet `pages` answers |
+
+[The lifecycle of response filters](../response-filter-lifecycle.md) has more about those that change an answer. Two rules for a new filter:
+
+- `REQUEST` alone does not see forwards and includes. Map the filter to the dispatcher types it has to cover.
+- A filter that decides by the address reads it with `ContainerRequestPath.of(request)`. The page servlet uses the same path. `request.getRequestURI()` can spell the same address in other ways: `/tickler/%41ddTickler` is `/tickler/AddTickler`.
+
+### The page servlet
+
+`PageDispatcherServlet` is the servlet of Spring, set up in the package `app/mvc`. It goes through these steps for each request, and again for each forward or include to another address:
+
+1. It sets UTF-8 and the language of the user. A posted form with files gets a wrapper, but no file is stored yet.
+2. It looks for the handler. An address that no handler declares is a 404.
+3. An address of the BC billing pages is a 404 outside British Columbia.
+4. It refuses a request that another web site sent with 403, unless the user followed a plain link.
+5. It checks the right that the handler declares: 403.
+6. It changes the language if a parameter asks for that.
+7. It prepares the arguments, form object and files included. What cannot be read is a 400.
+8. The handler runs.
+9. The JSP draws the page, or the browser is sent to another address.
+
+No handler runs for an HTTP method that the address does not accept, nor for `OPTIONS`, which asks what it accepts. After the steps 3 and 4 the answer is 405, or 200 for `OPTIONS`. Both name the accepted methods in the header `Allow`. This includes the question a browser asks before it sends a request of another web site: no page is open to such requests.
+
+Address and HTTP method choose the handler; parameters, headers and content types do not. Two handlers cannot share both. A wildcard such as `/form/*` answers only for addresses that no other handler declares.
+
+### How a right is checked
+
+`@RequiresPrivilege`, `@RequiresSignIn` and `@PublicPage` each carry a rule of Spring Security, for example `@PreAuthorize("isAuthenticated()")`. An interceptor of the page servlet has Spring Security evaluate it for the user of the CARLOS session. For `@RequiresPrivilege` the rule asks the bean `carlosMethodSecurity`, which asks `SecurityInfoManager`. So the rights stay where administrators manage them.
+
+Spring Security usually puts a proxy around a class for such rules. A proxy is called with the finished arguments, and that is too late here: a user without the right would first get answers about the values of the form. So `@PreAuthorize` itself does nothing on a controller, and the start refuses it.
 
 ## Preserve the contract during a refactor
 

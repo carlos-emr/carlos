@@ -148,17 +148,8 @@ src/test/
 - File naming: `*UnitTest.java`
 
 #### Tests of Web Pages
-A handler of a controller is an ordinary method, so a unit test with mocks is enough for what it decides.
-These tools cover the rest:
-
-- `PageServletFixture` sends a request through the real page servlet without a container: address, HTTP
-  method, rights, form values, files and error answers. `getForwardedUrl()` names the page that follows.
-- `CarlosWebTestBase` offers the Spring context, a mock request and session with a signed-in user, and a
-  `SecurityInfoManager` that grants every right until the test takes one away with `denyPrivilege`.
-- `PageRoutes` reads the recorded table of all addresses, for a test that relies on one of them.
-- `PageControllerExampleTest` is an example to copy.
-
-[Testing a page](../web-pages.md#testing-a-page) shows which tool answers which question.
+[Testing a page](../web-pages.md#testing-a-page) shows the tools and what each is for. `PageControllerExampleTest` is an
+example to copy.
 
 ## Key Components
 
