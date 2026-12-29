@@ -127,7 +127,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     void malformedVersionCannotReachTheJsp(String ids)throws Exception{request.setParameter("all","true");request.setParameter("multiID",ids);assertThat(execute(Gate.DISPLAY)).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);factory.verifyNoInteractions();}
     @Test void globalPatientLabListStillOpensWithoutAFabricatedPatient()throws Exception{request.removeParameter("demographicNo");assertThat(execute(Gate.PATIENT_LIST)).isEqualTo(ActionSupport.SUCCESS);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}
     @Test
-    void filtersGlobalListByActualTypedOwnersWhilePreservingOrderAndUnassignedRows() {
+    void shouldPreserveOrderAndUnassignedRows_whenFilteringLockedOwnersBySource() {
         var open = result("77", "HL7");
         var shared = result("88", "HL7");
         var unassigned = result("99", "HL7");

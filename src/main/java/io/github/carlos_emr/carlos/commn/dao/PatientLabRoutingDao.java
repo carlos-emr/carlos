@@ -106,9 +106,11 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
      * Resolve all distinct owners, including unmatched routes, in bounded batches. Compare the
      * source in the database, as in {@link #findByLabNoAndLabType}, to retain its collation.
      *
-     * @param labType routing source
-     * @param labNos report identifiers in that source
-     * @return patient numbers by report, omitting reports with no routing rows
+     * @param labType String routing source
+     * @param labNos {@code Collection<Integer>} of report identifiers in that source
+     * @return {@code Map<Integer, Set<Integer>>} of patient numbers by report, omitting reports
+     *         without routing rows and preserving null and zero assignments
+     * @since 2026-12-29
      */
     Map<Integer, Set<Integer>> findDemographicNosByLabTypeAndLabNos(String labType, Collection<Integer> labNos);
 

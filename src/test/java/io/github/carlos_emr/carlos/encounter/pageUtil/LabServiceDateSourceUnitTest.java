@@ -80,8 +80,12 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         when(messages.findEncodedLengths(anyList())).thenReturn(lengths);
         LabServiceDateCache.forDisplay(labs, LabResultData::getDateObj);
         verify(messages).findEncodedLengths(anyList());
-        verify(messages, times(3)).findByIds(anyList());
-        verify(messages).findByIds(List.of(500));
+        org.mockito.ArgumentCaptor<List<Integer>> batches = org.mockito.ArgumentCaptor.captor();
+        verify(messages, times(3)).findByIds(batches.capture());
+        assertThat(batches.getAllValues()).contains(List.of(500));
+        // Only the first 1,000 of the requested 1,180 messages still exist.
+        assertThat(batches.getAllValues().stream().flatMap(List::stream).toList())
+                .containsExactlyInAnyOrderElementsOf(lengths.keySet());
         verifyNoMoreInteractions(messages);
     }
 

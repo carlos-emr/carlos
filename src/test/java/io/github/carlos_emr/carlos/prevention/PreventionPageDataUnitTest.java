@@ -172,7 +172,8 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 .isExactlyInstanceOf(PreventionSourceUnavailableException.class).hasCause(failure);
         assertThatThrownBy(() -> pageData.getPreventionData("MMR"))
                 .isExactlyInstanceOf(PreventionSourceUnavailableException.class);
-        verify(preventionDao, times(0)).findByTypeAndDemoNo("MMR", 7);
+        verify(preventionDao).findNotDeletedByDemographicId(7);
+        verifyNoMoreInteractions(preventionDao);
     }
 
     @Test

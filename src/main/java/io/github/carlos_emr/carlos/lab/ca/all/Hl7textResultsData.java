@@ -781,6 +781,13 @@ public class Hl7textResultsData {
         /**
          * A chart only needs chains restricted to visible reports. The inbox and filing
          * paths need complete histories, so they must never use this shortcut.
+         * For more than 30,000 IDs or a failed chart lookup, use the ordinary listing
+         * histories and the original individual readers for specialized reports.
+         *
+         * @param visible {@code Set<Integer>} of visible HL7 IDs used to preload this listing
+         * @return {@code Function<String, String>} from a segment ID to comma-separated
+         *         version IDs in display order. Batched routed feeds include visible IDs only.
+         * @since 2026-12-29
          */
         public Function<String, String> forChart(Set<Integer> visible) {
             if (visible.size() < 2) return this::history;

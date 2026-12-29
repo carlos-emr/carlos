@@ -156,14 +156,29 @@ public final class PreventionPageData {
         }
     }
 
-    /** Extension values of a row already listed on this page. */
+    /**
+     * Read extensions already loaded by {@link #getPreventionData(String)}.
+     *
+     * @param id String prevention record ID
+     * @return {@code Map<String, String>} of extension values, empty before history is
+     *         loaded or when the ID is missing or has not been listed
+     * @throws PreventionSourceUnavailableException if the history previously failed to load
+     * @throws NumberFormatException if history is loaded and a nonempty ID is not an integer
+     * @since 2026-12-29
+     */
     public Map<String, String> getPreventionKeyValues(String id) {
         if (unavailable != null) throw unavailable;
         if (history == null || id == null || id.isEmpty()) return Map.of();
         return history.extensions.getOrDefault(Integer.valueOf(id), Map.of());
     }
 
-    /** Only the displayed records may contribute submission status badges. */
+    /**
+     * Select only listed records for submission status badges.
+     *
+     * @return {@code List<Integer>} of distinct prevention IDs, empty before any are listed
+     * @throws PreventionSourceUnavailableException if the history previously failed to load
+     * @since 2026-12-29
+     */
     public List<Integer> getListedPreventionIds() {
         if (unavailable != null) throw unavailable;
         return history == null ? List.of() : List.copyOf(history.extensions.keySet());

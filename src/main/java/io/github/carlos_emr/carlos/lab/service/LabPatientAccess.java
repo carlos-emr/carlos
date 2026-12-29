@@ -131,7 +131,16 @@ public final class LabPatientAccess {
 
     /**
      * Filter by every stored owner of the actual report, preserving list order and duplicates.
-     * The caller's global lab gate still covers reports without a patient.
+     * The caller's global lab gate still covers reports without a patient. Rows with
+     * an invalid segment ID or no lab type are dropped.
+     *
+     * @param results {@code List<LabResultData>} to check before grouping or rendering
+     * @param security SecurityInfoManager providing the request's patient privileges
+     * @param routings PatientLabRoutingDao providing source-specific ownership
+     * @param info LoggedInInfo for the requesting user
+     * @return {@code ArrayList<LabResultData>} containing only rows with no locked owner
+     * @throws SecurityException if a null DAO result prevents resolution of ownership
+     * @since 2026-12-29
      */
     public static ArrayList<LabResultData> visibleResults(List<LabResultData> results,
             SecurityInfoManager security, PatientLabRoutingDao routings, LoggedInInfo info) {
