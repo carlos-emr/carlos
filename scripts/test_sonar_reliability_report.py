@@ -347,8 +347,9 @@ class SonarReliabilityReportTest(unittest.TestCase):
                 self.assertLess(steps.index(build), steps.index(scan), "scanner must start after the test JVMs exit")
                 self.assertIn("-Dtest.forkCount=2", build)
             self.assertNotIn("-Dsonar.scanner.javaOpts=", scan)
+            self.assertIn("-Dsonar.scanner.responseTimeout=300", scan)
         heap = ET.parse(root / "pom.xml", forbid_dtd=True).findtext("{*}properties/{*}sonar.scanner.javaOpts")
-        self.assertEqual("-Xmx8g", heap)
+        self.assertEqual("-Xmx10g", heap)
 
 
 if __name__ == "__main__":

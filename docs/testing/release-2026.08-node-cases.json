@@ -7229,7 +7229,6 @@
     {"file":"scripts/legacy-form-value-encoding.test.js","parents":[],"name":"formhomefalls.jsp: every saved value is encoded for where it is printed","line":122,"column":3,"count":1},
     {"file":"scripts/legacy-form-value-encoding.test.js","parents":[],"name":"formimmunallergy.jsp: every saved value is encoded for where it is printed","line":122,"column":3,"count":1},
     {"file":"scripts/legacy-form-value-encoding.test.js","parents":[],"name":"formintakeinfo.jsp: every saved value is encoded for where it is printed","line":122,"column":3,"count":1},
-    {"file":"scripts/legacy-form-value-encoding.test.js","parents":[],"name":"formlabreqprint.jsp: every saved value is encoded for where it is printed","line":122,"column":3,"count":1},
     {"file":"scripts/legacy-form-value-encoding.test.js","parents":[],"name":"formlatelifeFDIdisability.jsp: every saved value is encoded for where it is printed","line":122,"column":3,"count":1},
     {"file":"scripts/legacy-form-value-encoding.test.js","parents":[],"name":"formlatelifeFDIfunction.jsp: every saved value is encoded for where it is printed","line":122,"column":3,"count":1},
     {"file":"scripts/legacy-form-value-encoding.test.js","parents":[],"name":"formmmse.jsp: every saved value is encoded for where it is printed","line":122,"column":3,"count":1},
