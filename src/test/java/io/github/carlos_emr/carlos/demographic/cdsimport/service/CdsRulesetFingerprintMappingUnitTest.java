@@ -64,6 +64,7 @@ class CdsRulesetFingerprintMappingUnitTest {
                         "utility/MariaDbCompatibilityDriver",
                         "utility/MariaDbJdbcCompatibility",
                         "utility/MariaDbPreferredTlsPlugin",
+                        "utility/MariaDbSqlParser",
                         "commn/dto/CdsProgramContextDto",
                         "commn/dto/CdsProgramMembershipDto",
                         "commn/dto/CdsImportControlDto",

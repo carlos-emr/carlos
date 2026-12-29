@@ -946,16 +946,15 @@ and `import_archived_archived` on their respective tables. An earlier import
 with `o19map-11` also added `import_archived_ID` to `formRourke2017`. The ledger labels
 the preserved source values `dropped` even when a derived value also
 appears in the live column.
-On these new live tables Query by Example excludes all `import_archived_`
-columns, including additional fields from clinic-specific forks. It grants
-only named live columns on reportable tables, even before import. On a
-manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
-before import. Saved reports can still use `*` or a qualified wildcard
-such as `v.*` on all reportable tables copied by this mapping, including
-`CVCMapping` and `EFormDocs`. CARLOS preserves the order of the live
-columns. For joins that combine same-named columns or include a derived
-table, qualify the wildcard or list the live columns. See the
-[reporting grant rules](query-by-example-least-privilege.md) for details.
+Reports cannot read `import_archived_` columns, on these tables or on any
+other that the import copies or merges, including the columns only one
+clinic's OSCAR had. That holds as soon as the import adds them. On a
+manually provisioned host, [apply the grant list](query-by-example-least-privilege.md#other-deployments)
+of the installed release before the import. Saved reports can still use `*`
+or a qualified wildcard such as `v.*`: they show the CARLOS columns, in
+database order. For joins that combine same-named columns, qualify the
+wildcard or list the columns. See
+[Wildcards](query-by-example-least-privilege.md#wildcards) for details.
 
 CDS export accepts every `import_archived_` column that the import adds for a
 stock OSCAR 19 column, on every table, and leaves its values out of the

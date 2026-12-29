@@ -133,6 +133,13 @@ one row of a custom prevention selection, so check compatibility before rollback
 - **Corrections from the review.** The rewritten parts were reviewed, and the
   faults found there are corrected. Some corrections need a step from you: see
   [After the corrections from the review](#after-the-corrections-from-the-review).
+- **Columns an OSCAR 19 import left behind.** Query by Example, Report by
+  Template and the dashboards can no longer read them (`import_archived_...`),
+  on any table. `*` leaves them out, and a saved query or template that names
+  one is refused. The packages refresh the reporting account's rights during
+  the upgrade. On any other deployment, apply the grant list again; until then
+  these reports are unavailable. See
+  [Upgrading](query-by-example-least-privilege.md#upgrading).
 - **Rourke Baby Record.** The Rourke is licensed work, so CARLOS no longer
   contains its pages, growth charts or notes. Install the edition your clinic
   uses from [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke)

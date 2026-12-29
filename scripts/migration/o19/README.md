@@ -186,7 +186,8 @@ and DHIR status alongside their live values. The derived values keep old
 attachments out of new referrals and hold incomplete registry acknowledgements
 for reconciliation. The import normalizes case and surrounding whitespace on
 `pending` and `Submitted` while preserving the exact text in
-`import_archived_status`. Include each new twin in the reporting exclusions and
+`import_archived_status`. Include each new twin in the reporting exclusions
+(`QueryByExampleReportingClassificationUnitTest` prints the row to write) and
 review its exact schema before admitting it to the CDS inventory.
 
 When changing the list, check both provincial installs for seed rows and

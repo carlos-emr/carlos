@@ -66,17 +66,16 @@ import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import net.sf.jsqlparser.JSQLParserException;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.Select;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.springframework.stereotype.Repository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -443,12 +442,12 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             return false;
         }
         try {
-            Statement parsed = CCJSqlParserUtil.parse("SELECT (" + expr + ")");
+            Statement parsed = MariaDbSqlParser.parse("SELECT (" + expr + ")");
             if (!(parsed instanceof Select select)) {
                 return false;
             }
             final boolean[] referencesData = {false};
-            TablesNamesFinder<Void> inspector = new TablesNamesFinder<>() {
+            var inspector = new MariaDbSqlParser.TableFinder() {
                 @Override
                 public <S> Void visit(net.sf.jsqlparser.schema.Column column, S context) {
                     referencesData[0] = true;

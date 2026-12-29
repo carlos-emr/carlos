@@ -69,7 +69,9 @@ class ReportingConnectionServiceUnitTest {
     private static final String PASSWORD_HASH = "*" + HexFormat.of().withUpperCase().formatHex(randomBytes(20));
     private static final String USAGE = "GRANT USAGE ON *.* TO `carlos_report`@`localhost` IDENTIFIED BY PASSWORD '"
             + PASSWORD_HASH + "' WITH MAX_USER_CONNECTIONS 6 MAX_STATEMENT_TIME 30.000000";
-    private static final String SELECT_DEMOGRAPHIC = "GRANT SELECT ON `carlos`.`demographic` TO `carlos_report`@`localhost`";
+    /** A reportable table without hidden columns, so each refusal below has only the reason its case adds. */
+    private static final String SELECT_PROGRAM =
+            "GRANT SELECT ON `carlos`.`clinical_program` TO `carlos_report`@`localhost`";
 
     private Properties properties;
     private Connection connection;
@@ -133,7 +135,7 @@ class ReportingConnectionServiceUnitTest {
         @Test
         @DisplayName("connects to the application database URL with the reporting credentials")
         void shouldConnectWithReportingCredentials_toApplicationDatabaseUrl() throws SQLException {
-            grants(USAGE, SELECT_DEMOGRAPHIC);
+            grants(USAGE, SELECT_PROGRAM);
 
             Connection opened = service.openConnection(properties);
 
@@ -224,7 +226,8 @@ class ReportingConnectionServiceUnitTest {
         @Test
         @DisplayName("accepts usage plus table and column SELECT grants on reportable tables")
         void shouldReturnConnection_whenGrantsAreReportableSelectsOnly() throws SQLException {
-            grants(USAGE, SELECT_DEMOGRAPHIC,
+            grants(USAGE, SELECT_PROGRAM,
+                    "GRANT SELECT (`demographic_no`, `sex`) ON `carlos`.`demographic` TO `carlos_report`@`localhost`",
                     "GRANT SELECT (`note_id`, `note`) ON `carlos`.`casemgmt_note` TO `carlos_report`@`localhost`");
 
             assertThat(service.openConnection(properties)).isSameAs(connection);
@@ -235,15 +238,15 @@ class ReportingConnectionServiceUnitTest {
         @DisplayName("accepts the single-quoted grantee older MariaDB releases print")
         void shouldAcceptLegacyQuotedGrantee_whenServerPrintsSingleQuotes() throws SQLException {
             grants("GRANT USAGE ON *.* TO 'carlos_report'@'localhost'",
-                    "GRANT SELECT ON `carlos`.`demographic` TO 'carlos_report'@'localhost'");
+                    "GRANT SELECT ON `carlos`.`clinical_program` TO 'carlos_report'@'localhost'");
 
             assertThat(service.openConnection(properties)).isSameAs(connection);
         }
 
         @ParameterizedTest
         @ValueSource(strings = {
-                "GRANT SELECT, INSERT ON `carlos`.`demographic` TO `carlos_report`@`localhost`",
-                "GRANT INSERT ON `carlos`.`demographic` TO `carlos_report`@`localhost`",
+                "GRANT SELECT, INSERT ON `carlos`.`clinical_program` TO `carlos_report`@`localhost`",
+                "GRANT INSERT ON `carlos`.`clinical_program` TO `carlos_report`@`localhost`",
                 "GRANT SELECT ON `carlos`.* TO `carlos_report`@`localhost`",
                 "GRANT SELECT ON *.* TO `carlos_report`@`localhost`",
                 "GRANT ALL PRIVILEGES ON `carlos`.* TO `carlos_report`@`localhost`",
@@ -251,15 +254,15 @@ class ReportingConnectionServiceUnitTest {
                 "GRANT SELECT ON `carlos`.`security` TO `carlos_report`@`localhost`",
                 "GRANT SELECT (`user_name`) ON `carlos`.`security` TO `carlos_report`@`localhost`",
                 "GRANT SELECT ON `carlos`.`PageMonitor` TO `carlos_report`@`localhost`",
-                "GRANT SELECT ON `carlos`.`demographic` TO `carlos_report`@`localhost` WITH GRANT OPTION",
+                "GRANT SELECT ON `carlos`.`clinical_program` TO `carlos_report`@`localhost` WITH GRANT OPTION",
                 "GRANT USAGE ON *.* TO `carlos_report`@`localhost` WITH GRANT OPTION",
                 "GRANT `reporting_writer` TO `carlos_report`@`localhost`",
                 "SET DEFAULT ROLE `reporting_writer` FOR `carlos_report`@`localhost`",
-                "GRANT INSERT ON `carlos`.`demographic` TO `reporting_writer`",
-                "GRANT SELECT ON `carlos`.`demographic` TO PUBLIC",
+                "GRANT INSERT ON `carlos`.`clinical_program` TO `reporting_writer`",
+                "GRANT SELECT ON `carlos`.`clinical_program` TO PUBLIC",
                 "GRANT PROXY ON ''@'%' TO `carlos_report`@`localhost`",
                 "GRANT EXECUTE ON FUNCTION `carlos`.`f` TO `carlos_report`@`localhost`",
-                "GRANT SELECT ON `carlos`.`demographic` TO `carlos_report`@`%`",
+                "GRANT SELECT ON `carlos`.`clinical_program` TO `carlos_report`@`%`",
                 "GRANT SELECT ON `carlos`.`casemgmt_note` TO `carlos_report`@`localhost`",
                 "GRANT SELECT ON `carlos`.`DigitalSignature` TO `carlos_report`@`localhost`",
                 "GRANT SELECT (`note_id`, `password`) ON `carlos`.`casemgmt_note` TO `carlos_report`@`localhost`",
@@ -267,10 +270,10 @@ class ReportingConnectionServiceUnitTest {
                 "GRANT SELECT (`id`, `signatureImage`) ON `carlos`.`DigitalSignature` TO `carlos_report`@`localhost`",
                 "GRANT SELECT ON `carlos`.`qbe_unclassified` TO `carlos_report`@`localhost`",
                 "GRANT SELECT (`id`) ON `carlos`.`qbe_unclassified` TO `carlos_report`@`localhost`",
-                "GRANT SELECT ON `carlos`.`DEMOGRAPHIC` TO `carlos_report`@`localhost`"})
+                "GRANT SELECT ON `carlos`.`CLINICAL_PROGRAM` TO `carlos_report`@`localhost`"})
         @DisplayName("refuses and closes the connection for any grant the grant list does not allow")
         void shouldRefuseAndClose_whenGrantExceedsReportableSelect(String grant) throws SQLException {
-            grants(USAGE, SELECT_DEMOGRAPHIC, grant);
+            grants(USAGE, SELECT_PROGRAM, grant);
 
             assertThatThrownBy(() -> service.openConnection(properties))
                     .isInstanceOf(ReportingAccountUnavailableException.class);
@@ -281,7 +284,7 @@ class ReportingConnectionServiceUnitTest {
         @DisplayName("matches lower-cased table names when the server folds them")
         void shouldMatchFoldedTableNames_whenServerFoldsTableNames() throws SQLException {
             lowerCaseTableNames = 1;
-            grants(USAGE, SELECT_DEMOGRAPHIC,
+            grants(USAGE, SELECT_PROGRAM,
                     "GRANT SELECT (`id`, `dateSigned`) ON `carlos`.`digitalsignature` TO `carlos_report`@`localhost`");
 
             assertThat(service.openConnection(properties)).isSameAs(connection);
@@ -297,7 +300,7 @@ class ReportingConnectionServiceUnitTest {
         @DisplayName("still refuses hidden columns, restricted and unclassified tables when the server folds table names")
         void shouldRefuse_whenFoldedGrantExceedsGrantList(String grant) throws SQLException {
             lowerCaseTableNames = 1;
-            grants(USAGE, SELECT_DEMOGRAPHIC, grant);
+            grants(USAGE, SELECT_PROGRAM, grant);
 
             assertThatThrownBy(() -> service.openConnection(properties))
                     .isInstanceOf(ReportingAccountUnavailableException.class);
@@ -414,13 +417,16 @@ class ReportingConnectionServiceUnitTest {
                     .hasValueSatisfying(reason -> assertThat(reason).contains("every column of DigitalSignature"));
         }
 
-        @Test
-        @DisplayName("refuses stale whole-table and preservation grants on imported consultation history")
-        void shouldRequireNamedLiveColumns_whenArchiveFieldsCanBeAdded() {
-            String target = " ON `carlos`.`consultationRequestsArchive` TO `carlos_report`@`localhost`";
-            assertThat(ReportingConnectionService.refusalReason("GRANT SELECT" + target, audit)).isPresent();
+        @ParameterizedTest
+        @ValueSource(strings = {"consultationRequestsArchive", "demographic", "drugs", "Facility"})
+        @DisplayName("refuses stale whole-table and preservation grants on tables an import can extend")
+        void shouldRequireNamedLiveColumns_whenArchiveFieldsCanBeAdded(String table) {
+            String target = " ON `carlos`.`" + table + "` TO `carlos_report`@`localhost`";
+            assertThat(ReportingConnectionService.refusalReason("GRANT SELECT" + target, audit))
+                    .hasValueSatisfying(reason -> assertThat(reason).contains("every column of " + table));
             assertThat(ReportingConnectionService.refusalReason(
-                    "GRANT SELECT (`Id`, `import_archived_clinicField`)" + target, audit)).isPresent();
+                    "GRANT SELECT (`Id`, `import_archived_clinicField`)" + target, audit))
+                    .hasValueSatisfying(reason -> assertThat(reason).contains(table + ".import_archived_clinicField"));
             assertThat(ReportingConnectionService.refusalReason("GRANT SELECT (`Id`)" + target, audit)).isEmpty();
         }
 
@@ -436,7 +442,7 @@ class ReportingConnectionServiceUnitTest {
         @DisplayName("does not mistake a schema with a similar name for the application schema")
         void shouldRefuse_whenSchemaOnlyResemblesApplicationSchema() {
             assertThat(ReportingConnectionService.refusalReason(
-                    "GRANT SELECT ON `carlos_test`.`demographic` TO `carlos_report`@`localhost`", audit)).isPresent();
+                    "GRANT SELECT ON `carlos_test`.`clinical_program` TO `carlos_report`@`localhost`", audit)).isPresent();
         }
     }
 

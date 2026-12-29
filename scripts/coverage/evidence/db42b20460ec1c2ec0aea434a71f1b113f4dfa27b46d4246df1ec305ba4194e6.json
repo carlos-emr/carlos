@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "af3d328a1ed90a461ac5ffb4ce7a00b3d3729dd5",
+  "comparisonSha256": "e03a92a7002a159bda0c483c9525fd89d8355ca0c8627ec4964f7c73313c07d2",
+  "baselineCommit": "736cc3a3217805622756cd99a3e221a36d0f1201",
+  "baselineSourceTree": "af3d328a1ed90a461ac5ffb4ce7a00b3d3729dd5",
+  "baselineReportSha256": "8d86742a3bd50ba423d15a1a6c858f810cd95568f76e565a8eec36e5bd3d4a10",
+  "baselineLane": "Merge of release/2026.08 (7937e1dee) into #7671. JDK 25 Maven Surefire with JaCoCo 0.8.16: 265 report, dashboard, prevention, database access and CDS guard test classes at 736cc3a32 with H2 (4,528 runs, 0 skipped; the MariaDB-only test class was not run). CdsRulesetFingerprint lists utility/MariaDbSqlParser and the three converters from #7646. Retain higher floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "executableLines": 79,
+      "lines": 91.13924050632912,
+      "instructions": 97.79929577464789,
+      "branches": 70.0,
+      "sourceBlob": "6ffda02255bdefe41b1bac333b227780321103ce"
+    }
+  }
+}
