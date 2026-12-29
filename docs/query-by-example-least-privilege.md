@@ -60,6 +60,7 @@ unchanged.
 | Read a credential, token, key, session or integration table | Validator restricted list | Same list, **and** the reporting account has no grant on those tables |
 | A new sensitive table is added | Readable until someone remembers the list | Not granted until classified; the build fails until it is |
 | A secret column inside an otherwise reportable table | Readable | Column hidden by a column-level grant (`casemgmt_note.password`, `DigitalSignature.signatureImage`); build heuristic flags credential-like column names |
+| An OSCAR 19 import keeps a column that CARLOS has no place for, whatever it holds, as `import_archived_<column>` in the live table | Readable | Hidden on every reportable table that an import copies or merges; the build fails for a table without the rule |
 | Validator bypass leading to writes, DDL or file access | JDBC read-only session; app account has full rights on the schema | Reporting account has no write, DDL, `FILE`, `PROCESS`, routine or other-schema privilege |
 | Runaway or parallel queries | 15-second JDBC timeout, row and output caps | Same, plus `MAX_STATEMENT_TIME 30` and `MAX_USER_CONNECTIONS 6` on the account |
 | Someone grants the reporting account more by hand, through a role or through `PUBLIC` | n/a | The application refuses such an account on every query; the grant script revokes hand-made grants and roles and refuses to run while `PUBLIC` reaches the schema; `carlos-ctl check` reports it |
@@ -80,6 +81,10 @@ They are now restricted at both layers:
 ## Decision
 
 **A dedicated read-only database account with an explicit per-table grant list.**
+
+MariaDB does the refusing. The validator's checks come first and explain themselves better, but the
+boundary does not rest on them, with one exception: MariaDB does not check a column that two tables
+are matched by name on, so the application does (see [The application](#the-application)).
 
 Options considered:
 
@@ -108,39 +113,45 @@ MariaDB block that rebuilds the account's privileges from that list:
 2. It refuses to go on if `PUBLIC` holds any privilege that reaches the schema, because every
    account would inherit it. Step 1 has already run, so the refused account is left with nothing.
 3. It grants `SELECT` on each reportable table that exists in the selected schema. Where columns
-   are hidden it grants `SELECT (every other column)` instead, so `SELECT *` on that table is
-   refused and a report names its columns.
-   The reserved entry `import_archived_` on reportable OSCAR stable tables hides every
-   column whose name starts with `import_archived_`, including fields added by clinics.
-   These tables receive named grants before the import, so new columns cannot inherit access.
-   The list also names the nine known preservation columns individually because
-   `carlos-ctl check` in 1.5.2 matches exact names. On a fork with extra preserved
-   columns, it can report a missing grant for an `import_archived_` field. Verify
-   that the field contains only archived data and keep it excluded from reports.
-   Refreshing grants deliberately leaves those fields unreadable.
-   Query by Example, Report by Template and dashboard queries expand `*`
-   or `alias.*` on the 16 reportable tables copied in both profiles and
-   three more in BC. Offline validation uses the packaged schema. At run
-   time the reporting connection reads visible, granted columns in database
-   order, once per affected table in the statement. This includes a clinic’s
-   granted live columns on `CVCMapping` and `EFormDocs`, even without an
-   import. Invisible columns and `import_archived_*` fields stay out of the
-   wildcard. If metadata cannot be read or a required native column is
-   missing, the report stops. Check the schema and reporting grants before
-   retrying. For ordinary joins, `*` keeps the tables in query order.
-   For `USING` or `NATURAL` joins, which combine same-named columns, name
-   the desired output columns explicitly. Use qualified wildcards or name
-   the columns in joins with derived tables. Direct SQL clients still
-   need to name the live columns.
-   The 16,384-character limit applies to the submitted SQL. Wildcard
-   expansion can add up to 16,384 more characters across the statement.
-   If many wide projections exceed that allowance, select fewer columns
-   or use fewer wildcards.
+   are hidden it grants `SELECT (every other column)` instead.
+
+   The reserved entry `import_archived_` hides every column whose name starts with it, including
+   those only one clinic's OSCAR had. It stands on every reportable table that an OSCAR 19 import
+   copies or merges, 433 of them, because the list cannot say what such a column holds. These
+   tables are granted column by column before any import, so a column that an import adds is
+   unreadable from the start, even before the grants are refreshed.
+
+   The list also names the columns a stock OSCAR 19 leaves behind one by one, because
+   `carlos-ctl check` (seen in 1.6.2) compares exact names. For a column that only the clinic's own
+   OSCAR had, it says that the account `is missing columns the grant list gives it`, followed by
+   an `import_archived_` name. That is a false alarm: the column is meant to stay hidden, and
+   refreshing the grants does not change it.
 4. It asserts that nothing outside the list survived, and fails loudly if anything did.
 
 It runs as a MariaDB administrator with the CARLOS schema as the default database, needs MariaDB
 10.4 or later, and is idempotent. Re-running it is how a change to the list reaches a database. It
 runs with `sql_log_bin = 0`, so grants never ride the binary log into a point-in-time restore.
+
+### Wildcards
+
+MariaDB refuses `*` on a table with a column the account may not read. After an import that would
+stop most saved queries that use `*`. So Query by Example, Report by Template and the dashboards
+write `*` and `alias.*` out as the columns the account may read, in database order, just before the
+query runs (`OscarReportProjection`). Such a report shows the same columns before and after an
+import.
+
+- For any table that an import copies or merges, CARLOS first asks MariaDB whether it allows `*`
+  there (`SELECT * FROM <table> LIMIT 0`). Only if it refuses is the `*` written out.
+- For 19 tables (16 in both provinces, three more in BC) the `*` is always written out, and the
+  report stops if one of the table's own CARLOS columns is missing. When a template is checked
+  without a database, the packaged column list stands in.
+- On `casemgmt_note` and `DigitalSignature`, which hide a column of CARLOS itself, `*` is refused.
+  Name the columns.
+- `*` over a `USING` or `NATURAL` join shows a shared column once, so it cannot be written out as a
+  list for each table. After an import it is refused. Use `alias.*`, or name the columns. The same
+  goes for a `*` over a parenthesised group of tables that has an alias.
+- The 16,384-character limit applies to the submitted SQL. Writing `*` out may add up to 131,072
+  characters across the statement. Past that, select fewer columns.
 
 ### The application
 
@@ -163,6 +174,18 @@ runs with `sql_log_bin = 0`, so grants never ride the binary log into a point-in
   with the 15-second timeout and row and output limits, and audits each outcome by query hash (see
   [The audit row](#the-audit-row)). Two outcomes are new: `unavailable` (no usable reporting
   account, nothing ran) and `denied` (MariaDB refused a table or column the account is not granted).
+- The validator checks the statement JSqlParser returns, but MariaDB runs the text. So after its
+  other checks, the validator writes that statement back out as SQL and compares its words with the
+  words of the text, ignoring spacing and letter case. If they differ, the parser left out or
+  misread a word that no check saw, and the query is refused with "The query could not be fully
+  analyzed". The query itself still runs as written, so its column headings do not change. Report
+  by Template and the dashboards use the same check. A few rare spellings that MariaDB accepts are
+  refused too. The likeliest is `NATURAL INNER JOIN`, where the parser loses the word `NATURAL`:
+  write `NATURAL JOIN`, which means the same.
+- MariaDB does not check the account's right on a column that two tables are matched by name on
+  (`USING (column)`, `NATURAL JOIN`). Joined with a made-up value, that tells whether a hidden
+  column holds it. The validator therefore refuses `USING` with a hidden column, and `NATURAL JOIN`
+  with anything but a table, in all three features. `ON a.column = b.column` is checked by MariaDB.
 - The page tells the user which case applies. When the account is not configured, the warning
   appears as soon as the page opens.
 
@@ -232,6 +255,11 @@ fails when:
   unclassified);
 - the restricted rows differ from `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES`;
 - a hidden column does not exist (a typo would grant the real column);
+- a reportable table that an OSCAR 19 import copies or merges, in Ontario or BC, does not hide
+  `import_archived_` and the columns a stock OSCAR 19 leaves behind there (the message prints the
+  entry to write);
+- a value does not fit the script's own table, because MariaDB can cut it short and only warn, and
+  a hidden column would be granted;
 - a reportable table has a column whose name parts mark a credential (`password`, `secret`,
   `token`, `session`, `pin`, `mfa`, `private key`, ...) that is not hidden.
 
@@ -251,7 +279,10 @@ When a migration adds a table, add one row to `carlos_report_grants.sql`, in alp
   session identifiers or integration configuration. Add the lower-cased name to
   `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES` as well;
 - `('<table>', 'reportable', '<column>[,<column>]', '<reason>'),` for a reportable table with a
-  secret column.
+  secret column;
+- `('<table>', 'reportable', 'import_archived_', 'Columns an OSCAR 19 import keeps beside the CARLOS ones'),`
+  for a reportable table that an OSCAR 19 import copies or merges (class `copy` or `merge` in
+  `debian/assets/o19-manifest/o19map_schema.json`). The build test prints the entry if it is missing.
 
 When in doubt, restrict. A restricted table can be reclassified later; a leaked secret cannot be
 taken back.
@@ -339,13 +370,25 @@ section in another element, such as a choice, is refused.
 
 On a packaged upgrade the postinst runs `db-users` (account created, list applied to the existing
 tables), then `db-migrate` (list applied again), then restarts the application. Query by Example
-keeps working without operator action. What users notice:
+keeps working without operator action.
+
+**The grants must match the release.** The application refuses an account that can read more than
+the list of its own release allows. When a release hides more, as the one that hides the columns an
+import leaves behind does, Query by Example, Report by Template and the dashboards stay unavailable
+until the list has been applied again. The packages do that during the upgrade. On any other
+deployment, run the script (see [Other deployments](#other-deployments)); in the devcontainer, run
+`qbe-reporting-account`.
+
+What users notice:
 
 - Saved favourites keep working unless they read a restricted table.
 - Queries reading `PageMonitor`, `casemgmt_note_lock`, `report_date`, `studylogin`, `OceanSetting`
   or `OscarJob` are now refused, in addition to the tables PR #3339 already refused.
 - `SELECT *` on `casemgmt_note` or `DigitalSignature` is refused by the database. Name the columns
   instead, for example `SELECT note_id, demographic_no, observation_date, note FROM casemgmt_note`.
+- A column that an OSCAR 19 import left behind (`import_archived_...`) can no longer be read on any
+  table. `*` leaves it out, and a saved query or template that names one is refused. A database
+  administrator can still read it.
 - Template authors who previously relied on `_report` write need `_admin.reporting` write
   or `_admin` write. Providers who only run templates can keep their existing privileges.
 - Report by Template refuses stored statements that reference restricted or unclassified tables,
@@ -353,10 +396,8 @@ keeps working without operator action. What users notice:
   fully analyze. Administrators can review the affected templates and reasons in **Template Library**,
   then update the queries as needed. For tables with permanent exclusions, name the permitted
   columns explicitly throughout the statement, including across set operations.
-  If the only exclusions are optional OSCAR archive fields, the validator expands
-  supported wildcards on copied tables and leaves unrelated projections alone.
-  MariaDB enforces the reporting account's named column grants. Template validation
-  refuses explicit references to archived fields.
+  Where only columns that an import left behind are hidden, `*` keeps working (see
+  [Wildcards](#wildcards)).
 
 ## Rollback
 
@@ -399,9 +440,10 @@ any `import_archived_` field before restoring access.
 - `sudo carlos-ctl db-users --new-passwords` does the same without the restart. Query by Example
   is unavailable until `carlos-ctl restart`, while the rest of the application keeps working.
 - Manual deployments: `ALTER USER` the account, update `db_reporting_password`, restart.
-- If the password leaks: rotate it. The account can read only reportable data, the same data an
-  authorized Query by Example user already sees, and it can change nothing. Still treat a leak as
-  a PHI exposure, because reportable data includes patient records.
+- If the password leaks: rotate it. The account can change nothing and cannot read a restricted
+  table. Still treat a leak as a PHI exposure, because reportable data includes patient records, and
+  as an exposure of the hidden columns: whoever logs in to MariaDB with it can read those as well
+  (see `HANDLER` under [Known limits](#known-limits)).
 
 ## Feature flag during rollout
 
@@ -432,15 +474,29 @@ any `import_archived_` field before restoring access.
   (see [Patient restrictions](#patient-restrictions-issue-6628)), but for an account without
   patient lockouts that filter only sees a query that shows a patient number column: a query that
   shows none returns every row the reporting account can read.
+- MariaDB's `HANDLER <table> OPEN` and `READ` ignore column grants: any `SELECT` on the table is
+  enough to read all of it, hidden columns included (seen in 10.11.14 and 11.8.8). CARLOS never
+  sends such a statement, because it runs only a single `SELECT`, but someone who logs in to
+  MariaDB with the reporting password can. Restrict a table as a whole if not even that is
+  acceptable; `HANDLER` cannot open a table the account has no grant on.
 - A new column added to a reportable table is granted at the next sync. The build heuristic
-  catches credential-like names; a secret under an innocuous name needs a reviewer.
+  catches credential-like names; a secret under an innocuous name needs a reviewer. Until that
+  sync, a `*` that CARLOS writes out leaves the new column out without saying so. `db-migrate`
+  syncs after every migration.
 - A table created at run time rather than by a Flyway migration is never granted.
 - The grant script is MariaDB-specific (10.4 or later). The application's `SHOW GRANTS` audit also
   understands MySQL's output format.
-- The validator traverses the parser's ordering, grouping, window and aggregate expressions.
+- The validator traverses the parser's ordering, grouping, window and aggregate expressions, and
+  through `MariaDbSqlParser.TableFinder` the parts that the parser's own table finder skips.
   It also refuses text whose count of unquoted SELECT tokens exceeds the number of visited
   query blocks and checks unquoted text for prohibited functions. Database grants are the
   independent enforcement layer for tables and columns.
+- Comparing the words cannot catch text that the parser keeps but takes for something else, such
+  as a function call it reads as part of a string. `MariaDbSqlParser` corrects or refuses the cases
+  known for JSqlParser 5.4. Check them again with `MariaDbSqlParserUnitTest` when the library is
+  upgraded.
+- `BINARY` as an operator (`SELECT BINARY last_name`) is refused, because the parser reads a column
+  called `BINARY` there. Write `CAST(last_name AS BINARY)` instead.
 - The audit reads the grants when it opens a reporting connection. A privilege a database
   administrator adds while that one query runs is caught by the next query, not that one. The
   audit finds drift; it is not a lock on `GRANT`, and whoever can grant can already read the data.

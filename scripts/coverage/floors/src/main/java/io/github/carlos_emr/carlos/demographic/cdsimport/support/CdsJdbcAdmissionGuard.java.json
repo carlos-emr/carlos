@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 577,
+    "executableLines": 571,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "a2a0bb6e29598251e74bdb2de0457c14abe3b390"
+    "sourceBlob": "4067ea8a8806762868a75bb5e50177e532f38952"
   },
-  "evidenceSha256": "8ce343ec8def486a00cd13a59aea0810c6b2b30332b7425784a035296c135a97"
+  "evidenceSha256": "1effb48854c5a2e2e7f89256cfe7a577080ed67d25d0b7edf96a2ebafea4001d"
 }

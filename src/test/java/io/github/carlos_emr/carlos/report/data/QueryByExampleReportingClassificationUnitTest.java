@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -58,8 +59,8 @@ import org.junit.jupiter.api.Test;
  * it. This test makes that decision explicit: the build fails until every table a Flyway
  * migration creates is listed as {@code reportable} or {@code restricted}. It also fails when the
  * restricted tables and {@link QueryByExampleSqlValidator#SECURITY_SENSITIVE_TABLES} disagree,
- * when a hidden column does not exist, and when a column whose name looks like a credential
- * would be granted.</p>
+ * when a hidden column does not exist, when a column whose name looks like a credential
+ * would be granted, and when a column that an OSCAR 19 import adds would be.</p>
  */
 @Tag("unit")
 @Tag("report")
@@ -159,11 +160,12 @@ class QueryByExampleReportingClassificationUnitTest {
         var root = new ObjectMapper().readTree(O19_SCHEMA.toFile());
         var props = new java.util.Properties();
         props.setProperty("db_name", "carlos");
-        // Forks can add source-only fields even on tables without a stock dropped column.
-        for (var entry : classified.values()) {
-            if (!entry.reportable() || !entry.hidesOnlyImportArchives()) continue;
+        // The tables whose * is written out even without a database, for example when a template is uploaded.
+        for (String name : OscarReportProjection.NATIVE.keySet()) {
+            var entry = classified.values().stream().filter(row -> row.table().equalsIgnoreCase(name)).findFirst()
+                    .orElseThrow(() -> new AssertionError(name + " is not in " + GRANTS));
+            assertThat(entry.hidesOnlyImportArchives()).as(name).isTrue();
             String table = entry.table();
-            if (table.equals("form_boolean_value")) continue; // its wildcard stays, see QueryByExampleSqlValidatorUnitTest
             boolean copied = false;
             for (var profile : List.of(root, root.path("PROFILES").path("bc"))) {
                 if (!profile.path("TABLES").has(table)) continue; // BC-only forms
@@ -186,26 +188,12 @@ class QueryByExampleReportingClassificationUnitTest {
     @DisplayName("hides only columns declared by Flyway or added by the OSCAR importer")
     void shouldHideExistingColumns_whenTableExcludesColumns() throws IOException {
         JsonNode tables = new ObjectMapper().readTree(O19_SCHEMA.toFile()).path("TABLES");
+        Map<String, Set<String>> imported = importedColumns();
         for (ReportingGrantList.Entry entry : classified.values()) {
-            Set<String> columns = migrationColumns.getOrDefault(entry.table(), Set.of()).stream()
+            Set<String> columns = Stream.of(migrationColumns, imported)
+                    .flatMap(source -> source.getOrDefault(entry.table(), Set.of()).stream())
                     .map(column -> column.toLowerCase(Locale.ROOT))
                     .collect(Collectors.toSet());
-            // Grant sync runs both before and after import. A table-wide grant would
-            // immediately expose the new columns as soon as the importer adds them.
-            if (Set.of("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment").contains(entry.table())) {
-                JsonNode table = tables.path(entry.table());
-                assertThat(table.isObject()).as("Hidden columns require %s TABLES.%s", O19_SCHEMA, entry.table())
-                        .isTrue();
-                JsonNode dropped = table.path("dropped");
-                assertThat(dropped.isObject() && !dropped.isEmpty())
-                        .as("Hidden columns require nonempty %s TABLES.%s.dropped", O19_SCHEMA, entry.table())
-                        .isTrue();
-                dropped.fieldNames().forEachRemaining(name -> {
-                    String archived = "import_archived_" + name;
-                    columns.add(archived.toLowerCase(Locale.ROOT));
-                    assertThat(entry.hides(archived)).as("%s.%s", entry.table(), archived).isTrue();
-                });
-            }
             if ("formRourke2017".equals(entry.table())) {
                 // The current map copies the form and its answers in full. A clinic imported with o19map-11 keeps the
                 // parent ID which that import added, and the startup step below still reads it there.
@@ -226,6 +214,72 @@ class QueryByExampleReportingClassificationUnitTest {
                         .contains(excluded.toLowerCase(Locale.ROOT));
             }
         }
+    }
+
+    @Test
+    @DisplayName("hides whatever an OSCAR 19 import adds to a reportable table")
+    void shouldHideImportedColumns_whenTheImporterCopiesOrMergesTheTable() throws IOException {
+        // The importer keeps a source column CARLOS has no place for as import_archived_<column>. Nobody has
+        // reviewed those columns for reporting, and a table-wide grant would expose them as soon as they are added.
+        Map<String, String> incomplete = new TreeMap<>();
+        importedColumns().forEach((table, known) -> {
+            ReportingGrantList.Entry entry = classified.get(table);
+            if (entry == null || !entry.reportable()) {
+                return;
+            }
+            Set<String> needed = new LinkedHashSet<>(entry.excludedColumns());
+            needed.add(ReportingGrantList.ARCHIVE_COLUMNS);
+            needed.addAll(known);
+            if (!needed.equals(entry.excludedColumns())) {
+                incomplete.put(table, String.join(",", needed));
+            }
+        });
+
+        assertThat(incomplete)
+                .as("An OSCAR 19 import can add columns to these tables. Give each row in %s this list of hidden "
+                        + "columns, and a reason", GRANTS)
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("keeps every row within the columns of the script's own table")
+    void shouldFitTheScriptsTable_forEveryRow() throws IOException {
+        // Depending on its sql_mode, MariaDB cuts a longer value short and only warns: a hidden column would be granted.
+        String script = Files.readString(GRANTS, StandardCharsets.UTF_8);
+        for (ReportingGrantList.Entry entry : classified.values()) {
+            assertThat(entry.table().length()).as(entry.table()).isLessThanOrEqualTo(width(script, "table_name"));
+            assertThat(String.join(",", entry.excludedColumns()).length()).as("hidden columns of %s", entry.table())
+                    .isLessThanOrEqualTo(width(script, "excluded_columns"));
+            assertThat(entry.reason() == null ? 0 : entry.reason().length()).as("reason for %s", entry.table())
+                    .isLessThanOrEqualTo(width(script, "reason"));
+        }
+    }
+
+    private static int width(String script, String column) {
+        Matcher declared = Pattern.compile("(?m)^ +" + column + " VARCHAR\\((\\d+)\\)").matcher(script);
+        assertThat(declared.find()).as("%s declares %s VARCHAR(n)", GRANTS, column).isTrue();
+        return Integer.parseInt(declared.group(1));
+    }
+
+    /**
+     * Every table that an OSCAR 19 import copies or merges, in Ontario or BC, to the columns the import is known
+     * to add. A clinic's own additions come on top of these, so a table without a known column is here too.
+     */
+    private static Map<String, Set<String>> importedColumns() throws IOException {
+        JsonNode root = new ObjectMapper().readTree(O19_SCHEMA.toFile());
+        Map<String, Set<String>> imported = new TreeMap<>();
+        for (JsonNode profile : List.of(root, root.path("PROFILES").path("bc"))) {
+            profile.path("TABLES").properties().forEach(table -> {
+                if (Set.of("copy", "merge").contains(table.getValue().path("class").asText())) {
+                    Set<String> known = imported.computeIfAbsent(table.getKey(), name -> new TreeSet<>());
+                    table.getValue().path("dropped").fieldNames().forEachRemaining(
+                            column -> known.add(ReportingGrantList.ARCHIVE_COLUMNS + column));
+                }
+            });
+        }
+        assertThat(imported).as("tables copied or merged by %s", O19_SCHEMA).hasSizeGreaterThan(400)
+                .containsEntry("DHIRSubmissionLog", Set.of("import_archived_contentLocation", "import_archived_status"));
+        return imported;
     }
 
     @Test

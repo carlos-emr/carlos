@@ -12,16 +12,19 @@
  *  - a table created after the account was provisioned, which neither the grant list nor the
  *    application's restricted-table list knows, is refused by the database: the access-denied
  *    alert, no result table, the planted secret nowhere in the page, no history row;
- *  - every hidden column the grant list names (casemgmt_note.password,
+ *  - every CARLOS column the grant list hides (casemgmt_note.password,
  *    DigitalSignature.signatureImage) is refused by name and through SELECT *, while the table's
- *    other columns still answer. `import_archived_` in the list is a reserved column PREFIX (the
- *    preserved OSCAR columns, #7368), not a column: the columns of that table that carry it on this
- *    schema are probed, and a table that has none hides nothing, so SELECT * is not refused there;
+ *    other columns still answer;
+ *  - a column an OSCAR 19 import left behind (`import_archived_` in the list is a reserved column
+ *    PREFIX, #7368, #7487) is refused by name, while SELECT * answers with every other column. With
+ *    CARLOS_DISPOSABLE_HOST=true the check adds such a column to `clinic` itself, after the rights
+ *    were granted, as an import does; otherwise it needs a database that holds imported ones;
  *  - in MariaDB: the reporting account exists and holds SELECT only, on no restricted table, no
  *    hidden column and no table with hidden columns as a whole, with no schema-wide, global or
  *    role grant.
- * Fixtures: the session's patient; one throwaway table named for the run (dropped in cleanup,
- * which asserts it is gone) and the history rows carrying the marker.
+ * Fixtures: the session's patient; one throwaway table and, on a disposable host, one column of
+ * `clinic`, both named for the run (dropped in cleanup, which asserts they are gone) and the
+ * history rows carrying the marker.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -87,10 +90,20 @@ async function workflow(s) {
   // Lower-case and hyphen-free, so the query needs no quoting the validator could read differently.
   const table = `qbe_unclassified_${marker.replace(/^FAKE-PW/, '').toLowerCase()}`;
   const secret = `${marker}-SECRET-API-TOKEN`;
+  // Columns CARLOS has and hides, and the tables where only what an import leaves behind is hidden.
+  const named = hidden.filter(([, column]) => !isArchived(column));
+  const namedTables = new Set(named.map(([name]) => name));
+  const importedTables = [...new Set(hidden.map(([name]) => name))].filter(name => !namedTables.has(name));
+  const leftover = `${ARCHIVE_PREFIX}${table}`;
+  const leftoverHost = 'clinic';
+  h.assert(importedTables.includes(leftoverHost), `The grant list no longer hides imported columns of ${leftoverHost}`);
   const historyCount = () => sql.value(`SELECT COUNT(*) FROM reportByExamples WHERE providerNo=${providerLiteral}
     AND (query LIKE ${h.sqlString('%' + marker + '%')} OR query LIKE ${h.sqlString('%' + table + '%')})`);
 
   s.cleanup(() => {
+    sql.execute(`ALTER TABLE \`${leftoverHost}\` DROP COLUMN IF EXISTS \`${leftover}\``);
+    h.assert(sql.value(`SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME=${h.sqlString(leftover)}`) === '0',
+      'The throwaway column was not dropped');
     sql.execute(`DROP TABLE IF EXISTS \`${table}\``);
     h.assert(sql.value(`SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=${h.sqlString(table)}`) === '0',
       'The throwaway table was not dropped');
@@ -106,15 +119,14 @@ async function workflow(s) {
     const lowerList = names => names.map(name => h.sqlString(name.toLowerCase())).join(',');
     h.assert(sql.value(`SELECT COUNT(*) FROM mysql.tables_priv WHERE User=${h.sqlString(REPORT_USER)}
       AND LOWER(Table_name) IN (${lowerList(restricted)})`) === '0', `The ${REPORT_USER} account is granted a restricted table`);
-    for (const [hiddenTable, column] of hidden) {
-      // A preserved OSCAR column is hidden by its prefix, whatever the rest of its name.
-      const columnMatch = isArchived(column)
-        ? `LEFT(LOWER(Column_name), ${ARCHIVE_PREFIX.length})=${h.sqlString(ARCHIVE_PREFIX)}`
-        : `Column_name=${h.sqlString(column)}`;
-      h.assert(sql.value(`SELECT COUNT(*) FROM mysql.columns_priv WHERE User=${h.sqlString(REPORT_USER)}
-        AND LOWER(Table_name)=${h.sqlString(hiddenTable.toLowerCase())} AND ${columnMatch}`) === '0',
-      `The ${REPORT_USER} account is granted the hidden column ${hiddenTable}.${isArchived(column) ? ARCHIVE_PREFIX + '*' : column}`);
-    }
+    // One query for the whole list, which hides columns of several hundred tables. An imported column
+    // is hidden by its prefix, whatever the rest of its name and whichever table carries it.
+    const readable = sql.rows(`SELECT Table_name, Column_name FROM mysql.columns_priv WHERE User=${h.sqlString(REPORT_USER)}
+      AND (LEFT(LOWER(Column_name), ${ARCHIVE_PREFIX.length})=${h.sqlString(ARCHIVE_PREFIX)}
+        OR ${named.map(([name, column]) => `(LOWER(Table_name)=${h.sqlString(name.toLowerCase())}
+          AND LOWER(Column_name)=${h.sqlString(column.toLowerCase())})`).join(' OR ')}) LIMIT 5`);
+    h.assert(readable.length === 0,
+      `The ${REPORT_USER} account is granted hidden columns: ${readable.map(row => row.join('.')).join(', ')}`);
     // A table-wide SELECT on a table with hidden columns reads them too; those tables may only be
     // granted column by column.
     h.assert(sql.value(`SELECT COUNT(*) FROM mysql.tables_priv WHERE User=${h.sqlString(REPORT_USER)}
@@ -186,21 +198,13 @@ async function workflow(s) {
     await assertDenied('unclassified table in a subquery', before);
   });
 
-  await s.step('every hidden column is refused by name and through *, the other columns still answer', async () => {
+  await s.step('every hidden CARLOS column is refused by name and through *, the other columns still answer', async () => {
     const before = historyCount();
-    // Named columns as listed; for the reserved prefix, the columns that carry it on this schema. They exist only
-    // once an OSCAR import preserved them, so a fresh install usually has none and there is nothing to probe.
-    const archivedTables = [...new Set(hidden.filter(([, column]) => isArchived(column)).map(([name]) => name.toLowerCase()))];
-    const archivedColumns = archivedTables.length === 0 ? [] : sql.rows(`SELECT TABLE_NAME, COLUMN_NAME
-      FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
-      AND LOWER(TABLE_NAME) IN (${archivedTables.map(name => h.sqlString(name)).join(',')})
-      AND LEFT(LOWER(COLUMN_NAME), ${ARCHIVE_PREFIX.length})=${h.sqlString(ARCHIVE_PREFIX)}`);
-    const probed = [...hidden.filter(([, column]) => !isArchived(column)), ...archivedColumns.map(([t, c]) => [t, c])];
-    for (const [hiddenTable, column] of probed) {
+    for (const [hiddenTable, column] of named) {
       await runQuery(`SELECT ${column} FROM ${hiddenTable} WHERE 1=0`);
       await assertDenied(`hidden column ${hiddenTable}.${column} by name`, before);
     }
-    for (const hiddenTable of new Set(probed.map(([name]) => name))) {
+    for (const hiddenTable of namedTables) {
       await runQuery(`SELECT * FROM ${hiddenTable} WHERE 1=0`);
       await assertDenied(`hidden columns of ${hiddenTable} through *`, before);
     }
@@ -208,6 +212,32 @@ async function workflow(s) {
     await runQuery(`SELECT note_id, observation_date, ${h.sqlString(marker)} AS run
       FROM casemgmt_note WHERE demographic_no=${patient}`);
     h.assert(await visibleAlerts().count() === 0, 'Named, granted casemgmt_note columns were refused');
+  });
+
+  await s.step('a column an OSCAR 19 import left behind is refused by name and left out of *', async () => {
+    if (process.env.CARLOS_DISPOSABLE_HOST === 'true') {
+      // The default fills the existing rows, so a query that reached the column would show the secret.
+      sql.execute(`ALTER TABLE \`${leftoverHost}\` ADD COLUMN \`${leftover}\` VARCHAR(80) DEFAULT ${h.sqlString(secret)}`);
+    }
+    // The rights were read for every table above; a few tables show what the page does with them.
+    const imported = sql.rows(`SELECT TABLE_NAME, MIN(COLUMN_NAME) FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA=DATABASE() AND LEFT(LOWER(COLUMN_NAME), ${ARCHIVE_PREFIX.length})=${h.sqlString(ARCHIVE_PREFIX)}
+      AND LOWER(TABLE_NAME) IN (${importedTables.map(name => h.sqlString(name.toLowerCase())).join(',')})
+      GROUP BY TABLE_NAME ORDER BY LOWER(TABLE_NAME)=${h.sqlString(leftoverHost)} DESC, TABLE_NAME LIMIT 5`);
+    for (const [importedTable, column] of imported) {
+      const before = historyCount();
+      await runQuery(`SELECT ${column} FROM ${importedTable}`);
+      await assertDenied(`imported column of ${importedTable} by name`, before);
+      await runQuery(`SELECT t.*, ${h.sqlString(marker)} AS run FROM ${importedTable} t LIMIT 1`);
+      h.assert(await visibleAlerts().count() === 0, `SELECT * was refused on ${importedTable}, which has an imported column`);
+      const headings = await frame.locator('table#results th').allTextContents();
+      const expected = sql.rows(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+        AND TABLE_NAME=${h.sqlString(importedTable)} AND EXTRA NOT LIKE '%INVISIBLE%'
+        AND LEFT(LOWER(COLUMN_NAME), ${ARCHIVE_PREFIX.length})<>${h.sqlString(ARCHIVE_PREFIX)} ORDER BY ORDINAL_POSITION`);
+      h.assert(JSON.stringify(headings.map(text => text.trim())) === JSON.stringify([...expected.map(([name]) => name), 'run']),
+        `SELECT * on ${importedTable} did not answer with exactly the columns that are not imported`);
+      h.assert(!(await frame.content()).includes(secret), `An imported column of ${importedTable} reached the page`);
+    }
   });
 }
 if (require.main === module) runWorkflow('report-query-by-example-least-privilege', workflow, {openPatient: true, openMaster: false});
