@@ -150,9 +150,13 @@ public final class PageRoutes {
 
         /** The files that this address shows. */
         public List<String> pages() {
-            return Stream.concat(outcomes.values().stream(), answers.stream())
-                    .filter(target -> target.startsWith(VIEW)).map(target -> target.substring(VIEW.length()))
-                    .distinct().toList();
+            return targets().stream().filter(target -> target.startsWith(VIEW))
+                    .map(target -> target.substring(VIEW.length())).toList();
+        }
+
+        /** Where this address leads, whether its controller declares outcomes or names its pages. */
+        public List<String> targets() {
+            return Stream.concat(outcomes.values().stream(), answers.stream()).distinct().toList();
         }
     }
 

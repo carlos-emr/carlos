@@ -32,9 +32,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtFailures;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -90,7 +88,7 @@ class ControllerStateUnitTest {
     void shouldKeepNothingOfARequest_inAnyController() {
         Stream<Class<?>> controllers = PageControllers.all().stream().filter(type -> type.isAnnotationPresent(Controller.class));
 
-        assertThat(Stream.concat(controllers, Stream.of(OntarioBillingFailures.class, McedtFailures.class))
+        assertThat(Stream.concat(controllers, PageControllers.advice().stream())
                 .flatMap(controller -> state(controller).stream()).distinct()).isEmpty();
     }
 

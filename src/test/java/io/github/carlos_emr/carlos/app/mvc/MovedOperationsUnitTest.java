@@ -119,7 +119,8 @@ class MovedOperationsUnitTest {
     void shouldPassOnToTheOperation_whereTheOldFormIsKept() throws IOException {
         assertThat(table().stream().filter(Moved::kept)).allSatisfy(row ->
                 assertThat(PageRoutes.all().stream().filter(route -> route.address().equals(row.old()))
-                        .flatMap(route -> route.outcomes().values().stream())).as(row.toString()).contains(FORWARD + row.address()));
+                        .flatMap(route -> route.targets().stream()).map(target -> target.replaceFirst("\\?.*", "")))
+                        .as(row.toString()).contains(FORWARD + row.address()));
     }
 
     @Test
@@ -248,7 +249,7 @@ class MovedOperationsUnitTest {
     /** An answer without a page (JSON, a file, a redirect) holds no relative links: its address may lie where it belongs. */
     private static boolean drawsPage(String address) {
         return PageRoutes.all().stream().filter(route -> route.address().equals(address))
-                .flatMap(route -> route.outcomes().values().stream()).anyMatch(target -> target.startsWith("view:") || target.startsWith(FORWARD));
+                .flatMap(route -> route.targets().stream()).anyMatch(target -> target.startsWith("view:") || target.startsWith(FORWARD));
     }
 
     private static String directory(String address) {

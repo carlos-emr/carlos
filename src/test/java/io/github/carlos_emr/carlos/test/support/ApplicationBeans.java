@@ -36,6 +36,9 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
  */
 public final class ApplicationBeans {
 
+    /** What {@code OscarSpringContextLoader} loads. All other files are imported by these, or the server has none of their beans. */
+    private static final List<String> STARTED_WITH = List.of("applicationContext.xml", "applicationContextREST.xml");
+
     private final DefaultListableBeanFactory definitions = new DefaultListableBeanFactory();
 
     private ApplicationBeans() {
@@ -48,7 +51,9 @@ public final class ApplicationBeans {
         var application = new ApplicationResources(test);
         var reader = new XmlBeanDefinitionReader(beans.definitions);
         reader.setResourceLoader(application);
-        reader.loadBeanDefinitions(application.getResources("file:src/main/resources/applicationContext*.xml"));
+        for (String file : STARTED_WITH) {
+            reader.loadBeanDefinitions("file:src/main/resources/" + file);
+        }
         var annotations = new ConfigurationClassPostProcessor();
         annotations.setResourceLoader(application);
         annotations.postProcessBeanDefinitionRegistry(beans.definitions);

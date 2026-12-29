@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.concurrent.Phaser;
 import java.util.stream.Stream;
 
-import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtFailures;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ApplicationBeans;
@@ -53,7 +51,8 @@ class PageControllerWiringUnitTest {
         List<Class<?>> controllers = PageControllers.all();
 
         assertThat(controllers.stream().flatMap(controller -> ApplicationBeans.given(controller).stream())).hasSizeGreaterThan(ARGUMENTS);
-        assertThat(controllers.stream().flatMap(controller -> application.problems(controller).stream())).isEmpty();
+        assertThat(Stream.concat(controllers.stream(), PageControllers.advice().stream())
+                .flatMap(built -> application.problems(built).stream())).isEmpty();
     }
 
     /**
@@ -81,12 +80,13 @@ class PageControllerWiringUnitTest {
     @Test
     void shouldLeaveControllersOut_ofTheBeansThatStartWithTheServer() {
         DefaultListableBeanFactory definitions = application.definitions();
-        List<String> controllers = PageControllers.all().stream().map(Class::getName).toList();
+        List<Class<?>> advice = PageControllers.advice();
+        List<String> pages = Stream.concat(PageControllers.all().stream(), advice.stream()).map(Class::getName).toList();
 
         assertThat(Stream.of(definitions.getBeanDefinitionNames())
                 .map(name -> definitions.getBeanDefinition(name).getBeanClassName()))
-                .hasSizeGreaterThan(BEANS).doesNotContainAnyElementsOf(controllers)
-                .doesNotContain(OntarioBillingFailures.class.getName(), McedtFailures.class.getName());
+                .hasSizeGreaterThan(BEANS).doesNotContainAnyElementsOf(pages);
+        assertThat(advice).isNotEmpty();
     }
 
     /** The arguments whose beans would be created with the controller although Spring puts off their creation. */

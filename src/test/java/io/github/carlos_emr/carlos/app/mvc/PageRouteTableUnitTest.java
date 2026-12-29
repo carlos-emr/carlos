@@ -123,8 +123,7 @@ class PageRouteTableUnitTest {
 
     /** The pages or addresses that the answers of this kind lead to, without a query. */
     private static Set<String> targets(String kind) {
-        return rows.stream().map(PageRoutes::route)
-                .flatMap(route -> Stream.concat(route.outcomes().values().stream(), route.answers().stream()))
+        return rows.stream().map(PageRoutes::route).flatMap(route -> route.targets().stream())
                 .filter(target -> target.startsWith(kind))
                 .map(target -> target.substring(kind.length()).replaceFirst("\\?.*", ""))
                 .collect(Collectors.toCollection(TreeSet::new));
