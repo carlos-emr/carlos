@@ -46,6 +46,7 @@ import org.junit.jupiter.api.io.TempDir;
 /** The history of a form and the administration report, rendered by the real JSP compiler. */
 @Tag("integration")
 class NativeFormListsJspIntegrationTest {
+    private static final String SETTINGS = "/WEB-INF/jsp/demographic/cdsExportSettings.jsp";
     private static final String EXPORT = "/WEB-INF/jsp/form/engine/export-forms.jsp";
     private static final String HISTORY = "/WEB-INF/jsp/form/engine/history.jsp";
     private static final String HANDLERS = "/WEB-INF/jsp/form/engine/handlers.jsp";
@@ -66,7 +67,7 @@ class NativeFormListsJspIntegrationTest {
         patient.setDateOfBirth("02");
         var patients = mock(DemographicManager.class);
         when(patients.getDemographic(any(LoggedInInfo.class), any(Integer.class))).thenReturn(patient);
-        server = JspRenderServer.builder(directory).jsp(HISTORY, HANDLERS, EXPORT).bean(DemographicManager.class, patients)
+        server = JspRenderServer.builder(directory).jsp(HISTORY, HANDLERS, EXPORT, SETTINGS).bean(DemographicManager.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class)).start();
     }
 
@@ -85,6 +86,18 @@ class NativeFormListsJspIntegrationTest {
     private static HistoryPage history(String language, List<HistoryPage.Row> rows, List<HistoryPage.Problem> problems, int page, int pages) {
         return new HistoryPage(language, WebFixture.PATIENT, HOSTILE, rows, problems, rows.size(), page, pages, page > 1 ? "/form/nativeHistory?a=1&page=1" : null,
                 page < pages ? "/form/nativeHistory?a=1&page=3" : null, "/encounter/ViewFormlist?demographic_no=12");
+    }
+
+    @Test
+    void shouldExposeTheTokenBeforeAnyBlockingScript_onBothNativePostForms() throws Exception {
+        for (String jsp : List.of(EXPORT, SETTINGS)) {
+            var page = server.render(jsp, request -> {}).assertOk().document();
+            var form = page.selectFirst("form[method=post]");
+            assertThat(form).isNotNull();
+            assertThat(form.select("input[name=CSRF-TOKEN]")).hasSize(1);
+            assertThat(form.child(0).attr("name")).isEqualTo("CSRF-TOKEN");
+            assertThat(form.select("script")).isEmpty();
+        }
     }
 
     @Test

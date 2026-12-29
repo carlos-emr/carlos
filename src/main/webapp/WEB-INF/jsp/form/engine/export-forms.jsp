@@ -39,7 +39,8 @@
     <p><fmt:message key="forms.intro"/></p>
     <c:if test="${empty plans}"><p role="status" class="alert alert-info"><fmt:message key="forms.empty"/></p></c:if>
     <form class="card card-body p-4" method="post" action="${carlos:forHtmlAttribute(ctx)}/form/exportForms">
-        <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
+        <input type="hidden" name="CSRF-TOKEN" value="">
+        <%-- CSRFGuard fills this control on native POST. A script before it can trigger a second injection. --%>
         <input type="hidden" name="apiVersion" value="1">
         <fieldset <c:if test="${empty plans}">disabled</c:if>>
             <label for="choice" class="form-label fw-semibold"><fmt:message key="forms.format"/></label>

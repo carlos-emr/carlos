@@ -38,7 +38,8 @@
     <h1 class="h3 mt-3"><fmt:message key="settings.title"/></h1>
     <p><fmt:message key="settings.intro"/></p>
     <form method="post" class="card card-body p-4" action="${carlos:forHtmlAttribute(ctx)}/form/cdsExportSettings">
-        <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
+        <input type="hidden" name="CSRF-TOKEN" value="">
+        <%-- CSRFGuard fills this control on native POST. A script before it can trigger a second injection. --%>
         <input type="hidden" name="apiVersion" value="1">
         <label class="form-check form-switch mb-3">
             <input type="checkbox" class="form-check-input" name="enabled" value="yes" <c:if test="${enabled}">checked</c:if>>
