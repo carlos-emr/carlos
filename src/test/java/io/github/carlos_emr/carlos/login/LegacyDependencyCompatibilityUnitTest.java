@@ -35,6 +35,7 @@ import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Method;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.Key;
 import java.time.Instant;
@@ -145,9 +146,13 @@ class LegacyDependencyCompatibilityUnitTest {
             for (String payload : new String[]{"test", "https://example.com/", "CARLOS café 中文",
                     "otpauth://totp/CARLOS:test?secret=JBSWY3DPEHPK3PXP&issuer=CARLOS", "x".repeat(500)}) {
                 for (ErrorCorrectionLevel level : ErrorCorrectionLevel.values()) {
+                    // #7579 keeps ASCII matrices unchanged and uses UTF-8 for non-ASCII prescriptions.
+                    Map<EncodeHintType, Object> hints = StandardCharsets.US_ASCII.newEncoder().canEncode(payload)
+                            ? Map.of(EncodeHintType.ERROR_CORRECTION, level)
+                            : Map.of(EncodeHintType.ERROR_CORRECTION, level,
+                                    EncodeHintType.CHARACTER_SET, StandardCharsets.UTF_8.name());
+                    BitMatrix matrix = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 100, 100, hints);
                     for (int scale : new int[]{1, 2, 8}) {
-                        BitMatrix matrix = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 100, 100,
-                                Map.of(EncodeHintType.ERROR_CORRECTION, level));
                         BufferedImage expected = (BufferedImage) image.invoke(null, matrix);
                         if (scale != 1) {
                             expected = ImageIoUtils.toBufferedImage(expected.getScaledInstance(
