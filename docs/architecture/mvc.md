@@ -16,7 +16,7 @@ Use this pattern for new pages and when modernizing a page in place. CARLOS uses
 
 Name classes by responsibility. The class that answers a page ends in `*Controller`. Avoid `New` and version suffixes. Keep public routes, persisted IDs and any existing session keys stable when renaming implementation classes.
 
-Use the smallest useful subset. A small JSON read can return a DTO directly. A write that only redirects needs no page assembler. Reuse an existing loader or service when it already owns the rule. Follow [layer names](layer-names.md) and [library conventions](library-conventions.md). Moving an entire package or creating one interface per class adds no requirement to this pattern.
+Use the smallest useful subset. A small JSON read needs no assembler and no JSP: its handler [writes the DTO to the response](../web-pages.md#downloads-and-json) with Jackson. A write that only redirects needs no page assembler. Reuse an existing loader or service when it already owns the rule. Follow [layer names](layer-names.md) and [library conventions](library-conventions.md). Moving an entire package or creating one interface per class adds no requirement to this pattern.
 
 ## Browser scripts and Content Security Policy
 

@@ -17,7 +17,7 @@
  * <p>They are Spring Security's {@code @PreAuthorize} under a readable name.
  * {@link io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor} has Spring Security evaluate
  * them before the handler is called and before its arguments and its form object are made, which a
- * proxy around the controller could not do. The body of an upload has been read by then: the servlet
- * does that first.</p>
+ * proxy around the controller could not do. The filters have read the text fields of an upload by
+ * then, but its files are stored only afterwards.</p>
  */
 package io.github.carlos_emr.carlos.app.mvc.access;
