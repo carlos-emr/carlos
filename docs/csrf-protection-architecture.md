@@ -89,13 +89,23 @@ Login, password reset and MFA forms use URL encoding.
 
 For protected multipart requests the filter also checks the RFC 2046 boundary
 before buffering. The `Content-Type` must name exactly one, with 1 to 70 permitted
-characters and no space at its end. Otherwise the answer is **400**. A declared body
+characters and no space at its end. `MultipartBoundary` reads the header by the letter:
+a type, then `; name=value` for each parameter, with no space beside the equals sign. A
+value without quotes has only the characters of a token, and one with quotes holds
+neither a backslash nor a semicolon. A firewall in front of CARLOS therefore finds the
+same boundary. Otherwise the answer is **400**. Browsers and the usual HTTP clients write
+the header this way; `MultipartBoundaryUnitTest` lists what they send. A declared body
 over the 50 MiB limit results in **413**. The wrapper also enforces the limit while
 reading the body when the length is unknown.
 
+Only `multipart/form-data` has fields. A token in the body of any other multipart type is
+not found, so such a request needs the header.
+
 A form that did not arrive whole, or that breaks a limit, has no fields at all, and
 therefore no token. If the request has no token in a header either, the filter answers
-**400** with the reason instead of a refusal that says nothing about the form.
+**400** with the reason instead of a refusal that says nothing about the form. A script
+sends its token in a header. If that one is missing or wrong, the answer is **403** and
+the body is not read.
 
 Exempt requests that pass the session check, unprotected safe methods and
 exempt `/ws/*` requests continue with the original request object. The SOAP
@@ -129,6 +139,9 @@ The walker is Apache Commons FileUpload with limits of its own:
 A body that breaks a limit, ends early or cannot be read is refused as a whole. None of its fields
 is used, neither by a filter nor by a page, and the log says why in one line without a field name
 or a value. The page servlet then answers 400 with the reason, see [Web pages](web-pages.md#uploads).
+The two upload servlets outside of it take their files from `getParts()`. Tomcat's parser divides the
+cached body there, but only after the walker has accepted the form: `getParts()` fails for a refused
+one, so no file of it is stored.
 
 ### 4. CSRFGuard JavascriptServlet (mapped to `/csrfguard`)
 

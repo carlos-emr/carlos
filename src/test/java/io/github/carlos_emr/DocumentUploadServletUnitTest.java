@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr;
 
+import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,6 +46,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -280,6 +283,22 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
 
         assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
         assertThat(request.getAttribute("raImportFailed")).isNull();
+        assertThat(documentDir).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldStoreNothingAndFlagTheImport_whenTheFormIsRefused() throws Exception {
+        Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
+        var form = new MultiReadHttpServletRequest(PostedForm.request(
+                PostedForm.file("file1", "PA1234.001", "text/plain", "FAKE remittance"),
+                PostedForm.text("note", "x".repeat((16 << 20) + 1))));
+        MockHttpServletRequest request = spy(authorizedUploadRequest());
+        doAnswer(call -> form.getParts()).when(request).getParts();
+        MockHttpServletResponse response = serviceWithDirectories(request, documentDir);
+
+        assertThat(((DocumentBean) request.getAttribute("documentBean")).getFilename()).isEmpty();
+        assertThat(request.getAttribute("raImportFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/ra-upload.jsp");
         assertThat(documentDir).isEmptyDirectory();
     }
 

@@ -352,8 +352,12 @@ are ordinary parameters, and the filters in front of the servlet see the same on
 - If a file is empty, or something else is wrong with the files, a handler that takes files does not run. An
   `@ExceptionHandler` for `UploadRefusedException` can show the reasons, as in the example. Without it the user gets a
   page with the reasons and status 400.
+- Such a method takes the exception and what stands in [the list](#what-a-handler-can-take), but no form object and no
+  files, because Spring fills in neither there. A value that the page needs again, such as the number of the patient, is a
+  `@RequestParam(required = false) String`. It is `null` if nothing of the form could be used.
 - A form that did not arrive whole, or that is larger than allowed, is refused for every handler, also for one that takes
   no files: it would take the missing fields for empty ones. Only a page with `@BarePage` still runs, without fields.
+- A form with files is a request with `multipart/form-data`. A body of another multipart type has no fields.
 
 ## HTTP methods and operations
 

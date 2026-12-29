@@ -84,7 +84,8 @@ final class MultipartParts {
             throw tooLarge.getPermitted() == MAX_BODY_BYTES
                     ? new RefusedBodyException(tooLarge, UploadRefusal.TOO_LARGE, MAX_BODY_BYTES / (1024 * 1024))
                     : new RefusedBodyException(tooLarge, UploadRefusal.UNREADABLE);
-        } catch (IOException unreadable) {
+        } catch (IOException | IllegalArgumentException unreadable) {
+            // The second is what the library throws for a name with a broken encoded word (RFC 2047).
             throw new RefusedBodyException(unreadable, UploadRefusal.UNREADABLE);
         }
     }
@@ -104,6 +105,7 @@ final class MultipartParts {
         if (field == null || field.isBlank()) {
             return;
         }
+        refuseNul(field);
         if (part.isFormField()) {
             if (++fieldCount > MAX_FIELDS) {
                 throw new RefusedBodyException(null, UploadRefusal.TOO_MANY_FIELDS, MAX_FIELDS);
@@ -117,13 +119,18 @@ final class MultipartParts {
             // The browser sends such a part for a file input the user left empty.
             return;
         }
-        if (name.indexOf('\0') >= 0) {
-            throw new RefusedBodyException(null, UploadRefusal.UNREADABLE);
-        }
+        refuseNul(name);
         if (++fileCount > MAX_FILES) {
             throw new RefusedBodyException(null, UploadRefusal.TOO_MANY_FILES, MAX_FILES);
         }
         taker.file(field, name, part.getContentType(), part.getInputStream());
+    }
+
+    /** Some programs end a text at a NUL character and others drop it, so they would see different names. */
+    private static void refuseNul(String text) {
+        if (text.indexOf('\0') >= 0) {
+            throw new RefusedBodyException(null, UploadRefusal.UNREADABLE);
+        }
     }
 
     /** The library's parser, with the rules of CARLOS where its own are looser. */
@@ -147,6 +154,9 @@ final class MultipartParts {
             if (++partCount > MAX_FIELDS + MAX_FILES) {
                 throw new RefusedBodyException(null, UploadRefusal.TOO_MANY_FIELDS, MAX_FIELDS);
             }
+            // The library takes one from the end of a name before it shows the name. In a coded name it
+            // is still hidden here.
+            refuseNul(headers);
             FileItemHeaders parsed = super.getParsedHeaders(headers);
             String type = parsed.getHeader(CONTENT_TYPE);
             if (type != null && type.regionMatches(true, 0, MULTIPART_MIXED, 0, MULTIPART_MIXED.length())) {
@@ -194,7 +204,7 @@ final class MultipartParts {
 
         private final transient UploadRefusal refusal;
 
-        RefusedBodyException(IOException cause, String key, Object... arguments) {
+        RefusedBodyException(Exception cause, String key, Object... arguments) {
             super(key, cause);
             this.refusal = UploadRefusal.of(key, arguments);
         }

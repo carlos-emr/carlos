@@ -120,6 +120,7 @@ class MultipartRequestUnitTest {
     @DisplayName("should offer Spring the same files by the name of their field")
     void shouldOfferFiles_toSpring() throws IOException {
         MultipartRequest form = around(file("scan", "a.txt", "text/plain", "a"), file("scan", "b.txt", null, "b"));
+        form.offerFiles(true);
 
         assertThat(form.getFiles("scan")).extracting(file -> file.getOriginalFilename()).containsExactly("a.txt", "b.txt");
         assertThat(form.getFile("scan").getBytes()).isEqualTo("a".getBytes());
@@ -131,11 +132,9 @@ class MultipartRequestUnitTest {
     }
 
     @Test
-    @DisplayName("should store nothing for a handler that takes no files")
+    @DisplayName("should store nothing before a handler is known to take files")
     void shouldStoreNothing_whenNobodyWantsFiles() {
         MultipartRequest form = around(text("a", "1"), file("empty", "a.txt", null, ""), file("scan", "b.txt", null, "b"));
-
-        form.offerFiles(false);
 
         assertThat(form.getFile("scan")).isNull();
         assertThat(form.getMultiFileMap()).isEmpty();
@@ -187,6 +186,7 @@ class MultipartRequestUnitTest {
             assertThat(form.refusals()).isEqualTo(reason);
             assertThat(log.messages()).containsExactly("A file of a form was refused: upload.refused.emptyFile");
         }
+        form.offerFiles(true);
         assertThat(form.refusal()).as("the form itself").isEmpty();
         assertThat(form.files()).extracting(UploadedFile::getInputName).containsExactly("b");
         assertThat(form.getParameter("t")).isEqualTo("1");
@@ -200,6 +200,7 @@ class MultipartRequestUnitTest {
     void shouldHaveNothing_whenFormIsRefused() {
         byte[][] parts = {text("t", "1"), file("whole", "a.txt", null, "a"), file("half", "b.txt", null, "x".repeat(50_000))};
         MultipartRequest form = MultipartRequest.around(inDirectory(PostedForm.brokenAfter(20_000, parts)));
+        form.offerFiles(true);
 
         assertThat(form.refusal()).contains(UploadRefusal.of(UploadRefusal.UNREADABLE));
         assertThat(form.refusals()).containsExactly(UploadRefusal.of(UploadRefusal.UNREADABLE));

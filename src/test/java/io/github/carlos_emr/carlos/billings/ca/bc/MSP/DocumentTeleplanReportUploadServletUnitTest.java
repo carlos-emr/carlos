@@ -28,10 +28,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.AfterEach;
@@ -52,9 +55,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -220,6 +225,23 @@ class DocumentTeleplanReportUploadServletUnitTest extends CarlosUnitTestBase {
         assertThat(documentDir).isEmptyDirectory();
     }
 
+    /** The reader of the token filter refuses the form, so none of its files may be used either. */
+    @Test
+    void shouldSaveNothingAndSayWhy_whenTheFormIsRefused() throws Exception {
+        grant("_admin.billing", true);
+        var form = new MultiReadHttpServletRequest(PostedForm.request(
+                PostedForm.file("file1", "FAKE-teleplan.txt", "text/plain", "FAKE report"),
+                PostedForm.text("note", "x".repeat((16 << 20) + 1))));
+        var response = new MockHttpServletResponse();
+
+        servlet.service(form, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(form.getAttribute("carlosRefusalKey")).isEqualTo("upload.refused.form");
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(documentDir).isEmptyDirectory();
+    }
+
     @Test
     void shouldRemoveIncompleteFilesAndPropagateFailures_whenTheUploadCannotBeRead() throws Exception {
         grant("_admin.billing", true);
@@ -232,6 +254,9 @@ class DocumentTeleplanReportUploadServletUnitTest extends CarlosUnitTestBase {
         request.addPart(part);
         var response = new MockHttpServletResponse();
         assertThatThrownBy(() -> servlet.service(request, response)).isInstanceOf(IOException.class);
+        var failing = spy(upload("POST"));
+        doThrow(new ServletException("no room on the disk")).when(failing).getParts();
+        assertThatThrownBy(() -> servlet.service(failing, response)).isInstanceOf(ServletException.class);
         assertThat(response.getForwardedUrl()).isNull();
         assertThat(request.getAttribute("documentBean")).isNull();
         assertThat(documentDir).isEmptyDirectory();

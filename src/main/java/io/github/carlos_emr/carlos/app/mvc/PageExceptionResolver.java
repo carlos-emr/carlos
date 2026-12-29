@@ -24,6 +24,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 
 import io.github.carlos_emr.carlos.app.MalformedRequestParameters;
+import io.github.carlos_emr.carlos.app.mvc.upload.MultipartRequest;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest;
@@ -69,6 +70,7 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
                 return ANSWERED;
             }
             if (cause instanceof Exception exception && !isCircular(exception)) {
+                withholdFiles(request);
                 ModelAndView own = declared.resolveException(request, response, handler, exception);
                 if (own != null) {
                     return own;
@@ -102,6 +104,17 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         }
         show(request, IncidentLog.fault(cause, controller, request));
         return page(failurePage(handler), HttpStatus.INTERNAL_SERVER_ERROR, request, response);
+    }
+
+    /**
+     * Spring looks among the files for every argument of an {@code @ExceptionHandler}, also for a text,
+     * and would meet the refused file, which is what the handler is to explain, a second time.
+     */
+    private static void withholdFiles(HttpServletRequest request) {
+        MultipartRequest form = MultipartRequest.of(request);
+        if (form != null) {
+            form.offerFiles(false);
+        }
     }
 
     /** Why a form was refused, for a user whose controller has no page of its own for that. */

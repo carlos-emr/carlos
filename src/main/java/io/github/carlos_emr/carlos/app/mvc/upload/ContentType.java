@@ -17,7 +17,17 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class ContentType {
 
+    private static final Set<String> FORM_WITH_FILES = Set.of("multipart/form-data");
+
     private ContentType() {
+    }
+
+    /**
+     * Whether a request of this type carries the fields and files of a form. No other multipart body
+     * does: a firewall in front of the application would not look for fields in it.
+     */
+    public static boolean isFormWithFiles(String stated) {
+        return isOneOf(stated, FORM_WITH_FILES);
     }
 
     /**

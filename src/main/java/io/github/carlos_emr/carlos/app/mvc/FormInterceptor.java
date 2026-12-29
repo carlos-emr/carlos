@@ -84,6 +84,7 @@ final class FormInterceptor implements HandlerInterceptor {
     private static List<UploadRefusal> receive(HandlerMethod method, HttpServletRequest request) {
         MultipartRequest form = MultipartRequest.of(request);
         if (form != null) {
+            // Also after a forward: the handler that only passed the request on has not taken the files.
             form.offerFiles(UploadArguments.isTakingFiles(method));
             if (method.getBean() instanceof UploadReceiver receiver) {
                 return receive(receiver, form);

@@ -131,7 +131,15 @@ class FormTextsUnitTest {
                 Arguments.of("the connection broke", brokenAfter(secondField + 3, text("t", "1"), text("method", "delete"))),
                 Arguments.of("there is no boundary", noBoundary),
                 Arguments.of("there are two boundaries", twoBoundaries),
-                Arguments.of("a file name has a NUL character", request(text("t", "1"), file("f", "a\0.txt", null, "x"))));
+                Arguments.of("a file name has a NUL character", request(text("t", "1"), file("f", "a\0.txt", null, "x"))),
+                Arguments.of("a field name has a NUL character", request(text("t", "1"), text("me\0thod", "delete"))),
+                Arguments.of("a field name ends with a NUL character", request(text("t", "1"), text("method\0", "delete"))),
+                Arguments.of("a coded field name has a NUL character",
+                        request(text("t", "1"), text("=?UTF-8?B?bWUAdGhvZA==?=", "delete"))),
+                Arguments.of("a field name is coded wrongly", request(text("t", "1"), text("=?UTF-8?B?a?=", "x"))),
+                Arguments.of("a file name is coded wrongly", request(text("t", "1"), file("f", "=?UTF-8?B?a?=", null, "x"))),
+                Arguments.of("the name of a file input is coded wrongly",
+                        request(text("t", "1"), file("=?UTF-8?B?a?=", "a.txt", null, "x"))));
     }
 
     @ParameterizedTest(name = "{0}")

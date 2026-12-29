@@ -142,6 +142,7 @@ old version.
 | 43 | A form with files of more than 50 MB that did not announce its length was handled as if it had no values | The answer is 413, as for one that announces its length |
 | 51 | In a form with files, a text field could have 4,096 characters | All text fields together can have 16 MiB |
 | 52 | The files of a form were stored, and the form of some upload pages came back with the reason of a refusal, before the right of the user was checked | The right comes first |
+| 57 | The `Content-Type` of a form with files could be written loosely | It must follow the rules to the letter, as browsers and the usual programs write it. Otherwise the answer is 400. The same holds for a field or file name with a NUL character or with a code that cannot be read |
 | 44 | When another web site sent a request to one of eight prescription addresses, the log had a line about missing instructions before the refusal | The request is refused before its values are looked at |
 | 46 | When one page passed a request on to another, the lines of the second one named the address that was asked for | They name the address that answered |
 | 47 | An unknown address below `/mfa/` answered 404 without a session | The sign-in page comes, as for every other unknown address |
@@ -175,6 +176,7 @@ WARN  … A form with files was refused in part or in whole: upload.refused.tooL
 | 36 | Some addresses that take only POST answered a GET with 403 if the user did not have the right | 405. The HTTP method comes before the right |
 | 39 | If an upload of a report template had two files under different names, a hash table decided which one was used | The file that was sent first is used |
 | 45 | The values of a sign-in form sent as `multipart/form-data` during a session were lost. No page sends that | They are read |
+| 58 | The CSRF token was also found in a multipart body that is no form, such as `multipart/mixed` | Only `multipart/form-data` has fields. Any other body needs the token in the header |
 | 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
 
 ## Where things are now

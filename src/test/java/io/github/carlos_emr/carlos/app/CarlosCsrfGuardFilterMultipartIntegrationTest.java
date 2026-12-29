@@ -327,6 +327,63 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("upload.refused.form");
     }
 
+    @Test
+    @DisplayName("should say the same about a form with a name that cannot be decoded")
+    void shouldAnswerWithReason_whenNameCannotBeDecoded() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        issueToken(session);
+        RecordingRequest request = multipartPost(UPLOAD_PATH, "multipart/form-data; boundary=" + BOUNDARY,
+                body(BOUNDARY, "=?UTF-8?B?a?=", "x"));
+        request.setSession(session);
+
+        try (LogCapture log = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
+            Outcome outcome = run(request);
+
+            assertThat(outcome.reached()).isFalse();
+            assertThat(outcome.status()).isEqualTo(400);
+            assertThat(log.events()).noneMatch(event -> event.getLevel().isMoreSpecificThan(Level.ERROR));
+        }
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("upload.refused.form");
+    }
+
+    /** The token in a header is judged without the body, which can have 50 MiB. */
+    @Test
+    @DisplayName("should not read a form after the token in the header was wrong")
+    void shouldReadNothing_whenTokenInHeaderIsWrong() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        RecordingRequest request = halfSent(session, issueToken(session));
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        request.addHeader("CSRF-TOKEN", "not-the-token");
+
+        Outcome outcome = run(request);
+
+        assertThat(outcome.reached()).isFalse();
+        assertThat(outcome.status()).isEqualTo(403);
+        assertThat(request.bodyRead()).isFalse();
+    }
+
+    /** Only a form has fields, for the firewall as well. */
+    @ParameterizedTest
+    @ValueSource(strings = {"multipart/mixed", "multipart/related", "multipart/form-data-x"})
+    @DisplayName("should find no field in a multipart body that is not a form")
+    void shouldFindNoField_inOtherMultipartBody(String type) throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        String token = issueToken(session);
+        RecordingRequest tokenInBody = multipartPost(UPLOAD_PATH, type + "; boundary=" + BOUNDARY,
+                body(BOUNDARY, "CSRF-TOKEN", token));
+        tokenInBody.setSession(session);
+        RecordingRequest tokenInHeader = multipartPost(UPLOAD_PATH, type + "; boundary=" + BOUNDARY,
+                body(BOUNDARY, "method", "delete"));
+        tokenInHeader.setSession(session);
+        tokenInHeader.addHeader("X-Requested-With", "XMLHttpRequest");
+        tokenInHeader.addHeader("CSRF-TOKEN", token);
+        AtomicReference<Map<String, String[]>> fields = new AtomicReference<>();
+
+        assertThat(run(tokenInBody)).isEqualTo(new Outcome(false, 403));
+        assertThat(run(tokenInHeader, req -> fields.set(req.getParameterMap()))).isEqualTo(new Outcome(true, 200));
+        assertThat(fields.get()).isEmpty();
+    }
+
     /** A cancelled upload is nothing an administrator has to look at. */
     @Test
     @DisplayName("should treat an upload without a length that breaks off like any other incomplete form")

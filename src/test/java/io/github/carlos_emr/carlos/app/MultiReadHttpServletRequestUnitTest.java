@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.app;
 
 import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest.ExposedByteArrayOutputStream;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.apache.logging.log4j.Level;
 import org.apache.tomcat.util.http.fileupload.disk.DiskFileItemFactory;
@@ -30,9 +32,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.Part;
 import java.io.ByteArrayInputStream;
@@ -45,12 +52,16 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
 
 /**
@@ -586,6 +597,66 @@ class MultiReadHttpServletRequestUnitTest {
             assertThat(parts).hasSize(2);
             assertThat(parts).extracting(Part::getName)
                     .containsExactlyInAnyOrder("token", "file");
+        }
+    }
+
+    /** The upload servlets take their files from here, the token filter and the pages take the fields. */
+    @Nested
+    @DisplayName("a form of which nothing may be used")
+    class RefusedFormTest {
+
+        static Stream<Arguments> refusedForms() {
+            byte[] file = PostedForm.file("file", "a.txt", "text/plain", "FAKE");
+            byte[][] manyFields = new byte[258][];
+            Arrays.fill(manyFields, PostedForm.text("t", "1"));
+            manyFields[0] = file;
+            byte[] whole = PostedForm.body(file, PostedForm.text("t", "1"));
+            return Stream.of(
+                    Arguments.of("has a form inside", PostedForm.request(file,
+                            PostedForm.file("inner", "b.txt", "multipart/mixed; boundary=in", "x"))),
+                    Arguments.of("has too much text", PostedForm.request(file, PostedForm.text("t", "x".repeat(16 << 20)),
+                            PostedForm.text("u", "x"))),
+                    Arguments.of("has too many fields", PostedForm.request(manyFields)),
+                    Arguments.of("has a NUL character in a file name",
+                            PostedForm.request(file, PostedForm.file("other", "b\0.txt", null, "x"))),
+                    Arguments.of("has a name that cannot be decoded",
+                            PostedForm.request(file, PostedForm.text("=?UTF-8?B?a?=", "x"))),
+                    Arguments.of("did not arrive whole", PostedForm.withBody(Arrays.copyOf(whole, whole.length - 6))));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refusedForms")
+        @DisplayName("should give an upload servlet no part of it either")
+        void shouldGiveNoParts_ofRefusedForm(String why, MockHttpServletRequest request) {
+            MultiReadHttpServletRequest form = new MultiReadHttpServletRequest(request);
+
+            assertThat(form.getParameterMap()).isEmpty();
+            assertThatThrownBy(form::getParts).isInstanceOf(ServletException.class)
+                    .hasRootCauseInstanceOf(UploadRefusedException.class);
+            assertThatThrownBy(() -> form.getPart("file")).isInstanceOf(ServletException.class);
+        }
+
+        @Test
+        @DisplayName("should say what is known about it without receiving it")
+        void shouldKnowRefusal_onlyOnceItWasRead() {
+            MockHttpServletRequest request = spy(PostedForm.withBody(new byte[0]));
+            MultiReadHttpServletRequest form = new MultiReadHttpServletRequest(request);
+
+            assertThat(form.refusalIfRead()).isEmpty();
+            verify(request, never()).getInputStream();
+            assertThat(form.texts().refusal()).isPresent();
+            assertThat(form.refusalIfRead()).isEqualTo(form.texts().refusal());
+        }
+
+        /** The contract of the servlet API. */
+        @ParameterizedTest
+        @ValueSource(strings = {"multipart/mixed; boundary=----FAKE", "application/x-www-form-urlencoded", "text/plain"})
+        @DisplayName("should have no parts when the request is no form with files")
+        void shouldGiveNoParts_ofOtherBody(String type) {
+            MockHttpServletRequest request = PostedForm.request(PostedForm.file("file", "a.txt", null, "FAKE"));
+            request.setContentType(type);
+
+            assertThatThrownBy(new MultiReadHttpServletRequest(request)::getParts).isInstanceOf(ServletException.class);
         }
     }
 

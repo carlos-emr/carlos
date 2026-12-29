@@ -37,6 +37,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.Properties;
 
 import jakarta.servlet.RequestDispatcher;
@@ -46,6 +47,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -92,9 +94,19 @@ public class DocumentTeleplanReportUploadServlet extends HttpServlet {
             return;
         }
 
-        var files = request.getParts().stream()
-                .filter(part -> part.getSubmittedFileName() != null && !part.getSubmittedFileName().isBlank())
-                .toList();
+        List<Part> files;
+        try {
+            files = request.getParts().stream()
+                    .filter(part -> part.getSubmittedFileName() != null && !part.getSubmittedFileName().isBlank())
+                    .toList();
+        } catch (ServletException failure) {
+            if (failure.getRootCause() instanceof UploadRefusedException) {
+                RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
+                        "upload.refused.form", "The form was not accepted");
+                return;
+            }
+            throw failure;
+        }
         if (files.size() != 1 || files.getFirst().getSize() == 0) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
                     "error.refusal.teleplanSelection", "Choose one nonempty Teleplan file.");

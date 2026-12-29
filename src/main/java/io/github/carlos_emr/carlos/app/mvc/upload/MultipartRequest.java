@@ -9,7 +9,6 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,11 +34,9 @@ import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest;
  */
 public final class MultipartRequest extends AbstractMultipartHttpServletRequest implements AutoCloseable {
 
-    private static final Set<String> FORM_WITH_FILES = Set.of("multipart/form-data");
-
     private final MultiReadHttpServletRequest body;
     private StoredFiles files;
-    private boolean offered = true;
+    private boolean offered;
 
     private MultipartRequest(HttpServletRequest request, MultiReadHttpServletRequest body) {
         super(request);
@@ -48,7 +45,7 @@ public final class MultipartRequest extends AbstractMultipartHttpServletRequest 
 
     /** Whether the request is a posted form with files that has no {@code MultipartRequest} yet. */
     public static boolean isNeededFor(HttpServletRequest request) {
-        return "POST".equals(request.getMethod()) && ContentType.isOneOf(request.getContentType(), FORM_WITH_FILES)
+        return "POST".equals(request.getMethod()) && ContentType.isFormWithFiles(request.getContentType())
                 && of(request) == null;
     }
 
@@ -97,9 +94,9 @@ public final class MultipartRequest extends AbstractMultipartHttpServletRequest 
     }
 
     /**
-     * Says whether the handler that comes next takes files. Spring looks among the files for every
-     * argument, also for a text, and would have them stored, or fail on an empty one, for a handler
-     * that has never heard of them.
+     * Says whether the handler that comes next takes files; none does before this was called. Spring
+     * looks among the files for every argument, also for a text, and would have them stored, or fail
+     * on an empty one, for a handler that has never heard of them.
      */
     public void offerFiles(boolean wanted) {
         offered = wanted;

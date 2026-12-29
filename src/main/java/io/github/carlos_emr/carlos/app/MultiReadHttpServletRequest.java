@@ -45,7 +45,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.Part;
 
+import io.github.carlos_emr.carlos.app.mvc.upload.ContentType;
 import io.github.carlos_emr.carlos.app.mvc.upload.FormTexts;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusal;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -64,9 +67,9 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -140,18 +143,25 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
      * The text fields of the posted form, or the reason why nothing of it may be used. Receives the
      * body if nobody has asked for it before.
      *
-     * @return no fields for a request that is not multipart
+     * @return no fields for a request that is not a form with files, whatever other parts it has
      */
     public FormTexts texts() {
         if (texts == null) {
-            texts = isMultipart() ? FormTexts.read(this) : FormTexts.NONE;
+            texts = isForm() ? FormTexts.read(this) : FormTexts.NONE;
         }
         return texts;
     }
 
-    private boolean isMultipart() {
-        String contentType = getContentType();
-        return contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
+    /**
+     * Why nothing of the posted form may be used, as far as somebody has looked. Never receives the
+     * body, unlike {@link #texts()}.
+     */
+    Optional<UploadRefusal> refusalIfRead() {
+        return texts == null ? Optional.empty() : texts.refusal();
+    }
+
+    private boolean isForm() {
+        return ContentType.isFormWithFiles(getContentType());
     }
 
     /**
@@ -236,15 +246,18 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     // ------------------------------------------------------------------
 
     /**
-     * Returns all parts of the multipart request, parsed from the cached body.
+     * Returns all parts of the posted form, parsed from the cached body.
      *
      * <p>Uses Tomcat's bundled {@code FileUpload} parser (the same parser Tomcat uses
      * internally for {@code @MultipartConfig} servlets) to parse parts from the cached
-     * bytes, then wraps each {@code FileItem} in a {@link FileItemPart} adapter.</p>
+     * bytes, then wraps each {@code FileItem} in a {@link FileItemPart} adapter. Whether anything
+     * of the form may be used is decided by {@link #texts()} for the files as well: they would
+     * otherwise be stored without the fields that belong to them.</p>
      *
      * @return an unmodifiable collection of all parts
-     * @throws IOException if caching or parsing the request body fails
-     * @throws ServletException if the multipart parsing fails
+     * @throws IOException never; the servlet API declares it
+     * @throws ServletException if the request is no form with files or cannot be parsed, or if the
+     *                          form was refused; its root cause is an {@link UploadRefusedException} then
      */
     @Override
     public Collection<Part> getParts() throws IOException, ServletException {
@@ -252,19 +265,16 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
             return cachedParts;
         }
 
-        if (!isMultipart()) {
-            return super.getParts();
+        if (!isForm()) {
+            throw new ServletException("Only a form with files has parts");
+        }
+        Optional<UploadRefusal> refusal = texts().refusal();
+        if (refusal.isPresent()) {
+            throw new ServletException("The form was refused",
+                    new UploadRefusedException(List.of(refusal.get())));
         }
 
-        try {
-            readBody();
-        } catch (IOException e) {
-            LOGGER.error("Failed to cache multipart input stream for getParts() "
-                    + "(URI: {}). File upload will fail for this request.",
-                    getRequestURI(), e);
-            throw e;
-        }
-
+        // The body has arrived whole, or it would have been refused.
         try {
             DiskFileItemFactory factory = new DiskFileItemFactory();
             factory.setSizeThreshold(1024 * 1024); // 1 MB — matches web.xml file-size-threshold
@@ -331,8 +341,8 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
      *
      * @param name the part name (form field name)
      * @return the part, or {@code null} if not found
-     * @throws IOException if caching or parsing the request body fails
-     * @throws ServletException if the multipart parsing fails
+     * @throws IOException never; the servlet API declares it
+     * @throws ServletException as {@link #getParts()}
      */
     @Override
     public Part getPart(String name) throws IOException, ServletException {

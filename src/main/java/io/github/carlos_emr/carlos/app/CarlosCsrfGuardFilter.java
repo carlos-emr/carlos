@@ -63,7 +63,7 @@ import java.util.Set;
  * for CSRF token extraction, and again by downstream servlets for normal request processing.</p>
  *
  * <p>Finding a token in a multipart body means buffering the body in heap and scanning it, and
- * this filter runs before {@code LoginFilter} and {@code StrutsPrepareFilter}. An unauthenticated
+ * this filter runs before {@code LoginFilter} and the page servlet. An unauthenticated
  * mutating ({@code POST}/{@code PUT}/{@code DELETE}/{@code PATCH}) multipart request on any
  * non-{@code /ws/*} route — including CSRF-exempt routes such as {@code /logout} or {@code /login} —
  * is therefore refused (403) before a byte of its body is read or spooled to disk. For protected
@@ -226,9 +226,10 @@ public class CarlosCsrfGuardFilter implements Filter {
                         httpResponse.setHeader("Location",
                                 ContainerRequestPath.localPath(httpRequest, EXPIRED_ONE_ID_LOGIN_PAGE));
                     } else if (httpRequest instanceof MultiReadHttpServletRequest form
-                            && form.texts().refusal().isPresent()) {
+                            && form.refusalIfRead().isPresent()) {
                         // Nothing of a form that breaks a rule is used, so its token was not found
-                        // either. "Forbidden" would tell the user nothing about that.
+                        // either. "Forbidden" would tell the user nothing about that. A token in a header
+                        // was judged without the form, which is not received for the answer.
                         RefusalNotice.send(httpRequest, httpResponse, HttpServletResponse.SC_BAD_REQUEST,
                                 "upload.refused.form", "The form was not accepted");
                     } else {

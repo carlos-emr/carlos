@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,10 +23,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -94,9 +97,19 @@ class UploadArgumentsUnitTest {
             return "redirect:/done";
         }
 
-        @ExceptionHandler
-        public String refused(UploadRefusedException refused, PageMessages messages) {
-            messages.addErrors(refused);
+        @PostMapping("/failing")
+        public String fail(HttpServletResponse response) {
+            throw new IllegalStateException("FAKE");
+        }
+
+        /** Keeps what the user has typed, as far as it arrived. */
+        @ExceptionHandler({UploadRefusedException.class, IllegalStateException.class})
+        public String refused(Exception failure, PageMessages messages, @RequestParam(required = false) String note,
+                              Model model) {
+            if (failure instanceof UploadRefusedException refused) {
+                messages.addErrors(refused);
+            }
+            model.addAttribute("note", note);
             return "upload";
         }
     }
@@ -188,7 +201,42 @@ class UploadArgumentsUnitTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/upload.jsp");
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("The file \"FAKE-empty.txt\" is empty."));
+        assertThat(request.getAttribute("note")).isEqualTo("x");
         assertThat(seen).isNull();
+    }
+
+    @Test
+    @DisplayName("should let the controller show why nothing of the form can be used")
+    void shouldShowReason_withoutTheFieldsOfRefusedForm() throws Exception {
+        MockHttpServletRequest request = upload("/explaining", text("note", "x"), file("scan", "1\0.txt", "a"));
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/upload.jsp");
+        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("The form could not be received. Please try again."));
+        assertThat(request.getAttribute("note")).isNull();
+    }
+
+    @Test
+    @DisplayName("should store no file for the answer to a failure")
+    void shouldIgnoreFiles_whenHandlerHasFailed() throws Exception {
+        MockHttpServletRequest request = upload("/failing", text("note", "x"), file("scan", "FAKE-empty.txt", ""));
+
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/upload.jsp");
+        assertThat(request.getAttribute("note")).isEqualTo("x");
+    }
+
+    /** A handler that only passes the request on has not taken the files. */
+    @ParameterizedTest
+    @EnumSource(value = DispatcherType.class, names = {"FORWARD", "INCLUDE"})
+    @DisplayName("should give the files to a handler that is reached from another one as well")
+    void shouldPassFile_afterForward(DispatcherType dispatch) throws Exception {
+        MockHttpServletRequest request = upload("/several", file("scan", "1.txt", "a"));
+        request.setDispatcherType(dispatch);
+
+        pages.send(request);
+
+        assertThat(seen).isEqualTo("1.txt");
     }
 
     @Test

@@ -5,13 +5,18 @@
 package io.github.carlos_emr.carlos.app.mvc.upload;
 
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import org.apache.commons.lang3.Strings;
 
 /**
  * The line between the parts of a multipart body, as the content type of the request names it.
  *
- * <p>Whoever looks into such a body depends on this value. A content type in which two readers could
- * find two different ones has none.</p>
+ * <p>Whoever looks into such a body depends on this value: the filters and pages here, and a firewall
+ * in front of them. A content type in which two readers could find two different ones has none. It is
+ * therefore read by the letter of its grammar and nothing is forgiven, not a space beside the equals
+ * sign and no mark without its quotes. Browsers and the usual HTTP clients keep to that.</p>
  *
  * @since 2026-12-29
  */
@@ -22,6 +27,18 @@ public final class MultipartBoundary {
 
     private static final String NAME = "boundary";
 
+    /** A name, or a value that needs no quotes (RFC 9110, section 5.6.2). */
+    private static final String TOKEN = "[0-9A-Za-z!#$%&'*+.^_`|~-]++";
+
+    private static final Pattern TYPE = Pattern.compile(TOKEN + "/" + TOKEN);
+
+    /**
+     * One parameter with the semicolon in front of it. The quotes may hold neither a backslash nor
+     * another semicolon, where some readers would end the value.
+     */
+    private static final Pattern PARAMETER = Pattern.compile(
+            "[ \\t]*+;[ \\t]*+(" + TOKEN + ")=(?:(" + TOKEN + ")|\"([\\t -~&&[^\";\\\\]]*+)\")");
+
     /** The characters of RFC 2046; the last one is not a space. */
     private static final Pattern VALID =
             Pattern.compile("[0-9A-Za-z'()+_,./:=? -]{0,69}[0-9A-Za-z'()+_,./:=?-]");
@@ -29,34 +46,30 @@ public final class MultipartBoundary {
     private MultipartBoundary() {
     }
 
-    /** The boundary; empty if there is none, more than one or no valid one. */
+    /** The boundary; empty if there is none, more than one or no valid one, or if anything else is out of order. */
     public static Optional<String> of(String contentType) {
         if (contentType == null) {
             return Optional.empty();
         }
+        Matcher type = TYPE.matcher(contentType);
+        if (!type.lookingAt()) {
+            return Optional.empty();
+        }
+        Matcher parameter = PARAMETER.matcher(contentType);
         String boundary = null;
-        for (String part : contentType.split(";")) {
-            String parameter = part.strip();
-            if (startsWith(parameter, NAME)) {
-                // Also for "boundary*=" and "boundary =", which some readers take and others do not.
-                if (boundary != null || !startsWith(parameter, NAME + "=")) {
-                    return Optional.empty();
-                }
-                boundary = unquoted(parameter.substring(NAME.length() + 1).strip());
+        for (int next = type.end(); next < contentType.length(); next = parameter.end()) {
+            if (!parameter.region(next, contentType.length()).lookingAt()) {
+                return Optional.empty();
+            }
+            String name = parameter.group(1);
+            String value = parameter.group(2) == null ? parameter.group(3) : parameter.group(2);
+            if (boundary == null && Strings.CI.equals(name, NAME)) {
+                boundary = value;
+            } else if (Strings.CI.contains(name, NAME) || Strings.CI.contains(value, NAME)) {
+                // A second one, "boundary*" for a coded one, or text in which a simple reader would find one.
+                return Optional.empty();
             }
         }
         return Optional.ofNullable(boundary).filter(text -> VALID.matcher(text).matches());
-    }
-
-    private static boolean startsWith(String text, String beginning) {
-        return text.regionMatches(true, 0, beginning, 0, beginning.length());
-    }
-
-    private static String unquoted(String value) {
-        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
-            return value.substring(1, value.length() - 1);
-        }
-        // Without quotes a comma ends the value for some readers, and belongs to it for others.
-        return value.contains(",") ? "" : value;
     }
 }
