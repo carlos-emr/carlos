@@ -43,6 +43,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -174,16 +175,17 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should delete a set in the requested patient's schedule and redisplay that patient")
-    void shouldDeleteSetOfRequestedPatient_whenAnotherChartWasEnteredLast() throws Exception {
-        request.setParameter("demographic_no", A);
-        request.setParameter("method", "delete");
-        request.setParameter("tblSet", "0");
-        request.setParameter("scheduleVersion", "5");
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"delete", "restore"})
+    @DisplayName("should change only the requested patient's set with prevention write and no demographic write")
+    void shouldChangeRequestedPatientSet_whenPreventionWriteIsGranted(String method) throws Exception {
+        when(security.hasPrivilege(eq(login), eq("_demographic"), eq("w"), nullable(String.class))).thenReturn(false);
+        prepareSetChange(method);
         Immunizations current = new Immunizations();
         current.setId(5);
-        current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\"/></immunizations>");
+        String initialStatus = "restore".equals(method) ? " status=\"deleted\"" : "";
+        current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\""
+                + initialStatus + "/></immunizations>");
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
                 (data, context) -> {
@@ -193,8 +195,16 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(run(() -> new EctImmDeleteImmSchedule2Action().execute())).isEqualTo(ActionSupport.SUCCESS);
 
             EctImmImmunizationData data = schedules.constructed().getFirst();
-            verify(data).saveImmunizations(eq(A), eq("999998"), contains("status=\"deleted\""), eq(5));
+            var savedXml = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(data).saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
+            assertThat(savedXml.getValue()).contains("name=\"Fixture set\"");
+            if ("delete".equals(method)) {
+                assertThat(savedXml.getValue()).contains("status=\"deleted\"");
+            } else {
+                assertThat(savedXml.getValue()).doesNotContain("status=");
+            }
             verify(data, never()).getCurrentSchedule(B);
+            verify(data, never()).saveImmunizations(eq(B), anyString(), anyString(), anyInt());
         }
     }
 
@@ -223,22 +233,29 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"patient write privilege", "patient record access"})
-    @DisplayName("should refuse to delete a set of a patient the user may not write or open")
-    void shouldRefuseDelete_whenPatientAccessIsDenied(String deniedBy) {
-        request.setParameter("demographic_no", A);
-        request.setParameter("method", "delete");
-        request.setParameter("tblSet", "0");
-        request.setParameter("scheduleVersion", "5");
-        denyPatientAccess(deniedBy);
+    @ParameterizedTest(name = "{0} denied by {1}")
+    @CsvSource({
+            "delete, prevention write", "restore, prevention write",
+            "delete, patient prevention write", "restore, patient prevention write",
+            "delete, patient record access", "restore, patient record access"
+    })
+    @DisplayName("should refuse schedule changes despite demographic write when prevention or record access is denied")
+    void shouldRefuseSetChange_whenPreventionOrPatientAccessIsDenied(String method, String deniedBy) {
+        prepareSetChange(method);
+        switch (deniedBy) {
+            case "prevention write" ->
+                    when(security.hasPrivilege(login, "_prevention", "w", null)).thenReturn(false);
+            case "patient prevention write" ->
+                    when(security.hasPrivilege(login, "_prevention", "w", A)).thenReturn(false);
+            case "patient record access" ->
+                    when(security.isAllowedAccessToPatientRecord(login, Integer.parseInt(A))).thenReturn(false);
+            default -> throw new IllegalArgumentException(deniedBy);
+        }
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class)) {
             assertThatThrownBy(() -> run(() -> new EctImmDeleteImmSchedule2Action().execute()))
-                    .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_demographic)");
-            for (EctImmImmunizationData data : schedules.constructed()) {
-                verify(data, never()).saveImmunizations(anyString(), anyString(), anyString(), anyInt());
-            }
+                    .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_prevention)");
+            assertThat(schedules.constructed()).isEmpty();
         }
     }
 
@@ -541,6 +558,13 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             return body.call();
         }
+    }
+
+    private void prepareSetChange(String method) {
+        request.setParameter("demographic_no", A);
+        request.setParameter("method", method);
+        request.setParameter("tblSet", "0");
+        request.setParameter("scheduleVersion", "5");
     }
 
     /** Schedule.jsp's save post, but for its patient: one set, one row, one dose with a lot. */
