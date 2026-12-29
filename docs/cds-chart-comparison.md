@@ -28,11 +28,10 @@ history, care, laboratory, medication and native report checks passed in both
 provinces. The second report is the existing fictitious Hospital Report Manager
 (HRM) imaging fixture, addressed to this test patient and provider.
 
-These two charts cover the native fixture and one inline HRM text report.
-Imported charts, binary HRM attachments, installed forms, bulk selection and
-the migration of menu links and rights were outside this particular comparison.
-The WAR predates the follow-up delivery digest, password response and settings
-redirect changes. Those changes have separate Java coverage. BC needed a restart
+The counts below describe the native fixture and one inline HRM text report.
+The [additional checks](#additional-checks) use separate fixtures. The initial WAR
+predates the follow-up delivery digest, password response and settings redirect
+changes. BC needed a restart
 after the disposable runtime inherited Ontario's Flyway location. The runner now
 checks both the billing region and migration location before starting Tomcat.
 
@@ -152,6 +151,81 @@ relative report filename. The report bytes matched exactly.
   metadata, logs, ZIP compression and encryption are outside the XML field
   counts. Only the current transfer was recipient-encrypted in this test.
 
+## Additional checks
+
+### Installed forms and binary reports
+
+The [downloaded archive comparison](https://github.com/carlos-emr/carlos/blob/df30477cc18f2f327f1b053f1c79c22d8225125a/README.md#downloaded-archives-at-1c9f3a94524)
+used all 61 approved test packages and the stock provincial schemas. The legacy
+archives contained two reports and no form PDFs. The CDS archives contained those
+two reports plus a summary and a printed PDF for each populated form. Ontario had
+51 available tables and BC had 58. Each summary contained one FHIR response.
+Every response matched the package name, edition, release and manifest digest.
+No PDFs were missing, repeated or unreferenced. An absent table cannot supply a
+record. On additional disposable schemas with the remaining tables, all 61
+printed in both provinces.
+
+The binary HRM variant used the three-page synthetic Unicode PDF. The old writer
+embedded it as base64. The new package referenced a separate file. The decoded
+21,434 bytes matched in both provinces. Removing the form PDFs from the comparison
+left the same classification of field differences as in the table above.
+
+### Saved sets, problems and screening
+
+The saved-set runs in both provinces selected the same two active members and
+excluded the archived member of the set. Both old downloads were complete.
+Both current jobs processed two charts with zero holds. Each chart received
+only its own reports. The first chart retained the field comparisons above.
+The second had 12 occurrences on each side. Its 98 legacy and 154 current
+fields split into 51 equal, 33 changed, 14 legacy-only and 70 current-only.
+
+- Both writers include active and resolved registry entries and exclude the
+  deleted entry. They also keep the current and completed episodes. The old
+  writer includes the deleted episode, giving five problem rows to the new
+  writer's four. The current export carries explicit status, preserves a
+  year-only date, removes ICD-9 punctuation and includes episode description,
+  notes and source details. Coding systems, catalogue definitions and resolution
+  dates agree. Review the treatment of deleted episodes before cutover.
+- For the refused screening both agree on procedure day, type, refusal,
+  result and reason in Past Health. The legacy writer generates a summary.
+  The current writer carries the recorded comment and source extensions.
+- Outside these added cases the comparison of the two charts, including
+  the text and binary hospital reports, was unchanged.
+
+### Imported structured records
+
+The Ontario test imported the complete 16-category synthetic source and then
+requested that chart through both channels. The old action refused with HTTP 409,
+`Cache-Control: no-store` and no ZIP. It cannot represent the retained structured
+record. We compared the decrypted CDS package directly to the original XML.
+
+The job reached READY with one processed chart and zero holds. Both XML documents
+passed the schema. The export retained all 27 history fields and all nine report
+fields exactly. Of 132 input fields, 130 matched verbatim. The sender assigned
+its own patient identity and expressed the same local appointment time with its
+date-specific offset. No field was missing. Six additional fields carry personal
+history context, three carry allergy context and ten supply two additional
+`NewCategory` occurrences.
+
+The fix checks that each imported editor row still agrees with its original
+field, patient, note, sealed preparation and receipt. A changed value, missing
+row, duplicate mapping, invalid seal or different owner still requires review.
+The separate synthetic Ontario run covering combinations of history sections
+and other chart categories went from 17 holds to 23 of 23 valid downloads.
+
+### Selection and permissions
+
+The two administration menus offer both actions. The current link checks the
+same rights as its destination inside the existing Data Management read gate.
+Rendering both menus in Ontario and BC with eight combinations of privileges each
+confirmed that existing access to backups or the legacy export does not grant
+bulk CDS export rights. Test any custom roles using the
+[operator checklist](cds-export-operator-guide.md#check-chart-access-before-retiring-a-legacy-route).
+
+The old provider picker selects active patients. Use the active-only roster to
+apply that same filter at selection. The existing all-status roster can also
+select inactive patients. Both modes preserve the existing Merge Records rules.
+
 ## Reproduce
 
 Use a trusted packaged WAR and an installed test image built from
@@ -162,11 +236,16 @@ locally available Chromium executable or Playwright's installed browser.
 
 ```sh
 python3 scripts/ci/compare-cds-chart-exports.py --war "$WAR" --runtime-image "$IMAGE"
+python3 scripts/ci/compare-cds-chart-exports.py --war "$WAR" --runtime-image "$IMAGE" --imported
+python3 scripts/ci/compare-cds-chart-exports.py --war "$WAR" --runtime-image "$IMAGE" --active-roster
 ```
 
 The runner works through Ontario then BC, creating a fresh private network,
 database and runtime per province. Use `--province on` or `--province bc` to
-run just one.
+run just one. The imported case checks the established refusal to generate a
+partial legacy file and compares the current export directly to the source.
+The roster case requires a CLI with `--active-physicians` support. It adds an
+inactive chart under the same provider and requires exactly one exported patient.
 The temporary database password and JDBC properties travel through standard input.
 The containers keep them in private files on memory-backed mounts.
 Only Tomcat's loopback TLS port is published. The cleartext legacy archive is
