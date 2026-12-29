@@ -52,8 +52,8 @@ class ReportRunUnitTest extends CarlosUnitTestBase {
                 };
             }
         };
-        created.setReportMaxActive(slots);
-        created.setReportMaxWaiting(slots);
+        created.setReportMaxActive(String.valueOf(slots));
+        created.setReportMaxWaiting(String.valueOf(slots));
         return created;
     }
 

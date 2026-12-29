@@ -149,11 +149,11 @@ class JdbcDefaultsWiringUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,-1,4,20", "65,101,4,20", "1,0,1,0", "64,100,64,100"})
-    void shouldStartWithTheDefaultReportLimits_whenAnOperatorLimitIsOutOfRange(int active, int waiting, int reports,
-            int waitingReports) throws Exception {
-        var config = resolveConfig(debianDefaults(), null, Map.of("db_report_max_active", Integer.toString(active),
-                "db_report_max_waiting", Integer.toString(waiting)));
+    @CsvSource({"0,-1,4,20", "65,101,4,20", "'',' ',4,20", "four,many,4,20", "1,0,1,0", "64,100,64,100"})
+    void shouldStartWithTheDefaultReportLimits_whenAnOperatorLimitIsNotAllowed(String active, String waiting,
+            int reports, int waitingReports) throws Exception {
+        var config = resolveConfig(debianDefaults(), null, Map.of("db_report_max_active", active,
+                "db_report_max_waiting", waiting));
         assertThat(config.reports()).isEqualTo(reports);
         assertThat(config.waitingReports()).isEqualTo(waitingReports);
     }
@@ -204,7 +204,7 @@ class JdbcDefaultsWiringUnitTest {
             assertThat(source.getNumActive()).isZero();
             return new PoolConfig(source.getUrl(), source.getMaxTotal(), source.getMaxWaitMillis(),
                     source.isTestOnBorrow(), source.isCaptureAcquisitionTraces(),
-                    source.getReportMaxActive(), source.getReportMaxWaiting());
+                    source.reportMaxActive(), source.reportMaxWaiting());
         }
     }
 

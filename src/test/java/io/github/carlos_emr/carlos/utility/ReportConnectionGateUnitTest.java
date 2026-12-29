@@ -36,7 +36,7 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
                 return () -> raw;
             }
         };
-        source.setReportMaxActive(1);
+        source.setReportMaxActive("1");
         return source;
     }
 
@@ -169,22 +169,23 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,0,1,0", "64,100,64,100", "0,-1,4,20", "65,101,4,20"})
-    void shouldKeepTheDefaults_forReportLimitsOutOfRange(int active, int waiting, int usedActive, int usedWaiting)
-            throws Exception {
+    @CsvSource({"1,0,1,0,false", "64,100,64,100,false", "' 2 ',' 3 ',2,3,false", "'',' ',4,20,false", ",,4,20,false",
+            "0,-1,4,20,true", "65,101,4,20,true", "four,many,4,20,true", "99999999999,1.5,4,20,true"})
+    void shouldKeepTheDefaults_forReportLimitsThatAreNotAllowed(String active, String waiting, int usedActive,
+            int usedWaiting, boolean warned) throws Exception {
         try (var pool = new CarlosDataSource(); var log = LogCapture.forLogger(CarlosDataSource.logger.getName())) {
             pool.setReportMaxActive(active);
             pool.setReportMaxWaiting(waiting);
-            assertThat(pool.getReportMaxActive()).isEqualTo(usedActive);
-            assertThat(pool.getReportMaxWaiting()).isEqualTo(usedWaiting);
-            if (active == usedActive) {
-                assertThat(log.messages()).isEmpty();
-            } else {
+            assertThat(pool.reportMaxActive()).isEqualTo(usedActive);
+            assertThat(pool.reportMaxWaiting()).isEqualTo(usedWaiting);
+            if (warned) {
                 assertThat(log.messages()).containsExactly(
                         "Unsupported report limit. Set db_report_max_active to a number from 1 to 64. "
                                 + "Using db_report_max_active=4.",
                         "Unsupported report limit. Set db_report_max_waiting to a number from 0 to 100. "
                                 + "Using db_report_max_waiting=20.");
+            } else {
+                assertThat(log.messages()).isEmpty();
             }
         }
     }

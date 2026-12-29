@@ -88,8 +88,8 @@ class ReportBusyPageJspIntegrationTest {
         source.setUrl(url);
         source.setUsername("sa");
         source.setPassword("");
-        source.setReportMaxActive(1);
-        source.setReportMaxWaiting(1);
+        source.setReportMaxActive("1");
+        source.setReportMaxWaiting("1");
 
         var item = new ReportItem();
         item.setReportName("FAKE form report");

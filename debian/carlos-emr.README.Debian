@@ -1149,8 +1149,8 @@ ones may wait in line. The next one, and one still in line after a minute, is
 answered with a request to try again. A report made of many queries keeps one
 connection, hands it over after a second when others are waiting, and is not
 refused once it has started. If users often see the message, or the log often
-says "all report sessions are in use", raise one of the settings. A number
-outside its range is ignored with a warning, and the default is used.
+says "all report sessions are in use", raise one of the settings. Any other
+value is ignored with a warning, and the default is used.
 
 With the packaged settings the web pool (32), these reports (4), the restricted
 reporting account (6) and DrugRef (32) can together use 74 of MariaDB's 100

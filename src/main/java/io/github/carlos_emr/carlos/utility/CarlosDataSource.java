@@ -284,12 +284,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     /**
      * Sets how many report sessions this node may open besides the clinical pool, before first use.
-     * A value outside 1 to 64 keeps the default of {@value #DEFAULT_REPORT_MAX_ACTIVE} and logs a warning.
      *
-     * @param limit int number of report sessions per node, 1 to 64 inclusive
+     * @param limit String the setting's own text, a number from 1 to 64. Blank keeps the default of
+     *        {@value #DEFAULT_REPORT_MAX_ACTIVE}, and so does any other text, with a warning
      * @throws IllegalStateException if the source is already initialized or closed
      */
-    public synchronized void setReportMaxActive(int limit) {
+    public synchronized void setReportMaxActive(String limit) {
         requireUninitialized("Report connection limit");
         reportMaxActive = reportLimit("db_report_max_active", limit, 1, 64, DEFAULT_REPORT_MAX_ACTIVE);
     }
@@ -297,26 +297,34 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     /**
      * Sets how many new reports may wait in line while every report session is in use, before first use.
      * Each one keeps a web request open, so the maximum stays well below Tomcat's 200 request threads.
-     * A value outside 0 to 100 keeps the default of {@value #DEFAULT_REPORT_MAX_WAITING} and logs a warning.
      *
-     * @param limit int number of waiting reports per node, 0 to 100 inclusive; 0 refuses instead of waiting
+     * @param limit String the setting's own text, a number from 0 to 100; 0 refuses instead of waiting. Blank
+     *        keeps the default of {@value #DEFAULT_REPORT_MAX_WAITING}, and so does any other text, with a warning
      * @throws IllegalStateException if the source is already initialized or closed
      */
-    public synchronized void setReportMaxWaiting(int limit) {
+    public synchronized void setReportMaxWaiting(String limit) {
         requireUninitialized("Report waiting limit");
         reportMaxWaiting = reportLimit("db_report_max_waiting", limit, 0, 100, DEFAULT_REPORT_MAX_WAITING);
     }
 
-    public synchronized int getReportMaxActive() {
+    // Not named as bean getters, because their setters take the setting's text.
+    public synchronized int reportMaxActive() {
         return reportMaxActive;
     }
 
-    public synchronized int getReportMaxWaiting() {
+    public synchronized int reportMaxWaiting() {
         return reportMaxWaiting;
     }
 
-    // A report limit out of range must not keep the clinic's whole server from starting.
-    private static int reportLimit(String setting, int value, int minimum, int maximum, int fallback) {
+    // A typing mistake in a report limit must not keep the clinic's whole server from starting.
+    private static int reportLimit(String setting, String text, int minimum, int maximum, int fallback) {
+        if (text == null || text.isBlank()) return fallback;
+        int value;
+        try {
+            value = Integer.parseInt(text.strip());
+        } catch (NumberFormatException _) {
+            value = minimum - 1;
+        }
         if (value >= minimum && value <= maximum) return value;
         logger.warn("Unsupported report limit. Set {} to a number from {} to {}. Using {}={}.",
                 setting, minimum, maximum, setting, fallback);
