@@ -85,7 +85,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *       ({@code <%@ include file="..." %>}, {@code <jsp:include page="..."/>},
  *       {@code <c:import url="..."/>}; relative paths resolve against the including file). It also
  *       holds every {@code WEB-INF/*.tld}, the {@code WEB-INF/tags} tag files, the root
- *       {@code taglibs.jsp}, the JSTL API and implementation jars in {@code WEB-INF/lib}, and any
+ *       {@code taglibs.jsp}, the CARLOS JSTL jar in {@code WEB-INF/lib}, and any
  *       test-only file given with {@link Builder#file(String, String)}. Files come from
  *       {@code src/main/webapp}; a page not named when building is copied the first time it is
  *       rendered.</li>
@@ -415,8 +415,7 @@ public final class JspRenderServer implements AutoCloseable {
             Files.writeString(errorPage, ERROR_PAGE_STAND_IN, StandardCharsets.UTF_8);
         }
         Path lib = Files.createDirectories(webapp.resolve("WEB-INF/lib"));
-        for (Class<?> type : List.of(jakarta.servlet.jsp.jstl.core.Config.class,
-                org.apache.taglibs.standard.tag.rt.fmt.SetBundleTag.class, org.owasp.csrfguard.tag.TokenNameTag.class)) {
+        for (Class<?> type : List.of(jakarta.servlet.jsp.jstl.core.Config.class, org.owasp.csrfguard.tag.TokenNameTag.class)) {
             Path jar = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
             Files.copy(jar, lib.resolve(jar.getFileName().toString()), StandardCopyOption.REPLACE_EXISTING);
         }

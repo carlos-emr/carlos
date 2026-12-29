@@ -54,10 +54,9 @@ class DhirReviewJspBrowserIntegrationTest {
                 Path web=Files.createDirectories(directory.resolve("web"));
                 copy(Path.of("src/main/webapp/WEB-INF/jsp/prevention/review.jsp"),web.resolve("WEB-INF/jsp/prevention/review.jsp"));
                 copy(Path.of("src/main/webapp/WEB-INF/security.tld"),web.resolve("WEB-INF/security.tld"));
-                Path libs=Files.createDirectories(web.resolve("WEB-INF/lib"));
-                for(Class<?> type:List.of(jakarta.servlet.jsp.jstl.core.Config.class,org.apache.taglibs.standard.tag.rt.fmt.SetBundleTag.class)) {
-                    Path jar=Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());copy(jar,libs.resolve(jar.getFileName()));
-                }
+                Path jstl = Path.of(jakarta.servlet.jsp.jstl.core.Config.class.getProtectionDomain()
+                        .getCodeSource().getLocation().toURI());
+                copy(jstl, web.resolve("WEB-INF/lib").resolve(jstl.getFileName()));
                 tomcat.setBaseDir(directory.resolve("tomcat").toString());tomcat.setPort(0);tomcat.getConnector();tomcat.getHost().setAutoDeploy(false);
                 var context=tomcat.addContext("/fixture",web.toString());context.setParentClassLoader(getClass().getClassLoader());
                 var scanner=new StandardJarScanner();scanner.setScanClassPath(false);context.setJarScanner(scanner);
