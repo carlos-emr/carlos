@@ -147,6 +147,9 @@
         <action name="form/nativeWindow" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormWindow2Action"/>
         <action name="form/nativeReport" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormReport2Action"/>
         <action name="form/nativeAsset" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormAsset2Action"/>
+        <action name="form/exportForms" class="io.github.carlos_emr.carlos.form.engine.web.ExportForms2Action">
+            <result name="success">/WEB-INF/jsp/form/engine/export-forms.jsp</result>
+        </action>
         <action name="form/nativeExport" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormExport2Action"/>
         <action name="form/nativeHistory" class="io.github.carlos_emr.carlos.form.engine.web.NativeHistory2Action">
             <result name="success">/WEB-INF/jsp/form/engine/history.jsp</result>

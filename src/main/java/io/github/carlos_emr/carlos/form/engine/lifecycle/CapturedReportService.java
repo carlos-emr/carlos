@@ -75,18 +75,30 @@ public class CapturedReportService {
         String generation = catalog.generation();
         var record = read(user, plan, command, capture, generation, true);
         var shown = plan.readerFor(command.source());
+        byte[] pdf = paper(user, new ExportedForm(shown, record, ZoneId.systemDefault()),
+                new Registration.ChartExport(command.report(), command.selection()));
+        requireInstalled(plan, command.source(), generation);
+        return pdf;
+    }
+
+    /** A standalone export has already been authorized and read once by FormLifecycle.export. */
+    public byte[] paper(LoggedInInfo user, ExportedForm exported) throws FormRefusal {
+        return paper(user, exported, exported.plan().chartExport().orElseThrow(CapturedReportService::invalid));
+    }
+
+    private byte[] paper(LoggedInInfo user, ExportedForm exported, Registration.ChartExport print) throws FormRefusal {
+        var shown = exported.plan();
+        var record = exported.record();
         String language = messages.language(shown, user.getLocale());
         var known = new FormContext.Known(shown, record.answers(), Map.of(), Map.of(), Map.of(),
-                FormContext.fields(record, true, record.page()), null, ZoneId.systemDefault(), language, Set.of(), new WorkLimit());
+                FormContext.fields(record, true, record.page()), null, exported.zone(), language, Set.of(), new WorkLimit());
         var context = new FormContext(known, new AnswerState(record.answers()));
         var kept = record.undisplayed().stream().map(value -> ReportService.kept(value, language, messages)).toList();
         var unavailable = new HashMap<String, String>();
         shown.behaviour().operations().keySet().forEach(name -> unavailable.put(name, messages.engine(language, "operation.failed")));
         try {
-            byte[] pdf = renderer.render(new ReportRequest(shown, command.report(), command.selection(), record.answers(), context,
+            return renderer.render(new ReportRequest(shown, print.report(), print.selection(), record.answers(), context,
                     kept, unavailable, Map.of(), Set.of(), Set.of(), language, null, true));
-            requireInstalled(plan, command.source(), generation);
-            return pdf;
         } catch (ReportRefused refused) {
             throw new FormRefusal(Code.REPORT, refused.getMessage());
         }

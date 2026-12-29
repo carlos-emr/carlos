@@ -29,7 +29,8 @@
       data-owner="${carlos:forHtmlAttribute(model.operatorKey)}" data-can-resume="${carlos:forHtmlAttribute(model.enabled)}">
     <h1 class="h3"><fmt:message key="title" bundle="${cdsx}"/></h1>
     <p><fmt:message key="intro" bundle="${cdsx}"/></p>
-    <p><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/importUpload"><fmt:message key="importLink" bundle="${cdsx}"/></a></p>
+    <p><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/exportForms"><fmt:message key="forms.title" bundle="${cdsx}"/></a>
+        · <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/importUpload"><fmt:message key="importLink" bundle="${cdsx}"/></a></p>
     <c:if test="${not model.enabled}">
         <div class="alert alert-warning" role="status"><fmt:message key="disabled" bundle="${cdsx}"/></div>
     </c:if>
