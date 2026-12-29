@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.flowsheet;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -130,6 +131,33 @@ class FlowsheetControllerTest extends CarlosWebTestBase {
         assertThat(results.get(0).get("triggers").toString()).isEqualTo(
                 "[\"Diagnosis A(icd9:111)\",\"Diagnosis B(icd9:222)\",\"icd9:333\",\"icd10:F44\",\"unclassified\"]");
         assertThat(results.get(1).get("triggers").isEmpty()).isTrue();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "FAKE99"})
+    void shouldShowAndListAFlowsheet_whenItsCreatorIsNotKnown(String creator) throws Exception {
+        replaceSpringUtilsBean(ProviderDao.class, mock(ProviderDao.class));
+        var stored = new FlowSheetUserCreated();
+        stored.setName("ab12");
+        stored.setDxcodeTriggers("unclassified");
+        stored.setCreatedDate(new Date());
+        stored.setCreatedBy(creator);
+        when(mockFlowSheetUserCreatedDao.find(7)).thenReturn(stored);
+        when(mockFlowSheetUserCreatedDao.findActiveByScope("clinic")).thenReturn(List.of(stored));
+
+        addRequestParameters(Map.of("method", "getFlowsheet", "id", "7"));
+        assertThat(executeAction(newController(FlowsheetController.class))).isEqualTo(PageSupport.NONE);
+        var shown = new ObjectMapper().readTree(mockResponse.getContentAsString());
+        assertThat(shown.get("name").asText()).isEqualTo("ab12");
+        assertThat(shown.get("createdBy").asText()).isEmpty();
+
+        mockResponse.reset();
+        addRequestParameters(Map.of("method", "list", "scope", "clinic"));
+        assertThat(executeAction(newController(FlowsheetController.class))).isEqualTo(PageSupport.NONE);
+        var listed = new ObjectMapper().readTree(mockResponse.getContentAsString()).get("results");
+        assertThat(listed).hasSize(1);
+        assertThat(listed.get(0).get("createdBy").asText()).isEmpty();
     }
 
     @ParameterizedTest

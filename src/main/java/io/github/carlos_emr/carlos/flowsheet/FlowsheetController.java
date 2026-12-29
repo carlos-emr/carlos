@@ -72,6 +72,7 @@ import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet;
@@ -1276,7 +1277,7 @@ public class FlowsheetController extends PageSupport {
         ObjectNode obj = objectMapper.createObjectNode();
 
         obj.put("name", fsuc.getName());
-        obj.put("createdBy", providerDao.getProvider(fsuc.getCreatedBy()).getFormattedName());
+        obj.put("createdBy", providerName(fsuc.getCreatedBy()));
         obj.put("createdDate", formatter.format(fsuc.getCreatedDate()));
         obj.put("displayName", fsuc.getDisplayName());
         String triggers = "";
@@ -1439,14 +1440,14 @@ public class FlowsheetController extends PageSupport {
             i.put("template", fs.getTemplate());
             addTriggerLabels(i.putArray("triggers"), StringUtils.split(fs.getDxcodeTriggers(), ','));
             i.put("dateCreated", formatter.format(fs.getCreatedDate()));
-            i.put("createdBy", !StringUtils.isEmpty(fs.getCreatedBy()) ? providerDao.getProvider(fs.getCreatedBy()).getFormattedName() : "");
+            i.put("createdBy", providerName(fs.getCreatedBy()));
             i.put("scope", fs.getScope());
             if (FlowSheetUserCreated.SCOPE_PATIENT.equals(fs.getScope())) {
                 i.put("demographicNo", fs.getScopeDemographicNo());
                 i.put("details", demographicDao.getDemographicById(fs.getScopeDemographicNo()).getFormattedName());
             } else if (FlowSheetUserCreated.isProviderScope(fs.getScope())) {
                 i.put("providerNo", fs.getScopeProviderNo());
-                i.put("details", providerDao.getProvider(fs.getScopeProviderNo()).getFormattedName());
+                i.put("details", providerName(fs.getScopeProviderNo()));
             } else {
                 i.put("details", "");
             }
@@ -1457,6 +1458,12 @@ public class FlowsheetController extends PageSupport {
 
         writeJsonResponse(response, resp);
         return NONE;
+    }
+
+    /** The name to show for a provider number, or an empty text when no such provider is known. */
+    private String providerName(String providerNo) {
+        Provider provider = StringUtils.isEmpty(providerNo) ? null : providerDao.getProvider(providerNo);
+        return provider == null ? "" : provider.getFormattedName();
     }
 
     private void addTriggerLabels(ArrayNode labels, String[] triggers) {
