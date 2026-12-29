@@ -19,6 +19,8 @@ and selected shared workflows. Exclusions include version-2-only and unmarked fi
 test fixtures, deployment configuration, database seeds and bundled code lists.
 Juno snapshots retain separate paths even where content is identical.
 
+See the [review index](review.md) for requirement families and exclusions.
+
 Each path is relative to the named revision. The SHA-256 column covers the exact
 file bytes, including the original whitespace and notices.
 
