@@ -41,10 +41,20 @@ public class CdsExportConfigurationService {
      * value) asks whether export is still enabled; the answer and its validation are unchanged.
      */
     private final String enabled;
+    private final CdsExportClinicSettings clinic;
+    private volatile long checked;
+    private volatile boolean admitted;
+
+    public CdsExportClinicSettings clinic() { return clinic; }
+
+    public synchronized void refresh() {
+        checked = 0;
+    }
 
     public CdsExportConfigurationService(@Qualifier("cdsExportProperties") Properties supplied) {
         properties = new Properties();
         properties.putAll(supplied);
+        clinic = new CdsExportClinicSettings(properties);
         enabled = properties.getProperty("cds.export.enabled", "false").strip();
     }
 
@@ -61,6 +71,23 @@ public class CdsExportConfigurationService {
     }
 
     public boolean enabled() {
+        if (clinic.managed()) {
+            // Checkpoints call this for each captured value. Publication and download also
+            // re-read the uncached policy and require the full digest pinned at acceptance.
+            long now = System.nanoTime();
+            if (checked == 0 || now - checked >= 1_000_000_000L) {
+                synchronized (this) {
+                    try {
+                        var policy = clinic.current();
+                        admitted = policy != null && policy.enabled();
+                        checked = now;
+                    } catch (java.io.IOException invalid) {
+                        throw new IllegalStateException("CDS_EXPORT_CONFIGURATION_INVALID");
+                    }
+                }
+            }
+            return admitted;
+        }
         if (enabled.equals("true")) return true;
         if (!enabled.equals("false"))
             throw new IllegalStateException("CDS_EXPORT_CONFIGURATION_INVALID");

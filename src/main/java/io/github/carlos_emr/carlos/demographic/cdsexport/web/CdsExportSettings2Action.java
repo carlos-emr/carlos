@@ -1,0 +1,110 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.demographic.cdsexport.web;
+
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAccessService;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportConfigurationService;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.io.IOException;
+import java.util.Set;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
+
+/** Configure only the installer-provisioned clinic. No path, delegation, key or raw policy file input. */
+@Component("cdsExportSettings2Action")
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+public class CdsExportSettings2Action extends ActionSupport {
+    private final transient CdsExportWebService web;
+    private final transient CdsExportConfigurationService configuration;
+    private final transient CdsExportAccessService access;
+    private final transient CdsExportService exports;
+    private final transient SecurityInfoManager security;
+
+    public CdsExportSettings2Action(CdsExportWebService web, CdsExportConfigurationService configuration,
+                                    CdsExportAccessService access, CdsExportService exports, SecurityInfoManager security) {
+        this.web = web;
+        this.configuration = configuration;
+        this.access = access;
+        this.exports = exports;
+        this.security = security;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        var request = ServletActionContext.getRequest();
+        var response = ServletActionContext.getResponse();
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        try {
+            var actor = web.authorize(request, security);
+            access.requireSettingsAdministrator(actor);
+            var settings = configuration.clinic();
+            if (!settings.managed()) throw new SecurityException();
+            if ("GET".equals(request.getMethod())) {
+                web.parameters(request, Set.of(), true);
+                var policy = settings.current();
+                if (policy != null) {
+                    request.setAttribute("enabled", policy.enabled());
+                    request.setAttribute("namespace", policy.namespace());
+                    request.setAttribute("clinic", policy.clinic());
+                    request.setAttribute("contact", policy.contact());
+                    request.setAttribute("audit", policy.audit());
+                    request.setAttribute("recipient", policy.recipient());
+                    request.setAttribute("certificate", policy.certificate());
+                    request.setAttribute("allowUnprotected", policy.allowUnprotected());
+                }
+                return SUCCESS;
+            }
+            if (!"POST".equals(request.getMethod())) {
+                response.setHeader("Allow", "GET, POST");
+                response.sendError(405);
+                return NONE;
+            }
+            web.parameters(request, Set.of("enabled", "namespace", "clinic", "contact", "audit",
+                    "recipient", "certificate", "allowUnprotected"), false);
+            String certificate = request.getParameter("certificate");
+            if (certificate == null) throw new IllegalArgumentException();
+            certificate = certificate.replace("-----BEGIN CERTIFICATE-----", "")
+                    .replace("-----END CERTIFICATE-----", "").replaceAll("\\s", "");
+            var policy = new CdsExportClinicSettings.Policy("yes".equals(request.getParameter("enabled")),
+                    request.getParameter("namespace"), request.getParameter("clinic"), request.getParameter("contact"),
+                    request.getParameter("audit"), request.getParameter("recipient"), certificate,
+                    "yes".equals(request.getParameter("allowUnprotected")));
+            settings.save(policy);
+            configuration.refresh();
+            LogAction.addLog(actor, LogConst.UPDATE, "CDS_EXPORT_SETTINGS", null, null,
+                    "enabled=" + policy.enabled() + " allowUnprotected=" + policy.allowUnprotected());
+            if (policy.enabled()) exports.start();
+            response.sendRedirect(request.getContextPath() + "/form/cdsExport");
+        } catch (SecurityException denied) {
+            response.sendError(403);
+        } catch (IOException | IllegalArgumentException invalid) {
+            if (!response.isCommitted()) response.sendError(400);
+        }
+        return NONE;
+    }
+}

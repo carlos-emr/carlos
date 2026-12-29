@@ -66,14 +66,27 @@ public class CdsExportDownload2Action extends ActionSupport {
             var viewer = web.authorize(request, securityInfoManager);
             web.parameters(request, Set.of("runId", "artifact"), false);
             var actor = exports.downloadActor(viewer, runId);
-            try (var download = artifacts.open(actor, runId, artifact)) {
+            boolean password = "password".equals(artifact);
+            try (var download = artifacts.open(actor, runId, password ? "package" : artifact)) {
+                if (password) {
+                    char[] secret = download.password();
+                    try {
+                        response.setHeader("Cache-Control", "no-store");
+                        response.setHeader("X-Content-Type-Options", "nosniff");
+                        response.setContentType("text/plain;charset=UTF-8");
+                        response.getWriter().write(secret);
+                    } finally {
+                        java.util.Arrays.fill(secret, (char) 0);
+                    }
+                    return NONE;
+                }
                 response.setStatus(200);
                 // A package larger than one AES-GCM message is a tar archive of CMS parts.
                 response.setContentType(
-                        download.parts() ? "application/x-tar" : "application/pkcs7-mime");
+                        download.zip() ? "application/zip" : download.parts() ? "application/x-tar" : "application/pkcs7-mime");
                 response.setHeader(
                         "Content-Disposition",
-                        download.parts()
+                        download.zip() ? "attachment; filename=\"cds-export.zip\"" : download.parts()
                                 ? "attachment; filename=\"cds-export-parts.tar\""
                                 : "attachment; filename=\"cds-export.p7m\"");
                 response.setHeader("Cache-Control", "no-store");

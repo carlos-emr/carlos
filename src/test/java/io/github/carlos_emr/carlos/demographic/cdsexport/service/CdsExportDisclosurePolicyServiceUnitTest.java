@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.demographic.cds.contract.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportReviewException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -51,6 +52,62 @@ class CdsExportDisclosurePolicyServiceUnitTest {
         put("audit/approved.json", Map.of("protocol", 1, "enabled", true, "id", "approved", "description", "Owned recipient has separately approved audit access", "recipientIds", List.of("receiver"), "providerNos", List.of("12"), "profiles", List.of("omd-5.2", "pcon-2024-02")));
         manifest();
     }
+    @Test
+    void shouldProtectTheWholeArchiveAndRecheckTheAcceptedPolicy(@org.junit.jupiter.api.io.TempDir Path folder) throws Exception {
+        settings.setProperty(CdsExportClinicSettings.ROOT, folder.toString());
+        settings.setProperty("cds.export.masterKeyRoot", ROOT.toString());
+        byte[] key = new byte[32];
+        new java.security.SecureRandom().nextBytes(key);
+        var provider = new CdsExportDisclosurePolicyService(settings, (path, maximum) -> key.clone());
+        var clinic = new CdsExportConfigurationService(settings);
+        var policy = new CdsExportClinicSettings.Policy(true, "test", "Synthetic", "test@example.test",
+                "Contact office", "Test recipient", "", false);
+        var cmd = new CdsExportCommand("test", "12", null, command().profile(), command().selection(), List.of(),
+                List.of(27), command().categories(), CdsExportClinicSettings.PASSWORD, CdsExportClinicSettings.AUDIT);
+        var plain = new CdsExportCommand("plain", "12", null, command().profile(), command().selection(), List.of(),
+                List.of(27), command().categories(), CdsExportClinicSettings.UNPROTECTED, CdsExportClinicSettings.AUDIT);
+        var files = io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportProtectedFiles.class;
+        // JUnit temporary directories have a shared /tmp ancestor. The installed root is checked separately.
+        try (var checked = org.mockito.Mockito.mockStatic(files, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            checked.when(() -> io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportProtectedFiles
+                    .dataDirectory(folder)).thenReturn(folder);
+            assertThat(clinic.enabled()).isFalse();
+            clinic.clinic().save(policy);
+            clinic.refresh();
+            assertThat(clinic.enabled()).isTrue();
+            var resolved = provider.resolve(cmd, CdsExportRecipientFixture.NOW);
+            assertThatThrownBy(() -> provider.resolve(plain, CdsExportRecipientFixture.NOW)).isInstanceOf(CdsExportReviewException.class);
+            var job = new CdsExportJobDocumentDto(1, new CdsExportActorDto("agent", "12", null, null), cmd,
+                    "a".repeat(64), policy.namespace(), resolved.recipientFingerprint(), resolved.auditPlanDigest());
+            String id = java.util.UUID.randomUUID().toString();
+            char[] password = provider.password(job, id, 1);
+            byte[] source = "FAKE ZIP contents".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var out = new java.io.ByteArrayOutputStream();
+            var proof = CdsExportDeliveryComposer.zip(new java.io.ByteArrayInputStream(source), out, resolved.recipientFingerprint(),
+                    source.length, hash(source), cmd.recipientId(), password, () -> {});
+            assertThat(proof.ciphertextSha256()).isEqualTo(hash(out.toByteArray()));
+            assertThat(password).containsOnly((char) 0);
+            try (var in = new net.lingala.zip4j.io.inputstream.ZipInputStream(
+                    new java.io.ByteArrayInputStream(out.toByteArray()), provider.password(job, id, 1))) {
+                assertThat(in.getNextEntry().isEncrypted()).isTrue();
+                assertThat(in.readAllBytes()).isEqualTo(source);
+            }
+            assertThat(provider.password(job, id, 1)).isNotEqualTo(provider.password(job, id, 2));
+            key[0]++;
+            assertThatThrownBy(() -> provider.password(job, id, 1)).isInstanceOf(IOException.class);
+            key[0]--;
+            clinic.clinic().save(new CdsExportClinicSettings.Policy(true, "test", "Synthetic", "test@example.test",
+                    "Contact office", "Test recipient", "", true));
+            assertThatThrownBy(() -> provider.resolveAccepted(job, CdsExportRecipientFixture.NOW)).isInstanceOf(CdsExportReviewException.class);
+            var permitted = provider.resolve(plain, CdsExportRecipientFixture.NOW);
+            out.reset();
+            var delivery = CdsExportDeliveryComposer.zip(new java.io.ByteArrayInputStream(source), out, permitted.recipientFingerprint(),
+                    source.length, hash(source), plain.recipientId(), null, () -> {});
+            assertThat(out.toByteArray()).isEqualTo(source);
+            assertThat(delivery.encryptionProfile()).isEqualTo(CdsExportDeliveryComposer.PLAIN_PROFILE);
+        }
+    }
+
     private void put(String path, Object value) throws Exception { files.put(ROOT.resolve(path), JSON.writeValueAsBytes(value)); }
     private void change(String path, String key, Object value) throws Exception {
         var object = JSON.readTree(files.get(ROOT.resolve(path))); ((com.fasterxml.jackson.databind.node.ObjectNode) object).set(key, JSON.valueToTree(value)); put(path, object);

@@ -1151,6 +1151,15 @@ public class CdsExportAccessService {
         return current;
     }
 
+    /** Rebuild the operator account before allowing an administrator to change clinic policy. */
+    public void requireSettingsAdministrator(LoggedInInfo supplied) {
+        run(() -> {
+            Security account = sessionAccount(supplied);
+            LoggedInInfo current = providerContext(account.getProviderNo(), null, account);
+            if (!privilege(current, "_admin", "w", null) || !privilege(current, "_demographic", "r", null)) deny();
+        });
+    }
+
     /**
      * Metadata/history authorization without import admission, clinical writes, or a fabricated
      * export command.

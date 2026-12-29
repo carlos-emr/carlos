@@ -449,6 +449,16 @@ class CdsExportWebActionsUnitTest {
     }
 
     @Test
+    void shouldRefuseAnUnacknowledgedUnprotectedPackage() throws Exception {
+        request.setMethod("POST");
+        var action = submission();
+        action.setRecipientId("clinic-unprotected-acknowledged");
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(exports);
+    }
+
+    @Test
     void shouldFreezeTheExactSetMembers_whenTheOperatorSubmits() throws Exception {
         request.setMethod("POST");
         request.addParameter("patientSet", "Morning");

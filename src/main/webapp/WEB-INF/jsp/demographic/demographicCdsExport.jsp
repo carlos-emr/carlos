@@ -25,11 +25,12 @@
 </head>
 <body>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-<main id="cdsExport" class="container p-3" data-context="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+<main id="cdsExport" data-managed="${managed eq true}" class="container p-3" data-context="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
       data-owner="${carlos:forHtmlAttribute(model.operatorKey)}" data-can-resume="${carlos:forHtmlAttribute(model.enabled)}">
     <h1 class="h3"><fmt:message key="title" bundle="${cdsx}"/></h1>
     <p><fmt:message key="intro" bundle="${cdsx}"/></p>
     <p><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/exportForms"><fmt:message key="forms.title" bundle="${cdsx}"/></a>
+        <c:if test="${mayConfigure}"> · <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportSettings"><fmt:message key="settings.title" bundle="${cdsx}"/></a></c:if>
         · <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/importUpload"><fmt:message key="importLink" bundle="${cdsx}"/></a></p>
     <c:if test="${not model.enabled}">
         <div class="alert alert-warning" role="status"><fmt:message key="disabled" bundle="${cdsx}"/></div>
@@ -76,10 +77,14 @@
                     </c:forEach>
                 </select>
             </div>
+            <div id="rosterOptions">
             <label for="physicianNos" class="form-label"><fmt:message key="physicians" bundle="${cdsx}"/></label>
             <input id="physicianNos" name="physicianNos" class="form-control mb-2">
+            </div>
+            <div id="patientOptions">
             <label for="patientNos" class="form-label"><fmt:message key="patients" bundle="${cdsx}"/></label>
             <textarea id="patientNos" name="patientNos" class="form-control mb-3" rows="2" disabled></textarea>
+            </div>
             <fieldset class="mb-3"><legend class="h6"><fmt:message key="categories" bundle="${cdsx}"/></legend>
                 <c:forEach items="${model.categories}" var="category">
                     <label for="exportCategory-${carlos:forHtmlAttribute(category.value)}" class="form-check"><input id="exportCategory-${carlos:forHtmlAttribute(category.value)}" type="checkbox" class="form-check-input export-category" checked
@@ -87,12 +92,29 @@
                         <span class="visually-hidden"><fmt:message key="categoryPrefix" bundle="${cdsx}"/></span><fmt:message key="category.${category.value}" bundle="${cdsx}" var="categoryLabel"/><span class="form-check-label"><carlos:encode value="${categoryLabel}"/></span></label>
                 </c:forEach>
             </fieldset>
+            <c:choose>
+            <c:when test="${managed}">
+                <label for="recipientId" class="form-label"><fmt:message key="settings.delivery" bundle="${cdsx}"/> · <carlos:encode value="${recipientName}"/></label>
+                <select id="recipientId" class="form-select mb-3" name="recipientId">
+                    <option value="clinic-password"><fmt:message key="settings.password" bundle="${cdsx}"/></option>
+                    <c:if test="${hasCertificate}"><option value="clinic-certificate"><fmt:message key="settings.cert" bundle="${cdsx}"/></option></c:if>
+                    <c:if test="${allowUnprotected}"><option value="clinic-unprotected-acknowledged"><fmt:message key="settings.none" bundle="${cdsx}"/></option></c:if>
+                </select>
+                <input type="hidden" name="auditPlanId" value="clinic">
+                <div id="plainWarning" class="alert alert-warning" hidden>
+                    <label class="form-check"><input class="form-check-input" id="plainAck" name="acknowledged" value="yes" type="checkbox" disabled>
+                        <fmt:message key="forms.warning" bundle="${cdsx}"/></label>
+                </div>
+            </c:when>
+            <c:otherwise>
             <div class="row g-3 mb-3">
                 <div class="col-sm-6"><label for="recipientId" class="form-label"><fmt:message key="recipient" bundle="${cdsx}"/></label>
                     <input id="recipientId" name="recipientId" class="form-control" maxlength="64" required></div>
                 <div class="col-sm-6"><label for="auditPlanId" class="form-label"><fmt:message key="auditPlan" bundle="${cdsx}"/></label>
                     <input id="auditPlanId" name="auditPlanId" class="form-control" maxlength="64" required></div>
             </div>
+            </c:otherwise>
+            </c:choose>
             <button id="submitExport" class="btn btn-primary" type="submit"><fmt:message key="submit" bundle="${cdsx}"/></button>
         </fieldset>
     </form>
@@ -119,8 +141,18 @@
                 <input type="hidden" name="artifact" value="package">
                 <input type="hidden" id="downloadRunId" name="runId">
                 <input type="hidden" id="downloadCsrf" name="CSRF-TOKEN">
-                <button id="downloadExport" type="submit" class="btn btn-success" disabled><fmt:message key="download" bundle="${cdsx}"/></button>
+                <button id="downloadExport" type="submit" class="btn btn-success" disabled><c:choose><c:when test="${managed}"><fmt:message key="settings.download" bundle="${cdsx}"/></c:when><c:otherwise><fmt:message key="download" bundle="${cdsx}"/></c:otherwise></c:choose></button>
             </form>
+            <c:if test="${managed}">
+                <form id="passwordForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportDownload" target="_blank" data-window="cdsPassword">
+                    <input type="hidden" name="apiVersion" value="1">
+                    <input type="hidden" name="artifact" value="password">
+                    <input type="hidden" id="passwordRunId" name="runId">
+                    <input type="hidden" id="passwordCsrf" name="CSRF-TOKEN">
+                    <button class="btn btn-outline-secondary" id="revealPassword" type="submit" disabled><fmt:message key="settings.reveal" bundle="${cdsx}"/></button>
+                    <p class="form-text"><fmt:message key="settings.separate" bundle="${cdsx}"/></p>
+                </form>
+            </c:if>
             <button id="cancelExport" type="button" class="btn btn-outline-danger" disabled><fmt:message key="cancel" bundle="${cdsx}"/></button>
             <button id="resumeExport" type="button" class="btn btn-outline-primary" disabled><fmt:message key="resume" bundle="${cdsx}"/></button>
         </div>

@@ -42,6 +42,10 @@ public class CdsExportViewModelAssembler {
         this.exports = exports;
     }
 
+    public io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings clinic() {
+        return configuration.clinic();
+    }
+
     public CdsExportViewModel assemble(LoggedInInfo viewer) {
         var profiles =
                 exports.qualifiedProfiles().stream()

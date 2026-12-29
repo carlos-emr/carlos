@@ -303,6 +303,10 @@
             const shown = current ? presentation(current) : null;
             byId('reportExport').disabled = !fresh || busy || transferring || !current;
             byId('downloadExport').disabled = !fresh || busy || transferring || !shown?.downloadable;
+            if (root.dataset.managed === 'true') {
+                byId('revealPassword').disabled = byId('downloadExport').disabled;
+                byId('passwordRunId').value = current?.id || '';
+            }
             byId('cancelExport').disabled = !fresh || busy || !shown?.canCancel;
             byId('resumeExport').disabled = !fresh || busy || !shown?.canResume || root.dataset.canResume !== 'true';
         }
@@ -344,6 +348,18 @@
                     }, 10000);
                 } catch (_) { notice(text('downloadFailed'), true); }
             });
+        }
+        if (root.dataset.managed === 'true') {
+            artifactForm('passwordForm', 'passwordCsrf', true);
+            const delivery = () => {
+                const plain = byId('recipientId').value === 'clinic-unprotected-acknowledged';
+                byId('plainWarning').hidden = !plain;
+                byId('plainAck').checked = false;
+                byId('plainAck').required = plain;
+                byId('plainAck').disabled = !plain;
+            };
+            byId('recipientId').addEventListener('change', delivery);
+            delivery();
         }
         artifactForm('exportDownloadForm', 'downloadCsrf', true);
         artifactForm('exportReportForm', 'reportCsrf', false);
@@ -402,6 +418,8 @@
             const roster = byId('selection').value === 'PHYSICIAN_ROSTER';
             const group = byId('selection').value === 'PATIENT_SET';
             byId('setOptions').hidden = !group;
+            byId('rosterOptions').hidden = !roster;
+            byId('patientOptions').hidden = roster || group;
             byId('patientSet').disabled = !group; byId('patientSet').required = group;
             byId('physicianNos').disabled = !roster; byId('patientNos').disabled = roster || group;
             byId('physicianNos').required = roster; byId('patientNos').required = !roster && !group;

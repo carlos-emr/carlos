@@ -205,6 +205,9 @@ public class CdsExportLedgerService {
                         run.setUpdatedAt(now);
                         runs.persist(run);
                         event(run, "ACCEPTED", document.actor().operatorKey(), null, now);
+                        if (CdsExportClinicSettings.UNPROTECTED.equals(document.command().recipientId())
+                                && CdsExportClinicSettings.AUDIT.equals(document.command().auditPlanId()))
+                            event(run, "UNPROTECTED_DELIVERY_ACKNOWLEDGED", document.actor().operatorKey(), null, now);
                         runs.flush();
                         return dto(run, now);
                     });
@@ -1138,6 +1141,14 @@ public class CdsExportLedgerService {
     }
 
     public void finishDownload(Download download, boolean complete, boolean outputWritten) {
+        finishDownload(download, complete, outputWritten, false);
+    }
+
+    void finishPasswordAccess(Download download) {
+        finishDownload(download, true, false, true);
+    }
+
+    private void finishDownload(Download download, boolean complete, boolean outputWritten, boolean password) {
         transaction(
                 write,
                 () -> {
@@ -1151,7 +1162,7 @@ public class CdsExportLedgerService {
                     attempt.setUpdatedAt(now);
                     event(
                             run,
-                            complete
+                            password ? "DELIVERY_PASSWORD_ACCESSED" : complete
                                     ? "DOWNLOAD_COMPLETE"
                                     : outputWritten
                                             ? "DOWNLOAD_COMPLETION_UNCONFIRMED"

@@ -100,6 +100,10 @@
         <action name="demographic/cdsSourceFieldContent" class="cdsSourceFieldContent2Action">
             <result name="input" type="httpheader"><param name="status">400</param></result>
         </action>
+        <action name="form/cdsExportSettings" class="cdsExportSettings2Action">
+            <result name="input" type="httpheader"><param name="status">400</param></result>
+            <result name="success">/WEB-INF/jsp/demographic/cdsExportSettings.jsp</result>
+        </action>
         <action name="form/cdsExport" class="viewCdsExport2Action">
             <result name="input" type="httpheader"><param name="status">400</param></result>
             <result name="success">/WEB-INF/jsp/demographic/demographicCdsExport.jsp</result>

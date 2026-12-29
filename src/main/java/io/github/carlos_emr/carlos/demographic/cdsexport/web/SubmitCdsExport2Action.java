@@ -88,8 +88,12 @@ public class SubmitCdsExport2Action extends ActionSupport {
                             "patientSet",
                             "categories",
                             "recipientId",
+                            "acknowledged",
                             "auditPlanId"),
                     false);
+            if (io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings.UNPROTECTED.equals(recipientId)
+                    && !"yes".equals(request.getParameter("acknowledged")))
+                throw new IllegalArgumentException("CDS_EXPORT_SELECTION_INVALID");
             String set = request.getParameter("patientSet");
             if ("PATIENT_SET".equals(selection)) {
                 if (patientNos != null || physicianNos != null) throw new IllegalArgumentException("CDS_EXPORT_SELECTION_INVALID");

@@ -62,6 +62,17 @@ public class ViewCdsExport2Action extends ActionSupport {
         web.parameters(request, Set.of("runId"), true);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
+        var clinic = assembler.clinic();
+        if (clinic != null && clinic.managed()) {
+            request.setAttribute("managed", true);
+            request.setAttribute("mayConfigure", securityInfoManager.hasPrivilege(actor, "_admin", "w", (String) null));
+            var policy = clinic.current();
+            if (policy != null) {
+                request.setAttribute("hasCertificate", !policy.certificate().isEmpty());
+                request.setAttribute("allowUnprotected", policy.allowUnprotected());
+                request.setAttribute("recipientName", policy.recipient());
+            }
+        }
         request.setAttribute("patientSets", sets.names());
         request.setAttribute("model", assembler.assemble(actor));
         return SUCCESS;

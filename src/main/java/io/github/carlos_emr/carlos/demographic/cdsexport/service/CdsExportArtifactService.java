@@ -362,6 +362,29 @@ public class CdsExportArtifactService {
                     lease.context().delivery().encryptionProfile());
         }
 
+        public boolean zip() {
+            String profile = lease.context().delivery().encryptionProfile();
+            return CdsExportDeliveryComposer.PLAIN_PROFILE.equals(profile)
+                    || CdsExportDeliveryComposer.PASSWORD_PROFILE.equals(profile);
+        }
+
+        /** The same lease and current cohort authority as a download. Audit before disclosure. */
+        public char[] password() throws IOException {
+            if (closed || used || !CdsExportDeliveryComposer.PASSWORD_PROFILE.equals(
+                    lease.context().delivery().encryptionProfile())) throw new SecurityException();
+            used = true;
+            authority();
+            ledger.downloadCheckpoint(lease);
+            char[] password = disclosure.password(lease.document(), lease.runId(), lease.epoch());
+            try {
+                ledger.finishPasswordAccess(lease);
+                completed = true;
+                return password;
+            } finally {
+                if (!completed) java.util.Arrays.fill(password, (char) 0);
+            }
+        }
+
         private void local() {
             if (Thread.currentThread().isInterrupted()
                     || clock.getAsLong() - progress.get()
