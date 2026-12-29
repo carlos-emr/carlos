@@ -251,6 +251,16 @@ class UpdateFlowsheetJspIntegrationTest {
         assertThat(FieldNames.of(page, "select[name=measurement]")).containsExactly("Select a Measurement");
     }
 
+    @Test
+    void shouldKeepVisitOnSubmitAndCancel_whenEditingFromTracker() throws Exception {
+        use(shipped("omdDiabetesFlowsheet.xml"));
+        Document page = render(server.request(UPDATE).parameter("htracker", "true")
+                .parameter("appointmentNo", "501"), "diab2", "ECG");
+
+        assertThat(page.expectFirst("form input[name=appointmentNo]").val()).isEqualTo("501");
+        assertThat(page.expectFirst("a:contains(Cancel)").attr("href")).contains("htracker", "appointmentNo=501");
+    }
+
     private Path periodicHealthVisit() throws Exception {
         return shipped("periodicHealthVisit.xml");
     }

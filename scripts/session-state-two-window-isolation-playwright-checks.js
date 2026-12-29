@@ -11,8 +11,8 @@
  *
  *   1. Schedule ▸ M on A's appointment, then on B's ▸ Health Tracker ▸ Save All for A, then for B,
  *      then M on A's again and Save All for B: every measurement and its progress note is linked
- *      to its own patient's appointment. The day sheet kept one "current appointment" per login;
- *      ViewStoreApptInSession now files it per patient, and refuses a store that names no valid
+ *      to its own patient's appointment, even when a second visit for A is selected while the
+ *      first tracker is open (#7486). ViewStoreApptInSession refuses a store that names no valid
  *      appointment (400) or comes by GET (405).
  *   2. E-Chart ▸ Messenger + for A and for B ▸ Attach Patient ▸ patient information ▸ Attach in
  *      both compose windows, then Send Message from each: each message carries only the PDF
@@ -70,7 +70,7 @@
  *      Without the notice, it went out without its attachment, unannounced.
  *
  * Fixtures: the workflow's FAKE patient (A, first name PatientAlpha) and a second FAKE patient (B,
- * PatientBravo, the same marker last name); one appointment today per patient and the bookings
+ * PatientBravo, the same marker last name); two visits today for A, one for B and the bookings
  * this check makes; a Health Tracker item per patient; an owned messenger group holding the test
  * provider, the messages sent to it and three delivered messages with chart items, one linked to
  * A; one PAT bill per patient; an owned waiting list holding B; one registry code per patient.
@@ -226,7 +226,8 @@ async function healthTrackerVisits(s, A, B) {
   await monitors.remember(context); // Exact session/provider/date baseline before either Add Appointment page.
   const appointmentOf = {};
   for (const [label, patient, first, start, end] of [
-    ['A', A, A_FIRST_NAME, '09:00:00', '09:14:00'], ['B', B, B_FIRST_NAME, '09:15:00', '09:29:00']]) {
+    ['A', A, A_FIRST_NAME, '09:00:00', '09:14:00'], ['B', B, B_FIRST_NAME, '09:15:00', '09:29:00'],
+    ['A2', A, A_FIRST_NAME, '09:30:00', '09:44:00']]) {
     appointmentOf[label] = h.insertId(sql, `INSERT INTO appointment (provider_no, appointment_date, start_time,
         end_time, name, demographic_no, notes, reason, status, createdatetime, updatedatetime, creator,
         lastupdateuser, location)
@@ -267,13 +268,14 @@ async function healthTrackerVisits(s, A, B) {
   }
 
   /** Health Tracker ▸ weight ▸ Save All, in a window of its own. */
-  async function saveTracker(label, patient, value) {
+  async function saveTracker(label, patient, value, beforeSave) {
     const tracker = await openPage(s,
-      `/encounter/oscarMeasurements/ViewHealthTracker?demographic_no=${patient}&template=tracker`,
+      `/encounter/oscarMeasurements/ViewHealthTracker?demographic_no=${patient}&template=tracker&appointmentNo=${appointmentOf[label]}`,
       `${label}'s Health Tracker`);
     await tracker.locator(`#trackerForm input[name="${TRACKER_TYPE}"]`).fill(value);
     // "Add to note": the save also files a progress note, linked to the visit like the measurement.
     await tracker.locator(`#trackerForm input[name="${TRACKER_TYPE}_note"]`).check();
+    if (beforeSave) await beforeSave();
     const [saved] = await Promise.all([
       tracker.waitForResponse(r => r.request().method() === 'POST'
         && new URL(r.url()).pathname.endsWith('/encounter/oscarMeasurements/HealthTrackerUpdate'), { timeout: TIMEOUT }),
@@ -281,6 +283,8 @@ async function healthTrackerVisits(s, A, B) {
     ]);
     h.assert(saved.status() === 302, `${label}'s Health Tracker save answered HTTP ${saved.status()}`);
     await settle(tracker, `${label}'s Health Tracker after Save All`);
+    h.assert(await tracker.locator('#trackerForm input[name="appointmentNo"]').inputValue() === appointmentOf[label],
+      `${label}'s tracker lost the original appointment after Save All`);
     await tracker.close();
     await expectValue(sql, `SELECT appointmentNo FROM measurements WHERE demographicNo=${patient}
       AND type=${q(TRACKER_TYPE)} AND dataField=${q(value)}`, appointmentOf[label],
@@ -302,8 +306,9 @@ async function healthTrackerVisits(s, A, B) {
     // And the other way round: A's visit opened last, B's save names B's visit.
     await openFromDaySheet('A', A);
     await saveTracker('B', B, '88.1');
-    // The store takes a POST naming one appointment; anything else is refused and files nothing,
-    // so B's next save still names B's visit.
+    // Reproduce a Retry for another visit in the same login while A's tracker has unsaved data.
+    await saveTracker('A', A, '62.3', () => openFromDaySheet('A2', A));
+    // The store takes a POST naming one appointment. Anything else is refused.
     const token = await ui.csrfTokenPresent(daySheet);
     const store = h.appUrl(s.config.baseUrl, '/provider/ViewStoreApptInSession');
     for (const [label, fields] of [['no appointment', []], ['a malformed one', [['appointment_no', '12x']]],

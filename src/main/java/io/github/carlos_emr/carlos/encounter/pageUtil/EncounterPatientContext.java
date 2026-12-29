@@ -114,11 +114,10 @@ public final class EncounterPatientContext {
      * The appointment this patient was last opened for from the day sheet in this login, provided
      * that appointment still exists and is still this patient's; otherwise null.
      *
-     * <p>Work that belongs to "the current visit" uses this: Health Tracker measurements and
-     * notes are linked to it, and a multisite prescription preselects the address of its clinic
-     * site. It used to be the day sheet's login-wide {@code cur_appointment_no}, the appointment
-     * last clicked for any patient, so once another patient's appointment was opened, work in
-     * this patient's window was tied to the other patient's visit (issue #4673). The day sheet
+     * <p>A multisite prescription preselects the address of this visit's clinic site.
+     * Health Tracker carries its chart's own appointment because another visit of the same
+     * patient can be open at the same time. The old login-wide {@code cur_appointment_no}
+     * tied work in one window to the last visit opened for any patient (#4673). The day sheet
      * now files the appointment under the patient it is booked for
      * ({@code ViewStoreApptInSession2Action}), and the ownership check here also covers an
      * appointment that was moved to another patient after it was opened.</p>

@@ -219,6 +219,22 @@ class FlowsheetPagesJspIntegrationTest {
     }
 
     @Test
+    void shouldKeepVisitInFormAndLinks_whenTrackerOpenedFromChart() throws Exception {
+        Files.writeString(files.resolve("tracker.xml"), """
+                <flowsheet name="tracker" display_name="Health Tracker">
+                  <item measurement_type="WT" display_name="Weight" value_name="Weight"/>
+                </flowsheet>""");
+        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+        var page = server.request(HEALTH_TRACKER).parameter("demographic_no", PATIENT)
+                .parameter("template", "tracker").parameter("appointmentNo", "501")
+                .render(this::logIn).assertOk().document();
+
+        assertThat(page.expectFirst("#trackerForm input[name=appointmentNo]").val()).isEqualTo("501");
+        assertThat(page.select("#tracker-bar a[href*=template], a[href*=htracker]").eachAttr("href"))
+                .isNotEmpty().allSatisfy(link -> assertThat(link).contains("appointmentNo=501"));
+    }
+
+    @Test
     void shouldShowWeightHistoryAndDisableEntry_whenMeasurementTypeLookupTimesOut() throws Exception {
         Files.writeString(files.resolve("tracker.xml"), """
                 <flowsheet name="tracker" display_name="Health Tracker">
