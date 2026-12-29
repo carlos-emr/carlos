@@ -359,6 +359,8 @@ override_dh_auto_install:
 	# kept copies of earlier conf.d files cannot leave the variables undeclared).
 	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-static-http.conf \
 	    $(STAGE)/etc/nginx/conf.d/carlos-emr-static-http.conf
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-camera-http.conf \
+	    $(STAGE)/etc/nginx/conf.d/carlos-emr-camera-http.conf
 	install -d $(STAGE)/etc/carlos-emr/modsecurity
 	install -m 0644 debian/assets/modsecurity/main.conf $(STAGE)/etc/carlos-emr/modsecurity/main.conf
 	install -m 0644 debian/assets/modsecurity/crs-overrides.conf $(STAGE)/etc/carlos-emr/modsecurity/crs-overrides.conf
