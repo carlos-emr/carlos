@@ -288,6 +288,19 @@ async function check() {
             more();
             return [fresh.totals, restored, totalDocsCount.value, totalResultsCount.value, last().totals];
         }), ['true', '100', '5', '5', null]);
+        // Acknowledging a sixth document in another tab adds one result to
+        // Acknowledged Today. It must never subtract from this query's badges.
+        assert.deepEqual(await tab.evaluate(() => {
+            const stale = last();
+            receive({data: {segmentID: '6', labType: 'DOC', clearedCount: 1}});
+            const refresh = last();
+            const pending = totalDocsCount.value;
+            stale.send(row('DOC', 99));
+            const docs = Array.from({length: 6}, (_, i) => row('DOC', i + 1)).join('');
+            refresh.reply(first(docs) + '<template data-inbox-page="1" data-has-more="true" data-totals="6,0,0,6"></template>');
+            more();
+            return [refresh.totals, pending, ids().length, totalDocsCount.value, totalResultsCount.value, last().totals];
+        }), ['true', '5', 6, '6', '6', null]);
         await tab.evaluate(() => {
             toggleAcknowledged(false);
             last().reply(first(row('HL7', 1)) + '<template data-inbox-page="1" data-has-more="true" data-totals="20,100,20,140"></template>');

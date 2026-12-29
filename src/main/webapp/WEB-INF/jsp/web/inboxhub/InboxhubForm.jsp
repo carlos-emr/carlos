@@ -535,6 +535,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             if (!handledInPlace) {
                 // An off-screen acknowledgement can add a row to the Acknowledged
                 // filter. A bare refresh can change the query membership as well.
+                inboxhubTotalsDirty = true;
                 fetchInboxhubData();
                 // When Rapid Review is on, open the next item after the refresh completes. For
                 // an item that WAS on screen the helper has armed this already; this covers the
@@ -920,12 +921,19 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // only an id, and then the rendered row is the one place the type can come from.
         const resolvedType = labType || (itemEl.length > 0 ? itemEl.data('labType') : null);
         const submitted = new URLSearchParams(inboxSearchFormData);
-        const isNew = submitted.get('query.status') === 'N';
-        const newLabs = isNew && resolvedType === 'HL7';
+        // clearedCount measures departures from New. The very same change
+        // can add to Acknowledged or Filed, or leave All unchanged. Let the
+        // caller reload those rows and totals together, including opener calls.
+        if (submitted.get('query.status') !== 'N') {
+            inboxhubTotalsDirty = true;
+            globalThis.inboxhubPatients?.invalidate();
+            return false;
+        }
+        const newLabs = resolvedType === 'HL7';
         const missingVersions = newLabs && clearedRowsFrom(clearedCount) > 1
             && (!Array.isArray(affectedVersionIds) || !affectedVersionIds.length);
         const provider = submitted.get('query.searchProviderNo');
-        const otherInbox = isNew && (submitted.get('query.searchAll') || (provider && provider !== searchProviderNo));
+        const otherInbox = submitted.get('query.searchAll') || (provider && provider !== searchProviderNo);
         if (otherInbox || missingVersions || (resolvedType === 'HL7' && !Array.isArray(versionMetadata))) {
             // A cached sender can omit the affected IDs. Acknowledgements also
             // affect only the current provider's routing rows. In either case
