@@ -450,6 +450,20 @@ class TeleplanBatchSendServiceUnitTest {
         assertThat(records.rows).hasSize(1);
     }
 
+    @Test
+    @DisplayName("recovery of an expired attempt cannot invalidate a successful retry")
+    void shouldSettleTheRetry_whenTheEarlierAttemptIsMarkedEndedDuringUpload() {
+        records.add(7, 42L, Instant.now().minus(TeleplanBatchSendService.ENDED_AFTER));
+        var result = service.sendOnce(7, 42L, () -> {
+            service.settleFailedSend(7, 42L, true);
+            assertThat(records.rows.getFirst().endedAt()).isNotNull();
+            return replying("SUCCESS", null).upload();
+        });
+        assertThat(result.outcome()).isEqualTo(Outcome.SENT);
+        assertThat(batch.getStatus()).isEqualTo("S");
+        assertThat(records.rows).isEmpty();
+    }
+
     @Nested
     @DisplayName("an upload that may still be on its way")
     class UploadUnderWay {
@@ -603,6 +617,18 @@ class TeleplanBatchSendServiceUnitTest {
             order.verify(entityManager).find(BillActivity.class, 8, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
             order.verify(entityManager).find(BillActivity.class, 9, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT);
             assertThat(records.rows).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a missing sibling record prevents settlement of the entire file")
+        void shouldPreserveTheRemainingRecords_whenPartOfTheClaimDisappears() {
+            var result = service.sendOnce(7, null, () -> {
+                records.rows.removeIf(row -> row.batchId() == 8);
+                return replying("SUCCESS", null).upload();
+            });
+            assertThat(result.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+            assertThat(List.of(batch, second, third)).allSatisfy(each -> assertThat(each.getStatus()).isEqualTo("A"));
+            assertThat(service.unconfirmedSends()).containsOnlyKeys(7, 9);
         }
 
         @Test

@@ -44,10 +44,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * A Teleplan reply is logged while a Send is still inside its batch transaction
- * ({@code TeleplanBatchSendService.sendOnce}). These tests run real commits and rollbacks
- * to show that the log is stored in a transaction of its own: a failed log insert leaves the Send
- * able to commit, and a Send that rolls back keeps the record of the reply. The test methods run
+ * A Teleplan reply is logged independently of any caller transaction. A failed log insert leaves the caller
+ * able to commit, and a caller that rolls back keeps the record of the reply. The test methods run
  * outside the base class's test transaction, so each transaction here commits or rolls back for real.
  */
 @Tag("integration")

@@ -267,8 +267,7 @@ public class TeleplanBatchSendService {
     private record Rejected(Outcome outcome) implements ClaimResult { }
 
     /** Only values cross the transaction boundary, never managed batch entities. */
-    private record Claim(String filename, List<TeleplanUnconfirmedSendDao.Row> earlier,
-            List<TeleplanUnconfirmedSendDao.Row> upload) implements ClaimResult { }
+    private record Claim(String filename, List<TeleplanUnconfirmedSendDao.Row> upload) implements ClaimResult { }
 
     private ClaimResult claim(int batchId, Long reconciledAttempt) {
         BillActivity batch = lock(batchId);
@@ -294,7 +293,7 @@ public class TeleplanBatchSendService {
         }
 
         long attempt = attempts.nextLong(1, ATTEMPT_BOUND);
-        return new Claim(batch.getOhipFilename(), earlier, records.add(batchIds(file), attempt, Instant.now()));
+        return new Claim(batch.getOhipFilename(), records.add(batchIds(file), attempt, Instant.now()));
     }
 
     private static SendResult exchange(BatchUpload upload) {
@@ -346,20 +345,20 @@ public class TeleplanBatchSendService {
             file.add(batch);
         }
 
-        // A late reply must never settle a replacement upload. Check all rows, including their ids and
-        // attempt numbers, in insertion order. A retry can coexist with the records it reconciles.
-        var expected = new ArrayList<>(claim.earlier());
-        expected.addAll(claim.upload());
-        if (!records.findByBatches(batchIds).equals(expected)) {
+        // The newest records must still be ours, one per claimed batch. Recovery of an older attempt
+        // may have marked it ended or removed it during this retry, without changing our claim.
+        var current = records.findByBatches(batchIds);
+        int first = current.size() - claim.upload().size();
+        if (first < 0 || !current.subList(first, current.size()).equals(claim.upload())) {
             return SendResult.of(Outcome.OUTCOME_UNKNOWN);
         }
 
         if (reply.outcome() == Outcome.SENT) {
             markSent(file, new Date());
-            records.delete(ids(expected));
+            records.delete(ids(current));
         } else if (reply.outcome() == Outcome.OUTCOME_UNKNOWN) {
             records.markEnded(ids(claim.upload()), Instant.now());
-            records.delete(ids(claim.earlier()));
+            records.delete(ids(current.subList(0, first)));
         } else {
             // Refusal or nothing sent: keep any earlier warning the user reconciled.
             records.delete(ids(claim.upload()));
