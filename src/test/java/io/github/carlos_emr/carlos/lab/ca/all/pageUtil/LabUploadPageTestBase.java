@@ -91,6 +91,7 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         try {
             tx.executeWithoutResult(status -> {
                 for (Hl7TextMessage message : storedMessages()) {
+                    removeFiledMeasurements(message.getId());
                     for (String owned : List.of("Hl7TextInfo x where x.labNumber", "PatientLabRouting x where x.labNo",
                             "ProviderLabRoutingModel x where x.labNo", "Hl7TextMessage x where x.id")) {
                         em.createQuery("delete from " + owned + " = :lab").setParameter("lab", message.getId()).executeUpdate();
@@ -105,6 +106,19 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
             for (var entry : originalBeans.entrySet()) entry.getKey().set(null, entry.getValue());
             if (originalDocumentDir == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
             else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
+        }
+    }
+
+    /** Filed results carry the current date. One left in the shared database breaks tests that read by creation date. */
+    private void removeFiledMeasurements(Integer labNo) {
+        // The lab_no extension also names a measurement that a corrected report has replaced.
+        List<Integer> filed = em.createQuery("select distinct e.measurementId from MeasurementsExt e "
+                        + "where e.keyVal = 'lab_no' and e.val = :lab", Integer.class)
+                .setParameter("lab", String.valueOf(labNo)).getResultList();
+        if (filed.isEmpty()) return;
+        for (String owned : List.of("MeasurementsExt x where x.measurementId", "Measurement x where x.id",
+                "MeasurementsDeleted x where x.originalId")) {
+            em.createQuery("delete from " + owned + " in :filed").setParameter("filed", filed).executeUpdate();
         }
     }
 
