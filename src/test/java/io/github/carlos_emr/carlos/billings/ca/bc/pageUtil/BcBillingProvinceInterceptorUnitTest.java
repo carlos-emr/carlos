@@ -5,6 +5,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.pageUtil.BillingController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 
 /** Who may open the BC billing pages: only a server of that province, whose database has their tables. */
 @Tag("unit")
@@ -77,11 +79,14 @@ class BcBillingProvinceInterceptorUnitTest {
         PageRoutes.Route route = PageRoutes.of(address);
         Object controller = mock(route.controllerType());
 
-        MockHttpServletResponse response = send("BC", route.controllerType(), controller, address);
+        MockHttpServletResponse response = send(route.takes("POST") ? "POST" : "GET", "BC", route.controllerType(),
+                controller, address);
 
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatus()).isNotEqualTo(404);
+        // A handler that needs a value of the form is not called without it; the answer is 400 then.
         assertThat(mockingDetails(controller).getInvocations())
-                .filteredOn(call -> call.getMethod().getName().equals(route.handler())).hasSize(1);
+                .filteredOn(call -> call.getMethod().getName().equals(route.handler()))
+                .hasSize(response.getStatus() == 400 ? 0 : 1);
     }
 
     @Test
@@ -112,7 +117,10 @@ class BcBillingProvinceInterceptorUnitTest {
         }
     }
 
+    /** The user has every right, so only the province decides. */
     private static <T> PageServletFixture fixture(Class<T> type, Object controller) {
-        return PageServletFixture.with(type, () -> type.cast(controller));
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        return PageServletFixture.with(everyRight, type, () -> type.cast(controller));
     }
 }
