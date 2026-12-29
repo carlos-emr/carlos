@@ -472,8 +472,9 @@ public class BillingOnClaimLoader {
             String prevId = null;
             String prevPaid = null;
 
-            Integer CASH_PAYMENT_ID = paymentTypeDao.findIdByName("CASH");
-            Integer DEBIT_PAYMENT_ID = paymentTypeDao.findIdByName("DEBIT");
+            // Clinics can remove unused payment types. An absent type has no matching payments.
+            Integer cashPaymentId = paymentTypeDao.findIdByName("CASH");
+            Integer debitPaymentId = paymentTypeDao.findIdByName("DEBIT");
 
             for (Object[] o : dao.findByMagic2(Arrays.asList(billType), statusType, providerNo, ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), ConversionUtils.fromIntString(demoNo), serviceCodes, dx, visitType, visitLocation, ConversionUtils.fromDateString(paymentStartDate), ConversionUtils.fromDateString(paymentEndDate), claimNo)) {
                 BillingONCHeader1 ch1 = (BillingONCHeader1) o[0];
@@ -530,9 +531,10 @@ public class BillingOnClaimLoader {
                         continue;
                     }
 
-                    if (paymentObj.getPaymentTypeId() == CASH_PAYMENT_ID) {
+                    int paymentTypeId = paymentObj.getPaymentTypeId();
+                    if (Objects.equals(cashPaymentId, paymentTypeId)) {
                         cashTotal = cashTotal.add(boip.getPaid());
-                    } else if (paymentObj.getPaymentTypeId() == DEBIT_PAYMENT_ID) {
+                    } else if (Objects.equals(debitPaymentId, paymentTypeId)) {
                         debitTotal = debitTotal.add(boip.getPaid());
                     }
 

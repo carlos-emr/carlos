@@ -38,12 +38,16 @@ import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.BillingOnItemPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -382,6 +386,49 @@ class BillingOnClaimLoaderUnitTest {
             assertThat(row.cashTotal()).isEqualByComparingTo(BigDecimal.ZERO);
             assertThat(row.debitTotal()).isEqualByComparingTo(BigDecimal.ZERO);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // CASH, DEBIT, recorded type, cash total, debit total
+            "   , 202, 202,  0.00, 12.34",
+            "201,    , 203,  0.00,  0.00",
+            "   ,    ,    ,  0.00,  0.00",
+            "201, 202, 201, 12.34,  0.00",
+            "201, 202, 202,  0.00, 12.34"
+    })
+    void shouldCountOnlyConfiguredPaymentTypes_whenLoadingStatusReportItems(
+            Integer cashId, Integer debitId, Integer recordedType, BigDecimal expectedCash, BigDecimal expectedDebit) {
+        when(paymentTypeDao.findIdByName("CASH")).thenReturn(cashId);
+        when(paymentTypeDao.findIdByName("DEBIT")).thenReturn(debitId);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        ReflectionTestUtils.setField(header, "id", 42);
+        header.setPayProgram("PAT");
+        header.setPaid(new BigDecimal("12.34"));
+        BillingONItem item = new BillingONItem();
+        ReflectionTestUtils.setField(item, "id", 10);
+        item.setServiceCount("1");
+        item.setFee("12.34");
+        when(dao.findByMagic2(anyList(), any(), any(), any(), any(), any(), anyList(),
+                any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{header, item}));
+        BillingONPayment payment = new BillingONPayment();
+        payment.setPaymentTypeId(recordedType);
+        BillingOnItemPayment allocation = new BillingOnItemPayment();
+        allocation.setPaid(new BigDecimal("12.34"));
+        when(payDao.find3rdPartyPayments(42)).thenReturn(List.of(17));
+        when(payDao.find(Integer.valueOf(17))).thenReturn(payment);
+        when(billOnItemPaymentDao.findByPaymentIdAndItemId(17, 10)).thenReturn(allocation);
+        when(billOnItemPaymentDao.getNetAmountPaidByItemId(10)).thenReturn(allocation.getPaid());
+
+        var rows = loader.getItemReportWithSorting(new String[]{"PAT"}, "O", "999", "2026-04-01",
+                "2026-04-30", "100", List.of("A007A"), "", "", "", "ServiceDate", "asc", "", "", null);
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.paidForReport()).isEqualTo("12.34");
+            assertThat(row.header().cashTotal()).isEqualByComparingTo(expectedCash);
+            assertThat(row.header().debitTotal()).isEqualByComparingTo(expectedDebit);
+        });
     }
 
     @Test
