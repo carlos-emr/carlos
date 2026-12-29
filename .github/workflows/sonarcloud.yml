@@ -164,7 +164,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BRANCH: ${{ github.head_ref }}
           PR_BASE: ${{ github.base_ref }}
-        # After verify exits, the scanner engine can use its 8 GiB POM heap.
+        # After verify exits, the scanner engine can use the heap specified in the POM.
+        # Release reports can exceed the default 60-second HTTP response timeout on upload.
         # This step passes SONAR_TOKEN and GITHUB_TOKEN into Maven, so it runs the
         # container's own Maven, not the wrapper: a Central 429 here fails the step instead
         # of fetching the scanner through the mirror into the process that holds both tokens.
@@ -186,6 +187,7 @@ jobs:
             carlos-tomcat-dev mvn -B "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_SCANNER_VERSION}:sonar" \
             -Pskip-dependency-lock \
             -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.scanner.responseTimeout=300 \
             -Dsonar.projectKey=carlos-emr_carlos \
             "-Dsonar.scanner.metadataFilePath=/tmp/carlos-sonar-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.properties" \
             "${scope[@]}" 2>&1 | tee -p /dev/stderr | python3 scripts/sonar_scan_failure.py --capture
