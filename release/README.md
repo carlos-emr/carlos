@@ -76,10 +76,10 @@ unprivileged account behind an nginx/ModSecurity front door.
 - Optional eForm templates and helpers (`ndss.sql`, `Document/`,
   `labDecisionSupport.js`, `editControl2.js`). The Rourke Baby Record is licensed work and comes from
   `legacy-eforms/` of `github.com/carlos-emr/carlos-forms-rourke`.
-- Excelleris lab downloads. `ExcellerisDownload.sh` hands files to a Mule /
-  hl7_file_management bridge. [`excelleris_pull.py`](../docs/excelleris-pull.md)
-  uploads directly into CARLOS or OSCAR 19. See `excelleris_pull.conf.example`
-  and `test_excelleris_pull.py` for configuration and tests.
+- [`excelleris_pull.py`](../docs/excelleris-pull.md) downloads Excelleris lab results
+  and uploads them directly to CARLOS or OSCAR 19. See `excelleris_pull.conf.example`
+  and `test_excelleris_pull.py` for configuration and tests. Clinics using Mule can
+  [migrate their existing schedule](../docs/excelleris-pull.md#replacing-excellerisdownloadsh-with-excelleris_pullpy).
 
 Before loading the optional eForm SQL, check that the clinic has authorised
 copies of the matching assets in its eForm image library. CARLOS does not

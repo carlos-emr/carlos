@@ -15,6 +15,10 @@ Review the [production integration settings](production-integration-overrides.md
 for changes to DrugRef, MCEDT and HCV configuration, SOAP request limits and SMART client
 registration. Reload any [ONE ID login pages](oneid-identity-profile.md) left open during the upgrade.
 
+CARLOS no longer ships `release/ExcellerisDownload.sh`. If a scheduled job runs that
+file from a CARLOS checkout, [switch to direct Excelleris uploads](excelleris-pull.md#replacing-excellerisdownloadsh-with-excelleris_pullpy)
+before updating the checkout. The upgrade leaves separately installed copies in place.
+
 ## XML processing
 
 The JDK now supplies the JAXP transformer. CARLOS no longer bundles Saxon-HE.
