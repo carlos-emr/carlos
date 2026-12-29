@@ -71,3 +71,9 @@ An absent table means that province has no such table in its migrated schema, so
 | sf36 | formSF36 | Answers | Printed | Printed |
 | treatment-preference | formTreatmentPref | Answers | Printed | Printed |
 | vascular-tracker | formVTForm | Answers | Printed | Printed |
+
+## Follow-up verification
+
+Both provincial runs also recovered FHIR answers from every generated summary (51 Ontario, 58 BC). All five Rourke packages printed in both provinces. The 2000 edition selects the answers sheet. The 2006, 2009, 2017 and 2020 editions select their four guide sheets, excluding growth charts. The BC guide pages for 2017 and 2020 matched the release renderer at 135 dpi.
+
+The browser screenshots use JSP output from embedded Tomcat with synthetic patient sets, provider, clinic, form and categories. Chromium used the application JavaScript with a simulated job-history response. No live web job or clinical data was used.
