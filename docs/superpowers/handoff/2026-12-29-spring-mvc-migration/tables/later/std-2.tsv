@@ -1,0 +1,20 @@
+# STD, pass 1: what follows from it and is not in the table of tools/std/later.py. Found by the comparison of commit 2d758bd153. Entries STD-n: differences/std.md
+# STD-1  one answer and one log line for a missing right
+*	*	log	S~(?<=: )refusal message withheld~missing required sec object (the right)~ && ^new 403 (?:GET|POST|HEAD)$	STD-1	the texts that did not name the right in the usual form are gone
+*	*	log	^-WARN \S+Controller (?:\S+: provider[ =]\d+ lacks|\S+ denied: provider[ =]\d+|Denied [^:]+: provider=\d+) .* && ^new 403 (?:GET|POST)$	STD-1	some handlers wrote a line of their own first; now the refusal stands in the log once, with the incident number
+econsult|form/xmlUpload|smart/launch	*	header	^[-+](?:cache-control|referrer-policy): && ^new 403 (?:GET|POST)$	STD-1	the refusal has the headers of every page
+admin/EchartDisplaySettings|admin/LabDisplaySettings|encounter/oscarMeasurements/SelectMeasurementGroup|oscarResearch/oscarDxResearch/dxResearchLoadAssociations|rx/RxReason|rx/ViewUpdateForm|carlosrx/RxReason|carlosrx/ViewUpdateForm	*	*	. && ^status 405->403$	STD-1	one operation of the address refuses GET in the handler; without the right a user does not get that far
+# STD-4  the right before the values
+billing/CA/ON/benefitScheduleUpload	*	*	. && ^status 200->403$	STD-4	a request without a file got the empty form of the page before the right was asked
+*oscarReport/obec*	*	*	. && ^status 200->403$	STD-4	the form of the report with the messages about a number, before the right was asked
+# STD-5  the method is refused by the servlet
+form/nativeExport|form/nativeSave|form/nativeDraft|form/nativeInvoke|form/nativeWindow|form/nativeReport|oscarMDS/FileLabs	*	*	. && ^old 405 (?:GET|POST)$ && ^new 405 (?:GET|POST)$	STD-5	the refusal was JSON
+admin/oneId/audit|admin/oneId/gatewayLog|dhdr/resume|olis/search|olis/codes|olis/resume|admin/olis/settings|admin/olis/transactionLog	*	header	^[-+](?:pragma|referrer-policy|cache-control): && ^new 405 POST$	STD-5	the refusal has the headers of every page
+admin/SecurityDelete	*	log	^-WARN web\.SecurityDeleteController Rejected security delete request with method GET && ^new 405 GET$	STD-5	the handler wrote this line
+dhdr/history|dhdr/rxLinks	*	*	. && ^status 403->405$	STD-5	both refused POST themselves, after they had asked for the right (class files of commit d4e6f6c454)
+mfa/loginMfa	*	log	^-WARN gate\.ViewAdministrationIndexController Denied administration index: 	STD-1	the test asks for the address that the sign-in leads to; the refusal stands in the log once
+*	*	log	^-WARN \S+Controller .*(?:Rejected|refused|method not allowed).* && ^new 405 (?:GET|HEAD)$	STD-5	the handler wrote a line when it refused the method
+casemgmt/NoteBrowserDocumentDelete|casemgmt/NoteBrowserDocumentUndelete|casemgmt/NoteBrowserDocumentRefile|demographic/DemographicUpdate|demographic/DemographicAddRecord|oscarMDS/UpdateStatus|documentManager/DocumentRefile|form/nativeAsset|form/nativeDraft	*	*	. && ^old 405 (?:GET|HEAD|POST)$ && ^new 405 (?:GET|HEAD|POST)$	STD-5	the refusal had no page
+provider/oneIdAccount|admin/dhdr/settings|admin/dhdr/transactionLog	*	header	^[-+](?:pragma|referrer-policy): && ^new 405 POST$	STD-5	the refusal has the headers of every page
+web/dashboard/display/sharedOutcomesDashboard	*	log	^-WARN gate\.ViewSharedOutcomesDashboardController Denied sharedOutcomesDashboard: && ^new 403 HEAD$	STD-1	the refusal stands in the log once
+upload eform/manageEForm empty @upload|upload eform/manageEForm good and empty @upload	*	*	. && ^status 200->400$	STD-8	a page of its own with the reason, for a user whose right the handler has not asked yet

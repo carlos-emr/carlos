@@ -1,0 +1,24 @@
+# The page servlet itself. Entries D88 to D99: differences.md
+# D96  a page, its messages and its numbers have one language: the chosen one, else the first of the browser's that CARLOS has texts in, else English (before: the server's)
+*	*	header	^[-+]content-language: en(?:-US)?$ && ^old \d+ 	D96	without a language of the browser the answer is in English, not in the language of the server
+*	*	body	. && ^header \+content-language: fr$	D96	the whole page is in the language the user has chosen, not only its messages
+* de|* de @anon-lang|* de @lang	*	*	.	D96	German first, French second: there are no German texts, so everything is French. "python3 tools/r3/lang/split.py <run> <file>" compares these answers with those for French first
+* zz|* zz @anon-lang|* zz @lang	*	header	^[-+]content-language: (?:zz|en)$	D96	a language without texts: English
+# Without Accept-Language <fmt:formatDate> printed Date.toString(), now the date in its pattern (tools/r3/lang/format-pages.txt has the pages). rules.py proves for each place that both texts are the same date.
+*	*	body	f~dates~	D96	without a language of the browser a date stands in its pattern, before as the plain text of a date object (Mon Dec 28 09:00:00 EST 2026)
+# D32  since every handler declares its methods, Spring's own handler answers OPTIONS, and it passes the interceptors: the answer has the headers of every page, as it had with Struts
+*	*	header	^\+(?:content-security-policy-report-only: |cross-origin-embedder-policy-report-only: |vary: Sec-Fetch-|content-language: ) && ^new 200 OPTIONS$	D32	OPTIONS is answered with the headers that every page carries
+# D63  the method is looked at before the right and before the values. "refused before" = old-methods.tsv: the version with Struts refused this method itself, only later (403 or 404 came first)
+*	*	*	. && ^status (?:302|400|403|404|409|500|503)->405$ && ^refused before (?:GET|POST)$	D63	a method that the page never took is refused first
+# D88  only multipart/form-data has fields
+upload documentManager/addEditDocument mixed @upload	*	body	.	D88	sent as multipart/mixed, which no browser does: mode and patient are missing, so the page for a changed document answers instead of the one for a new one
+# (preparation of the operations of the fax pages; no entry in the register)
+fax/faxAction|encounter/RequestConsultation|encounter/oscarConsultationRequest/*	*	body	S~ formaction='[^']*'~~	fax	the Cancel button of the fax cover page names its address itself; it is the address of the form, so the same request is sent
+# D94  OPTIONS goes through the checks of the address
+quickBillingBC|saveQuickBillingBC|billing/CA/BC/*	on:*	*	. && ^status 200->404$ && ^new 404 OPTIONS$	D94	the pages of British Columbia do not exist in Ontario, for no method
+*	*	*	. && ^status 200->403$ && ^new 403 OPTIONS$	D94	a preflight request of another web site is refused like its request
+oneId/jwks|oneId/status|oneId/logoutReturn	*	*	. && ^status 405->403$ && ^new 403 POST$	STD-5	a request of another web site is refused before its method is looked at
+# D43  HEAD wherever GET is, also where the handler refused it itself
+admin/dhdr/settings|admin/olis/consentReport|admin/ereferral/viewAuditLog|olis/search|ereferral/printPacket	*	*	. && ^status 405->(?:200|400|404)$ && ^new \d+ HEAD$	D43	the same answer as to GET, without its body
+# D88
+upload documentManager/addEditDocument mixed @upload	*	log	^-ERROR actions\.AddEditDocumentController Failed to add uploaded document	D88	nothing is read from this body, so there is no file whose storing could fail

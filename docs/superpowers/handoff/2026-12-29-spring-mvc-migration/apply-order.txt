@@ -1,0 +1,75 @@
+clean     frame.patch
+clean     std-1-page-fault.patch
+clean     std-2-state-free-controllers.patch
+clean     rx-1-drugref.patch
+clean     rx-2-pharmacy-service.patch
+CONFLICTS group-2.patch 1 
+            src/test/resources/mvc/page-data.tsv
+clean     on-billing-1-codes-favourites-addresses.patch
+CONFLICTS on-billing-2-payments-window.patch 2 
+            src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java 
+            src/test/resources/mvc/moved-operations.tsv
+clean     group-1-simulation.patch
+REFUSED   group-2-ontario-billing.patch 4 
+            error: patch failed: src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnStatusController.java:1 
+            error: src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnStatusController.java: patch does not apply 
+            error: patch failed: src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnStatusControllerUnitTest.java:1 
+            error: src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnStatusControllerUnitTest.java: patch does not apply
+            by hand: src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPaymentsController.java
+            by hand: src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnStatusController.java
+            by hand: src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/MissingBillingActionPrivilegeUnitTest.java
+            by hand: src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnStatusControllerUnitTest.java
+            by hand: src/test/resources/mvc/page-data.tsv
+            by hand: src/test/resources/mvc/page-routes.tsv
+CONFLICTS group-2-ontario-billing.patch 4 
+            src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPaymentsController.java 
+            src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/MissingBillingActionPrivilegeUnitTest.java 
+            src/test/resources/mvc/page-data.tsv 
+            src/test/resources/mvc/page-routes.tsv
+CONFLICTS chart-1-readings.patch 1 
+            src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java
+CONFLICTS documents-1-laboratory.patch 2 
+            debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf 
+            src/test/java/io/github/carlos_emr/carlos/app/security/UploadActionBindingSecurityUnitTest.java
+CONFLICTS demographic.patch 3 
+            debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf 
+            src/test/java/io/github/carlos_emr/carlos/clinical/ClinicalRoutesTest.java 
+            src/test/resources/mvc/moved-operations.tsv
+CONFLICTS admin.patch 3 
+            debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf 
+            src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java 
+            src/test/resources/mvc/moved-operations.tsv
+CONFLICTS admin-2.patch 2 
+            debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf 
+            src/test/resources/mvc/page-data.tsv
+CONFLICTS bc-2.patch 2 
+            pom.xml 
+            scripts/waf/check-clinical-policy.py
+CONFLICTS bc-commn-1-contact-services.patch 1 
+            src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java
+CONFLICTS integration-1-mcedt.patch 4 
+            pom.xml 
+            scripts/waf/check-clinical-policy.py 
+            src/test/java/io/github/carlos_emr/carlos/app/CredentialFormWafExclusionRegressionTest.java 
+            src/test/java/io/github/carlos_emr/carlos/app/security/UploadActionBindingSecurityUnitTest.java
+CONFLICTS integration-2-hrm-administration.patch 2 
+            src/test/resources/mvc/moved-operations.tsv 
+            src/test/resources/mvc/page-routes.tsv
+CONFLICTS chart-2-graphs-flowsheets-directory.patch 2 
+            debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf 
+            src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java
+CONFLICTS documents-2-email-unfinished.patch 2 
+            debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf 
+            src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java
+REFUSED   filter-out.patch 1 
+            error: src/test/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmAdminWebActionsUnitTest.java: does not exist in index
+            by hand: scripts/get-reject-consult-directory-playwright-checks.js
+            by hand: src/main/webapp/WEB-INF/web.xml
+            by hand: src/test/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmAdminWebActionsUnitTest.java
+CONFLICTS filter-out.patch 2 
+            scripts/get-reject-consult-directory-playwright-checks.js 
+            src/main/webapp/WEB-INF/web.xml
+
+real	0m20.382s
+user	0m10.441s
+sys	0m2.656s

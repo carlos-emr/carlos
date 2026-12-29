@@ -1,0 +1,87 @@
+<!--
+SPDX-FileCopyrightText: 2026 CARLOS Contributors
+SPDX-License-Identifier: CC-BY-4.0
+-->
+# Deliberate differences
+
+Every change that a clinic, an administrator or a developer can notice is written down. The place that counts is the page
+[`docs/spring-mvc-migration.md`](../../../spring-mvc-migration.md) with its three tables "Clinic users", "Administrators and packagers" and "Developers" (No., Before, Now).
+
+**How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
+comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D134.
+
+## Numbers that are rows already (D-number → row)
+
+| Row | Number | Row | Number | Row | Number |
+|---|---|---|---|---|---|
+| 1 | D22, D47 | 27 | D15 | 53 | D80, D95 |
+| 2 | D9 | 28 | D13, D133 | 54 | D75, D82 |
+| 3 | D6, D52 | 29 | D38 | 55 | D85 |
+| 4 | D7, D45 | 30 | D29, D42 | 56 | D86 |
+| 5 | D12, D46 | 31 | D49 | 57, 58 | D88, D89 |
+| 6 | D11 | 32 | D51 | 59 | D96 |
+| 7 | D37, D44, D55 | 33 | D53 | 60 | D100 (STD-1) |
+| 8 | D34 | 34 | D58 | 61 | D107 (SONAR-1) |
+| 9 | D40 | 35 | D60 | 62 | D108 |
+| 10 | D31 | 36 | D63 | 63 | D109 |
+| 11 | D23 | 37 | D65, D97 | 64 | D104 (STD-5) |
+| 12 | D1 | 38 | D66 | 65 | D110 |
+| 13 | D36 | 39 | D64 | 66 | D103 (STD-4) |
+| 14 | D48, chart-1 in part | 40 | D67 | 67 | D111 |
+| 15 | D31 | 41 | D70 | 68 | D73, D117 (REQ-1) |
+| 16 | D3 | 42 | D2, D61 | 69 | D74, D118 (REQ-2) |
+| 17 | D4 | 43 | D10, D62 | 70 | D121 (REQ-5) |
+| 18 | D57 | 44 | D68 | 71 | D122 (REQ-6) |
+| 19 | D33 | 45 | D69 | 72 | D128 (SONAR-10) |
+| 20 | D35 | 46 | D71 | 73 | D129 |
+| 21 | D32, D94 | 47 | D72 | 74 | D130, D131 |
+| 22 | D50 | 48 | D77, D78, D90, D91 | 75 | D132 |
+| 23 | D43 | 49 | D21, D84 | 76 | D126 (STD-8) |
+| 24 | D56 | 50 | D81 | 77 | D127 (STD-9) |
+| 25 | D39 | 51 | D76 | 78 | D124 (REQ-8) |
+| 26 | D41, D59 | 52 | D79, D83 | 79 | chart-f1 |
+
+D54 is in the table of the addresses. Without a row, because nobody can notice them: D27, D28, D92, D93, D101, D102, D105, D106, D112 to D116, D119, D120, D123, D125.
+
+## Open numbers: not repaired in the base
+
+Each belongs to the module that owns the page. Look in the patch of the module first, some are done there.
+
+| Number | Module | What happens |
+|---|---|---|
+| D5 | documents | `eform/uploadHtml` loses the subject and does not show why it refused |
+| D8 | demographic | `report/ManageLetters` refuses without a message |
+| D14 | admin | the page posts the same value twice, as `functionId` and `functionid` |
+| D16 | admin | the choice "print without asking" is never stored: six boxes without a value |
+| D17 | rx | the stand-alone allergy search finds nothing: four boxes without a value, below `/rx/` and `/carlosrx/` |
+| D18 | on-billing | the review of a bill is blank for a user without the right `_dxresearch` |
+| D19 | chart | flowsheet and health tracker are a blank page if the patient is missing |
+| D20, D25 | documents | Cancel in the e-mail window leads to an address that does not exist |
+| D21 (rest) | admin | the size of the immunization grid has no upper limit |
+| D24 | integration | nine addresses of the sign-out have no answer of their own for one of their results |
+| D26 | all | a missing parameter gives a blank page with 200 |
+| D30 | all | JSON answers name different character sets |
+| D87 | rx | `/prevention/AddPrevention` for a patient with a stored consent for the immunization registry saves, then answers 500: `prevention/review.jsp` calls `toInstant()` on a `java.sql.Date` |
+| R1 | maintainers | a fault that was there before (#7646): every change of a tickler overwrites its creation date, because the column says `ON UPDATE current_timestamp()`. Needs a migration |
+
+## Entries of the modules without a row yet
+
+They stand complete in these files. "Found, not changed" there is the list for the maintainers.
+
+| File | Entries |
+|---|---|
+| [differences/admin-2.md](differences/admin-2.md) | admin-2-1 to admin-2-4 |
+| [differences/bc-commn.md](differences/bc-commn.md) | bc-commn-1, bc-commn-2 |
+| [differences/chart.md](differences/chart.md) | chart-1 (row 14 has a part of it) |
+| [differences/documents.md](differences/documents.md) | documents, and the table of old page names of public eForms |
+| [differences/filters.md](differences/filters.md) | filters-1 to filters-5: what changes when `HttpMethodGuardFilter` goes |
+| [differences/group.md](differences/group.md) | GR-1 to GR-5: small repairs on the way |
+| [differences/group-2.md](differences/group-2.md) | GR2-1 |
+| [differences/integration.md](differences/integration.md) | integration-1 to integration-13 |
+| [differences/on-billing.md](differences/on-billing.md) | on-billing-1 to on-billing-6 |
+| [differences/rx.md](differences/rx.md) | rx-1, rx-2 |
+| [differences/rx-2.md](differences/rx-2.md) | rx-2-1 |
+| [differences/sonar.md](differences/sonar.md) | the table of changed translations; its other entries are rows |
+
+The answers that changed in `admin`, `bc-2`, `demographic` and `documents` stand in the notes of these modules (`notes/`).

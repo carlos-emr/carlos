@@ -1,0 +1,108 @@
+# documents: documents and inbox, forms, fax, e-mail, eForms, laboratory
+
+Form of `differences.md`. The entries `documents-1`, `documents-2`, … come with the code; below are the three lists that came out of the reading for the plan (`plans/documents.md`).
+Everything is read in the source and not run, unless an entry says so. Line numbers: part 1 (branch `base`), 29 December 2026. Classes are named without `Controller`; pages lie below `src/main/webapp/WEB-INF/jsp`.
+
+## Found, not changed
+
+### Old page names that public eForms open
+
+Counted by a program in 967 different public eForms. "Named": the name stands somewhere in the form, often only in a script that is copied from form to form. "Called": the form opens it, from a button or while it loads.
+All of them are answered with 404, before and after the change to Spring MVC: no such page lies outside `WEB-INF` (`web.xml:868-871` gives `*.jsp` to the JSP servlet), and `LegacyPageRedirectFilter:50-57` knows three other pages.
+
+| old name | named | called | address in CARLOS | do the parameters fit |
+|---|---|---|---|---|
+| `../dms/documentReport.jsp` | 237 | 175 | `/documentManager/ViewDocumentReport` | yes: `function`, `functionid`, `view`; what some forms send besides (`doctype`, `curUser`, `mode`, `parentAjaxId`) does no harm |
+| `../documentManager/documentReport.jsp` | 28 | 26 | the same (both names together 237 and 179) | yes: `function`, `functionid` |
+| `../lab/CumulativeLabValues.jsp` | 221 | 172 | `/lab/ViewCumulativeLabValues` | yes: `demographic_no` |
+| `../lab/DemographicLab.jsp` | 235 | 132 | `/lab/ViewDemographicLab` | yes: `demographicNo` |
+| `../lab/CumulativeLabValues3.jsp` | 236 | 39 | `/lab/ViewCumulativeLabValues3` | yes: `demographic_no` |
+| `../form/forwardshortcutname.jsp` | 9 | 7 | `/form/forwardshortcutname` | yes: `formname`, `demographic_no`; five forms also send `formID`, CARLOS reads `formId`, so it has no effect. The forms asked for: BC-AR 2007, Growth, Rourke 2009 (the last only with its package) |
+| `/oscarRx/choosePatient.do` | 238 | 108 | `/rx/choosePatient` (module rx) | not compared |
+
+- Nearly always named, hardly ever called (named/called): `showAllergy.do` 234/1, `ticklerAdd.jsp` 234/3, `billing.do` 235/2, `SendDemoMessage.do` 234/1, `setupDxResearch.do` 234/2, `SetupDisplayHistory.do` 236/6,
+  `TemplateFlowSheet.jsp` 234/1. They belong to other modules.
+- Proposal: the six pages as entries of `LegacyPageRedirectFilter` (closed list, GET and HEAD only), each with a test, and a line in `docs/eform-oscar19-compatibility.md`. A small change of its own.
+- `efmformfax_form.jsp` does not exist in CARLOS under any address. The `faxControl.js` that five public eForms bring with them loads it, so their fax part never appears: covid-19-physician-referral-form-richmond-hospital,
+  pacific-geriatricians-referral-eform, caregiver-checklist, courtyard-gardens-richmond-b-c-standing-order-form, holy-family-outpatient-rehabilitation-referral. Proposal: say so in the same document; the fax button of the
+  floating toolbar does the work.
+
+### Things that do not work as meant
+
+- `lab/DemographicLab.jsp:149-163,253`, button "File" (only when the page is opened without a patient, :103): it posts plain boxes to `/oscarMDS/FileLabs`, which reads `flaggedLabs` as JSON with a list `files` (`FileLabs:68-79`).
+  Always 400 with JSON in the window, nothing is filed. Reported: W2B-D01-04 in #6926. Proposal: take the button away; the inbox files.
+- `ForwardingRules:126-188` changes several rules one after the other without a transaction: a failure in the middle leaves half of them changed. Proposal: one method in a service.
+- A clinic that already has a forwarding rule without a receiver (MED1-D09-05 in #6926; new ones will no longer come into being) keeps failing: `ProviderInboxRoutingDaoImpl:166` stops with "Missing forwarding recipient" and nothing
+  is routed to that provider. Proposal: a small migration that puts "0" there, or a reader that skips such a rule.
+- `/form/SetupForm?formName=VTForm` writes on a GET (recorded): the first opening of the Vascular Tracker creates missing reference data (13 rows in `measurementType`, 11 in `validations`; no patient data).
+  The same shared code runs behind `encounter/displayMeasurements`, `encounter/oscarMeasurements/ViewTemplateFlowSheetPrint`, `…/adminFlowsheet/ViewEditFlowsheet` and `admin/ManageFlowsheets`. To decide once, with chart and admin:
+  create the rows at the start of the application or by a migration.
+- `documentManager/showDocument.jsp:756-758`: "Send to MRP" is hidden and no script ever shows it; in `MultiPageDocDisplay.jsp:337` it is visible. Proposal: show it or take it away. #7034 has an open box
+  for it: "340 inbox 'Send to MRP' (hidden)".
+- Stricter than needed: `CombinePDF:81` asks for `_edoc` write although it only reads (each document is checked in :155-159); the question whether a report belongs to a patient (`DmsInboxManage:174,901`) needs `_edoc` read besides
+  `_lab` read. Proposal: `_edoc` read, and `_lab` read alone.
+
+### Firewall
+
+- Rule 1119 (`REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:1772`, `ViewIncomingDocs`, field `documentDescription`) has no sender: the field stands in the form `forms_` (`incomingDocs.jsp:1145,1227`), which posts to `ManageDocument`,
+  and that address has its own rule. The notes in `lab/CA/BC/report.jsp:333` have no rule at all, so a typed text that looks like an attack is refused. Proposal: take 1119 away and add one for the notes, with `scripts/waf`.
+
+### Texts that exist only in English
+
+`AddEForm:591-607`, `AnnotateDocument:112,125`, `share/javascript/TabletSignature.js:301,314`, `lab/CA/ALL/labDisplay.jsp:1335,1838`, `lab/CA/ALL/labDisplayAjax.jsp:415,521`, `share/javascript/oscarMDSIndex.js:931-945`,
+`form/formselect.jsp:126,128`, `fieldnotereport.jsp:163`, `fieldnotereportdetail.jsp` (labels in :161-162, 188, 217-250, 270-281, 346, 382-415), `lab/LinkReq.jsp:230,241`, `documentManager/MultiPageDocDisplay.jsp:337-339`,
+`admin/emailStatusResults.jspf:39-51`, `admin/faxStatusResults.jspf:63`, `js/manageFaxes.js:251-252,260`, and the messages of `ManageFaxes`, `ImageUpload`, `HtmlUpload`. `AddEditDocument:184` takes the language of the server, not of the
+user. Proposal: keys in the five language files, together with the other pages of this kind.
+
+### The list of changes of `main`
+
+- `docs/testing/release-2026.08-main-changes.json`, entry `fax-cancel-message`, says `missing`. The page does show the reason that the server gives (`js/manageFaxes.js:238`); only the test of `main` is not here
+  (`scripts/fax-resend.test.js`, "cancel failure alerts the server message when present …"). I write a test when `/admin/ManageFaxesCancel` gets its address. The file itself is not
+  touched by this work; its entry is for the maintainers.
+
+## Nothing reaches it
+
+Stays as it is, with its right; for #7034. Searched: source, pages, scripts, seeds of the database, documents, ten other repositories of the project, 967 public eForms.
+
+- `/form/AddRHWorkFlow`: only its class and `FormViewRoutes:51`.
+- `/eform/efmpatientformlistsingle`: only the page itself and `RemEForm:88`, which goes back to it.
+- Seven old form pages that have no row in the list of forms we ship: `formInternetAccess`, `formSatisfactionScale`, `formSelfAssessment`, `formCounseling`, `formInvoice`, `formcounsellorassessment`, `formreceptionassessment`.
+  A clinic may have rows of its own that name them.
+- The older inbox (`/oscarMDS/ViewSearch`, "Search All Inboxes", with its index and content page): the menu opens the newer one. Links to it stand only on its own pages (`oscarMDS/Index.jsp:125`) and on `lab/DemographicLab.jsp:240`,
+  a button that shows only without a patient. #7034 has an open box for it: "retire, or link it from the Inbox Hub".
+- `share/javascript/forms/form-choice-history.js`: no page loads it; only its own test, two lists of tests and `debian/copyright` name it.
+- Kept on purpose although no page of CARLOS leads there, because installed eForms use them (`tables/frozen.tsv`): `/eform/attachEform` and `/eform/displayAttachedFiles` (there with `.jsp`), `/eform/efmPrintPDF` and
+  `/eform/efmOpenEformByName` (also with `.do`).
+
+## Addresses that go
+
+404 afterwards; the first one keeps a single value. The other 18 are neither frozen nor named by an outside system: no caller in the ten other repositories or in the public eForms. Whether a clinic has a bookmark to one of them
+cannot be seen from here; most of them answered nothing sensible without their parameter.
+
+| address | what it did without its parameter | why it goes | where the work is done now |
+|---|---|---|---|
+| `/documentManager/ManageDocument` | update with `documentId`, otherwise "Invalid request" | each operation has its own address | 15 addresses; it stays for GET with `method=display` alone (named by a REST answer) |
+| `/documentManager/inboxManage` | empty page | each operation has its own address | seven `/documentManager/InboxManage…` |
+| `/documentManager/addEditDocument` | edit page with "upload error" | each operation has its own address | `UploadInboxDocument`, `addDocument`, `updateDocument` |
+| `/documentManager/addEditHtml` | always 403 | each operation has its own address | `addHtmlDocument`, `updateHtmlDocument` (`addLink` stays) |
+| `/documentManager/SplitDocument` | always 400 | each operation has its own address | `SplitDocumentPages`, `RotateDocument`, `RemoveFirstDocumentPage` |
+| `/previewDocs` | the choice for a consultation | each operation has its own address | three `/choose…Attachments`, six `/preview…` |
+| `/fax/faxAction` | POST cancels a fax, GET 405 | each operation has its own address | six `/fax/…` |
+| `/admin/ManageFaxes` | the same code: cancels | each operation has its own address | seven `/admin/ManageFaxes…` |
+| `/admin/ManageFax` | empty page | each operation has its own address | `ConfigureFax`, `TestFaxConnection`, `RestartFaxScheduler`, `FaxSchedulerStatus`, `PendingIncomingFaxes` |
+| `/admin/ForwardingRules` | copy of the page `/admin/labForwardingRules` | copy; the menu leads to the other one | that page and three `/admin/ForwardingRules…` |
+| `/form/formname` | stores the form, then shows an error | each button has its own address | `SaveForm`, `SaveFormAndClose`, `SaveFormAndPrint` |
+| `/form/BCAR2020` | page 1 | the same page as `/form/formBCAR2020pg1` | `BCAR2020Save`, `BCAR2020SaveAndExit`, `BCAR2020Print` |
+| `/form/select` | the panel `/form/setupSelect` again | each operation has its own address | `ShowForms`, `HideForms`, `MoveFormsUp`, `MoveFormsDown` |
+| `/oscarMDS/SubmitLab` | empty page of `/oscarMDS/ViewCreateLab` | page of another address without its data | `SaveManualLab` |
+| `/email/emailSendAction` | sends the e-mail | each operation has its own address | `SendEFormEmail`, `SendDirectEmail`, `CancelEmail` |
+| `/eform/manageEForm` | exports | each operation has its own address | `exportEForm`, `importEForm` |
+| `/lab/CA/ALL/Forward` | the same as `/oscarMDS/ReportReassign` | alias; named only by a form that nobody sends (`labDisplay.jsp:1624-1641`, goes with it) | the other four names |
+| `/documentManager/ViewAddDocument` | part of a page, without its frame | part of a page (`addDocument.jsp`) | `documentReport.jsp:492` includes it; `/documentManager/ViewDocumentReport?mode=add` opens it |
+| `/eform/eFormAttachmentForm` | always 501, stores nothing | function that is gone | nothing; the class `UploadEFormAttachment` goes with it |
+
+`/eform/eFormAttachmentForm` is the only one that #7034 names (record 6998908402). Its two conditions:
+
+- "Keep it documented as an intentional rejection stub, not a working uploader": it had no field for a file, answered every call with 501 and stored nothing; no working upload is lost. This entry is the record of it.
+- "Removing this route is different from deleting functioning attachment services, document models or upload validation helpers": they all stay. Only the class with its one address goes, with its lines in `page-routes.tsv` and
+  `page-data.tsv`. A direct call gets 404 like any unknown address. The search for callers was repeated with the installed names in `tables/frozen.tsv` and the public eForms: none.

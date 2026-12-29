@@ -1,0 +1,5 @@
+# Chart. Entries chart-n: differences/chart.md.
+# chart-1, issue search of the classic note editor (branch issues, before the split). The story chart.txt posts places in lines 102 and 105; it has to send issueId=13 and issueId=16 as well (the version before ignores them).
+CaseManagementEntry	*	body	S~<input type="(?:checkbox" name="newIssueCheckList\[\d+\]\.checked" value="true|(?:checkbox|radio)" name="issueId" value="\d+)"\s*/>~(box of a found issue)~	chart-1	the page sends which issue was ticked, not which row, and offers one choice only for a change of a diagnosis
+CaseManagementEntry#issueAdd*	*	*	. && ^status 500->409$	chart-1	without the results of a search nothing is added, and the search page says so
+CaseManagementEntry#submitChangeDiagnosis*	*	*	. && ^status 200->4(?:00|09)$	chart-1	nothing ticked (400), or no results of a search (409): the search page says so

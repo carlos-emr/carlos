@@ -1,0 +1,42 @@
+# bc-commn: billing of British Columbia, contacts, flowsheets, pregnancy, episodes, clinic, sites
+
+Form of `differences.md`. "Before" is the Struts version unless something else is said.
+
+- bc-commn-1 The lists of diagnoses, service codes and referral doctors beside a BC bill (`/billing/CA/BC/ViewBillingDigSearch`, `ViewBillingDigNewSearch`, `ViewBillingCodeNewSearch`, `ViewBillingReferCodeSearch` and what they post to).
+  - What was wrong: "Update" beside a description took the code from the text of the button and kept only its last characters: three for a diagnosis, five for a service code. The description field of that shorter code was not on the page,
+    so its text was erased. In the reference data 6,082 of 7,148 diagnosis codes are longer than three characters: for 5,553 of them the last three are another diagnosis, whose description was lost (recorded in `story-bc-crawl`:
+    "Update 1008" and "Update 1009" set the description of `diagnosticcode_no` 10659 and 10668 to NULL), for 529 nothing was saved. The service codes of the reference data have five characters; private codes have two to ten, and all
+    but those of five characters were cut or not found. The page said "saved" or showed an error text together with it, and did not lead back because its script did not parse.
+  - What is right now: the button of a row sends the whole code (`code`) with its `description`. An unknown code is answered with 404, a request in the old form (`update=Update 1008`) with 400. After saving the page leads back to the list.
+  - "Confirm" has addresses of its own (`BillingDigNewConfirm`, `BillingCodeNewConfirm`, `BillingReferCodeConfirm`, POST) and sends the ticked codes as `selected`. Before, more than ten ticked codes, or a fourth service code with a stored
+    diagnosis, ended in the error page; the first three are taken. Without a tick the page says so and leads back; before, the fields of the bill were emptied.
+  - One match, or "Confirm", fills the form and the field that the opening page named. Before, one match always went to the form of a new bill, so the diagnosis search of the adjust page and both searches of the page for service codes
+    and their diagnoses filled in nothing, and the search of the correction page replaced the field by `|` when it was opened again with a chosen diagnosis.
+  - A request without `search`, `name`, `name1` or `name2`, and a code without a description, gave 500; now what is missing counts as empty.
+  - Clinics should know: a description that such an update has erased does not come back by itself. `SELECT diagnostic_code FROM diagnosticcode WHERE description IS NULL` finds them; the list itself can fill them in again.
+  - Tests: `BillingCodeSearchIntegrationTest` (the real pages on the reference data; 25 of its cases failed on the old code), `BcBillingCodeServiceUnitTest`.
+  - Recordings: `tables/later/bc-commn.tsv`.
+- bc-commn-2 The lock of an appointment slot (`/PageMonitoringService`, now `/PageMonitoringUpdate` and `/PageMonitoringCancel`; page `appointment/addappointment.jsp`).
+  - What was wrong: a slot without a date or a time gave 500, and the page left its Search button disabled. What is right now: nobody else is shown and nothing is noted.
+  - Giving a slot back answers 204 without a body (before: 200 and an empty body). The page sends the slot and the time only.
+  - Tests: `AppointmentSlotLockServiceUnitTest`, `PageMonitoringControllerUnitTest`.
+  - Recordings: the story `flows.txt` (lines 94-98) sends `page=FAKEpage&pageId=1`, which is no slot: the answer is `[]` or 204 and no row is written. It should send a slot such as `pageId=999998|2026-10-19|10:00|10:15&timeout=30`.
+
+## Found, not changed
+
+Read in the source, not run, unless an entry says so.
+
+- The search of the correction page of BC (`ViewBillingDigSearch`) looks for the digits of a text among the codes: codes with a letter (V01, E800) are found by their description only.
+- `billingView.jsp:105-140` (`ScriptAttach`, `OtherScriptAttach`), `adjustBill.jsp:252` (`OtherScriptAttach`) and `billingCreated.jsp:145` hold functions that nothing calls.
+- `PageMonitor.remoteAddr` has 20 characters: an IPv6 address does not fit. The package cuts it off (`sql_mode=""`), a database in strict mode answers with an error. Nobody reads the column.
+
+## Nothing reaches it
+
+- `PageMonitorDao.findByPage` and the branch of `updatePage` that calls it: both are for a page other than Add Appointment, and only Add Appointment has such a lock.
+
+## Addresses that go
+
+| address | what it did | why it goes | where its work is done now |
+|---|---|---|---|
+| `/PageMonitoringService` | noted and gave back the lock of an appointment slot | each operation has its address | `/PageMonitoringUpdate`, `/PageMonitoringCancel` |
+| `/billing/CA/BC/ViewBillingReferCodeUpdate` | handed over the ticked referral doctors | it had this one operation and its name said something else | `/billing/CA/BC/BillingReferCodeConfirm` |

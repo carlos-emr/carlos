@@ -1,0 +1,61 @@
+# chart: chart notes, case management, encounter, measurements, flowsheets, consultations, ChartSpace
+
+Form of `differences.md`. "Before" is the Struts version unless something else is said. The further entries `chart-2`, `chart-3`, … come with the code phase (`plans/chart.md`).
+
+- chart-1 Issue search of the classic note editor (`CaseManagementEntry?method=issueAdd` and `method=submitChangeDiagnosis`, page `casemgmt/IssueSearch.jsp`; reviews 5087280504 and 5087721461, branch `issues`).
+  - What was wrong: the page sent the places of the ticked rows (`newIssueCheckList[n].checked`), and the server applied them to the results of the last search, which all tabs of a chart window share. After a second search a tick
+    on the first page chose another issue, for "add issue" and for "change diagnosis". Only the Spring version had this fault: in the Struts version a tick never arrived, and nothing was saved
+    (`runs/on1`, `story-chart`, "issues by the search page": no changed row).
+  - What is right now: each box sends the id of its issue (`issueId`), and the server looks the id up in the last results. An id that both lists hold means the same issue and is saved. If one ticked id is not in the
+    last results (another search has replaced them, the note was opened again, or the request is made up), nothing changes, in the database or in the session: 409, and the search page says so and asks for another search. It stays
+    open for the diagnosis that was to be changed. The old results are not drawn again.
+  - Nothing ticked: 400 with the search page and its results, and a sentence. Before, the note editor came back without a word.
+  - Change of a diagnosis: the page offers radio buttons (one choice), "add issue" keeps the check boxes. Several ids for one diagnosis are refused before anything is written: 400 with the search page and its results, and a sentence.
+    Before, the first in the order of the search was taken without a word.
+  - The ticks are no longer kept in the session (`CheckIssueBoxBean.checked` is gone), and the old field name is ignored. The autocomplete field (`makeIssue`) adds its issue as before, but no longer replaces the search results.
+  - Code, name and role of a found issue are drawn as text.
+  - Tests: `IssueSearchSelectionUnitTest` (15 cases; with places sent as the old page did, the case of the first review saved issue 53 for 52 on the old code, and that of the second saved 52 of 52 and 53),
+    `ChartIssueIdentityJspIntegrationTest` (the real pages in two tabs, and the two kinds of controls). All 15 and 8 of the 19 page cases failed on the old code. Three tests of `CaseManagementIssueWriteAuthorizationUnitTest` posted places or sparse lists and moved there or went.
+  - Recordings: `tables/later/chart.tsv`. The story `chart.txt` posts places in lines 102 and 105 and has to send `issueId=13` and `issueId=16` as well.
+
+- chart-f1 Firewall rules for the reason of a visit (`debian/assets/modsecurity`, rules 1143, 1071 and 1189; repaired in a commit of its own, "fix(waf): let the reason for a visit reach the chart", tested over the whole policy: 4580 of 4580 cases).
+  - What was wrong, in the Struts version, in `develop`, `release/2026.08` and `release/2026.12` alike: the chart page asks for its notes by POST (`/CaseManagementEntry`, `method=edit`) and sends the parameters along with which it
+    was opened, the reason of the visit too, because a new note begins with it. The rules let the reason pass on the three steps before (1140, 1143, 1144), but not on this one, and not on the way to ChartSpace (`/encounter/chartspace`).
+  - Which reasons: with `;` or `&` before one of the everyday words that are also names of commands ("DM2; start insulin", "cough; more tests", "meds; date of last refill?", "rash & sort meds"), with `../`, or with a link to a numeric
+    address at the beginning. "Rash & fever", brackets, quotes, `<`, `%` and a link in the middle were never refused. Of 42 reasons as people write them, 21 were refused.
+  - What the user saw: the chart with its panels, and in place of the notes and of the box for a new note "The chart or panel could not be loaded. Existing content remains available. Retry loading it. 403". Trying again did not help.
+    In ChartSpace the whole page was "403 Forbidden". Nothing was lost or stored wrongly. Only on servers with the packaged firewall, and only when the chart was opened from the appointment: the links elsewhere send a fixed text or none.
+  - What is right now: the reason passes on both. As on the steps before, this holds for the field `reason` alone and not for the rules against script; other fields, other methods and `../` in the address are refused as before.
+  - Tests: 39 new cases for the real engine in `scripts/waf/check-clinical-policy.py` (13 of them fail with the old rules), the tables in `ClinicalProseWafExclusionRegressionTest` and in `scripts/waf-exclusion-routes.test.js`.
+    One old case had held the refusal (`setup-wrong-method-traversal`, POST) and asks with PUT now.
+  - When `method=setUpMainEncounter` gets its own address, 1144 and 1071 name that one; 1189 stays as it is, because `method=edit` keeps the old address.
+
+## Found, not changed
+
+Read in the source, not run, unless an entry says so.
+
+- `issueSearch` without a note editor in the session fails (500; recorded in `desk-post`). With chart-1 the page can ask for a new search in this case: the search then gives the error page. Planned as a refusal with a reason in the split
+  (`plans/chart.md`).
+- The classic editor draws the box of a stored tick empty (`CaseManagementEntry.jsp:432`). The tick counts all the same (comment in the controller, "The legacy form has additive existing selections"), so an issue just added
+  is saved with the note although its box looks empty. `develop` draws it (`CaseManagementEntry.jsp:619`).
+- `develop` has rewritten `submitChangeDiagnosis` (`resolveTargetIssue`, `recodeIssue`) and still takes the first tick from the list in the session (`firstCheckedIssue(getNewIssueCheckList())`). At the next merge `tickedIssues`, the refusal of several ids and the radio buttons have to stay.
+- `/casemgmt/ViewIssueSearch` by GET without a chart gives 500 (recorded, before and after).
+- To repair in the code phase: `CaseManagementEntry?method=cancel` with an unreadable patient number deletes nothing, and the window closes as after a real cancel
+  (review 5086852829, point 2; the same in the Struts version).
+
+### Other places that take a place on the page for the thing
+
+All ways of the chart where a page sends a list were read. None of them has the fault of chart-1:
+
+- Issue rows of the classic editor and of the modern chart (`issueCheckList[n]`): `save` and `ajaxsave` compare `renderedIssueIdentity` with the list in the session and refuse a difference.
+- `issueDelete`, `issueChange`, `changeDiagnosis`, `ajaxChangeDiagnosis`, `issueNoteSave`: ids of stored rows (`position` there is the place in the box on purpose).
+- Notes and histories (`notes2print`, `issueIds`, `noteId`), filters (`checked_issues`), attached documents (`docNo`, `labNo`, `hrmNo`, `eFormNo`, `formNo`): ids. Group notes: only patients the page offered, otherwise 409.
+- Immunization schedule (`tblSet` is a place, `scheduleVersion` refuses an older page with 409), measurements (`inputType-n` travels with its row), flowsheet editors (the numbers only join the fields of rows that are sent whole).
+
+## Addresses that go
+
+For good (rule 13). #7034 with its comments, the comments of #2250 and the list of #5700 were searched: none names one of these four.
+
+| Address | What it did | Why it goes | Where its work is done |
+|---|---|---|---|
+| `/ArchiveView` (+ `method=cmm`) | set a flag in the session for a second list of patients in the appointment screen | function that is gone: CARLOS does not have the list, nobody asks for the address | nowhere; the two readers of the flag go with `admin` |

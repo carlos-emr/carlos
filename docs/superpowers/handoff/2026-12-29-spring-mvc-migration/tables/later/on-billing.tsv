@@ -1,0 +1,8 @@
+# Ontario billing. Entries on-billing-n: differences/on-billing.md.
+billing/CA/ON/OnAddEdit3rdAddr	*	*	. && ^new 405 (?:GET|HEAD)$	on-billing-1	only forms with POST reach the editor
+billing/CA/ON/OnAddEdit3rdAddr	*	body	.	on-billing-1	the form sends the name that was searched, and each button its own address
+billing/CA/ON/ViewOnSearch3rdBillAddr	*	body	.	on-billing-2	page buttons that work, results only after a search, one line for each part of the address
+billing/CA/ON/ViewBillingONStatus|billing/CA/ON/ViewBillStatus	*	header	^[-+](?:cache-control|pragma|expires):	page-headers	the headers of every page
+billing/CA/ON/AddEditServiceCode	*	body	.	on-billing-3	each button its own address, the searched code in a field, refusals in red
+billing/CA/ON/ViewBillingONEditPrivateCode	*	body	.	on-billing-4	each button its own address, the searched code in a field, refusals in red
+billing/CA/ON/ViewBillingONFavourite	*	body	.	on-billing-5	each button its own address, the searched name in a field, repeated names for the rows

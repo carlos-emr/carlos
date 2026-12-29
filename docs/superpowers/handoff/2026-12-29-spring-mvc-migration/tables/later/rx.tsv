@@ -1,0 +1,9 @@
+# Prescriptions, favourites, allergies, pharmacies, drug database. Entries rx-n: differences/rx.md.
+# rx-1, pharmacies
+rx/managePharmacy|carlosrx/managePharmacy	*	*	. && ^new 405 POST$	rx-1	the list is opened by links; the operations that were posted here have addresses of their own
+rx/ViewManagePharmacy2|rx/ViewViewPharmacy|carlosrx/ViewManagePharmacy2|carlosrx/ViewViewPharmacy	*	*	. && ^new 405 POST$	rx-1	the same for the editor and the details
+rx/managePharmacy2|carlosrx/managePharmacy2	*	*	. && ^new 404 	rx-1	the second name is gone
+rx/managePharmacy|rx/ViewManagePharmacy2|rx/ViewViewPharmacy|carlosrx/managePharmacy|carlosrx/ViewManagePharmacy2|carlosrx/ViewViewPharmacy	*	body	[Pp]harmac|INCOMPLETE_PHARMACY_UPDATE|transport|The server may have failed|data\.(?:id|success)	rx-1	the scripts of the pages ask the address of each operation and read the status of a failure
+# rx-2, drug database
+rx/updateDrugrefDB|carlosrx/updateDrugrefDB	*	*	. && ^new 404 	rx-2	each question has an address of its own
+*	*	body	S~function getDrugRefStatus\([^)]*\) \{.*?if \(!json \|\| !json\.lastUpdate~(version of the drug database)~	rx-2	the prescribing pages ask for the version with GET

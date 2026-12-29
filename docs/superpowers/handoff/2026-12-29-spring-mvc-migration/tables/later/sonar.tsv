@@ -1,0 +1,6 @@
+# Corrected texts and findings of the analysis of the pull request. Entries SONAR-n: differences/sonar.md
+form/formalpha	*	body	s~(sexual\) \(CA, WA\)</b>\s*<li><font size="-1">)How would you describe your relationship with your partner\?~\1What was your parents' relationship like?~	SONAR-11	the question about the parents had the text of the question about the partner
+form/formalpha	*	body	s~(?<=<td>)Prenatal education \(refusal or quit\) \(CA\)(?=</td>)~Prenatal education services~	SONAR-11	the row of the services had the text of the risk
+encounter/oscarMeasurements/SetupDisplayMeasurementTypes|encounter/oscarMeasurements/ViewDisplayMeasurementTypes|encounter/oscarMeasurements/DeleteMeasurementTypes	*	body	s~(?<=<table border=0 cellspacing=4 width=800)(?=>)~ role="presentation"~	SONAR	the outer table says that it is only layout
+upload ClientImage good @upload	*	*	. && ^status 400->200$	SONAR-15	the text field clientImageFileName, sent beside the file, has no effect any more, so the photo is stored
+ClientImage#deleteImage @desk-post	on:desk-q	db	^\+DELETE client_image image_id=2, 	SONAR-15	this user deletes the photo that the line before stored; both versions ask for the same right (_demographic w)

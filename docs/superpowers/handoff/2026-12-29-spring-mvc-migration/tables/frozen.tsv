@@ -1,0 +1,70 @@
+# Addresses that something outside the program uses. They keep their name, and an operation chosen by a parameter keeps working there too.
+# address	who	what is used
+/eform/displayImage.do	installed eForms, release packages	?imagefile=
+/eform/displayImage	carlos-ctl, release packages	?imagefile=
+/eform/attachEform	installed eForms (as .jsp), database	page
+/eform/displayAttachedFiles	installed eForms (as .jsp), database	page
+/eform/efmformadd_data	installed eForms (as .jsp)	page
+/eform/efmformslistadd	installed eForms (as .jsp)	page
+/eform/efmshowform_data	installed eForms (as .jsp)	page
+/eform/efmformrtl_templates.jsp	installed eForms	page
+/eform/efmPrintPDF.do	installed eForms	form post
+/eform/efmOpenEformByName.do	installed eForms	page
+/eform/rtlPreventions.do	installed eForms, database	page
+/eform/addEForm	every installed eForm posts here	form post
+/eform/searchLetterAddressee	release packages	JSON
+/encounter/InsertTemplate	installed eForms (as oscarEncounter/InsertTemplate.do)	text
+/library/eforms/signatureControl.jsp	installed eForms	page
+/signature_pad/tabletSignature	installed eForms (as .jsp), release packages, database	page
+/signature_pad/SaveSignatureUpload	page of the eForm signature	upload
+/form/forwardshortcutname	installed eForms (as .jsp)	redirect to a form
+/form/SetupForm	rows of encounterForm (as .do), carlos-forms	?formName=
+/form/*	rows of encounterForm (../form/formXxx.jsp)	page
+/billing/CA/BC/viewformwcb	rows of encounterForm (as .do), carlos-forms	page
+/billing/CA/BC/formwcb	carlos-forms (as .jsp)	page
+/billing/CA/BC/support/BodyPart	database comment only	page
+/billing/CA/ON/ViewGenRA	carlos.properties RA_FORWORD of installed systems	forward target
+/billing/CA/BC/ViewGenTA	carlos.properties TA_FORWARD of installed systems	forward target
+/form/cdsUpload	carlos-podman (firewall rules and tests)	?operation=begin|chunk|...
+/provider/providercontrol	carlos-podman, REST answers, links of users	?displaymode= and the date parameters
+/mfa/loginMfa	carlos-podman (firewall tests)	page and form post
+/login	carlos-podman, release checks	form post
+/index	database, carlos-ctl	page
+/lab/newLabUpload	lab clients of other companies	upload, 200 with the result page
+/lab/CMLlabUpload	lab clients of other companies	upload
+/lab/CA/ALL/insideLabUpload	lab clients	upload
+/admin/keygen/getPublicKey	release packages (lab client)	text
+/oneId/callback	ONE ID	protocol
+/oneId/backchannelLogout	ONE ID	protocol
+/oneId/jwks	ONE ID	protocol
+/oneId/logoutReturn	ONE ID	protocol
+/oneId/status	ONE ID return page	page
+/smart/launch	SMART applications	protocol
+/status/SessionHeartbeat	installed eForms through the shared scripts	JSON
+/web/inboxhub/Inboxhub	REST answer (PersonaService)	?method=displayInboxForm
+/web/dashboard/display/DashboardDisplay	REST answer (PersonaService)	?method=getDashboard&dashboardId=
+/encounter/decisionSupport/guidelineAction	REST answers (RecordUxService, DecisionSupportSummary)	?method=list, ?method=detail
+/billing/CA/ON/ViewBillingReportCenter	REST answer (PersonaService)	?displaymode=billreport
+/billing/CA/BC/ViewBillingReportCenter	REST answer (PersonaService)	?displaymode=billreport
+/documentManager/ViewDocumentReport	REST answers, installed eForms (as documentManager/documentReport.jsp)	?function=providers|demographic&functionid=
+/prevention/ViewPreventionIndex	REST answers	?demographic_no=
+/tickler/ViewTicklerDemoMain	REST answer	?demoview=
+/oscarResearch/dxresearch/setupDxResearch	REST answer	?demographicNo=
+/oscarResearch/oscarDxResearch/setupDxResearch	installed eForms (as .do)	?demographicNo=
+/messenger/DisplayDemographicMessages	REST answer	?demographic_no=
+/messenger/SendDemoMessage	REST answer, installed eForms (as .do)	?demographic_no=
+/oscarMDS/ViewSegmentDisplay	REST answer	page
+/lab/CA/ON/ViewCMLDisplay	REST answers	page
+/lab/CA/ALL/ViewLabDisplay	REST answers	page
+/lab/CA/BC/ViewLabDisplay	REST answers	page
+/documentManager/ViewMultiPageDocDisplay	REST answer	page
+/demographic/cdsSourceFields	REST answer (text)	page
+/formBPMH	database: encounterForm of British Columbia (../formBPMH.do?demographic_no=), through FormViewRoutes	GET with demographic_no only; no operation: the default stays there
+/billing/CA/BC/viewformwcb	database: encounterForm of British Columbia (../billing/CA/BC/viewformwcb.do?demographic_no=), through FormViewRoutes	GET with demographic_no only; the default stays there
+/billing/CA/BC/reprocessBill	stored Teleplan reports that clinics download (HtmlTeleplanHelper, CheckBillingData)	GET ?billingmaster_no=
+/billing/CA/BC/billingTeleplanCorrectionWCB	stored Teleplan reports that clinics download (HtmlTeleplanHelper)	GET ?billing_no=
+/eform/efmPrintPDF	installed eForms (second name of eform/efmPrintPDF.do)	GET and POST
+/eform/efmOpenEformByName	installed eForms (second name of eform/efmOpenEformByName.do)	GET
+/eform/rtlPreventions	installed eForms, docs/rich-text-letter-eform.md:100,158	GET
+/library/eforms/signatureControl	installed eForms (second name of library/eforms/signatureControl.jsp)	GET
+/documentManager/ManageDocument	REST answer, ConsultationWebService:892	GET ?method=display&doc_no= (this value of method alone)
