@@ -203,6 +203,24 @@ class PublishedSoapWireIntegrationTest {
                 </soap:Envelope>""".getBytes(StandardCharsets.UTF_8));
     }
 
+    // The header check reads only the first 32 KiB, and only on an initialized, authenticated service.
+    @Test
+    void shouldReturnClientFault_whenLargeXml11RequestReachesAnAuthenticatedService() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            var response = postRaw(servlet, "/ws/ScheduleService", "<?xml version=\"1.1\"?>"
+                    + "<Envelope xmlns=\"http://schemas.xmlsoap.org/soap/envelope/\"><Body><a>"
+                    + "x".repeat(SoapServlet.MAX_PREAUTH_HEADER_BYTES) + "</a></Body></Envelope>");
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getContentAsString()).contains(">soap:Client</faultcode>");
+        } finally {
+            servlet.destroy();
+        }
+    }
+
     private static void assertRejectedBeforeDispatch(byte[] body) throws Exception {
         var request = new MockHttpServletRequest("POST", "/ws/LoginService");
         request.setServletPath("/ws/LoginService");
