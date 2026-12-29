@@ -1,0 +1,30 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+.blocked-quick-link {
+    text-decoration: line-through;
+    cursor: not-allowed;
+}
+
+.blocked-quick-link:focus {
+    outline: 2px solid currentColor;
+    outline-offset: 1px;
+}
+
+.blocked-quick-link-reason {
+    display: none;
+}
+
+/* Keep the explanation out of the narrow appointment row in both schedules. */
+.blocked-quick-link:focus + .blocked-quick-link-reason {
+    display: block;
+    position: fixed;
+    z-index: 1100;
+    bottom: 1rem;
+    left: 1rem;
+    max-width: min(32rem, 100vw - 2rem);
+    padding: .5rem .75rem;
+    background: #00283c;
+    color: white;
+    font: 1rem/1.4 sans-serif;
+    white-space: normal;
+    pointer-events: none;
+}

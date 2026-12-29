@@ -375,12 +375,23 @@
       links.forEach(function (link) {
         linkLine.appendChild(el(doc, 'span', 'sw-link-separator', '|'));
         if (link.kind === 'blockedQuickLink') {
-          var blocked = el(doc, 's', 'sw-blocked-quick-link', link.label);
+          var blocked = el(doc, 'span', 'sw-blocked-quick-link blocked-quick-link', link.label);
+          blocked.tabIndex = 0;
+          blocked.setAttribute('data-sw-control', link.kind + ' ' + link.label);
           blocked.setAttribute('role', 'link');
           blocked.setAttribute('aria-disabled', 'true');
           blocked.title = link.title;
           blocked.addEventListener('click', function (event) {event.stopPropagation();});
+          blocked.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          });
           linkLine.appendChild(blocked);
+          var explanation = el(doc, 'span', 'blocked-quick-link-reason', link.title);
+          explanation.setAttribute('aria-hidden', 'true');
+          linkLine.appendChild(explanation);
           return;
         }
         linkLine.appendChild(link.kind === 'unbill' ? unbillButton(doc, link, opts) : linkElement(doc, link, opts));

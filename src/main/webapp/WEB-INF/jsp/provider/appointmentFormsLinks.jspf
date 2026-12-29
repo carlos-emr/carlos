@@ -130,7 +130,10 @@
 			if (validation == AppointmentQuickLinks.Validation.HTTPS_REQUIRED) {
 				String explanation = LocaleUtils.getMessage(request, "provider.providerpreference.js.quickLinkHttpsRequired");
 				%>
-				|<span role="link" aria-disabled="true" title='<carlos:encode value='<%= explanation %>' context="htmlAttribute"/>'><s><carlos:encode value='<%= trimmedLinkName %>' context="html"/></s></span>
+				|<span class="blocked-quick-link" role="link" aria-disabled="true" tabindex="0"
+				       title='<carlos:encode value='<%= explanation %>' context="htmlAttribute"/>'
+				       onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); }"><carlos:encode value='<%= trimmedLinkName %>' context="html"/></span>
+				<span class="blocked-quick-link-reason" aria-hidden="true"><carlos:encode value='<%= explanation %>' context="html"/></span>
 				<%
 			}
 			if (validation != AppointmentQuickLinks.Validation.VALID) {
