@@ -259,3 +259,7 @@ a71d9798b3128da2dfdce2e35c7ae51b7ebe5c9077eda305a1f8deec284477be  src/main/resou
 7680665d2a18e848359b177710b43af7d28753a38cc685812b9c11b0a3f153c8  src/main/resources/oscar/form/prop/mentalHealthForm1Print_3.txt
 18a7ff82fad9a678bb0de9c9ada7b918ac4586ba29d4b68da2a08aef8c63300e  src/main/resources/oscar/form/prop/mentalHealthForm42Print.txt
 ab2cac243b156ffd5cc4f89dcbfd562664369a258a63e727181dc2a073066864  src/main/resources/oscar/form/prop/mentalHealthForm42Print_2.txt
+# Other retired form layouts. No legacy renderer remains.
+870cf79875e9f3c43fb165afb11d1b6c22ab8a5bd3e3f902d027f3d4cbe2d5b5  src/main/resources/oscar/form/prop/CounselingNotePrint.txt
+70e3628537e3d00980b014e35864ca7b859d8c565a725403db3ce062fc0498bb  src/main/resources/oscar/form/prop/PositionHazardPrint_pg1.txt
+bd796758febea32f4994cd9b2f6a2dbf90ecf1c99e98e6aba06556b076bb1414  src/main/resources/oscar/form/prop/PositionHazardPrint_pg2.txt

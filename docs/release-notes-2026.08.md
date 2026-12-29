@@ -133,17 +133,14 @@ one row of a custom prevention selection, so check compatibility before rollback
   Rourke visits. Ontario's Forms menu shows Rourke 2017 by default, and without
   the package that entry explains that the form is not installed. Saved visits
   stay in the database, and open and print once the package is installed.
-- **Printing forms.** Installed [form packages](https://github.com/carlos-emr/carlos-forms)
-  include their own pictures, PDF pages and print layouts. Review the package's
-  terms and clinical review status before use. The BC Antenatal Record 2020 and
-  medication history (BPMH) print only from their packages.
-- **Clinics using their own PDFs.** Before upgrading, [check the files in
-  `pdfFORMDIR`](README-form-resources.md#printing). CARLOS no longer supplies 61
-  layout and graph files for laboratory requisitions, BC records, growth charts,
-  Mental Health Act forms and invoices. Keep each PDF with all the matching
-  text files for its edition. Test reprints and charts in staging. Without a
-  package, the original forms still open and save. Missing required print files
-  stop printing with HTTP 422 and no PDF.
+- **Printing native forms requires the installed form package.** Before upgrading,
+  [check each edition used for printing and historical reprints](README-form-resources.md#printing).
+  Install only editions approved for the intended clinical use. The public
+  [form definitions](https://github.com/carlos-emr/carlos-forms) currently are for review and testing with invented records.
+  Reopen the form from the chart to print it. CARLOS no longer uses clinic
+  PDFs or layouts in `pdfFORMDIR`. Where an original editor remains available, it
+  can still open and save records without a package. The old PDF print endpoint
+  returns HTTP 422 and produces no PDF. This change does not affect eForms or prescriptions.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 

@@ -97,7 +97,6 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         factories = mockConstruction(FrmRecordFactory.class,
                 (factory, context) -> when(factory.factory("Rourke2017")).thenReturn(record));
         when(record.getFormRecord(any(), anyInt(), anyInt())).thenReturn(new Properties());
-        when(record.getGraph(any(LoggedInInfo.class), anyInt(), anyInt())).thenReturn(new Properties());
         request.setParameter("form_class", "Rourke2017");
         request.setParameter("demographic_no", "1373");
         request.setParameter("formId", "0");
@@ -149,38 +148,21 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
     }
 
-    @Test
-    @DisplayName("should still draw the growth graph by GET, as the graph links open it")
-    void shouldDrawTheGraph_whenOpenedByGet() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"GET,0", "GET,42", "HEAD,42"})
+    @DisplayName("should authorize the graph request and forward to the refusal without reading growth history")
+    void shouldNotReadGrowthHistoryForRetiredGraphRequests(String method, String id) {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(false);
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(false);
-        request.setMethod("GET");
+        request.setMethod(method);
         request.setParameter("submit", "graph");
-        when(record.findActionValue("graph")).thenReturn("graph");
-        when(record.createActionURL("graph", "graph", "1373", "0"))
-                .thenReturn("graph?demographic_no=1373&formId=0");
+        request.setParameter("formId", id);
 
         assertThat(new Frm2Action().execute()).isEqualTo("graph");
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
-        verify(record).getGraph(any(LoggedInInfo.class), eq(1373), eq(0));
-    }
-
-    @Test
-    void failedGraphReturnsTheErrorPageWithoutForwardingAPartialPdf() throws Exception {
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
-        request.setMethod("GET");
-        request.setParameter("submit", "graph");
-        request.setParameter("formId", "42");
-        when(record.getGraph(any(LoggedInInfo.class), eq(1373), eq(42)))
-                .thenThrow(new IllegalStateException("Could not load prior growth history"));
-
-        assertThat(new Frm2Action().execute()).isEqualTo("failure");
-        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        assertThat(request.getAttribute("saveSuccess")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
-        verify(record, never()).findActionValue("graph");
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"));
+        verifyNoInteractions(record);
     }
 
     @Test

@@ -1,23 +1,25 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 /*
- * The answer to Print on an original form when its package is not installed. CARLOS holds no printed page of any
- * form. Both a missing page and a missing clinic layout should produce the application’s HTTP 422 response.
- * An empty PDF, the front door's page or a bare 404 or 500 is a failure.
+ * Print on an original form must return error.refusal.formPrintedPageMissing.
+ * A local PDF and layout cannot take the place of the packaged form.
  */
 const h = require('./playwright-harness');
 
 const REFUSED = 422;
-const WORDS = /No PDF was made/;
+const PAGE_MESSAGE = 'The page it prints on comes with';
+const NO_PDF = 'No PDF was made';
 
 /** @param answer { status, headers, body }: the body as text or bytes */
 function isPageNotInstalled({ status, headers = {}, body }) {
-  return status === REFUSED && Object.hasOwn(headers, h.APPLICATION_HEADER) && WORDS.test(String(body || ''));
+  if (status !== REFUSED || !Object.hasOwn(headers, h.APPLICATION_HEADER)) return false;
+  const message = String(body || '');
+  return message.includes(PAGE_MESSAGE) && message.includes(NO_PDF);
 }
 
 function assertPageNotInstalled(answer, what = 'Print') {
   h.assert(isPageNotInstalled(answer), `${what} answered HTTP ${answer.status} ${(answer.headers || {})['content-type'] || 'with no content type'}, `
-    + 'expected the application to explain why it could not print the form');
+    + 'expected the CARLOS message directing the user to the packaged form');
 }
 
 /**

@@ -35,13 +35,8 @@ itself. `LicensedFormContentPolicyUnitTest` fails when one is added here.
 
 ## Directory Structure
 
-### `/prop/` - Form Print Configuration
-CARLOS 2026.08 removes 61 bundled files that placed answers and plotted measurements on clinic PDFs.
-Only `CounselingNotePrint.txt`, `PositionHazardPrint_pg1.txt` and `PositionHazardPrint_pg2.txt` remain in
-`/prop/`. These three layouts still require a clinic PDF. A clinic's own layout takes precedence.
-
-The original pages of the BC Antenatal Record 2020 and of the medication history (BPMH) have no print list. They print only from
-their packages.
+The former `/prop/` directory has been retired. Native form packages include the page layouts, backgrounds
+and chart definitions needed for [printing](#printing).
 
 ### `/dataFiles/` - Mental Health Form Data
 Mental health forms load dropdown options and standardized responses from
@@ -71,25 +66,25 @@ a heading, numbering or blank lines. Preserve the order of existing options.
 ## How It Works
 
 ### Printing
-An installed package handles the original form address and prints from its own report definitions and pages.
-For forms that still use `FrmPDFServlet`, opening and saving remain available without a package. If a required
-PDF, layout or graph file is missing, printing stops with HTTP 422 before the servlet sends a PDF.
+Native form PDF printing requires the matching installed form package. CARLOS no longer reads clinic PDFs,
+print layouts or chart definitions from `pdfFORMDIR`. Files left in that directory cannot enable printing.
+This change does not affect eForm or prescription printing.
 
-**Before upgrading a clinic that prints on its own PDFs**, check every edition and print option in use, including
-combined pages and reprints of saved records.
+Where the original editor remains available, clinicians can still open and save records without the package.
+The original `/form/createpdf` endpoint returns HTTP 422 with an explanation and sends no PDF. Some forms
+save before requesting a print. Check the saved record before trying again.
 
-1. Back up the directory configured by `pdfFORMDIR`. Identify layouts the clinic used from the previous
-   installation's `WEB-INF/classes/oscar/form/prop/`.
-2. Put each clinic PDF and all its matching layout and graph files in `pdfFORMDIR`. Preserve site overrides and
-   check permissions for any files you retain. The original form's `__template` names the PDF, and each
-   `__cfgfile` and `__cfgGraphicFile` names a text file. Add `.pdf` and `.txt` respectively.
-3. Print with synthetic records in staging and verify every page, answer and plotted measurement against the
-   matching edition before switching over.
+**Before upgrading**, identify each form and edition the clinic needs to print, including historical reprints.
+The [public forms repository](https://github.com/carlos-emr/carlos-forms#readme) labels its current
+definitions for review and testing with invented records only. Confirm clinical approval and printing rights
+for the intended edition before deploying it in a clinic.
 
-| Original print option | PDF in `pdfFORMDIR` | Required text files in the same directory |
-|---|---|---|
-| Laboratory requisition 2010 | `labReqForm2010.pdf` | `labReqPrintEncounterForm2010.txt` |
-| Boys' stature and weight | `growthChartBoyStatureWeight.pdf` | `growthChartBoyPrint.txt`, `growthChartBoyGraphic.txt`, `growthChartBoyGraphic2.txt` |
+1. Review the package's licence, clinical review status and requested permissions. Keep the exact package
+   versions and manifests referenced by saved records.
+2. Preview the installation with `carlos-ctl forms install --dry-run` and the selected ZIP files. Install the
+   approved packages with `carlos-ctl forms install`.
+3. Reopen each form from the chart so the installed package handles it. In staging, use synthetic records to
+   verify every page, answer and plotted measurement, including reprints of earlier revisions.
 
 ### Version Management
 Forms maintain multiple versions because:
@@ -100,17 +95,14 @@ Forms maintain multiple versions because:
 
 ## Important Notes
 
-1. Keep each clinic PDF together with its matching layout and graph files for **historical reprints**.
-2. **Dynamic Loading**: Files are loaded by name at runtime, not compile time
-3. **Province-Specific**: Many forms are specific to BC (British Columbia) or ON (Ontario)
-4. **Licensed forms**: The Rourke Baby Record, its charts and its notes are licensed work. They come only with the
-   packages of [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke) and must not be added to CARLOS
-5. **Pictures and printed pages**: They belong into the form's package, also when the form is not licensed work
-6. **Coordinate Precision**: Print lists contain precise coordinates, and each belongs to one PDF
+- Use the form edition for the clinic's province and the version associated with the record.
+- The Rourke Baby Record, its charts and its notes are licensed work. They come only with the
+  packages of [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke).
+- Keep pictures and printed pages in the form package, including for forms without special licensing terms.
 
 ## Related Code
-- [FrmPDFServlet](../src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java) prints on clinic PDFs.
-- [Original form pages](../src/main/webapp/WEB-INF/jsp/form/) specify the PDF, layout and graph filenames.
+- [NativeFormAddressFilter](../src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormAddressFilter.java) routes installed forms to the native engine.
+- [PdfReportRenderer](../src/main/java/io/github/carlos_emr/carlos/form/engine/report/PdfReportRenderer.java) prints the package's reports.
 - [Form business logic](../src/main/java/io/github/carlos_emr/carlos/form/) and [model classes](../src/main/java/io/github/carlos_emr/carlos/commn/model/)
 
 ## Adding New Forms

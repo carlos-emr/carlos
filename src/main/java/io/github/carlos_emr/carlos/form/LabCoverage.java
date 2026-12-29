@@ -27,7 +27,7 @@ public enum LabCoverage {
     VITAMIN_D("Vitamin D", "vitd");
 
     /**
-     * Raised when a lab requisition submission or print projection contains conflicting or
+     * Raised when a lab requisition submission contains conflicting or
      * unreadable test payment declarations.
      */
     public static final class ConflictException extends RuntimeException {
@@ -189,25 +189,5 @@ public enum LabCoverage {
         warning(edition, candidate::getProperty).ifPresent(message -> {
             throw new ConflictException(message);
         });
-    }
-
-    /**
-     * Validates a print projection and clears explicit false strings ({@code "0"}, {@code "off"})
-     * because {@code FrmPDFServlet} prints any non-empty string as a check mark.
-     *
-     * @param edition    String the form class name
-     * @param projection Properties the merged print projection (mutated in place)
-     * @throws ConflictException if any coverage group has conflicting or unreadable payment choices
-     */
-    public static void preparePrint(String edition, Properties projection) {
-        warning(edition, projection::getProperty).ifPresent(message -> {
-            throw new ConflictException(message);
-        });
-        for (var coverage : forEdition(edition)) {
-            for (String key : coverage.fields) {
-                String value = projection.getProperty(key);
-                if (value != null && Boolean.FALSE.equals(flag(value))) projection.setProperty(key, "");
-            }
-        }
     }
 }

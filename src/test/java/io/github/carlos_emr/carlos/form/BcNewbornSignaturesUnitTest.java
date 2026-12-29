@@ -29,14 +29,14 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The original pages use exact column names and a separate print layout for each page. */
+/** The original pages use exact column names. */
 @Tag("unit")
 @Tag("form")
 class BcNewbornSignaturesUnitTest {
     @ParameterizedTest
     @CsvSource({"1,Section8DATE", "1,Section8SIGNATURE", "2,Section9Signature", "2,SIGNATURE",
             "3,Section9SignaturePg3", "3,SIGNATUREPg3"})
-    void eachSignatureOrExamDateUsesItsOwnColumnForDisplaySubmissionAndPrint(int page, String column)
+    void eachSignatureOrExamDateUsesItsOwnColumnForDisplayAndSubmission(int page, String column)
             throws IOException {
         var jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg" + page + ".jsp"));
         String field = "name=\"" + column + "\"";
@@ -45,7 +45,6 @@ class BcNewbornSignaturesUnitTest {
         assertEquals(start, jsp.lastIndexOf(field), column);
         String input = jsp.substring(start, jsp.indexOf("@oscar.formDB", start));
         assertTrue(input.contains("SafeEncode.forHtmlAttribute(props.getProperty(\"" + column + "\","), column);
-        assertTrue(jsp.contains("__cfgfile=bcNB2008PrintCfgPg" + page + "&"), column);
         if (column.equals("Section8DATE")) {
             assertTrue(input.contains("id=\"Section8Date\""));
             assertTrue(jsp.contains("inputField: \"Section8Date\""));
