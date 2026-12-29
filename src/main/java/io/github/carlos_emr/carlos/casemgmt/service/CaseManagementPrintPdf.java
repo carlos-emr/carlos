@@ -182,9 +182,8 @@ public class CaseManagementPrintPdf {
      */
     public void printDocHeaderFooter() throws IOException, DocumentException {
         //Create the document we are going to write to
-        document = new Document();
-        writer = PdfWriterFactory.newInstance(document, os, FontSettings.HELVETICA_12PT);
-        document.setPageSize(PageSize.LETTER);
+        document = new Document(PageSize.LETTER);
+        writer = PdfWriterFactory.newInstanceWithWrappedFooter(document, os, FontSettings.HELVETICA_12PT);
         document.open();
 
         //Create the font we are going to print to

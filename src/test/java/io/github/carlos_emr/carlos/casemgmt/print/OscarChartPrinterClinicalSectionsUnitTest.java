@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.print;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintPdf;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -37,8 +38,10 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /** Synthetic PDF regressions for the two chart print routes (#7316). */
@@ -84,6 +87,29 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldWrapTheConfidentialityNoticeOnBothRoutes_whenItExceedsThePageWidth() throws Exception {
+        String notice = "START-NOTICE " + "Synthetic confidential chart. ".repeat(15) + "END-NOTICE";
+        var whole = new ByteArrayOutputStream();
+        var chart = new ByteArrayOutputStream();
+        try (var site = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
+            site.when(CarlosProperties::getConfidentialityStatement).thenReturn(notice);
+            try (var printer = new OscarChartPrinter(request, whole)) {
+                printer.setDemographic(patient);
+                printer.printDocHeaderFooter();
+            }
+            var selected = new CaseManagementPrintPdf(request, chart);
+            selected.printDocHeaderFooter();
+            selected.finish();
+        }
+        for (var output : List.of(whole, chart)) {
+            String page = pages(output).getFirst();
+            assertThat(page.replaceAll("\\s+", " ")).contains(notice);
+            assertThat(page.lines().filter(line -> line.contains("START-NOTICE")).findFirst().orElseThrow())
+                    .doesNotContain("END-NOTICE");
+        }
+    }
+
+    @Test
     void shouldExcludeArchivedAllergiesAndKeepHeadingWithFirstEntry_whenReactionCrossesPages() throws Exception {
         var archived = new Allergy();
         archived.setDescription("FAKE-ARCHIVED");
@@ -95,7 +121,7 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         var output = new ByteArrayOutputStream();
         try (var printer = new OscarChartPrinter(request, output)) {
             var filler = new org.openpdf.text.Paragraph("Preceding section", printer.getFont());
-            filler.setLeading(680);
+            filler.setLeading(printer.getDocument().top() - printer.getDocument().bottom() - 40);
             printer.getDocument().add(filler);
             printer.printAllergies(List.of(archived, active));
         }

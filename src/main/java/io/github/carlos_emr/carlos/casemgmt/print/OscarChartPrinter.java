@@ -50,7 +50,6 @@ import java.util.ResourceBundle;
 import jakarta.servlet.http.HttpServletRequest;
 
 
-import java.awt.Color;
 import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 import org.openpdf.text.*;
@@ -169,9 +168,8 @@ public class OscarChartPrinter implements java.io.Closeable {
         this.os = os;
         this.preventionDates = preventionDates;
 
-        document = new Document();
-        document.setPageSize(PageSize.LETTER);
-        writer = PdfWriterFactory.newInstance(document, os, FontSettings.HELVETICA_10PT);
+        document = new Document(PageSize.LETTER);
+        writer = PdfWriterFactory.newInstanceWithWrappedFooter(document, os, FontSettings.HELVETICA_10PT);
         document.open();
         //Create the font we are going to print to
         bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
@@ -324,28 +322,18 @@ public class OscarChartPrinter implements java.io.Closeable {
         table.setWidthPercentage(100f);
         table.getDefaultCell().setBorder(PdfPCell.NO_BORDER);
         cell1 = new PdfPCell(getParagraph("Signed Provider:" + ((signingProvider != null) ? signingProvider : "")));
-        cell1.setBorder(PdfPCell.NO_BORDER);
         cell1.setHorizontalAlignment(Element.ALIGN_LEFT);
         cell2 = new PdfPCell(getParagraph("RFR:"));
         cell2.setHorizontalAlignment(Element.ALIGN_CENTER);
-        cell2.setBorder(PdfPCell.NO_BORDER);
         PdfPCell cell3 = new PdfPCell(getParagraph("Ref:"));
         cell3.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        cell3.setBorder(PdfPCell.NO_BORDER);
-        table.addCell(cell1);
-        table.addCell(cell2);
-        table.addCell(cell3);
-
+        // Let the row carry the rule so it stays below wrapped provider names.
+        for (PdfPCell cell : List.of(cell1, cell2, cell3)) {
+            cell.setBorder(PdfPCell.BOTTOM);
+            cell.setPaddingBottom(4);
+            table.addCell(cell);
+        }
         getDocument().add(table);
-
-        //Write title with top and bottom borders on p1
-        PdfContentByte cb = writer.getDirectContent();
-        cb.setColorStroke(Color.BLACK);
-        cb.setLineWidth(0.5f);
-
-        cb.moveTo(document.left(), document.top() - (font.getCalculatedLeading(LINESPACING) * 5f));
-        cb.lineTo(document.right(), document.top() - (font.getCalculatedLeading(LINESPACING) * 5f));
-        cb.stroke();
     }
 
 
