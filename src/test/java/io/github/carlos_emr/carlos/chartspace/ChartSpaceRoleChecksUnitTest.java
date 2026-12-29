@@ -32,6 +32,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -188,6 +189,10 @@ class ChartSpaceRoleChecksUnitTest {
     private List<ChartSpaceAddActions.Choice> additions(String id, ChartSpaceBlockData data) {
         ChartSpaceBlockLoader loader = mock(ChartSpaceBlockLoader.class);
         when(loader.blockId()).thenReturn(id);
+        return additions(loader, data);
+    }
+
+    private List<ChartSpaceAddActions.Choice> additions(ChartSpaceBlockLoader loader, ChartSpaceBlockData data) {
         return new ChartSpaceAddActions(security, appointments, groups)
                 .forBlock(loader, new ChartSpaceBlockContext(login, 2, null, 5), data);
     }
@@ -219,12 +224,13 @@ class ChartSpaceRoleChecksUnitTest {
         when(security.hasPrivilegeReadOnly(login, "_con", "w", "2")).thenReturn(true);
         when(security.hasPrivilegeReadOnly(login, "_eform", "w", "2")).thenReturn(true);
         assertThat(additions("consultations", empty).getFirst().path()).endsWith("?de=2&teamVar=&appNo=5");
-        assertThat(additions("eforms", empty).getFirst().path()).endsWith("?demographic_no=2&appointment=5&parentAjaxId=eforms");
+        var eforms = new EFormBlockLoader(security);
+        assertThat(additions(eforms, empty).getFirst().path()).endsWith("?demographic_no=2&appointment=5&parentAjaxId=eforms");
         when(visit.getDemographicNo()).thenReturn(7);
         assertThat(additions("consultations", empty).getFirst().path()).doesNotContain("appNo=");
         when(visit.getDemographicNo()).thenReturn(2);
         when(visit.getStatus()).thenReturn("D");
-        assertThat(additions("eforms", empty).getFirst().path()).doesNotContain("appointment=");
+        assertThat(additions(eforms, empty).getFirst().path()).doesNotContain("appointment=");
     }
 
     @Test
@@ -233,17 +239,23 @@ class ChartSpaceRoleChecksUnitTest {
         var forms = new FormBlockLoader.Loaded(empty, List.of(
                 new ChartForms.Offer("one", "test", "FAKE", 1, "/form/native?demographic_no=2", true),
                 new ChartForms.Offer("two", "test", "FAKE read only", 2, "/form/native?demographic_no=2", false),
+                new ChartForms.Offer(null, null, "FAKE external", 3, "https://outside.invalid/", true),
+                new ChartForms.Offer(null, null, "FAKE backslash", 3, "/\\outside.invalid/", true),
                 new ChartForms.Offer(null, null, "FAKE remote", 3, "//outside.invalid/", true)));
         assertThat(additions("forms", forms)).isEmpty();
         when(security.hasPrivilegeReadOnly(login, "_eChart", "w", "2")).thenReturn(true);
         assertThat(additions("forms", forms)).extracting(ChartSpaceAddActions.Choice::path)
                 .containsExactly("/form/native?demographic_no=2&provNo=999998&parentAjaxId=forms");
         when(security.hasPrivilegeReadOnly(login, "_measurement", "w", "2")).thenReturn(true);
-        assertThat(additions("measurements", empty)).isEmpty();
+        var measurements = new MeasurementBlockLoader(security);
+        assertThat(additions(measurements, empty)).isEmpty();
         var group = mock(MeasurementGroupStyle.class);
         when(group.getGroupName()).thenReturn("FAKE A&B");
-        when(groups.findAll()).thenReturn(List.of(group));
-        assertThat(additions("measurements", empty).getFirst().path()).endsWith("?demographicNo=2&groupName=FAKE+A%26B");
+        var blank = mock(MeasurementGroupStyle.class);
+        when(blank.getGroupName()).thenReturn(" ");
+        when(groups.findAll()).thenReturn(List.of(blank, group, mock(MeasurementGroupStyle.class)));
+        assertThat(additions(measurements, empty)).extracting(ChartSpaceAddActions.Choice::path)
+                .containsExactly("/encounter/oscarMeasurements/SetupMeasurements?demographicNo=2&groupName=FAKE+A%26B");
     }
 
     @Test
@@ -256,8 +268,25 @@ class ChartSpaceRoleChecksUnitTest {
         assertThat(additions("familyDoctor", empty).getFirst().path()).isEqualTo("/demographic/DemographicEdit?demographic_no=2");
         assertThat(additions("diseaseRegistry", empty).getFirst().path()).endsWith("?demographicNo=2&providerNo=999998&quickList=");
         assertThat(additions("dsAlerts", empty).getFirst().path()).endsWith("&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
-        assertThat(additions("documents", empty).getFirst().path()).containsAnyOf("functionid=2&mode=add", "newupload&demographic_no=2");
-        assertThat(additions("careTeam", empty).getFirst().path()).containsAnyOf("demographicNo=2", "demographic_no=2");
+    }
+
+    @Test
+    void shouldUseTheConfiguredDocumentAndCareTeamEditors() {
+        var empty = RowBlockDto.of(List.of());
+        when(security.hasPrivilegeReadOnly(eq(login), anyString(), eq("w"), eq("2"))).thenReturn(true);
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            var site = mock(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(site);
+            when(site.getProperty("inboxmnger", "")).thenReturn("");
+            when(site.getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true")).thenReturn("true");
+            assertThat(additions("documents", empty).getFirst().path()).contains("functionid=2&mode=add");
+            assertThat(additions("careTeam", empty).getFirst().path()).contains("ViewManageHealthCareTeam?view=detached&demographicNo=2");
+
+            when(site.getProperty("inboxmnger", "")).thenReturn("yes");
+            when(site.getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true")).thenReturn("false");
+            assertThat(additions("documents", empty).getFirst().path()).endsWith("FileUpload?method=newupload&demographic_no=2");
+            assertThat(additions("careTeam", empty).getFirst().path()).endsWith("Contact?method=manage&demographic_no=2");
+        }
     }
 
     @Test

@@ -23,8 +23,15 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ActionContext;
@@ -48,6 +55,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -175,6 +183,65 @@ class ChartSpaceBlockActionUnitTest {
     }
 
     @Test
+    void shouldExposeOnlyWritableFormLinksWithThePatientsVisit_whenHistoryIncludesOtherOffers() throws Exception {
+        allowEChartRead();
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "forms");
+        request.setParameter("appointmentNo", "17");
+        when(securityInfoManager.hasPrivilege(info, "_form", "r", "2")).thenReturn(true);
+        FormHistory history = mock(FormHistory.class);
+        when(history.chart(info, 2)).thenReturn(new ChartForms(List.of(
+                new ChartForms.Offer("one", "native", "FAKE form", 1, "/form/open?demographic_no=2", true),
+                new ChartForms.Offer("two", "native", "FAKE withheld", 2, "/form/hidden?demographic_no=2", false)),
+                List.of(), List.of()));
+        OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+        Appointment visit = mock(Appointment.class);
+        when(appointments.find(17)).thenReturn(visit);
+        when(visit.getDemographicNo()).thenReturn(2);
+        action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                new ChartSpaceBlockResolver(List.of(new FormBlockLoader(securityInfoManager, history))), widgets, roles,
+                new ChartSpaceAddActions(securityInfoManager, appointments, mock(MeasurementGroupStyleDao.class)));
+
+        try (var privileges = mockStatic(OscarRoleObjectPrivilege.class)) {
+            privileges.when(() -> OscarRoleObjectPrivilege.mayOfferWrite(securityInfoManager, info, "_eChart", "_forms", "2"))
+                    .thenReturn(true);
+            action.execute();
+        }
+
+        verify(history).chart(info, 2);
+        JsonNode result = JSON.readTree(response.getContentAsString());
+        assertThat(result.get("status").asText()).isEqualTo("EMPTY");
+        assertThat(result.get("items")).isEmpty();
+        assertThat(result.get("add").size()).isEqualTo(1);
+        assertThat(result.at("/add/0/label").asText()).isEqualTo("FAKE form");
+        assertThat(result.at("/add/0/path").asText())
+                .isEqualTo("/form/open?demographic_no=2&provNo=999998&parentAjaxId=forms&appointmentNo=17");
+        assertThat(response.getContentAsString()).doesNotContain("offers", "writable", "withheld", "/form/hidden");
+    }
+
+    @Test
+    void shouldRefuseCppBeforeLoadingOrOfferingAnEditor_whenOnlyChartAccessIsAllowedOutsideProgramDomain() throws Exception {
+        allowEChartRead();
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", ChartSpaceCppBlocks.SOCIAL_HISTORY);
+        when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
+        CppNoteBlockLoader history = new CppNoteBlockLoader(ChartSpaceCppBlocks.SOCIAL_HISTORY,
+                "SocHistory", caseManagementManager, roles);
+        action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                new ChartSpaceBlockResolver(List.of(history)), widgets, roles, additions);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("program_domain.show_echart", "false")).thenReturn("true");
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+                    .hasMessage("patient outside program domain");
+        }
+        verify(properties).getProperty("program_domain.show_echart", "false");
+        verifyNoInteractions(roles, additions);
+        assertThat(response.getContentAsString()).isEmpty();
+    }
+
+    @Test
     void shouldKeepTheSummaryWithoutAnAction_whenMenuLookupFails() throws Exception {
         request.setParameter("demographicNo", "2");
         allowEChartRead();
@@ -298,6 +365,29 @@ class ChartSpaceBlockActionUnitTest {
 
     private static final String KEY_ECG = "e".repeat(64);
     private static final String KEY_HOLT = "f".repeat(64);
+
+    @Test
+    void shouldPassCapturedProgramAndVisitToAWidget_withoutInheritingTheRecordsAddAction() throws Exception {
+        request.getSession().setAttribute(
+                io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.class.getName() + ".2", "10016");
+        ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
+        when(type.needsProgram()).thenReturn(true);
+        when(type.recordBlockId()).thenReturn(java.util.Optional.of(MeasurementBlockLoader.BLOCK_ID));
+        var widget = new ChartSpaceWidget("findings", "FAKE", java.util.Map.of("mtypes", List.of("ECG")));
+        widgetsOfLayout("w3", KEY_ECG, new ChartSpaceWidgetResolver.Found(widget, type));
+        when(type.load(any(), any())).thenReturn(RowBlockDto.of(List.of()));
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "w3");
+        request.setParameter("keys", "w3:" + KEY_ECG);
+        request.setParameter("appointmentNo", "17");
+        allowEChartRead();
+
+        action.execute();
+
+        verify(type).load(new ChartSpaceBlockContext(info, 2, "10016", 17), widget.settings());
+        verifyNoInteractions(additions);
+        assertThat(JSON.readTree(response.getContentAsString()).has("add")).isFalse();
+    }
 
     @Test
     void shouldServeAWidget_withTheDefinitionItsKeyNames() throws Exception {
