@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 CARLOS Contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<indicatorTemplateXML>
+    <heading>
+        <category>Workshop</category>
+        <subCategory>Kites</subCategory>
+        <name>Kite stock</name>
+        <definition>Count kites by stock level.</definition>
+        <framework>Inventory</framework>
+        <frameworkVersion>06-01-2026</frameworkVersion>
+        <notes>Fictional inventory for query construction tests.</notes>
+    </heading>
+    <indicatorQuery>
+        <version>1</version>
+        <params>
+            <parameter id="provider" name="Shipping provider" value="loggedinprovider"/>
+            <parameter id="since" name="Received since" value="2026-05-01"/>
+            <parameter id="model" name="Model code" value="007"/>
+            <parameter id="target" name="Stock target" value="8"/>
+            <parameter id="empty" name="Empty bin" value="0"/>
+        </params>
+        <range>
+            <lowerLimit id="span" value="12"/>
+            <upperLimit id="span" value="48"/>
+        </range>
+        <query>
+            -- Count bins above each stock level.
+            SELECT SUM(units > ${target}) AS surplus, SUM(units > ${empty}) AS stocked
+            FROM (SELECT * FROM test_kites
+                  WHERE received >= DATE('${since}') AND carrier LIKE '${provider}') AS shipment
+            WHERE model = "${model}" AND colour LIKE '%blue%'
+            AND span BETWEEN ${lowerLimit.span} AND ${upperLimit.span};
+        </query>
+    </indicatorQuery>
+    <drillDownQuery>
+        <version>1</version>
+        <params>
+            <parameter id="models" name="Model codes" value="007, 012"/>
+            <parameter id="colour" name="Sail colour" value="blue"/>
+            <parameter id="provider" name="Shipping provider" value="loggedinprovider"/>
+            <parameter id="since" name="Received since" value="2026-05-01"/>
+        </params>
+        <range>
+            <lowerLimit id="span" value="12"/>
+            <upperLimit id="span" value="48"/>
+        </range>
+        <displayColumns>
+            <column id="bin" name="bin_id" title="Bin ID" primary="true"/>
+            <column id="model" name="model" title="Model"/>
+            <column id="mark" name="maker_mark" title="Maker's mark"/>
+            <column id="span" name="span" title="Wingspan"/>
+            <column id="units" name="units" title="Units"/>
+        </displayColumns>
+        <drillDownActions>
+            <action id="inspect" name="Inspect bin"/>
+        </drillDownActions>
+        <query>
+            SELECT * FROM (SELECT * FROM test_kites
+                           WHERE received >= DATE('${since}') AND carrier LIKE '${provider}') AS shipment
+            WHERE colour LIKE '%${colour}%' AND model IN ${models}
+            AND span BETWEEN ${lowerLimit.span} AND ${upperLimit.span}
+        </query>
+    </drillDownQuery>
+</indicatorTemplateXML>
