@@ -65,12 +65,6 @@
                 document.forms[1].company_name.select();
             }
 
-            // Search checks nothing on this page. The service-code checks it used to call came from the service-code
-            // page this one was copied from, and read fields this page doesn't have, so every click threw (#4962).
-            function onSearch() {
-                return true;
-            }
-
             function onSave() {
                 return confirm('${carlos:forJavaScript(confirmSaveMessage)}');
             }
@@ -96,7 +90,7 @@
 
     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%"
            class="myYellow">
-        <form method="post" name="baseur0" action="${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddr">
+        <form method="post" name="baseur0" action="${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddrSearch">
 
             <tr>
                 <td align="right" width="50%"><select name="company_name"
@@ -106,19 +100,20 @@
                         <option value="<carlos:encode value='${propT["company_name"]}' context='htmlAttribute'/>"><carlos:encode value='${propT["company_name"]}' context='html'/></option>
                     </c:forEach>
                 </select></td>
-                <td><input type="hidden" name="submit" value="Search"> <input
-                        type="submit" name="action" value=" Edit "></td>
+                <td><input type="submit" value=" Edit "></td>
             </tr>
         </form>
     </table>
     <table width="100%" border="0" cellspacing="2" cellpadding="2">
-        <form method="post" name="baseurl" action="${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddr">
+        <%-- Save changes the address that the search has found, or adds one under a name that it has not found. --%>
+        <form method="post" name="baseurl"
+              action="${pageContext.request.contextPath}${empty addrModel.id ? '/billing/CA/ON/OnAddEdit3rdAddrAdd' : '/billing/CA/ON/OnAddEdit3rdAddrSave'}">
             <tr class="myGreen">
                 <td align="right"><b>Company Name</b></td>
                 <td><input type="text" name="company_name"
                            value="<carlos:encode value='${addrModel.companyName}' context='htmlAttribute'/>" size='40'
-                           maxlength='50'/> <input type="submit" data-carlos-phone-skip name="submit" value="Search"
-                                                   onclick="javascript:return onSearch();"></td>
+                           maxlength='50'/> <input type="submit" data-carlos-phone-skip value="Search"
+                                                   formaction="${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddrSearch"></td>
             </tr>
             <tr class="myIvory">
                 <td align="right"><b>Attention</b></td>
@@ -163,10 +158,9 @@
                 <c:if test="${not empty phoneMessagesByInput.fax}"><span role="alert"><c:out value="${phoneMessagesByInput.fax}"/></span></c:if></td>
             </tr>
             <tr>
-                <td align="center" class="myGreen" colspan="2"><input
-                        type="hidden" name="action" value="<carlos:encode value='${addrModel.action}' context='htmlAttribute'/>"> <%-- The action saves when "submit" is "Save": the button always sends that value, and only its label is
-                     translated (#4962). --%><button
-                        type="submit" name="submit" value="Save"
+                <td align="center" class="myGreen" colspan="2"><c:if test="${addrModel.searchedName != null}"><input
+                        type="hidden" name="searchedName" value="<carlos:encode value='${addrModel.searchedName}' context='htmlAttribute'/>"></c:if> <button
+                        type="submit"
                         onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button> <input type="button"
                                                                       name="Cancel"
                                                                       value="<fmt:message key="admin.resourcebaseurl.btnExit"/>"

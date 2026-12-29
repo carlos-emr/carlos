@@ -40,8 +40,9 @@ class PhoneWriterInventoryUnitTest {
         var providerRecord = java("admin/web/ProviderRecordPhoneForm", "PhoneFormValidator.check(");
         var properties = java("provider/web/ProviderPhoneProperties", "PhoneFormValidator.check(");
         var thirdParty = java("billings/ca/on/service/BillingThirdPartyService", "phones.check()");
-        var addressEditor = java("billings/ca/on/web/OnThirdPartyAddressEditController", "thirdPartyService.saveAddressForm(");
-        var bcGate = java("billings/ca/bc/pageUtil/OnAddEdit3rdAddrController", "OnThirdPartyAddressEditController.assembleViewModel(");
+        var searchedAddress = java("billings/ca/on/service/BillingThirdPartyService", "return saveAddressForm(request, response, id,");
+        var addressEditor = java("billings/ca/on/web/ThirdPartyAddressController", "addresses.saveSearchedAddress(");
+        var bcGate = java("billings/ca/bc/pageUtil/OnAddEdit3rdAddrController", "billingThirdPartyService.saveSearchedAddress(");
         String specialist = "encounter/oscarConsultationRequest/config/pageUtil/";
         String directory = "phone/writers/";
         return Stream.of(
@@ -69,10 +70,10 @@ class PhoneWriterInventoryUnitTest {
             writer(directory + "SitesManageControllerPhoneUnitTest", java("commn/web/SitesManageController", "phones.check()"), columns),
             writer(directory + "EctConAddInstitutionControllerPhoneUnitTest", java(specialist + "EctConAddInstitutionController", "phones.check()"), columns),
             writer(directory + "AddReferralDocControllerPhoneUnitTest", java("billings/ca/bc/pageUtil/AddReferralDocController", "phones.check()"), columns),
-            writer("billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest", addressEditor, thirdParty, columns),
+            writer("billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest", addressEditor, searchedAddress, thirdParty, columns),
             writer("billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest", jsp("billing/CA/BC/onAddEdit3rdAddr", "addrModel.telephone"),
                     java("billings/ca/bc/pageUtil/OnAddEdit3rdAddrController", "/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp"),
-                    bcGate, addressEditor, thirdParty, columns)
+                    bcGate, searchedAddress, thirdParty, columns)
         );
     }
 

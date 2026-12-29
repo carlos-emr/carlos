@@ -29,8 +29,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnThirdPartyAddressEditViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyService;
-import io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEditController;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnThirdPartyAddressEditViewModel;
 
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -46,9 +47,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 public final class OnAddEdit3rdAddrController extends PageSupport {
 
     private final BillingThirdPartyService billingThirdPartyService;
+    private final OnThirdPartyAddressEditViewModelAssembler editor;
 
-    public OnAddEdit3rdAddrController(BillingThirdPartyService billingThirdPartyService) {
+    public OnAddEdit3rdAddrController(BillingThirdPartyService billingThirdPartyService,
+                                      OnThirdPartyAddressEditViewModelAssembler editor) {
         this.billingThirdPartyService = billingThirdPartyService;
+        this.editor = editor;
     }
 
     /**
@@ -64,8 +68,24 @@ public final class OnAddEdit3rdAddrController extends PageSupport {
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        request.setAttribute("addrModel", OnThirdPartyAddressEditController.assembleViewModel(
-                request, response, billingThirdPartyService));
+        request.setAttribute("addrModel", assembleViewModel(request, response));
         return SUCCESS;
+    }
+
+    private OnThirdPartyAddressEditViewModel assembleViewModel(HttpServletRequest request, HttpServletResponse response) {
+        String submit = request.getParameter("submit");
+        if ("Search".equals(submit)) {
+            return editor.search(request.getParameter("company_name"));
+        }
+        if (!"Save".equals(submit)) {
+            return editor.beforeSearch();
+        }
+        // The page sends "edit" or "add" followed by the name that was searched, or "search".
+        String action = request.getParameter("action") == null ? "" : request.getParameter("action");
+        Integer id = action.startsWith("edit") ? Integer.valueOf(request.getParameter("id")) : null;
+        String searchedName = action.startsWith("edit") ? action.substring("edit".length())
+                : action.startsWith("add") ? action.substring("add".length()) : null;
+        return editor.afterSave(request, id,
+                billingThirdPartyService.saveSearchedAddress(request, response, id, searchedName));
     }
 }

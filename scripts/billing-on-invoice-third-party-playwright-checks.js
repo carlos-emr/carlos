@@ -532,7 +532,7 @@ async function workflow(s) {
     await chooser.selectOption(company);
     await Promise.all([
       search.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-      search.locator('input[type="submit"][name="action"]').click(),
+      search.locator('input[type="submit"][value=" Edit "]').click(),
     ]);
     const form = search.locator('body');
     h.assert((await search.locator('th').first().innerText()).includes('You can edit the name'),

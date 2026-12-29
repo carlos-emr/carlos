@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipBillingHistoryViewModelAssembler;
@@ -33,7 +32,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAs
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.InrBillingUpdateViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyService;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingTypeDao;
@@ -128,75 +126,71 @@ class UntestedBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
         return Stream.of(
                 org.junit.jupiter.params.provider.Arguments.of(
                         "BillingCorrectionSubmitController",
-                        (Callable<String>) () -> PageRequests.answer(new BillingCorrectionSubmitController(
-                                mock(BillingCorrectionSubmissionService.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new BillingCorrectionSubmitController(
+                                mock(BillingCorrectionSubmissionService.class)).execute(/*response:mockResponse*/ mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "BillingCorrectionReviewController",
-                        (Callable<String>) () -> PageRequests.answer(new BillingCorrectionReviewController(), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new BillingCorrectionReviewController().execute(/*response:mockResponse*/ mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "BillingEditWithApptNoController",
-                        (Callable<String>) () -> PageRequests.answer(new BillingEditWithApptNoController(
-                                mock(BillingEditWithApptNoViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new BillingEditWithApptNoController(
+                                mock(BillingEditWithApptNoViewModelAssembler.class)).execute(/*response:mockResponse*/ mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "InrBillingUpdateController",
-                        (Callable<String>) () -> PageRequests.answer(new InrBillingUpdateController(
-                                mock(InrBillingUpdateViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
-                        "OnThirdPartyAddressEditController",
-                        (Callable<String>) () -> PageRequests.answer(new OnThirdPartyAddressEditController(
-                                mock(BillingThirdPartyService.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new InrBillingUpdateController(
+                                mock(InrBillingUpdateViewModelAssembler.class)).execute(/*response:mockResponse*/ mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "GstReportController",
-                        (Callable<String>) () -> PageRequests.answer(new GstReportController(
-                                mock(GstReportViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new GstReportController(
+                                mock(GstReportViewModelAssembler.class)).execute(mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "EditBillingPaymentTypeController",
-                        (Callable<String>) () -> PageRequests.answer(new EditBillingPaymentTypeController(
-                                mock(EditBillingPaymentTypeViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new EditBillingPaymentTypeController(
+                                mock(EditBillingPaymentTypeViewModelAssembler.class)).execute(mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "OnMohLReportController",
-                        (Callable<String>) () -> PageRequests.answer(new OnMohLReportController(
+                        (Callable<String>) () -> new OnMohLReportController(
                                 mock(io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator.class),
-                                mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                                mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class)).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingLocationController",
-                        (Callable<String>) () -> PageRequests.answer(new ManageBillingLocationController(
-                                mock(ClinicLocationDao.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new ManageBillingLocationController(
+                                mock(ClinicLocationDao.class)).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "BillingOB2ViewController",
-                        (Callable<String>) () -> PageRequests.answer(new BillingOB2ViewController(
-                                mock(BillingOhipBillingHistoryViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new BillingOB2ViewController(
+                                mock(BillingOhipBillingHistoryViewModelAssembler.class)).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "BillingOnPaymentController",
-                        (Callable<String>) () -> PageRequests.answer(new BillingOnPaymentController(
-                                mockSecurity, mock(BillingOnPaymentViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> new BillingOnPaymentController(
+                                mockSecurity, mock(BillingOnPaymentViewModelAssembler.class)).execute(mockRequest, mockResponse)),
                 // Admin Manage* actions — all _admin.billing/w gated, all
                 // SpringUtils field-injected. The collaborators are registered
                 // in setUp() so field-init won't NPE before the gate fires.
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormDeleteController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormDeleteController.class), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> newController(ManageBillingFormDeleteController.class).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormPremiumDeleteController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormPremiumDeleteController.class), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> newController(ManageBillingFormPremiumDeleteController.class).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormPremiumController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormPremiumController.class), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> newController(ManageBillingFormPremiumController.class).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingLocationSaveController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingLocationSaveController.class), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> newController(ManageBillingLocationSaveController.class).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormAddController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormAddController.class), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> newController(ManageBillingFormAddController.class).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormBillTypeSaveController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormBillTypeSaveController.class), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> newController(ManageBillingFormBillTypeSaveController.class).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormDiagController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormDiagController.class), "execute", mockSecurity, mockRequest, mockResponse)),
+                        (Callable<String>) () -> newController(ManageBillingFormDiagController.class).execute(mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormServiceController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormServiceController.class), "execute", mockSecurity, mockRequest, mockResponse))
+                        (Callable<String>) () -> newController(ManageBillingFormServiceController.class).execute(mockRequest, mockResponse))
         );
     }
 

@@ -25,7 +25,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.OnAddEdit3rdAddrController;
-import io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEditController;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnThirdPartyAddressEditViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ThirdPartyAddressController;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnThirdPartyAddressEditViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -36,6 +37,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.ui.ConcurrentModel;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -63,8 +65,16 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(BillingThirdPartyService.class)).thenReturn(service);
             if (bc()) newController(OnAddEdit3rdAddrController.class).execute(request, response);
-            else new OnThirdPartyAddressEditController(service).execute(request, response);
+            else submitInOntario(editing);
         }
+    }
+
+    private void submitInOntario(boolean editing) {
+        var controller = new ThirdPartyAddressController(service, new OnThirdPartyAddressEditViewModelAssembler(service));
+        var page = new ConcurrentModel();
+        if (editing) controller.saveAddress(Integer.valueOf(request.getParameter("id")), "FAKE Company", request, response, page);
+        else controller.addAddress("FAKE Company", request, response, page);
+        request.setAttribute("addrModel", page.getAttribute("addrModel"));
     }
 
     @ParameterizedTest

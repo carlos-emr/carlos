@@ -24222,7 +24222,7 @@
       "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
@@ -24330,7 +24330,7 @@
       "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
@@ -24360,7 +24360,7 @@
       "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
@@ -24371,11 +24371,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnThirdPartyAddressEditController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ThirdPartyAddressController.java": {
       "reason": "Check third-party billing address edits through the shared service and both provincial form submissions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
@@ -27643,7 +27643,7 @@
       "reason": "Both billing address editors share contact validation. Check the JSP wiring and both provincial submission paths.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ThirdPartyAddressEditJspRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [
@@ -27659,7 +27659,7 @@
       "reason": "Both billing address editors share contact validation. Check the JSP wiring and both provincial submission paths.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ThirdPartyAddressEditJspRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnThirdPartyAddressEditControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest.java"
       ],
       "checks": [

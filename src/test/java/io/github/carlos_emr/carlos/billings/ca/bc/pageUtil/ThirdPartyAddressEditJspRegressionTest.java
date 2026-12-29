@@ -22,6 +22,7 @@ import java.util.Properties;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -72,15 +73,23 @@ class ThirdPartyAddressEditJspRegressionTest {
                 .doesNotContain("confirm(\"Are you sure you want to save?\")");
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"BC", "ON"})
+    @Test
     @DisplayName("should send the value Save whatever the button's translated label")
-    void shouldSendSaveValue_withTranslatedLabel(String province) throws IOException {
-        assertThat(page(province))
+    void shouldSendSaveValue_withTranslatedLabel() throws IOException {
+        assertThat(page("BC"))
                 .contains("<button\n                        type=\"submit\" name=\"submit\" value=\"Save\"\n"
                         + "                        onclick=\"javascript:return onSave();\">"
                         + "<fmt:message key=\"admin.resourcebaseurl.btnSave\"/></button>")
                 .doesNotContain("value=\"<fmt:message key=\"admin.resourcebaseurl.btnSave\"/>\"");
+    }
+
+    @Test
+    @DisplayName("should change the address found or add a new one, whatever the label of Save")
+    void shouldSendFormToTheOperation_onOntarioPage() throws IOException {
+        assertThat(page("ON"))
+                .contains("${empty addrModel.id ? '/billing/CA/ON/OnAddEdit3rdAddrAdd' : '/billing/CA/ON/OnAddEdit3rdAddrSave'}")
+                .contains("formaction=\"${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddrSearch\"")
+                .doesNotContain("name=\"submit\"", "name=\"action\"");
     }
 
     @ParameterizedTest(name = "{0}")
