@@ -30,6 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -130,25 +131,26 @@ public class LoginRecordController {
 
     @PostMapping("/admin/SecurityUpdate")
     @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
-    public String update(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model) {
+    public String update(@ModelAttribute LoginRecordForm form, LoggedInInfo user, HttpServletRequest request,
+                         HttpServletResponse response, Model model) {
         // Before anything is stored: a refused password must not leave a new name or PIN behind.
-        SecurityUpdateOutcome refusal = refusal(request, model);
-        model.addAttribute(OUTCOME_ATTRIBUTE, refusal != null ? refusal : save(user, request, response, model));
+        SecurityUpdateOutcome refusal = refusal(form, model);
+        model.addAttribute(OUTCOME_ATTRIBUTE, refusal != null ? refusal : save(form, user, request, response, model));
         return "admin/securityupdate";
     }
 
     /** What is wrong with the name, the password or the PIN of the form; {@code null} if nothing is. */
-    private static SecurityUpdateOutcome refusal(HttpServletRequest request, Model model) {
-        if (!StringUtils.trimToEmpty(request.getParameter("user_name")).matches(USER_NAME_PATTERN)) {
+    private static SecurityUpdateOutcome refusal(LoginRecordForm form, Model model) {
+        if (!StringUtils.trimToEmpty(form.user_name()).matches(USER_NAME_PATTERN)) {
             return SecurityUpdateOutcome.USER_NAME_INVALID;
         }
-        String passwordError = SecurityUpdatePasswordValidator.validate(request.getParameter("password"),
-                request.getParameter("conPassword"), CarlosProperties.getInstance());
+        String passwordError = SecurityUpdatePasswordValidator.validate(form.password(), form.conPassword(),
+                CarlosProperties.getInstance());
         if (passwordError != null) {
             model.addAttribute(PASSWORD_ERROR_ATTRIBUTE, passwordError);
             return SecurityUpdateOutcome.PASSWORD_INVALID;
         }
-        String pin = request.getParameter("pin");
+        String pin = form.pin();
         if (!SecurityUpdatePinHandler.keepsStoredPin(pin) && !pin.isEmpty() && !PinCredentials.validForLogin(pin)) {
             return SecurityUpdateOutcome.PIN_INVALID;
         }
@@ -156,18 +158,17 @@ public class LoginRecordController {
     }
 
     /** Stores the form in the login that it names, and says what became of it. */
-    private SecurityUpdateOutcome save(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response,
-                                       Model model) {
-        Integer securityNo = securityNo(request.getParameter("security_no"));
+    private SecurityUpdateOutcome save(LoginRecordForm form, LoggedInInfo user, HttpServletRequest request,
+                                       HttpServletResponse response, Model model) {
+        Integer securityNo = securityNo(form.security_no());
         if (securityNo == null) {
             return SecurityUpdateOutcome.FAILED;
         }
-        String providerNo = request.getParameter("provider_no");
-        if (!scope.mayAdministerLogin(user, securityNo) || StringUtils.isBlank(providerNo)
-                || !scope.mayAdministerProvider(user, providerNo)) {
+        if (!scope.mayAdministerLogin(user, securityNo) || StringUtils.isBlank(form.provider_no())
+                || !scope.mayAdministerProvider(user, form.provider_no())) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
-        SecurityRecordUpdateCommand edit = edit(request, securityNo, providerNo);
+        SecurityRecordUpdateCommand edit = edit(securityNo, form);
         SecurityRecordUpdateService.Outcome outcome;
         try {
             outcome = updates.updateAndRevoke(edit, user).outcome();
@@ -182,8 +183,7 @@ public class LoginRecordController {
         return switch (outcome) {
             case SAVED -> {
                 LogAction.addLog(user.getLoggedInProviderNo(), LogConst.UPDATE, LogConst.CON_SECURITY,
-                        request.getParameter("security_no") + "->" + request.getParameter("user_name"),
-                        request.getRemoteAddr());
+                        form.security_no() + "->" + form.user_name(), request.getRemoteAddr());
                 yield SecurityUpdateOutcome.SAVED;
             }
             // Mostly the second click on a form whose first click has saved. The browser shows this later
@@ -200,25 +200,12 @@ public class LoginRecordController {
         };
     }
 
-    private static SecurityRecordUpdateCommand edit(HttpServletRequest request, int securityNo, String providerNo) {
-        String expireSet = request.getParameter("b_ExpireSet");
-        String renderedVersion = request.getParameter(SecurityEditVersion.PARAMETER);
-        return new SecurityRecordUpdateCommand(
-                securityNo,
-                request.getParameter("user_name").trim(),
-                providerNo,
-                expireSet == null ? 0 : Integer.parseInt(expireSet),
-                request.getParameter("date_ExpireDate"),
-                // The lock flags change only when the form says that their boxes could be ticked: they are disabled
-                // while MFA is ticked, and absent without the legacy PIN section (#4503).
-                "1".equals(request.getParameter("lockFlagsEditable")),
-                request.getParameter("b_LocalLockSet"),
-                request.getParameter("b_RemoteLockSet"),
-                request.getParameter("password"),
-                request.getParameter("pin"),
-                "1".equals(request.getParameter("forcePasswordReset")),
-                "1".equals(request.getParameter("enableMfa")),
-                SecurityEditVersion.isPresent(renderedVersion) ? renderedVersion.trim() : null);
+    private static SecurityRecordUpdateCommand edit(int securityNo, LoginRecordForm form) {
+        return new SecurityRecordUpdateCommand(securityNo, form.user_name().trim(), form.provider_no(),
+                form.b_ExpireSet() == null ? 0 : Integer.parseInt(form.b_ExpireSet()), form.date_ExpireDate(),
+                "1".equals(form.lockFlagsEditable()), form.b_LocalLockSet(), form.b_RemoteLockSet(),
+                form.password(), form.pin(), "1".equals(form.forcePasswordReset()), "1".equals(form.enableMfa()),
+                SecurityEditVersion.isPresent(form.securityVersion()) ? form.securityVersion().trim() : null);
     }
 
     /** @param keyword the number of the login, as the edit form sends it */

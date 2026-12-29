@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.admin.web;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -47,6 +48,7 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -322,6 +324,13 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
             assertThat(update()).isEqualTo(SecurityUpdateOutcome.PIN_INVALID);
 
             verifyNoInteractions(logins, passwords);
+        }
+
+        @Test
+        void shouldKeepPasswordAndPinToItself_whenTheFormIsWrittenToALog() {
+            LoginRecordForm form = Forms.of(LoginRecordForm.class, Map.of("password", "FAKE-password", "pin", "4321"));
+
+            assertThat(form.toString()).doesNotContain("FAKE-password", "4321");
         }
 
         @ParameterizedTest
