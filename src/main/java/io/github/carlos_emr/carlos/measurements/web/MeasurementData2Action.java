@@ -442,9 +442,12 @@ public class MeasurementData2Action extends PageSupport {
                 .toList();
     }
 
-    /** The shared validation messages are list items for a page; the dialog shows them as text. */
-    private static String plainText(String message) {
-        return StringEscapeUtils.unescapeHtml4(message.replaceAll("<[^>]*>", "")).trim();
+    /**
+     * The shared validation messages are list items for a page; the dialog shows them as text. A tag ends before the
+     * next "&lt;", so a message with many of them, which can hold what the user typed, is still read in one pass.
+     */
+    static String plainText(String message) {
+        return StringEscapeUtils.unescapeHtml4(message.replaceAll("<[^<>]*>", "")).trim();
     }
 
 
