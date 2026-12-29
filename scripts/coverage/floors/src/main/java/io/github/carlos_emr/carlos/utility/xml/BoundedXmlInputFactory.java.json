@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlInputFactory.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 50,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 48,
-    "sourceBlob": "8b3df3e698e50b4d8a49e5f2bf4a8423fb0e4753"
+    "sourceBlob": "bfb611e1178ef3c9554f3af5a1a634530cbe2145"
   },
-  "evidenceSha256": "cbb402a7eb926996355ccd76791a3935ff5d413dc9720f070f1a281bf53c7c59"
+  "evidenceSha256": "94a72f69969c457456fe5cbaed5938c2af1c92e26886b9c6d32bab3298b6be86"
 }
