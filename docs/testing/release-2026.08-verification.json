@@ -1796,7 +1796,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
         "TeleplanExportMariaDbIntegrationTest": 36,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 7
+        "CdsExportDataSummaryMariaDbIntegrationTest": 8
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -5283,6 +5283,10 @@
             },
             {
               "name": "shouldReadEveryAnswerOnce_whenAPageEndsOutsideARepeatedGroup",
+              "container": ""
+            },
+            {
+              "name": "shouldPinEveryEngineRevision_forTheCapturedPatientAndSavingRelease",
               "container": ""
             }
           ]
@@ -13341,7 +13345,7 @@
         "CdsExportMergedChartMariaDbIntegrationTest": 3,
         "CdsExportChartAdoptionUnitTest": 11,
         "CdsExportResumeMariaDbIntegrationTest": 2,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 7
+        "CdsExportDataSummaryMariaDbIntegrationTest": 8
       },
       "minimumCases": 2364,
       "requireCoverage": true,

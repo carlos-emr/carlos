@@ -33,10 +33,13 @@ class RequiredExecutionsTest(unittest.TestCase):
                        'container': ''}, route['cases'])
         self.assertIn({'name': 'shouldExportPersonalInvoiceAndAntenatalHistory_onlyForTheOwningChart',
                        'container': ''}, route['cases'])
+        self.assertIn({'name': 'shouldPinEveryEngineRevision_forTheCapturedPatientAndSavingRelease',
+                       'container': ''}, route['cases'])
         self.assertIn(family, gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json'))
         lane = checks[route['check']]
         self.assertEqual(lane['command'][-2:], ['--coordinated-shard', 'export'])
-        self.assertGreaterEqual(lane['requiredFamilies'][family], 7)
+        self.assertGreaterEqual(checks['java-all']['requiredFamilies'][family], 8)
+        self.assertGreaterEqual(lane['requiredFamilies'][family], 8)
 
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
