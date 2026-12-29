@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.tld.MsgNewMessageTag;
-import io.github.carlos_emr.carlos.prevention.gate.AbstractPreventionGateController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -47,7 +46,6 @@ import org.springframework.mock.web.MockServletContext;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,36 +68,18 @@ import static org.mockito.Mockito.when;
 @Tag("fast")
 class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
 
-    private static final class TestPreventionGate2Action extends AbstractPreventionGateController {
-        TestPreventionGate2Action(SecurityInfoManager securityInfoManager) {
-            super();
-        }
-    }
-
     @Test
     @SuppressWarnings("unchecked")
     void shouldBindExplicitCollaborators_whenConstructedWithArguments() throws Exception {
         for (String className : Consolidated3043FieldShimRegressionUnitTest.MIGRATED_CLASS_NAMES) {
             Class<?> clazz = Class.forName(className);
-            Object instance;
-            Class<?>[] paramTypes;
-            Object[] mocks;
-
-            if (Modifier.isAbstract(clazz.getModifiers())) {
-                assertThat(clazz).isEqualTo(AbstractPreventionGateController.class);
-                SecurityInfoManager secMock = mock(SecurityInfoManager.class);
-                paramTypes = new Class<?>[]{SecurityInfoManager.class};
-                mocks = new Object[]{secMock};
-                instance = new TestPreventionGate2Action(secMock);
-            } else {
-                Constructor<?> ctor = Consolidated3043FieldShimRegressionUnitTest.findParameterizedConstructor(clazz);
-                paramTypes = ctor.getParameterTypes();
-                mocks = new Object[paramTypes.length];
-                for (int i = 0; i < paramTypes.length; i++) {
-                    mocks[i] = mock(paramTypes[i]);
-                }
-                instance = ctor.newInstance(mocks);
+            Constructor<?> ctor = Consolidated3043FieldShimRegressionUnitTest.findParameterizedConstructor(clazz);
+            Class<?>[] paramTypes = ctor.getParameterTypes();
+            Object[] mocks = new Object[paramTypes.length];
+            for (int i = 0; i < paramTypes.length; i++) {
+                mocks[i] = mock(paramTypes[i]);
             }
+            Object instance = ctor.newInstance(mocks);
 
             for (int i = 0; i < paramTypes.length; i++) {
                 Field field = Consolidated3043FieldShimRegressionUnitTest.findDeclaredCollaboratorField(clazz, paramTypes[i]);

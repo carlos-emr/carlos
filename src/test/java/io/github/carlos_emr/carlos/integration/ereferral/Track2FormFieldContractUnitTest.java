@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -179,12 +180,12 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getForwardedUrl()).isNull();
-            verifyNoInteractions(security, launches);
+            verifyNoInteractions(launches);
 
-            // The same request with a number reaches the launch, which asks for the right first.
+            // The right is asked before the form is read, so also for the request that was refused.
             request.setParameter("demographicNo", "7");
             pages.send(request);
-            verify(security).hasPrivilege(any(), eq("_demographic"), eq("r"), (String) isNull());
+            verify(security, times(2)).hasPrivilege(any(), eq("_demographic"), eq("r"), (String) isNull());
         }
     }
 }

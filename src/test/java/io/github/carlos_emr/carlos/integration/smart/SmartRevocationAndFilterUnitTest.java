@@ -32,6 +32,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -681,14 +683,12 @@ class SmartRevocationAndFilterUnitTest {
         RevokeSmartGrantsForm guardedForm = new RevokeSmartGrantsForm();
         guardedForm.setScope("all");
         var getResponse = new MockHttpServletResponse();
-        guarded.execute(bulkReq, getResponse, guardedForm);
+        DeclaredMethods.refuse(guarded, "execute", bulkReq, getResponse);
         assertThat(getResponse.getStatus()).isEqualTo(405);
         bulkReq.setMethod("POST");
-        var unprivileged = new RevokeSmartGrantsController(
-                mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), providerOf(service));
-        RevokeSmartGrantsForm unprivilegedForm = new RevokeSmartGrantsForm();
-        unprivilegedForm.setScope("all");
-        assertThatThrownBy(() -> unprivileged.execute(bulkReq, getResponse, unprivilegedForm)).isInstanceOf(SecurityException.class);
+        var withoutRight = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        var unprivileged = new RevokeSmartGrantsController(withoutRight, providerOf(service));
+        assertThatThrownBy(() -> DeclaredRights.check(unprivileged, "execute", withoutRight, bulkReq)).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> service.revokeGrants(admin, null, null, false))
                 .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
         assertThatThrownBy(() -> service.revokeGrants(admin, "   ", null, false))

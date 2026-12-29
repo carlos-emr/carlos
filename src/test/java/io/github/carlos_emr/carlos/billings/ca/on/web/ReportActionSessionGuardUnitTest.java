@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskService;
@@ -96,31 +97,31 @@ class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
     Stream<Arguments> guardedActions() {
         return Stream.of(
                 Arguments.of("ViewGenReportController",
-                        (Callable<String>) () -> new ViewGenReportController(
-                                mock(OhipReportGenerationService.class)).execute(/*response:response*/ request)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewGenReportController(
+                                mock(OhipReportGenerationService.class)), "execute", securityInfoManager, request, response)),
                 Arguments.of("ViewGenGroupReportController",
-                        (Callable<String>) () -> new ViewGenGroupReportController(
-                                mock(OhipReportGenerationService.class)).execute(request, response)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewGenGroupReportController(
+                                mock(OhipReportGenerationService.class)), "execute", securityInfoManager, request, response)),
                 Arguments.of("ViewOnReportGenerationController",
-                        (Callable<String>) () -> new ViewOnReportGenerationController(
-                                mock(BillingOnDiskService.class)).execute(/*response:response*/ request)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewOnReportGenerationController(
+                                mock(BillingOnDiskService.class)), "execute", securityInfoManager, request, response)),
                 Arguments.of("ViewOnReportRegenerationController",
-                        (Callable<String>) () -> new ViewOnReportRegenerationController(
-                                mock(BillingOnDiskService.class)).execute(/*response:response*/ request)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewOnReportRegenerationController(
+                                mock(BillingOnDiskService.class)), "execute", securityInfoManager, request, response)),
                 Arguments.of("ViewOnGenRaSettleController",
-                        (Callable<String>) () -> new ViewOnGenRaSettleController(
-                                mock(OnRaSettlementService.class)).execute(/*response:response*/ request)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewOnGenRaSettleController(
+                                mock(OnRaSettlementService.class)), "execute", securityInfoManager, request, response)),
                 Arguments.of("ViewOnGenRaSettle35Controller",
-                        (Callable<String>) () -> new ViewOnGenRaSettle35Controller(
-                                mock(OnRaSettlementService.class)).execute(/*response:response*/ request)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewOnGenRaSettle35Controller(
+                                mock(OnRaSettlementService.class)), "execute", securityInfoManager, request, response)),
                 Arguments.of("ViewBillingReportCenterController",
-                        (Callable<String>) () -> new ViewBillingReportCenterController(
+                        (Callable<String>) () -> PageRequests.answer(new ViewBillingReportCenterController(
                                 securityInfoManager,
-                                mock(ReportProviderDao.class)).execute(request)),
+                                mock(ReportProviderDao.class)), "execute", securityInfoManager, request, response)),
                 Arguments.of("ViewBillingReportControlController",
-                        (Callable<String>) () -> new ViewBillingReportControlController(
+                        (Callable<String>) () -> PageRequests.answer(new ViewBillingReportControlController(
                                 mock(BillingReportFragmentViewModelAssembler.class),
-                                mock(BillingReportControlViewModelAssembler.class)).execute(request)));
+                                mock(BillingReportControlViewModelAssembler.class)), "execute", securityInfoManager, request, response)));
     }
 
     @ParameterizedTest(name = "{0} rejects missing session before privilege check")
@@ -128,7 +129,7 @@ class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingSession_beforeCallingSecurityManager(String name, Callable<String> execute) {
         assertThatThrownBy(execute::call)
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("session");
+                .hasMessageStartingWith("missing required sec object (");
 
         verify(securityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), isNull());
     }

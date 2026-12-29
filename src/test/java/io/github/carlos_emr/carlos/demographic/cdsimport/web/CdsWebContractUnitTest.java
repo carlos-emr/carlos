@@ -185,6 +185,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         try (var pages =
                 PageServletFixture.with(
+                        securityInfoManager,
                         CdsUploadController.class,
                         () ->
                                 new CdsUploadController(

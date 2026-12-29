@@ -23,6 +23,8 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -85,9 +87,9 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should reject delete when provider lacks _admin.eform write privilege")
     void shouldRejectDelete_whenProviderLacksAdminEFormPrivilege() {
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_admin.eform or _admin)");
+                .hasMessage("missing required sec object (_admin.eform)");
     }
 
     @Test
@@ -131,9 +133,8 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     void shouldReturn405_whenMethodIsGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        String result = action.execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoMoreInteractions(mockSecurityInfoManager);
     }
@@ -143,9 +144,8 @@ class DelEFormControllerTest extends CarlosWebTestBase {
     void shouldReturn405_whenMethodIsHead() throws Exception {
         mockRequest.setMethod("HEAD");
 
-        String result = action.execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoMoreInteractions(mockSecurityInfoManager);
     }

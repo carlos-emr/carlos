@@ -359,39 +359,27 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("pharmacyId", "3");
 
-        String result = switch (write) {
-            case "rePrescribe.represcribe" -> {
-                RxRePrescribeController action = newController(RxRePrescribeController.class);
-                yield action.represcribe(request, response, "5");
-            }
-            case "rePrescribe.represcribe2" -> newController(RxRePrescribeController.class).represcribe2(request, response);
-            case "rePrescribe.saveReRxDrugIdToStash" -> newController(RxRePrescribeController.class).saveReRxDrugIdToStash(request, response);
-            case "rePrescribe.repcbAllLongTerm" -> newController(RxRePrescribeController.class).repcbAllLongTerm(request, response);
-            case "rePrescribe.represcribeMultiple" -> newController(RxRePrescribeController.class).represcribeMultiple(request, response);
-            case "deleteRx.execute" -> {
-                RxDeleteRxController action = newController(RxDeleteRxController.class);
-                yield action.execute(request, response, "77");
-            }
-            case "deleteRx.Delete2" -> newController(RxDeleteRxController.class).Delete2(request, response);
-            case "deleteRx.Discontinue" -> newController(RxDeleteRxController.class).Discontinue(request, response);
-            case "deleteRx.clearStash" -> newController(RxDeleteRxController.class).clearStash(request, response);
-            case "deleteRx.clearReRxDrugList" -> newController(RxDeleteRxController.class).clearReRxDrugList(request, response);
-            case "pharmacy.pharmacyAction" -> {
-                request.setParameter("pharmacyAction", "Delete");
-                yield newController(RxManagePharmacyController.class).execute(request, response, Forms.of(RxManagePharmacyForm.class, Map.of()));
-            }
-            default -> {
-                request.setParameter("method", write.substring("pharmacy.".length()));
-                yield newController(RxManagePharmacyController.class).execute(request, response, Forms.of(RxManagePharmacyForm.class, Map.of()));
-            }
-        };
+        String operation = write.substring(write.indexOf('.') + 1);
+        if ("pharmacyAction".equals(operation)) {
+            request.setParameter("pharmacyAction", "Delete");
+        } else {
+            request.setParameter(write.startsWith("deleteRx.") ? "parameterValue" : "method", operation);
+        }
+        Object controller = write.startsWith("rePrescribe.") ? newController(RxRePrescribeController.class)
+                : write.startsWith("deleteRx.") ? newController(RxDeleteRxController.class) : newController(RxManagePharmacyController.class);
+        String result = write.startsWith("rePrescribe.")
+                ? PageRequests.answer(controller, "rePrescribe", securityInfoManager, request, response)
+                : PageRequests.answer(controller, securityInfoManager, request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashSize()).isEqualTo(2);
         assertThat(bean.getReRxDrugIdList()).containsExactly("55");
-        verifyNoInteractions(securityInfoManager);
+        if (!write.startsWith("pharmacy.")) {
+            // The pharmacy address also shows a page for a GET, so its right was asked for already.
+            verifyNoInteractions(securityInfoManager);
+        }
         for (Object dependency : dependencies.values()) {
             verifyNoInteractions(dependency);
         }

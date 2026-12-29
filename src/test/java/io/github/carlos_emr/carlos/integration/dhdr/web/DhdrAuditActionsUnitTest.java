@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrConsentReportViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrTransactionLogViewModelAssembler;
@@ -209,7 +211,7 @@ class DhdrAuditActionsUnitTest {
             request.setMethod(method);
             withoutAuditRight();
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage(DENIED);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage(DENIED);
 
             verify(security).hasPrivilege(loggedIn, DhdrPrivileges.ADMIN_AUDIT, "r", null);
             verifyNoInteractions(availabilityResolver, loader, assembler);
@@ -220,15 +222,15 @@ class DhdrAuditActionsUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"})
+        @ValueSource(strings = {"PUT", "DELETE", "PATCH", "OPTIONS"})
         @DisplayName("should answer 405, allowing GET and POST, to any other method")
         void shouldAnswerMethodNotAllowed_forOtherMethods(String method) throws Exception {
             request.setMethod(method);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
 
             assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
+            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
             verifyNoInteractions(availabilityResolver, loader, assembler);
         }
 
@@ -413,7 +415,7 @@ class DhdrAuditActionsUnitTest {
             request.setMethod(method);
             withoutAuditRight();
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage(DENIED);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage(DENIED);
 
             verifyNoInteractions(availabilityResolver, loader, assembler);
             assertThat(response.getHeader("Allow")).isNull();
@@ -422,15 +424,15 @@ class DhdrAuditActionsUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"POST", "PUT", "DELETE", "HEAD"})
+        @ValueSource(strings = {"POST", "PUT", "DELETE"})
         @DisplayName("should answer 405, allowing GET only, to any other method")
         void shouldAnswerMethodNotAllowed_forOtherMethods(String method) throws Exception {
             request.setMethod(method);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
 
             assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET");
+            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
             verifyNoInteractions(availabilityResolver, loader, assembler);
         }
 

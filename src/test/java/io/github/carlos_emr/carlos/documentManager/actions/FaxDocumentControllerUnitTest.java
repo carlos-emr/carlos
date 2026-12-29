@@ -3,6 +3,7 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -89,13 +90,13 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectPost_whenMethodIsNotGet() {
+    void shouldRejectPost_whenMethodIsNotGet() throws Exception {
         request.setMethod("POST");
 
         assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET");
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(security, faxManager);
     }
 
@@ -120,7 +121,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainInvalidId_whenIdCannotParse() {
+    void shouldExplainInvalidId_whenIdCannotParse() throws Exception {
         request.setParameter("docId", "not-an-id");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(execute()).isEqualTo("noFax");
@@ -131,7 +132,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainMissingAccount_whenNoActiveAccountExists() {
+    void shouldExplainMissingAccount_whenNoActiveAccountExists() throws Exception {
         when(faxManager.getFaxGatewayAccounts(info)).thenReturn(List.of());
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(execute()).isEqualTo("noFax");
@@ -141,7 +142,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainUnknownDocument_whenLookupHasNoFilename() {
+    void shouldExplainUnknownDocument_whenLookupHasNoFilename() throws Exception {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(new EDoc());
 
@@ -152,7 +153,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectNonPdf_whenContentTypeIsNotPdf() {
+    void shouldRejectNonPdf_whenContentTypeIsNotPdf() throws Exception {
         EDoc document = document("application/pdfx", "/unused/file.pdf");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
@@ -184,7 +185,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainMissingFile_whenInsideDocumentDirectory(@TempDir Path documentDir) {
+    void shouldExplainMissingFile_whenInsideDocumentDirectory(@TempDir Path documentDir) throws Exception {
         EDoc document = document("application/pdf", documentDir.resolve("missing.pdf").toString());
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
@@ -277,8 +278,8 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private String execute() {
-        return newController(FaxDocumentController.class).execute(request, response);
+    private String execute() throws Exception {
+        return PageRequests.answer(newController(FaxDocumentController.class), "execute", security, request, response);
     }
 
     private static EDoc document(String contentType, String filePath) {

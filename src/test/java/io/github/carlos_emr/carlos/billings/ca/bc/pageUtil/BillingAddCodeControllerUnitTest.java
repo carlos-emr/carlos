@@ -31,7 +31,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
@@ -92,6 +91,6 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
         form.setCode("FAKE1");
         form.setDesc("FAKE service");
         form.setValue(price);
-        return action.execute(/*response:new MockHttpServletResponse()*/ request, form, PageRequests.messages());
+        return action.execute(request, form, PageRequests.messages());
     }
 }

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.InrBillingUpdateViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.InrBillingUpdateViewModel;
@@ -103,7 +105,8 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockAssembler);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("inrUpdateModel")).isSameAs(vm);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull());
     }
@@ -115,7 +118,7 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockAssembler);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -127,7 +130,7 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockAssembler);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class));
     }
 
@@ -138,9 +141,9 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockAssembler);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_billing)");
     }
 
     @ParameterizedTest
@@ -152,7 +155,7 @@ class InrBillingUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingUpdateController action = new InrBillingUpdateController(mockAssembler);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class));

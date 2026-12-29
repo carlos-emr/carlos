@@ -197,7 +197,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         saveRequest.setSession(session);
         request = saveRequest;
         response = new MockHttpServletResponse();
-        assertThat(newController(QuickBillingBCSaveController.class).execute(/*response:response*/ request)).isEqualTo("saved");
+        assertThat(newController(QuickBillingBCSaveController.class).execute(request)).isEqualTo("saved");
         return saveRequest.getAttribute("saved");
     }
 
@@ -322,7 +322,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
-        assertThat(newController(QuickBillingBCSaveController.class).execute(/*response:response*/ request)).isEqualTo("saved");
+        assertThat(newController(QuickBillingBCSaveController.class).execute(request)).isEqualTo("saved");
 
         assertThat(request.getAttribute("saved")).isEqualTo(1);
         verify(invoicePersister).saveInvoice(any(Billing.class), any(), eq(PROVIDER_NO),
@@ -432,7 +432,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(newController(QuickBillingBCSaveController.class).execute(/*response:response*/ request)).isEqualTo("error");
+        assertThat(newController(QuickBillingBCSaveController.class).execute(request)).isEqualTo("error");
 
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("2");
         assertThat(request.getAttribute("saveFailed")).isEqualTo(Boolean.TRUE);
@@ -448,7 +448,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(newController(QuickBillingBCSaveController.class).execute(/*response:response*/ request)).isEqualTo("error");
+        assertThat(newController(QuickBillingBCSaveController.class).execute(request)).isEqualTo("error");
         assertThat(request.getAttribute("saveFailed")).isEqualTo(Boolean.TRUE);
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
         assertThat(form().getIsHeaderSet()).isTrue();
@@ -468,7 +468,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(newController(QuickBillingBCSaveController.class).execute(/*response:response*/ request)).isEqualTo("error");
+        assertThat(newController(QuickBillingBCSaveController.class).execute(request)).isEqualTo("error");
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("2");
         assertThat(save()).isEqualTo(1);
         var invoices = org.mockito.ArgumentCaptor.forClass(Billing.class);
@@ -483,7 +483,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(newController(QuickBillingBCSaveController.class).execute(/*response:response*/ request)).isEqualTo("error");
+        assertThat(newController(QuickBillingBCSaveController.class).execute(request)).isEqualTo("error");
         assertThat(form().getBillingData()).hasSize(1);
         org.mockito.Mockito.verifyNoInteractions(invoicePersister);
     }
@@ -571,7 +571,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(newController(QuickBillingBCSaveController.class).execute(/*response:response*/ request)).isEqualTo("saved");
+        assertThat(newController(QuickBillingBCSaveController.class).execute(request)).isEqualTo("saved");
         assertThat(request.getAttribute("saved")).isEqualTo(0);
     }
 }

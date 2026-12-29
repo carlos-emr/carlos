@@ -23,6 +23,8 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -83,9 +85,9 @@ class RestoreEFormControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should reject restore when provider lacks _eform write privilege")
     void shouldRejectRestore_whenProviderLacksEFormPrivilege() {
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_admin.eform or _admin)");
+                .hasMessage("missing required sec object (_admin.eform)");
     }
 
     @ParameterizedTest
@@ -122,7 +124,7 @@ class RestoreEFormControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setMethod("GET");
 
         try (MockedStatic<EFormUtil> eformUtils = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             eformUtils.verifyNoInteractions();
         }

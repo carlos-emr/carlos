@@ -26,6 +26,8 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -102,9 +104,9 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenOnlyClinicalPrivilegePresent() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_eChart"), eq("r"), isNull())).thenReturn(true);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> PageRequests.answer(action, securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.measurements)");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test
@@ -112,9 +114,9 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> PageRequests.answer(action, securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.measurements)");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test
@@ -122,18 +124,17 @@ class ViewMeasurementMapControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("POST");
 
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(action, securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
 
     @Test
-    void shouldThrowSecurityException_whenUnauthenticatedPostSubmitted() {
-        request.setMethod("POST");
+    void shouldThrowSecurityException_whenNobodyIsSignedIn() {
 
-        assertThatThrownBy(() -> action.execute())
+        assertThatThrownBy(() -> DeclaredRights.check(action, securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.measurements)");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test

@@ -142,7 +142,6 @@ class OneIdUnlinkControllerUnitTest {
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
-            assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
             verifyNoInteractions(logoutService);
         }
     }

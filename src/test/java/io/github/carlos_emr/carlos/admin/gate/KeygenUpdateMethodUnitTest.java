@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.admin.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,16 +42,15 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "OPTIONS", "post", "PoSt"})
     void shouldRefuseUpdate_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
-        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(/*request:request*//*response:response*/)).isEqualTo("none");
+        DeclaredMethods.refuse(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verify(security).hasPrivilege(user, "_admin", "w", null);
     }
 
     @Test
     void shouldForwardAuthorizedPost_toUpdateView() throws Exception {
         request.setMethod("POST");
-        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(/*request:request*//*response:response*/)).isEqualTo("success");
+        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute()).isEqualTo("success");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -58,6 +59,6 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     void shouldKeepAdminWriteRequirement_forUpdate(String method) throws Exception {
         request.setMethod(method);
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(/*request:request*//*response:response*/)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class), "execute", security, request)).isInstanceOf(SecurityException.class);
     }
 }

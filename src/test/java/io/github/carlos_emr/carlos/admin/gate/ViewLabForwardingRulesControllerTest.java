@@ -96,7 +96,7 @@ class ViewLabForwardingRulesControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
 
-        assertThatThrownBy(() -> action.execute(/*response:response*/ request)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
 

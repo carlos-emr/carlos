@@ -70,6 +70,8 @@ import io.github.carlos_emr.carlos.commn.model.Queue;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -2144,14 +2146,14 @@ class SmartSecurityAuditRemediationUnitTest {
         EReferralPdfDownloadController dlAction = newController(EReferralPdfDownloadController.class,
                 onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                 new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), sec);
-        dlAction.execute(postReq, postResp1, null);
+        DeclaredMethods.refuse(dlAction, "execute", postReq, postResp1);
         assertThat(postResp1.getStatus()).isEqualTo(405);
 
         MockHttpServletResponse postResp2 = new MockHttpServletResponse();
         PrintEReferralPacketController printAction = newController(PrintEReferralPacketController.class,
                 sec, onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                 new SdcQuestionnaireService(), mock(EReferralPdfComposer.class));
-        printAction.execute(postReq, postResp2, null);
+        DeclaredMethods.refuse(printAction, "execute", postReq, postResp2);
         assertThat(postResp2.getStatus()).isEqualTo(405);
     }
 
@@ -2204,7 +2206,7 @@ class SmartSecurityAuditRemediationUnitTest {
         CreateSmartLaunchController action = new CreateSmartLaunchController(sec, providerOf(launchSvc));
         CreateSmartLaunchForm form = new CreateSmartLaunchForm();
         form.setDemographicNo(1001);
-        assertThatThrownBy(() -> action.execute(insecureReq, new MockHttpServletResponse(), form, PageRequests.noProblems(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", sec, insecureReq)).isInstanceOf(SecurityException.class);
 
         // With global _demographic r + HTTPS + native MFA, demographicNo <= 0 returns 400!
         when(sec.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)).thenReturn(true);

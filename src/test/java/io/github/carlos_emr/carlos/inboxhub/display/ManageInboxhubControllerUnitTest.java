@@ -2,6 +2,8 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.inboxhub.display;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -19,6 +21,7 @@ import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -31,9 +34,11 @@ class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
     void shouldDenyEveryDispatch_beforeConstructingDataController(String method) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         if (method != null) request.setParameter("method", method);
-        createAndRegisterMock(SecurityInfoManager.class);
+        PageServletFixture.signIn(request.getSession());
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         try (MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class)) {
-            assertThat(newController(ManageInboxhubController.class).execute(request)).isEqualTo("unauthorized");
+            assertThatThrownBy(() -> PageRequests.answer(newController(ManageInboxhubController.class), "execute", security, request, new MockHttpServletResponse()))
+                    .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment.doctorLink)");
             assertThat(controllers.constructed()).isEmpty();
         }
     }

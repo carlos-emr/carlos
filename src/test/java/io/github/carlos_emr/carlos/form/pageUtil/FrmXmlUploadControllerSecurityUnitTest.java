@@ -34,6 +34,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -120,9 +122,8 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
     void shouldRejectRequest_whenMethodIsNotPost(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
 
-        String result = newController(FrmXmlUploadController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(FrmXmlUploadController.class), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(securityInfoManager, never()).hasPrivilege(
@@ -138,9 +139,9 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
 
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.eform or _admin");
+                .hasMessage("missing required sec object (_admin.eform)");
 
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull());
@@ -158,7 +159,6 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
 
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
-
         assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
         assertThat(action.getActionErrors()).contains(PathValidationUtils.INVALID_FILENAME_MESSAGE);
         assertThat(request.getAttribute("actionErrors")).isEqualTo(action.getActionErrors());
@@ -179,7 +179,6 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
 
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
-
         assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
         assertThat(action.getActionErrors()).contains(PathValidationUtils.INVALID_FILENAME_MESSAGE);
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());

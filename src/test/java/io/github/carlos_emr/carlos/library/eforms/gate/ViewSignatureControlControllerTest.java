@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.library.eforms.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -74,28 +76,28 @@ class ViewSignatureControlControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnSuccess_whenAuthorized() throws Exception {
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldThrow_whenSessionMissing() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldThrow_whenPrivilegeDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_eform w");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_eform)");
     }
 
     @Test
     void shouldSend405_onPost() throws Exception {
         mockRequest.setMethod("POST");
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 }

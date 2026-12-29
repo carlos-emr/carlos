@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -226,14 +225,11 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturn401_whenSessionMissing() throws Exception {
+    void shouldRefuse_whenSessionMissing() throws Exception {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        String result = PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        assertThatThrownBy(() -> PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockProfessionalSpecialistDao, never()).findByFullName(any(), any());
     }
 

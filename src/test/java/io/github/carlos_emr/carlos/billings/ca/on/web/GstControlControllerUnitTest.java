@@ -30,8 +30,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -42,9 +40,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -70,9 +65,6 @@ class GstControlControllerUnitTest {
     }
 
     private GstControlController newAction(GstSettingsService service, String method, String percent) {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
-                .thenReturn(true);
         request = new MockHttpServletRequest();
         request.setMethod(method);
         GstControlController action = new GstControlController(service);
@@ -157,10 +149,7 @@ class GstControlControllerUnitTest {
 
     @Test
     void shouldReturnValidationError_insteadOfThrowingForInvalidGstPercent() {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         GstSettingsService gstSettingsService = mock(GstSettingsService.class);
-        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
-                .thenReturn(true);
         when(gstSettingsService.getCurrentPercent()).thenReturn(new BigDecimal("13.00"));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
@@ -177,10 +166,7 @@ class GstControlControllerUnitTest {
 
     @Test
     void shouldNotPersistGstPercent_whenRequestIsGet() {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         GstSettingsService gstSettingsService = mock(GstSettingsService.class);
-        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
-                .thenReturn(true);
         when(gstSettingsService.getCurrentPercent()).thenReturn(new BigDecimal("13.00"));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("GET");

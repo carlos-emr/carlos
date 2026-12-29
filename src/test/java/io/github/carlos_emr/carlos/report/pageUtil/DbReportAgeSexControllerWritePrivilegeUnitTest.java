@@ -41,6 +41,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -83,7 +85,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
     void shouldRejectGetWithMethodNotAllowed_beforeTouchingDao() throws Exception {
         request.setMethod("GET");
 
-        assertThat(newController(DbReportAgeSexController.class).execute(/*request:request*/ response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(DbReportAgeSexController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, reportAgeSexDao);
@@ -97,9 +99,9 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(DbReportAgeSexController.class).execute(/*request:request*/ response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(DbReportAgeSexController.class), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_report or _admin.reporting)");
+                .hasMessage("missing required sec object (_report)");
         verifyNoInteractions(reportAgeSexDao);
     }
 
@@ -110,7 +112,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, secObject, SecurityInfoManager.WRITE, null)).thenReturn(true);
         LocalDate before = LocalDate.now();
 
-        assertThat(newController(DbReportAgeSexController.class).execute(/*request:request*/ response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(DbReportAgeSexController.class).execute(response)).isEqualTo(PageSupport.SUCCESS);
 
         // One call, so that the old rows leave and the new ones arrive in one transaction.
         verify(reportAgeSexDao).rebuild(argThat(date -> !date.isBefore(before) && !date.isAfter(LocalDate.now())));

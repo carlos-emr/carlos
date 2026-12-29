@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
@@ -134,7 +136,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -147,7 +149,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -160,9 +162,9 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_admin.billing)");
     }
 
     @Test
@@ -173,7 +175,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }

@@ -275,7 +275,8 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
 
         verifyNoInteractions(emailManager);
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        // The address itself also answers GET, for the list; only the operation needs POST.
+        assertThat(response.getHeader("Allow")).isEqualTo(List.of("GET", "HEAD").contains(method) ? "POST" : "GET, HEAD, POST");
     }
 
     @Test

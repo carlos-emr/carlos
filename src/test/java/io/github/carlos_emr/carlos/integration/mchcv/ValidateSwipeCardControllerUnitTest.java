@@ -77,7 +77,6 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "PATCH", "OPTIONS"})
     void shouldRefuseValidation_whenRequestMethodIsNotPost(String method) throws Exception {
         when(request.getMethod()).thenReturn(method);
-        String magneticStripe = TRACK;
 
         DeclaredMethods.refuse(action, "execute", request, response);
         verify(response).setHeader("Allow", "POST");

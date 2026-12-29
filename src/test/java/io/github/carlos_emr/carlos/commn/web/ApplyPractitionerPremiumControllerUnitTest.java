@@ -28,6 +28,9 @@ import java.util.List;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.GenerateRaDescriptionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.RaHeaderTotalsPersister;
@@ -124,10 +127,10 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String executeWithActualSuccessChain() throws Exception {
-        String result = newController(ApplyPractitionerPremiumController.class).execute(request, response);
+        String result = PageRequests.answer(newController(ApplyPractitionerPremiumController.class), "execute", security, request, response);
         if (PageSupport.SUCCESS.equals(result)) {
             // SUCCESS is forwarded to this real controller (/billing/CA/ON/ViewGenRADesc); same request method.
-            return new ViewGenRaDescController(assembler, totals).execute(/*response:response*/ request);
+            return PageRequests.answer(new ViewGenRaDescController(assembler, totals), "execute", security, request, response);
         }
         return result;
     }
@@ -155,7 +158,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseReadVerbsWithoutParsingMissingRaOrTouchingDao(String method) throws Exception {
         request.setMethod(method);
         request.removeParameter("rano");
-        assertThat(newController(ApplyPractitionerPremiumController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(ApplyPractitionerPremiumController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(premiums, providers);
@@ -166,7 +169,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldRetainAuthorizationBeforeRefusalOrMutation(String method) {
         request.setMethod(method);
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(ApplyPractitionerPremiumController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ApplyPractitionerPremiumController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_billing");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Allow")).isNull();
@@ -177,7 +180,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepAuthorizationFirstEvenWithoutAnRaParameter() {
         request.setMethod("GET");request.removeParameter("rano");
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(ApplyPractitionerPremiumController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ApplyPractitionerPremiumController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_billing");
         verifyNoInteractions(premiums, providers);
     }

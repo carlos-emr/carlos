@@ -235,7 +235,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         assertThat(executeAction(newController(AdminSaveMyGroupController.class))).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-        // Security is checked before method validation so unauthorized callers do not learn route behavior.
-        verifySecurityCheck(SCHEDULE_GROUP_CREATE_OBJECT, "w");
+        // The method is refused before the right is asked: the answer is the same for everyone.
+        verifyNoInteractions(mockSecurityInfoManager);
     }
 }

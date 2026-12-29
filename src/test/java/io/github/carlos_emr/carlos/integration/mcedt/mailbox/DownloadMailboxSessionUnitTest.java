@@ -12,7 +12,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.math.BigInteger;
 import java.util.List;
@@ -23,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,14 +55,12 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
         when(delegate.list(null, ResourceStatus.DOWNLOADABLE, null)).thenReturn(reply);
         when(delegate.getTypeList()).thenReturn(new TypeListResult());
 
-        try (var factory = mockStatic(DelegateFactory.class);
-             var security = mockStatic(McedtSecurity.class)) {
+        try (var factory = mockStatic(DelegateFactory.class)) {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
             var action = new DownloadController();
             DownloadForm form = new DownloadForm();
             form.setServiceId("000123");
             assertThat(action.execute(request, form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
-            security.verify(() -> McedtSecurity.requireRead(request));
         }
 
         var session = (MockHttpSession) request.getSession();

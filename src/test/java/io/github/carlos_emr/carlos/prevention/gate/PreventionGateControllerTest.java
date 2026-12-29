@@ -166,13 +166,14 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should accept lowercase post as a valid POST method")
-        void shouldReturnSuccess_forLowercasePost() throws Exception {
+        @DisplayName("should refuse lowercase post, because the names of HTTP methods are case-sensitive")
+        void shouldRefuseMethod_forLowercasePost() throws Exception {
             allowPrivilege("_prevention", "w");
             getMockRequest().setMethod("post");
             addRequestParameter("formAction", "update");
             assertThat(executeAction(newController(ViewPreventionManagerController.class)))
-                    .isEqualTo(PageSupport.SUCCESS);
+                    .isEqualTo(PageSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(405);
         }
     }
 

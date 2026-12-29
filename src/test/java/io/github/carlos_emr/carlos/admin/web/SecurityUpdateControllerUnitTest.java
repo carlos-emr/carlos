@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
-import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator;
@@ -62,7 +61,6 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     private final SecurityDao securityDao = mock(SecurityDao.class);
     private final SecurityManager securityManager = mock(SecurityManager.class);
-    private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
     private final AccountAccessRevocationService revocationService = mock(AccountAccessRevocationService.class);
     private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
     private MockHttpServletRequest request;
@@ -71,7 +69,6 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
         when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(true);
         when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
         when(targetValidator.isSuperAdmin(any())).thenReturn(true);

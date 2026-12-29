@@ -47,6 +47,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
@@ -241,8 +242,8 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", Integer.toString(PATIENT));
         permitPatient();
 
-        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute(request))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewHRMDocListController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_hrm r)");
+                .hasMessage("missing required sec object (_hrm)");
     }
 }

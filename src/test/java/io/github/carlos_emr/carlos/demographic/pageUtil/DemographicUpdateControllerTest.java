@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -147,13 +148,15 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should return methodNotAllowed when request is GET")
+    @DisplayName("should answer 405 when request is GET")
     void shouldReturnMethodNotAllowed_whenRequestIsGet() throws Exception {
         allowPrivilege("_demographic", "w");
+        mockRequest.setMethod("GET");
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo("methodNotAllowed");
+        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(405);
     }
 
     @Test

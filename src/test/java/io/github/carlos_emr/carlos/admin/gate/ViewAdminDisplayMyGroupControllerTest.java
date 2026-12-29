@@ -15,6 +15,7 @@ package io.github.carlos_emr.carlos.admin.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -79,7 +80,8 @@ class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, object, "r", null))
                 .thenReturn(true);
 
-        assertThat(action.execute(/*request:request*/)).isEqualTo(PageSupport.SUCCESS);
+        DeclaredRights.check(action, "execute", securityInfoManager, request);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, object, "r", null);
     }
@@ -90,8 +92,8 @@ class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null))
                 .thenReturn(true);
 
-        assertThatThrownBy(() -> action.execute(/*request:request*/))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.schedule");
+                .hasMessage("missing required sec object (_admin)");
     }
 }

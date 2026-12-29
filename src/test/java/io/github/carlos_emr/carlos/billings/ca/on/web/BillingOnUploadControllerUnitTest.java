@@ -93,7 +93,7 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderForm_onGetRequest() {
         request.setMethod("GET");
 
-        String result = new BillingOnUploadController().execute(/*request:request*/);
+        String result = new BillingOnUploadController().execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
@@ -102,7 +102,7 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderForm_onPostRequest() {
         request.setMethod("POST");
 
-        String result = new BillingOnUploadController().execute(/*request:request*/);
+        String result = new BillingOnUploadController().execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }

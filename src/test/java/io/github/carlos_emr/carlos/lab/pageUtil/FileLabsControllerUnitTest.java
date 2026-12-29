@@ -103,8 +103,8 @@ class FileLabsControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest @ValueSource(strings = {"GET", "PUT", "DELETE"})
-    void bothEntryPointsRejectNonPostBeforeAnyFiling(String method) throws Exception {
-        request.setMethod(method); action.fileLabAjax(request, response); DeclaredMethods.refuse(action, "execute", request, response);
+    void nonPostIsRejectedBeforeAnyFiling(String method) throws Exception {
+        request.setMethod(method);DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405); assertThat(response.getHeader("Allow")).isEqualTo("POST");
         filing.verifyNoInteractions();
     }

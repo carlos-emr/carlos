@@ -146,8 +146,8 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_withoutSession(Gate gate) {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
 
-        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute", request, response))
-                .isInstanceOf(SecurityException.class).hasMessage("missing session");
+        assertThatThrownBy(() -> PageRequests.answer(gate.factory().apply(securityInfoManager), "execute", securityInfoManager, request, response))
+                .isInstanceOf(SecurityException.class).hasMessageStartingWith("missing required sec object (");
         verify(securityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), isNull());
     }
 

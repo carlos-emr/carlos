@@ -143,13 +143,11 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should return logout when user session attribute is null")
-        void shouldReturnLogout_whenUserSessionAttributeIsNull() throws Exception {
-            setSessionAttribute("user", null);
+        @DisplayName("should refuse the request when nobody is signed in")
+        void shouldRefuse_whenNobodyIsSignedIn() throws Exception {
+            mockSession.clearAttributes();
 
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("logout");
+            assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class);
         }
     }
 

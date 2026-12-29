@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -149,8 +150,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLookup_whenSessionIsMissing() throws Exception {
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        PageRequests.answer(action, "execute", security, request, response);
-        assertThat(response.getStatus()).isEqualTo(401);
+        assertThatThrownBy(() -> PageRequests.answer(action, "execute", security, request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(catalogue);
     }
 

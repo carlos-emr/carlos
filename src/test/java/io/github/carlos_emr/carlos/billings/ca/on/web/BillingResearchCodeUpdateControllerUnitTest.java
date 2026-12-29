@@ -101,7 +101,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
                 new BillingResearchCodeUpdateController();
 
         DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         // Suffix is uppercased; order is parameter-iteration-order which is
         // implementation-defined, so just assert the set.
         assertThat(mockRequest.getAttribute("researchCodeCount")).isEqualTo(2);
@@ -146,7 +146,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdateController action =
                 new BillingResearchCodeUpdateController();
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         // Total count reflects all 4 matched params; only first 3 slots fill.
         assertThat(mockRequest.getAttribute("researchCodeCount")).isEqualTo(4);
         // researchCode0/1/2 must each be a non-empty 3-char uppercase string.

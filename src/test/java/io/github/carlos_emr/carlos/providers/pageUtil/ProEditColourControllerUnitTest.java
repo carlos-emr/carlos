@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -117,21 +116,20 @@ class ProEditColourControllerUnitTest {
                     .thenReturn(hasPrefWrite);
 
             ProEditColourController action = newController(ProEditColourController.class);
-            DeclaredRights.check(action, "execute", security, request);
             return new Run(action.execute(request, response, value), request, response, properties, security);
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("should refuse a save sent by GET or HEAD with 405 before any lookup or write")
+    @DisplayName("should refuse a save sent by GET or HEAD with 405 before any write")
     void shouldRefuseSave_whenSentByGetOrHead(String method) throws Exception {
         Run run = run(method, "#FF0000", true);
 
         assertThat(run.result()).isEqualTo(PageSupport.NONE);
         assertThat(run.response().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(run.response().getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(run.properties(), run.security());
+        verifyNoInteractions(run.properties());
     }
 
     @Test
@@ -168,11 +166,8 @@ class ProEditColourControllerUnitTest {
 
     @Test
     @DisplayName("should send a request without a logged-in user to the login page and write nothing")
-    void shouldEjectAndWriteNothing_whenNoUserIsLoggedIn() throws Exception {
-        Run run = run("POST", "#FF0000", true, false);
-
-        assertThat(run.result()).isEqualTo("eject");
-        verifyNoInteractions(run.properties(), run.security());
+    void shouldRefuse_whenNoUserIsLoggedIn() throws Exception {
+        assertThatThrownBy(() -> run("POST", "#FF0000", true, false)).isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest

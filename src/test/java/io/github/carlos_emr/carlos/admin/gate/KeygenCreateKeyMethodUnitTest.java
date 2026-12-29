@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.admin.gate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -64,10 +65,12 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
                 .as("NONE: the key-creating createKey.jsp is never forwarded to")
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        // GET and HEAD reach the handler, which answers them itself; any other method is refused before it.
+        boolean reachesHandler = "GET".equals(method) || "HEAD".equals(method);
+        assertThat(response.getHeader("Allow")).isEqualTo(reachesHandler ? "POST" : "GET, HEAD, POST");
         assertThat(response.getContentAsByteArray()).as("nothing is streamed").isEmpty();
         // The privilege check is the only collaborator touched before the refusal.
-        verify(security).hasPrivilege(user, "_admin", "w", null);
+        verify(security, times(reachesHandler ? 1 : 0)).hasPrivilege(user, "_admin", "w", null);
         verifyNoMoreInteractions(security);
     }
 

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -67,7 +68,7 @@ final class OneIdActionScenario implements AutoCloseable {
         Security security = mock(Security.class);
         when(security.getSecurityNo()).thenReturn(SECURITY_NO);
         when(loggedInInfo.getLoggedInSecurity()).thenReturn(security);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+        withProvider(PROVIDER_NO);
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
     }
@@ -75,7 +76,17 @@ final class OneIdActionScenario implements AutoCloseable {
     /** Makes the session belong to this user instead of the made-up default one. */
     void signInAs(Security user) {
         when(loggedInInfo.getLoggedInSecurity()).thenReturn(user);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(user.getProviderNo());
+        withProvider(user.getProviderNo());
+    }
+
+    /** The provider number of a login is always that of its provider. */
+    private void withProvider(String providerNo) {
+        Provider provider = new Provider();
+        provider.setProviderNo(providerNo);
+        provider.setLastName("FAKE-Signedin");
+        provider.setFirstName("FAKE");
+        when(loggedInInfo.getLoggedInProvider()).thenReturn(provider);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(providerNo);
     }
 
     /** Makes the session carry no signed-in user at all. */

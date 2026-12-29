@@ -141,7 +141,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     }
 
     private String run(Class<? extends PageSupport> gate) throws Exception {
-        return PageRequests.call(newController(gate), "execute", request, new MockHttpServletResponse());
+        return PageRequests.answer(newController(gate), securityInfoManager, request, new MockHttpServletResponse());
     }
 
     @ParameterizedTest(name = "{0}")

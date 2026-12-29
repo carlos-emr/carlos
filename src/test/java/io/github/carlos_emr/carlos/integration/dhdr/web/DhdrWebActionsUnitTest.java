@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrIdentityComparisons;
@@ -242,10 +244,10 @@ class DhdrWebActionsUnitTest {
         void shouldRejectPost_withMethodNotAllowed() throws Exception {
             request.setMethod("POST");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
 
             assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET");
+            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
             verifyNoInteractions(assembler);
         }
 
@@ -350,7 +352,7 @@ class DhdrWebActionsUnitTest {
         @DisplayName("should answer 405 to a GET and 404 while switched off")
         void shouldRefuse_forGetOrSwitchedOff() throws Exception {
             request.setMethod("GET");
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
@@ -390,11 +392,11 @@ class DhdrWebActionsUnitTest {
         void shouldRefuse_withoutRxRead() {
             request.setMethod("GET");
             when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_rx)");
 
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
             verifyNoInteractions(availabilityResolver);
         }
 
@@ -402,7 +404,7 @@ class DhdrWebActionsUnitTest {
         @DisplayName("should answer 405 to a POST and 404 while switched off")
         void shouldRefuse_forPostOrSwitchedOff() throws Exception {
             request.setMethod("POST");
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(405);
 
             MockHttpServletResponse second = new MockHttpServletResponse();
@@ -472,7 +474,7 @@ class DhdrWebActionsUnitTest {
             request.setMethod("POST");
             when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_rx)");
             verifyNoInteractions(persister);
         }
@@ -481,7 +483,7 @@ class DhdrWebActionsUnitTest {
         @DisplayName("should answer 405 to a GET and 404 while switched off")
         void shouldRefuse_forGetOrSwitchedOff() throws Exception {
             request.setMethod("GET");
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(405);
 
             MockHttpServletResponse second = new MockHttpServletResponse();
@@ -586,7 +588,7 @@ class DhdrWebActionsUnitTest {
         void shouldRejectGet_withMethodNotAllowed() throws Exception {
             request.setMethod("GET");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
 
             assertThat(response.getStatus()).isEqualTo(405);
             verifyNoInteractions(cache);

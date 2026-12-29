@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.providers.gate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -418,24 +419,21 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     @Test
-    @DisplayName("a session whose login has no record stays on the legacy page")
-    void shouldRenderLegacy_withoutLoggedInInfo() throws Exception {
+    @DisplayName("a request without a login record is refused before any workspace choice is read")
+    void shouldRefuse_withoutLoggedInInfo() throws Exception {
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        when(security.hasPrivilege(null, "_appointment", "r", null)).thenReturn(true);
 
-        assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class);
         assertThat(response.getRedirectedUrl()).isNull();
         verify(preferences, never()).resolve(any());
     }
 
     @Test
-    @DisplayName("a refusal without a login record is still answered with the refusal page, and logged")
-    void shouldRefuse_withoutLoggedInInfo() throws Exception {
-        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(null);
-        when(security.hasPrivilege(null, "_appointment", "r", null)).thenReturn(false);
-        when(security.getRoles(null)).thenReturn(List.of(role("receptionist")));
+    @DisplayName("a refusal for a user without the right is answered with the refusal page, and logged")
+    void shouldRefuse_withoutViewPrivilege() throws Exception {
+        when(security.hasPrivilege(viewer, "_appointment", "r", null)).thenReturn(false);
+        when(security.getRoles(viewer)).thenReturn(List.of(role("receptionist")));
 
         try (LogCapture capture = LogCapture.forLogger(ViewProviderControlController.class)) {
             assertThat(execute()).isEqualTo(ViewProviderControlController.NO_SCHEDULE_ACCESS);
@@ -454,16 +452,6 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
 
         assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
-        verify(preferences, never()).resolve(any());
-    }
-
-    @Test
-    @DisplayName("a request with no session is refused as unauthenticated before any workspace choice is read")
-    void shouldRefuseUnauthenticated_withoutSession() throws Exception {
-        request.setSession(null);
-
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
-        assertThat(String.valueOf(response.getRedirectedUrl())).doesNotContain("/schedule/workspace");
         verify(preferences, never()).resolve(any());
     }
 }

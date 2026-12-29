@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -201,11 +202,10 @@ class CpsoSearchControllerUnitTest {
     void shouldThrowSecurityException_whenPrivilegeIsMissing() {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin,_admin.consult"), eq("w"), isNull())).thenReturn(false);
         MockHttpServletRequest request = authenticatedRequest("Smith", null);
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
         CpsoSearchController action = controller();
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.consult");
+                .hasMessage("missing required sec object (_admin)");
     }
 }

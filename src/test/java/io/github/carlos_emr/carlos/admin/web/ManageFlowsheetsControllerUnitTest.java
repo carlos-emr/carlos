@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -158,9 +159,9 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin, _admin.misc, or _admin.flowsheet)");
+                .hasMessage("missing required sec object (_admin)");
         assertThat(request.getAttribute("flowsheetWriteAccess")).isNull();
     }
 

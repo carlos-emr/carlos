@@ -32,6 +32,8 @@ import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
@@ -461,16 +463,16 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"})
+        @ValueSource(strings = {"PUT", "DELETE", "PATCH", "OPTIONS"})
         @DisplayName("should answer 405 to any method but GET and POST, without a download")
         void shouldRefuseOtherMethods_withoutDownload(String method) throws Exception {
             request.setMethod(method);
             requestDownload("getCSV", runReport("name\r\n"), "0");
 
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(newController(GenerateOutFilesController.class), "execute", request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
+            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
             assertThat(response.getHeader("Content-Disposition")).isNull();
         }
 
@@ -491,9 +493,9 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             requestDownload("getCSV", runReport("name\r\n"), "0");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(false);
 
-            assertThatThrownBy(() -> newController(GenerateOutFilesController.class).execute(request, response))
+            assertThatThrownBy(() -> DeclaredRights.check(newController(GenerateOutFilesController.class), "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin or _report)");
+                    .hasMessage("missing required sec object (_admin)");
             assertThat(response.getContentAsByteArray()).isEmpty();
         }
 
@@ -503,9 +505,9 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             request.setSession(new MockHttpSession());
             requestDownload("getCSV", "0".repeat(64), "0");
 
-            assertThatThrownBy(() -> newController(GenerateOutFilesController.class).execute(request, response))
+            assertThatThrownBy(() -> DeclaredRights.check(newController(GenerateOutFilesController.class), "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin or _report)");
+                    .hasMessage("missing required sec object (_admin)");
         }
     }
 

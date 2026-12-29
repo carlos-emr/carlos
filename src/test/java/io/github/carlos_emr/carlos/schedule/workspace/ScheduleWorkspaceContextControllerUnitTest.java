@@ -14,7 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -37,6 +36,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -114,7 +115,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         other.setParameter("group", "_grp_" + GROUP);
         use(other);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, settingsLoader, resourceResolver, persister, siteDao);
@@ -129,14 +130,16 @@ class ScheduleWorkspaceContextControllerUnitTest {
             public HttpSession getSession(boolean create) {
                 return ended.get() ? null : super.getSession(create);
             }
+
+            @Override
+            public String getParameter(String name) {
+                // By now the login has been read, and the session has not been used.
+                ended.set(true);
+                return super.getParameter(name);
+            }
         };
         LoggedInInfo.setLoggedInInfoIntoSession(ending.getSession(), info);
         use(ending);
-        // The privilege is checked after the login has been read, and before the session is used.
-        when(security.hasPrivilegeOrThrow(any(), eq("_appointment"), eq("r"), isNull())).thenAnswer(call -> {
-            ended.set(true);
-            return true;
-        });
         request.setParameter("group", ScheduleWorkspaceSettings.DEFAULT_GROUP);
 
         assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing session");
@@ -149,7 +152,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
     void shouldThrow_whenNoSession() {
         use(ScheduleWorkspaceFixtures.request("POST", null));
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
     }
 
     @Test
@@ -168,7 +171,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
     void shouldThrow_whenAppointmentReadMissing() {
         request.setParameter("group", "_grp_" + GROUP);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(persister);
     }

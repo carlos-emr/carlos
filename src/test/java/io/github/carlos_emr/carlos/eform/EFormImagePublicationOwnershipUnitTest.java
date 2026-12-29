@@ -20,7 +20,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -420,7 +419,6 @@ class EFormImagePublicationOwnershipUnitTest {
         Path source = Files.writeString(scratch.resolve("upload.png"), "FAKE uploaded consumer image");
         var request = new MockHttpServletRequest();
         request.setMethod("POST");
-        var response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
@@ -429,7 +427,7 @@ class EFormImagePublicationOwnershipUnitTest {
             var action = newController(ImageUploadController.class);
             action.setImage(source.toFile());
             action.setImageFileName(shared.getFileName().toString());
-            assertThat(action.execute(/*response:response*/ request)).isEqualTo(expectedOutcome);
+            assertThat(action.execute(request)).isEqualTo(expectedOutcome);
             assertThat(request.getAttribute("status")).isEqualTo(expectedOutcome.equals("success") ? "uploaded" : null);
         }
         return Files.readString(shared);

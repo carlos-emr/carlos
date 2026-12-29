@@ -22,7 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -221,9 +222,9 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_billing)");
 
         verify(mockService, never()).addThirdPartyPayment(any(), any());
     }
@@ -233,7 +234,7 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -241,12 +242,11 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturn405WithAllowHeader_whenNotPost() {
+    void shouldReturn405WithAllowHeader_whenNotPost() throws Exception {
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(newAction(), "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockService, never()).addThirdPartyPayment(any(), any());

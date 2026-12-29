@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesPrivilegeDao;
@@ -69,6 +70,7 @@ class CopyFavoritesControllerUnitTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> sessionInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    private SecurityInfoManager security;
     private FavoritesDao favoritesDao;
     private FavoritesPrivilegeDao privilegeDao;
 
@@ -76,7 +78,7 @@ class CopyFavoritesControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         favoritesDao = mock(FavoritesDao.class);
         privilegeDao = mock(FavoritesPrivilegeDao.class);
         registerMock(SecurityInfoManager.class, security);
@@ -351,9 +353,9 @@ class CopyFavoritesControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse a session without an authenticated provider identity")
     void shouldRejectUnauthenticatedProvider_whenSessionIdentityIsMissing() throws Exception {
         copyRequest();
-        when(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo()).thenReturn(null);
+        sessionInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
 
-        assertThatThrownBy(() -> newController(CopyFavoritesController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(newController(CopyFavoritesController.class), "rxCopyFavorite", security, request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(favoritesDao, privilegeDao);
     }
 

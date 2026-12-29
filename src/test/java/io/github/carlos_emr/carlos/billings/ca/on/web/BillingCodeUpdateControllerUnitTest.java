@@ -158,7 +158,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("update", "updateA001A");
         mockRequest.setParameter("A001A", "Minor consult — revised");
 
-        newAction().execute(/*response:mockResponse*/ mockRequest);
+        newAction().execute(mockRequest);
 
         InOrder ordering = inOrder(mockPersister, mockAssembler);
         ordering.verify(mockPersister).updateDescriptionByServiceCode("A001A", "Minor consult — revised");
@@ -171,7 +171,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         // no description write should happen.
         mockRequest.setParameter("update", "Confirm");
 
-        newAction().execute(/*response:mockResponse*/ mockRequest);
+        newAction().execute(mockRequest);
 
         verify(mockPersister, never()).updateDescriptionByServiceCode(anyString(), anyString());
         verify(mockAssembler).assemble(any(), any());
@@ -180,7 +180,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSkipPersister_whenUpdateParamMissing() throws Exception {
         // No "update" param at all → render-only flow.
-        newAction().execute(/*response:mockResponse*/ mockRequest);
+        newAction().execute(mockRequest);
 
         verify(mockPersister, never()).updateDescriptionByServiceCode(anyString(), anyString());
         verify(mockAssembler).assemble(any(), any());
@@ -188,7 +188,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldExposeViewModel_asRequestAttribute() throws Exception {
-        newAction().execute(/*response:mockResponse*/ mockRequest);
+        newAction().execute(mockRequest);
 
         assertThat(mockRequest.getAttribute("codeUpdateModel")).isSameAs(STUB_MODEL);
     }

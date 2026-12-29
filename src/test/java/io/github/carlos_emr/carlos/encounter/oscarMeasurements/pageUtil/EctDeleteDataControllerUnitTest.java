@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -215,6 +216,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         // AddMeasurementData.jsp opens a saved reading read-only and posts Delete with the form's
         // hidden inputs (issue #4715): the reading, the chart's patient and no history "type" to
         // return to, so the answer is the success result that closes the popup, not a redirect.
+        PageServletFixture.signIn(request.getSession());
         request.setParameter("demographicNo", "111");
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), anyString(), anyString(),
                 nullable(String.class))).thenReturn(true);

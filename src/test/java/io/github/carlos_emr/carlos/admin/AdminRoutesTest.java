@@ -18,7 +18,7 @@ import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController;
 import io.github.carlos_emr.carlos.admin.web.SecurityDeleteController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -35,6 +35,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -106,13 +108,14 @@ class AdminRoutesTest {
     @Test
     @DisplayName("admin security exceptions should render the existing security error page")
     void shouldShowTheSecurityErrorPage_forAdminSecurityExceptions() throws Exception {
-        CarlosMethodSecurity privileges = mock(CarlosMethodSecurity.class);
-        when(privileges.hasAdminWrite())
-                .thenReturn(false)
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), any(), any(), nullable(String.class)))
+                // Neither _admin nor _admin.userAdmin.
+                .thenReturn(false, false)
                 .thenThrow(new AccessDeniedException("denied"))
                 .thenThrow(new IllegalStateException("not a refusal"));
 
-        try (PageServletFixture pages = PageServletFixture.with(SecurityAddSecurityController.class,
+        try (PageServletFixture pages = PageServletFixture.with(rights, SecurityAddSecurityController.class,
                 () -> new SecurityAddSecurityController())) {
             MockHttpServletResponse refused = pages.send(pages.signedIn("POST", "/admin/SecurityAddSecurity"));
             assertThat(refused.getForwardedUrl())

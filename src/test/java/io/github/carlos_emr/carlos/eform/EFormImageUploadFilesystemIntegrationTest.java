@@ -17,7 +17,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -52,7 +51,7 @@ class EFormImageUploadFilesystemIntegrationTest extends CarlosUnitTestBase {
         try(var folders=mockStatic(EFormImageFolder.class)) {
             folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             var action=newController(ImageUploadController.class);action.setImage(upload.toFile());action.setImageFileName("owned.png");
-            assertEquals(allowed?"success":"error",action.execute(/*response:new MockHttpServletResponse()*/ request));
+            assertEquals(allowed?"success":"error",action.execute(request));
             assertEquals(allowed?"uploaded":null,request.getAttribute("status"));
             assertEquals(!allowed,!action.getActionErrors().isEmpty());
             if(unreadable)assertTrue(action.getActionErrors().stream().anyMatch(message -> message.contains("read and write access")));

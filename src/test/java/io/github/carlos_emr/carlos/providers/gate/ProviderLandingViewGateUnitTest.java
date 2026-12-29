@@ -5,7 +5,6 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
@@ -170,67 +169,11 @@ class ProviderLandingViewGateUnitTest {
     }
 
     @Test
-    @DisplayName("should redirect unauthenticated provider view requests before privilege check")
-    void shouldRedirectUnauthenticatedProviderViewRequests_beforePrivilegeCheck() throws Exception {
-        request.getSession(false).invalidate();
+    @DisplayName("should refuse provider view requests when nobody is signed in")
+    void shouldRefuseProviderViewRequests_whenNobodyIsSignedIn() throws Exception {
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
 
-        String result = PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/logoutPage");
-    }
-
-    @Test
-    @DisplayName("should return none when unauthenticated rejection redirect fails")
-    void shouldReturnNone_whenUnauthenticatedRejectionRedirectFails() throws Exception {
-        request.getSession(false).invalidate();
-        RedirectFailingResponse failingResponse = new RedirectFailingResponse();
-
-        try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGateController.class)) {
-            String result = PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, failingResponse);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(failingResponse.getStatus()).isEqualTo(500);
-            assertThat(capture.events()).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getMessage().getFormattedMessage())
-                        .contains("Unable to reject unauthenticated provider request");
-            });
-        }
-    }
-
-    @Test
-    @DisplayName("should not throw when unauthenticated rejection fails after commit")
-    void shouldNotThrow_whenUnauthenticatedRejectionFailsAfterCommit() throws Exception {
-        request.getSession(false).invalidate();
-        CommittedRedirectFailingResponse failingResponse = new CommittedRedirectFailingResponse();
-
-        try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGateController.class)) {
-            String result = PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, failingResponse);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(failingResponse.getStatus()).isEqualTo(200);
-            assertThat(capture.events()).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.ERROR);
-                assertThat(event.getMessage().getFormattedMessage())
-                        .contains("after response commit");
-            });
-        }
-    }
-
-    private static final class RedirectFailingResponse extends MockHttpServletResponse {
-        @Override
-        public void sendRedirect(String url) throws IOException {
-            throw new IOException("redirect failed");
-        }
-    }
-
-    private static final class CommittedRedirectFailingResponse extends MockHttpServletResponse {
-        @Override
-        public void sendRedirect(String url) throws IOException {
-            setCommitted(true);
-            throw new IOException("redirect failed after commit");
-        }
+        assertThatThrownBy(() -> PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

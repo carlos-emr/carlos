@@ -339,8 +339,6 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
         mockRequest.setParameter("method", "verify");
-
-        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
         action.execute(mockRequest, mockResponse);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);

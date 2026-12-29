@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 import java.io.File;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
@@ -336,9 +337,9 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_prevention"), eq("r"), isNull()))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("_eform or _prevention");
+                    .hasMessage("missing required sec object (_eform)");
         }
 
         @Test

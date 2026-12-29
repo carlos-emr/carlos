@@ -101,7 +101,7 @@ class BillingEditWithApptNoControllerUnitTest {
 
         BillingEditWithApptNoController action = new BillingEditWithApptNoController(mockAssembler);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("editApptModel")).isSameAs(mockViewModel);
     }
 

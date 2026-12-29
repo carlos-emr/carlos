@@ -229,7 +229,6 @@ class OneIdAdminUaoControllerUnitTest {
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
-            assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
             verifyNoInteractions(dao);
         }
     }

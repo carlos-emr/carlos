@@ -1,9 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
@@ -42,9 +44,9 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         var action = newController(UserPreferenceController.class);
 
-        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mock(SecurityInfoManager.class), request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing logged-in provider");
+                .hasMessage("missing required sec object (_pref)");
         assertThatThrownBy(() -> action.saveGeneral(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing logged-in provider");

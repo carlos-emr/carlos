@@ -5,6 +5,8 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -108,7 +110,7 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
         grantEdocWrite(true);
         mockRequest.setMethod(verb);
         form.put("undelDocumentNo", "42");
-        assertThat(action.execute(mockRequest, mockResponse, Forms.of(DocumentUndeleteForm.class, form))).isEqualTo("methodNotAllowed");
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(action.undeleted).isEmpty();
     }
@@ -194,9 +196,9 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(
                 any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(null);
         form.put("undelDocumentNo", "42");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, Forms.of(DocumentUndeleteForm.class, form)))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
             .isInstanceOf(SecurityException.class)
-            .hasMessageContaining("not logged in");
+            .hasMessage("missing required sec object (_admin.edocdelete)");
     }
 
     @Test

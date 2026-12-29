@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -66,13 +67,14 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private RxSessionBean bean;
+    private SecurityInfoManager securityInfoManager;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest("POST", "/rx/chooseDrug");
         response = new MockHttpServletResponse();
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(UserPropertyDAO.class, mock(UserPropertyDAO.class));
         // addStashItem preloads interactions (DrugDao) and allergy warnings (RxPatientData's static
@@ -136,7 +138,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGet_beforeStaging() throws Exception {
         request.setMethod("GET");
 
-        assertThat(newController(RxChooseDrugController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(RxChooseDrugController.class), securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

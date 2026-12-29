@@ -20,6 +20,8 @@
  */
 package io.github.carlos_emr.carlos.signature.action;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
@@ -131,9 +133,8 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         void shouldReturn405_whenMethodIsGet() throws Exception {
             mockRequest.setMethod("GET");
 
-            String result = action.execute(mockRequest, mockResponse);
+            DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         }
@@ -142,7 +143,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         @DisplayName("should send 405 on DELETE")
         void shouldSend405_onDelete() throws Exception {
             mockRequest.setMethod("DELETE");
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
     }
@@ -201,9 +202,9 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
                     .thenReturn(null);
             mockRequest.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, signatureKey);
 
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("authenticated provider");
+                    .hasMessage("missing required sec object (_con)");
         }
 
         @Test

@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,7 +68,7 @@ class RemoveFromGroupControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Intake");
+            assertThat(action.execute(mockRequest)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Intake");
             eformUtil.verify(() -> EFormUtil.remEFormFromGroup("Intake", "7"));
         }
     }
@@ -80,9 +81,9 @@ class RemoveFromGroupControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
-            assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.eform or _admin)");
+                    .hasMessage("missing required sec object (_admin.eform)");
             eformUtil.verifyNoInteractions();
         }
     }

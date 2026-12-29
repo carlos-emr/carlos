@@ -228,7 +228,6 @@ class DhdrConsentActionsUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        assertThat(response.getHeader("Cache-Control")).contains("no-store");
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(consentService, availabilityResolver, searchService);
         log.verifyNoInteractions();

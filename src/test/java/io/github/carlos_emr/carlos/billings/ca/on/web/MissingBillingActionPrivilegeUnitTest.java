@@ -114,8 +114,10 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                             return harness(() -> PageRequests.answer(new OnMohLReportController(validator, assembler), "execute", security, mockRequest, mockResponse), validator, assembler);
                         }),
                 Arguments.of("ViewBenefitScheduleUploadController", "_admin.billing",
-                        (ActionHarnessFactory) security -> harness(
-                                () -> PageRequests.answer(new ViewBenefitScheduleUploadController(), "execute", security, mockRequest, mockResponse))),
+                        (ActionHarnessFactory) security -> {
+                            mockRequest.setMethod("GET");
+                            return harness(() -> PageRequests.answer(new ViewBenefitScheduleUploadController(), "execute", security, mockRequest, mockResponse));
+                        }),
                 Arguments.of("BillingOB2ViewController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOhipBillingHistoryViewModelAssembler assembler =

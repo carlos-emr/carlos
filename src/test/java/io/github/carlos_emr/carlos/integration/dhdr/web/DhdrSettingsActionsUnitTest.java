@@ -265,8 +265,9 @@ class DhdrSettingsActionsUnitTest {
 
             DeclaredMethods.refuse(action, "execute", request, response);
 
-            assertAnsweredWithoutPage(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET");
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
             verifyNoInteractions(availabilityResolver, timeoutResolver, assembler);
         }
 
@@ -511,7 +512,8 @@ class DhdrSettingsActionsUnitTest {
 
             DeclaredMethods.refuse(action, "execute", request, response);
 
-            assertAnsweredWithoutPage(405);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(availabilityResolver, validator, persister, searchService, assembler);
         }

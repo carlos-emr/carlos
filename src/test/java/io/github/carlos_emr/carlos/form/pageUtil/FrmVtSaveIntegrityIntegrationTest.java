@@ -75,6 +75,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -114,6 +115,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     private MockedStatic<SpringUtils> spring;
     private MockedStatic<CarlosProperties> properties;
     private MockHttpServletRequest request;
+    private SecurityInfoManager security;
     private MockHttpServletResponse response;
     private MeasurementDao measurements;
     private PlatformTransactionManager transactions;
@@ -143,8 +145,9 @@ class FrmVtSaveIntegrityIntegrationTest {
         jdbc.execute("CREATE TABLE measurements (id INT AUTO_INCREMENT PRIMARY KEY, demographicNo INT, "
                 + "type VARCHAR(10), dataField VARCHAR(30))");
 
-        var security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), eq("101"))).thenReturn(true);
+        when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(true);
         var forms = mock(EncounterFormDao.class);
         var registration = new EncounterForm();
@@ -254,7 +257,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     private FrmFormController submit(String submit) throws Exception {
         request.setParameter("submit", submit);
         FrmFormController action = action();
-        assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(action, "execute", security, request, response, messages)).isEqualTo(PageSupport.NONE);
         return action;
     }
 

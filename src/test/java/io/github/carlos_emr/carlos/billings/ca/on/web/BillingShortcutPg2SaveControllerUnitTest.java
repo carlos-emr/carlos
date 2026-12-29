@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Service;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -104,9 +106,9 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_billing)");
     }
 
     @Test
@@ -114,7 +116,7 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -127,9 +129,8 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
         // in that list so the action must self-gate.
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute(/*response:mockResponse*/ mockRequest);
+        DeclaredMethods.refuse(newAction(), "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -138,13 +139,13 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBackToEdit_whenButtonIsBackToEdit() throws Exception {
         mockRequest.setParameter("button", "Back to Edit");
 
-        assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo("backToEdit");
+        assertThat(newAction().execute(mockRequest)).isEqualTo("backToEdit");
     }
 
     @Test
     void shouldReturnSuccess_whenAuthorizedPostWithoutBackButton() throws Exception {
         // Drives the assembler — happy-path persist + render.
-        String result = newAction().execute(/*response:mockResponse*/ mockRequest);
+        String result = newAction().execute(mockRequest);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
@@ -163,7 +164,7 @@ class BillingShortcutPg2SaveControllerUnitTest extends CarlosUnitTestBase {
 
         BillingShortcutPg2SaveController action = newAction();
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> action.execute(mockRequest))
                 .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator
                         .BillingValidationException.class)
                 .hasMessageContaining("missing demographic_no");

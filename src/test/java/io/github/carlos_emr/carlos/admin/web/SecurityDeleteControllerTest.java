@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -152,7 +154,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("POST");
 
             SecurityDeleteController action = createAction();
-            assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         }
 
         @Test
@@ -165,7 +167,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("POST");
 
             SecurityDeleteController action = createAction();
-            String result = action.execute(/*response:mockResponse*/ mockRequest);
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
@@ -180,7 +182,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("POST");
 
             SecurityDeleteController action = createAction();
-            String result = action.execute(/*response:mockResponse*/ mockRequest);
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
@@ -249,10 +251,10 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
                 assertThat(firstAction).isNotSameAs(secondAction);
 
                 mockRequest.setMethod("POST");
-                assertThatThrownBy(() -> firstAction.execute(/*response:mockResponse*/ mockRequest))
+                assertThatThrownBy(() -> DeclaredRights.check(firstAction, "execute", mockSecurityInfoManager, mockRequest))
                     .as("explicit admin guard must deny unauthenticated POST calls")
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("(_admin or _admin.userAdmin)");
+                    .hasMessage("missing required sec object (_admin)");
             }
         }
     }
@@ -283,9 +285,8 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
 
             SecurityDeleteController action = createAction();
-            String result = action.execute(/*response:mockResponse*/ mockRequest);
+            DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             assertThat(mockResponse.isCommitted()).isTrue();
@@ -311,7 +312,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             when(mockRevocationService.deleteLoginAndRevoke(mockLoggedInInfo, 42, currentSession))
                     .thenReturn(entity);
 
-            String result = action.execute(/*response:mockResponse*/ mockRequest);
+            String result = action.execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(currentSession.isInvalid()).isFalse();
@@ -334,7 +335,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             mockRequest.setParameter("keyword", "999");
             when(mockSecurityDao.findForUpdate(999)).thenReturn(null);
 
-            action.execute(/*response:mockResponse*/ mockRequest);
+            action.execute(mockRequest);
 
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("Security entry not found.");
@@ -348,7 +349,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             SecurityDeleteController action = createActionWithPrivilege();
             mockRequest.setParameter("keyword", "abc");
 
-            action.execute(/*response:mockResponse*/ mockRequest);
+            action.execute(mockRequest);
 
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("Invalid security identifier.");
@@ -360,7 +361,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
         void shouldSetMessage_whenNoKeywordProvided() throws Exception {
             SecurityDeleteController action = createActionWithPrivilege();
 
-            action.execute(/*response:mockResponse*/ mockRequest);
+            action.execute(mockRequest);
 
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("No security identifier was provided.");
@@ -378,7 +379,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
                     .thenThrow(new RuntimeException("grant cleanup failed"))
                     .thenReturn(deleted);
 
-            action.execute(/*response:mockResponse*/ mockRequest);
+            action.execute(mockRequest);
 
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("Failed to delete security entry. Nothing was changed; try again.");
@@ -386,7 +387,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
 
             // The row is still there after a rolled-back attempt, so the same request can be retried.
             mockRequest.removeAttribute("msg");
-            action.execute(/*response:mockResponse*/ mockRequest);
+            action.execute(mockRequest);
             assertThat((String) mockRequest.getAttribute("msg")).isEqualTo("Security entry deleted for user: testuser");
             verify(mockRevocationService, org.mockito.Mockito.times(2)).deleteLoginAndRevoke(any(), eq(42), any());
         }
@@ -405,7 +406,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             logActionMock.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenThrow(new RuntimeException("audit failed"));
 
-            action.execute(/*response:mockResponse*/ mockRequest);
+            action.execute(mockRequest);
 
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("Security entry was deleted, but audit logging failed. Escalate for review.");
@@ -422,7 +423,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
             when(mockRevocationService.deleteLoginAndRevoke(any(), eq(42), any())).thenReturn(entity);
 
-            action.execute(/*response:mockResponse*/ mockRequest);
+            action.execute(mockRequest);
 
             String msg = (String) mockRequest.getAttribute("msg");
             assertThat(msg)
@@ -443,7 +444,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
             when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
             when(mockTargetValidator.mayAdministerProvider(mockLoggedInInfo, "999998")).thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+            assertThatThrownBy(() -> action.execute(mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
             verify(mockSecurityDao, never()).remove(any());

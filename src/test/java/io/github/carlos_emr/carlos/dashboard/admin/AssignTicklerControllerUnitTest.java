@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.dashboard.admin;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,8 +33,6 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
         when(user.getLoggedInProviderNo()).thenReturn("4245");
         when(user.getLoggedInSecurity()).thenReturn(mock(Security.class));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        var security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(eq(user), anyString(), anyString(), isNull())).thenReturn(true);
         ticklers = mock(TicklerManager.class);
         when(ticklers.addTickler(eq(user), any())).thenReturn(true);
         action = new AssignTicklerController(ticklers, mock(ProviderManager2.class));

@@ -125,7 +125,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnError_whenAppointmentNoMissing() {
         grantBillingWrite();
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.ERROR);
         verifyNoInteractions(mockUnbillService);
     }
 
@@ -134,7 +134,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         grantBillingWrite();
         mockRequest.setParameter("appointment_no", "not-a-number");
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.ERROR);
         verifyNoInteractions(mockUnbillService);
     }
 
@@ -145,7 +145,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "100");
         mockRequest.setParameter("status", "BS");
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockUnbillService).unbillAppointment(100, "BS", PROVIDER);
         assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
     }
@@ -158,7 +158,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "100");
         mockRequest.setParameter("status", "B");
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo("cannotDelete");
+        assertThat(action.execute(mockRequest)).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute("paymentRecorded")).isNull();
     }
@@ -171,7 +171,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("appointment_no", "100");
         mockRequest.setParameter("status", "B");
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo("cannotDelete");
+        assertThat(action.execute(mockRequest)).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute("paymentRecorded")).isEqualTo(Boolean.TRUE);
     }
@@ -182,7 +182,7 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         when(mockUnbillService.unbillAppointment(100, null, PROVIDER)).thenReturn(Outcome.NOT_FOUND);
         mockRequest.setParameter("appointment_no", "100");
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
     }
 

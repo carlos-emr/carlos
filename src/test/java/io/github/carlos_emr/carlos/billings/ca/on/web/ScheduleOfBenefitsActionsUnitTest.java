@@ -146,7 +146,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(feeScheduleImportService);
 
-        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat((List) request.getAttribute("changes")).singleElement()
                 .satisfies(change -> assertThat((java.util.Map) change).containsEntry("code", "A001A"));
         verify(feeScheduleImportService).applySelected(any());
@@ -344,7 +344,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(feeScheduleImportService);
 
-        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat((List) request.getAttribute("changes")).singleElement()
                 .satisfies(applied -> assertThat((java.util.Map) applied).containsEntry("code", "A001A"));
         verify(feeScheduleImportService).applyAll(List.of(change));
@@ -360,7 +360,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(feeScheduleImportService);
 
-        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("changes")).isEqualTo(List.of());
         assertThat(request.getAttribute("validationErrors"))
                 .isEqualTo(List.of("Invalid selected fee schedule change at row 1"));
@@ -372,7 +372,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(feeScheduleImportService);
 
-        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applySelected(any());
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applyAll(any());
     }

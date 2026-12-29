@@ -22,9 +22,11 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -201,14 +203,14 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnsafeMethods_withoutAnyMutationDependency(String method) throws Exception {
         request.setMethod(method);
         var upload = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
-        assertThat(upload.execute(request, response, new CdsUploadForm(), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(upload, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(uploads, imports);
         response = new MockHttpServletResponse();
         var control =
                 new CdsImportControlController(
                         new CdsWebService(access), imports, securityInfoManager);
-        assertThat(control.execute(request, response, new CdsImportControlForm(), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(control, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(uploads, imports);
         response = new MockHttpServletResponse();
@@ -216,7 +218,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         var submit =
                 new SubmitCdsImportController(
                         new CdsWebService(access), submissions, securityInfoManager);
-        assertThat(submit.execute(request, response, new SubmitCdsImportForm(), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(submit, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(submissions);
     }
@@ -522,12 +524,13 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnUnauthorizedWithoutRawExceptionDetails_whenSessionIsAbsent() throws Exception {
+    void shouldRefuseBeforeAnyUpload_whenSessionIsAbsent() throws Exception {
         request.setMethod("POST");
         request.getSession().invalidate();
         request.setSession(null);
-        new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager).execute(request, response, new CdsUploadForm(), PageRequests.noProblems(), PageRequests.messages());
-        assertThat(response.getStatus()).isEqualTo(401);
+        var upload = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
+        assertThatThrownBy(() -> PageRequests.answer(upload, "execute", securityInfoManager, request, response,
+                new CdsUploadForm(), PageRequests.noProblems(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(uploads);
         assertThat(response.getContentAsString()).doesNotContain("Exception", "java.");
     }
@@ -592,8 +595,13 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new SecurityException("private ownership detail"));
         var report =
                 new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
-        report.execute(request, response, run, "units");
-        assertThat(response.getStatus()).isEqualTo("anonymous".equals(principal) ? 401 : 403);
+        if ("anonymous".equals(principal)) {
+            assertThatThrownBy(() -> PageRequests.answer(report, "execute", securityInfoManager, request, response, run, "units"))
+                    .isInstanceOf(SecurityException.class);
+        } else {
+            PageRequests.answer(report, "execute", securityInfoManager, request, response, run, "units");
+            assertThat(response.getStatus()).isEqualTo(403);
+        }
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsString()).doesNotContain("private", "unitKey", "Exception");
         if (!"nonowner".equals(principal)) verifyNoInteractions(imports);
@@ -647,7 +655,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(imports);
         request.setMethod("POST");
         response = new MockHttpServletResponse();
-        action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(imports);
     }

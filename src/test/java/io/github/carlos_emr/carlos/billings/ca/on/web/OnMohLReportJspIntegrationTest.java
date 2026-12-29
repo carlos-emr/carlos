@@ -14,7 +14,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -205,8 +204,6 @@ class OnMohLReportJspIntegrationTest {
         request.setParameter("folder", "inbox");
         request.setParameter("filename", fileName);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
         OnMohFilenameValidator validator = new OnMohFilenameValidator();
         try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

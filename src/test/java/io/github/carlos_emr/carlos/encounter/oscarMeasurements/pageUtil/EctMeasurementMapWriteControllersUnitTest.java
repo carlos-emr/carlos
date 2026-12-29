@@ -183,7 +183,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
             EctAddMeasurementMapController action = newController(EctAddMeasurementMapController.class);
-            assertThatThrownBy(() -> PageRequests.answer(action, security, request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> PageRequests.answer(action, "addMeasurementMap", security, request, response)).isInstanceOf(SecurityException.class);
             verifyNoInteractions(mapDao);
         }
     }

@@ -20,6 +20,8 @@
  */
 package io.github.carlos_emr.carlos.decision.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -127,11 +129,11 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", null)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.misc", "w", null)).thenReturn(true);
         assertThat(new AnnualReviewEditorController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(new SaveAnnualReviewRiskController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(new SaveAnnualReviewRiskController(mockSecurityInfoManager), "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         mockResponse = new MockHttpServletResponse();
-        assertThat(new SaveAnnualReviewChecklistController(mockSecurityInfoManager).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(new SaveAnnualReviewChecklistController(mockSecurityInfoManager), "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(mockRequest.getAttribute("annualReviewError")).isNull();
@@ -167,9 +169,9 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(null);
 
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("_form r");
+                    .hasMessage("missing required sec object (_form)");
         }
 
         @Test
@@ -179,9 +181,9 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull()))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("_form r");
+                    .hasMessage("missing required sec object (_form)");
         }
     }
 

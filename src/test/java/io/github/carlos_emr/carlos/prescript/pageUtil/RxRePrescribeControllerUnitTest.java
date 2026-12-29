@@ -295,9 +295,10 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should check _rx write and require a named patient before staging a saved drug")
     void shouldRefuseSaveReRxToStash_whenRequestNamesNoPatient() throws Exception {
+        request.setParameter("method", "saveReRxDrugIdToStash");
         request.setParameter("drugId", "5");
 
-        String result = action.saveReRxDrugIdToStash(request, response);
+        String result = PageRequests.answer(action, "rePrescribe", mockSecurityInfoManager, request, response);
 
         // AJAX callers get 409, not a redirect they would follow to a 200 page (#3908).
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -940,7 +941,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(PageRequests.answer(legacyReprint, mockSecurityInfoManager, request, response, "12")).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.answer(legacyReprint, "rePrescribe", mockSecurityInfoManager, request, response, "12")).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).isEmpty();
             verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
             audit.verifyNoInteractions();
@@ -1018,7 +1019,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, request, response, "12")).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> PageRequests.answer(action, "rePrescribe", mockSecurityInfoManager, request, response, "12")).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_rx)");
 
             assertThat(data.constructed()).isEmpty();
@@ -1098,7 +1099,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(PageRequests.answer(newController(RxRePrescribeController.class), mockSecurityInfoManager, request, response, null)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.answer(newController(RxRePrescribeController.class), "rePrescribe", mockSecurityInfoManager, request, response, null)).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).isEmpty();
             verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
             audit.verifyNoInteractions();

@@ -594,19 +594,19 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             AdminSaveMyGroupController action = new AdminSaveMyGroupController(targetValidator);
 
-            assertThatThrownBy(() -> action.execute(/*response:response*/ request))
+            assertThatThrownBy(() -> action.execute(request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
             // In-scope site member -> SUCCESS
             when(targetValidator.sharesActiveSiteWith(actor, "200")).thenReturn(true);
             request.setParameter("provider_no1", "200");
-            assertThat(new AdminSaveMyGroupController(targetValidator).execute(/*response:response*/ request))
+            assertThat(new AdminSaveMyGroupController(targetValidator).execute(request))
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Null data parameter under site-scoped actor -> SUCCESS
             request.removeAllParameters();
-            assertThat(new AdminSaveMyGroupController(targetValidator).execute(/*response:response*/ request))
+            assertThat(new AdminSaveMyGroupController(targetValidator).execute(request))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 

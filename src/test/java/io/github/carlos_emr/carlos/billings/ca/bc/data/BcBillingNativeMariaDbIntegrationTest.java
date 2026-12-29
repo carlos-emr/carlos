@@ -273,8 +273,6 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/createBillingReportAction");
         request.setParameter("rano", "95546");
         var response = new MockHttpServletResponse();
-        var security = Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        Mockito.when(security.hasPrivilege(Mockito.any(), Mockito.eq("_billing"), Mockito.eq("r"), Mockito.isNull())).thenReturn(true);
         var action = newController(io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.class);
         Map<String, Object> form = new HashMap<>();
         form.put("docFormat", "pdf");

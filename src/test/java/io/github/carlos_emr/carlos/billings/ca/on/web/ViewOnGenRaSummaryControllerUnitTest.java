@@ -106,7 +106,7 @@ class ViewOnGenRaSummaryControllerUnitTest {
             request.setParameter("proNo", proNo);
         }
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
@@ -117,7 +117,7 @@ class ViewOnGenRaSummaryControllerUnitTest {
     void shouldRewriteHeaderTotals_whenSummaryIsForNamedProvider() throws Exception {
         request.setParameter("proNo", "123456");
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(assembler).assemble("17", "123456");

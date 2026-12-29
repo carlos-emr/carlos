@@ -47,6 +47,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -167,9 +168,9 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod("GET");
 
             ProviderPrivilegeController action = newController(ProviderPrivilegeController.class);
-            assertThatThrownBy(() -> action.execute(request, response))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin or _admin.userAdmin)");
+                    .hasMessage("missing required sec object (_admin)");
         }
     }
 
@@ -255,7 +256,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.addParameter("submit", "Add");
 
             ProviderRoleController action = newController(ProviderRoleController.class);
-            assertThatThrownBy(() -> action.execute(request, response))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class);
             assertThat(response.getStatus()).isEqualTo(200);
         }

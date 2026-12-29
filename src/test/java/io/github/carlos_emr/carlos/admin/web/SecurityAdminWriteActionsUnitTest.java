@@ -25,12 +25,11 @@ import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -45,8 +44,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -65,7 +68,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private CarlosMethodSecurity methodSecurity;
+    private SecurityInfoManager rights;
 
     @BeforeEach
     void setUpCurrentRequest() {
@@ -73,8 +76,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),
                 mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class));
         response = new MockHttpServletResponse();
-        methodSecurity = mock(CarlosMethodSecurity.class);
-        registerMock(CarlosMethodSecurity.class, methodSecurity);
+        rights = createAndRegisterMock(SecurityInfoManager.class);
         registerMock(SecurityRecordUpdateService.class, mock(SecurityRecordUpdateService.class));
         registerMock(UserAdminTargetValidator.class, mock(UserAdminTargetValidator.class));
     }
@@ -82,10 +84,9 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
     static Stream<Arguments> writeActions() {
         return Stream.of(
             Arguments.of("SecurityAddSecurityController",
-                    (Function<CarlosMethodSecurity, PageSupport>) unused -> new SecurityAddSecurityController()),
+                    (Supplier<PageSupport>) SecurityAddSecurityController::new),
             Arguments.of("SecurityUpdateController",
-                    (Function<CarlosMethodSecurity, PageSupport>) methodSecurity ->
-                            new SecurityUpdateController(mock(SecurityRecordUpdateService.class),
+                    (Supplier<PageSupport>) () -> new SecurityUpdateController(mock(SecurityRecordUpdateService.class),
                                     mock(UserAdminTargetValidator.class)))
         );
     }
@@ -103,59 +104,59 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
     @MethodSource("writeActions")
     @DisplayName("should require admin write privilege for POST")
     void shouldRequireAdminWritePrivilege_forPost(
-            String actionName, Function<CarlosMethodSecurity, PageSupport> actionFactory) {
-        when(methodSecurity.hasAdminWrite()).thenReturn(false);
+            String actionName, Supplier<PageSupport> actionFactory) {
         request.setMethod("POST");
-        PageSupport action = actionFactory.apply(methodSecurity);
+        PageSupport action = actionFactory.get();
 
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
+        assertThatThrownBy(() -> PageRequests.answer(action, "execute", rights, request, response))
                 .as("%s should reject POST without admin write privilege", actionName)
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("(_admin or _admin.userAdmin)");
-        verify(methodSecurity).hasAdminWrite();
+                .hasMessage("missing required sec object (_admin)");
+        verify(rights).hasPrivilege(any(), eq("_admin"), eq("w"), isNull());
+        verify(rights).hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull());
     }
 
     @ParameterizedTest(name = "{0} allows POST with admin write privilege")
     @MethodSource("writeActions")
     @DisplayName("should return success for POST after passing admin write privilege")
     void shouldReturnSuccess_forPostWithAdminWritePrivilege(
-            String actionName, Function<CarlosMethodSecurity, PageSupport> actionFactory) throws Exception {
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+            String actionName, Supplier<PageSupport> actionFactory) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull())).thenReturn(true);
         request.setMethod("POST");
 
-        String result = PageRequests.call(actionFactory.apply(methodSecurity), "execute", request, response);
+        String result = PageRequests.answer(actionFactory.get(), "execute", rights, request, response);
 
         assertThat(result)
                 .as("%s should allow POST after admin write privilege is granted", actionName)
                 .isEqualTo(PageSupport.SUCCESS);
-        verify(methodSecurity).hasAdminWrite();
+        verify(rights).hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull());
     }
 
-    @ParameterizedTest(name = "{0} resolves CarlosMethodSecurity from SpringUtils")
+    @ParameterizedTest(name = "{0} finds its services through SpringUtils")
     @MethodSource("springWiredActions")
     @DisplayName("should use default constructor Spring wiring")
     void shouldUseSpringWiring_forDefaultConstructor(
             String actionName, Supplier<PageSupport> actionFactory) throws Exception {
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull())).thenReturn(true);
         request.setMethod("POST");
 
-        String result = PageRequests.call(actionFactory.get(), "execute", request, response);
+        String result = PageRequests.answer(actionFactory.get(), "execute", rights, request, response);
 
         assertThat(result)
-                .as("%s should use the registered CarlosMethodSecurity bean", actionName)
+                .as("%s should find its services among the registered beans", actionName)
                 .isEqualTo(PageSupport.SUCCESS);
-        verify(methodSecurity).hasAdminWrite();
+        verify(rights).hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull());
     }
 
     @ParameterizedTest(name = "{0} rejects GET with 405 when admin write is granted")
     @MethodSource("writeActions")
-    @DisplayName("should reject GET after passing admin write privilege")
+    @DisplayName("should reject GET whatever rights the user has")
     void shouldRejectGet_whenAdminWritePrivilegeGranted(
-            String actionName, Function<CarlosMethodSecurity, PageSupport> actionFactory) throws Exception {
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+            String actionName, Supplier<PageSupport> actionFactory) throws Exception {
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         request.setMethod("GET");
 
-        String result = PageRequests.call(actionFactory.apply(methodSecurity), "execute", request, response);
+        String result = PageRequests.answer(actionFactory.get(), "execute", rights, request, response);
 
         assertThat(result)
                 .as("%s should not render a result view for rejected GET", actionName)
@@ -163,6 +164,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus())
                 .as("%s should send 405 for GET", actionName)
                 .isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verify(methodSecurity).hasAdminWrite();
+        // The method is refused before the right is asked: the answer is the same for everyone.
+        verifyNoInteractions(rights);
     }
 }

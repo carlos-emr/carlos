@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.eform;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.actions.AddGroupController;
@@ -75,7 +76,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("libraryActions")
     void shouldRefuseMutator_whenOnlyClinicalWriteHeld(String route, ActionFactory factory) {
-        assertRefused(route, () -> PageRequests.call(factory.create(security), "execute", request, new MockHttpServletResponse()));
+        assertRefused(route, () -> PageRequests.answer(factory.create(security), "execute", security, request, new MockHttpServletResponse()));
     }
 
     @ParameterizedTest
@@ -88,28 +89,23 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("group_name", groupName);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            MockHttpServletResponse response = new MockHttpServletResponse();
-
             AddGroupController add = newController(AddGroupController.class);
-            assertThat(add.execute(/*response:response*/ request, groupName)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
+            assertThat(add.execute(request, groupName)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "0"));
 
             AddToGroupController addTemplate = newController(AddToGroupController.class);
-            assertThat(addTemplate.execute(/*response:response*/ request, "42", groupName)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
+            assertThat(addTemplate.execute(request, "42", groupName)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "42"));
 
-            assertThat(newController(DeleteGroupController.class).execute(/*response:response*/ request)).isEqualTo("redirect:/eform/efmmanageformgroups");
+            assertThat(newController(DeleteGroupController.class).execute(request)).isEqualTo("redirect:/eform/efmmanageformgroups");
             forms.verify(() -> EFormUtil.delEFormGroup(groupName));
         }
     }
 
     @Test
     void shouldRefuseUploadValidation_whenOnlyClinicalWriteHeld() {
-        assertRefused("eform/uploadHtml", () -> {
-            HtmlUploadController upload = newController(HtmlUploadController.class);
-            upload.setFormName("Synthetic template");
-            upload.validate();
-        });
+        // The right is asked before the form is checked, so the validation itself does not ask.
+        assertRefused("eform/uploadHtml", () -> DeclaredRights.check(newController(HtmlUploadController.class), "execute", security, request));
     }
 
     @ParameterizedTest
@@ -141,7 +137,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
             assertThatThrownBy(action).isInstanceOf(SecurityException.class)
-                    .hasMessage(EFormLibraryAccess.REFUSAL_MESSAGE);
+                    .hasMessageMatching("missing required sec object \\(_admin\\.eform( or _admin)?\\)");
             forms.verifyNoInteractions();
         }
     }

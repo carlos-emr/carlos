@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
@@ -58,12 +60,13 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
         request.setMethod("POST");
+        PageServletFixture.signIn(request.getSession());
         request.addParameter("tid", "11", "12");
         response = new MockHttpServletResponse();
     }
 
-    private String execute(boolean create) {
-        return create ? newController(RBTAddGroupController.class).execute(/*response:response*/ request) : newController(RBTAddToGroupController.class).execute(/*response:response*/ request);
+    private String execute(boolean create) throws Exception {
+        return create ? PageRequests.answer(newController(RBTAddGroupController.class), "execute", security, request, response) : PageRequests.answer(newController(RBTAddToGroupController.class), "execute", security, request, response);
     }
 
     static Stream<Arguments> invalidNames() {
@@ -76,7 +79,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @MethodSource("invalidNames")
-    void shouldReturnValidationMessage_forInvalidGroupNames(boolean create, String name, String message) {
+    void shouldReturnValidationMessage_forInvalidGroupNames(boolean create, String name, String message) throws Exception {
         if (name != null) request.setParameter("groupName", name);
         assertThat(execute(create)).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("errormsg")).isEqualTo(message);
@@ -84,7 +87,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnDuplicateMessage_forAnExistingGroup() {
+    void shouldReturnDuplicateMessage_forAnExistingGroup() throws Exception {
         request.setParameter("groupName", "Strase");
         when(groups.getByGroupName("Strase")).thenReturn(List.of(new RBTGroup()));
         assertThat(execute(true)).isEqualTo(PageSupport.INPUT);
@@ -95,7 +98,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldPersistValidNames_andKeepTheExistingSuccessRoute(boolean create) {
+    void shouldPersistValidNames_andKeepTheExistingSuccessRoute(boolean create) throws Exception {
         request.setParameter("groupName", "Clinic O'Brien");
         assertThat(execute(create)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(create ? "group_view" : "groupName")).isEqualTo("Clinic O'Brien");
@@ -146,7 +149,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldKeepTheExistingNoSelectionBehavior_whenNoTemplateIdsAreSubmitted(boolean omitted) {
+    void shouldKeepTheExistingNoSelectionBehavior_whenNoTemplateIdsAreSubmitted(boolean omitted) throws Exception {
         request.setParameter("groupName", "Clinic");
         if (omitted) request.removeParameter("tid");
         else request.setParameter("tid", new String[0]);
@@ -173,7 +176,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     }
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "-1"})
-    void shouldPersistNoMembership_whenALaterSelectedIdentifierIsNotPositive(String invalid) {
+    void shouldPersistNoMembership_whenALaterSelectedIdentifierIsNotPositive(String invalid) throws Exception {
         request.setParameter("groupName", "Clinic");
         request.setParameter("tid", "11", invalid);
         assertThat(execute(false)).isEqualTo(PageSupport.INPUT);

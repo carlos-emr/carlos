@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -130,21 +131,21 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
         return Stream.of(
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnMriController",
-                        (Callable<String>) () -> new ViewBillingOnMriController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler.class)).execute(/*response:mockResponse*/ mockRequest)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewBillingOnMriController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnNewReportController",
-                        (Callable<String>) () -> new ViewBillingOnNewReportController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)).execute(mockRequest)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewBillingOnNewReportController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnThirdPartyPaymentsController",
-                        (Callable<String>) () -> new ViewBillingOnThirdPartyPaymentsController().execute(/*request:mockRequest*/)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewBillingOnThirdPartyPaymentsController(), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOhipSimulationController",
-                        (Callable<String>) () -> new ViewBillingOhipSimulationController(mockSecurityInfoManager,
-                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class)).execute(mockRequest)),
+                        (Callable<String>) () -> PageRequests.answer(new ViewBillingOhipSimulationController(mockSecurityInfoManager,
+                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewOnGenRaController",
                         (Callable<String>) () -> {
-                            return new ViewOnGenRaController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler.class)).execute(mockRequest);
+                            return PageRequests.answer(new ViewOnGenRaController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
                         }));
     }
 
@@ -154,15 +155,9 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        if ("ViewBillingOnMriController".equals(name)) {
-            assertThat(exec.call()).isEqualTo(PageSupport.NONE);
-            assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/logoutPage");
-            return;
-        }
-
         assertThatThrownBy(exec::call)
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_billing)");
     }
 
     @ParameterizedTest(name = "{0} — lacking _billing r throws SecurityException")

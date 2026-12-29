@@ -35,6 +35,8 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
@@ -99,7 +101,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         use(ScheduleWorkspaceFixtures.request(method, info));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, validator, persister);
@@ -110,7 +112,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     void shouldThrow_whenNoSession() {
         use(ScheduleWorkspaceFixtures.request("POST", null));
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(security, validator, persister);
     }
 
@@ -127,7 +129,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     @Test
     @DisplayName("a POST without _appointment write names the object in the paren form")
     void shouldThrow_whenAppointmentWriteMissing() {
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(validator, persister);
     }

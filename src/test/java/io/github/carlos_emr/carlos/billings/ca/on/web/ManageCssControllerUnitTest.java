@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -117,9 +118,9 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ManageCssController.class), "execute", mockSecurity, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test
@@ -128,9 +129,9 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages()))
+        assertThatThrownBy(() -> PageRequests.answer(newController(ManageCssController.class), "execute", mockSecurity, mockRequest, mockResponse, new ManageCssForm()))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test
@@ -138,7 +139,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ManageCssController.class), "execute", mockSecurity, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }

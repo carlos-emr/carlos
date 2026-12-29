@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
@@ -154,9 +156,8 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
         void shouldRejectGetWith405_beforeAnyPrivilegeCheck() throws Exception {
             mockRequest.setMethod("GET");
 
-            String result = newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse);
+            DeclaredMethods.refuse(newController(WLAdd2WaitingListController.class), "execute", mockRequest, mockResponse);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             verifyNoInteractions(mockSecurityInfoManager);
             waitingListUtilMock.verifyNoInteractions();
@@ -171,9 +172,9 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
 
             WLAdd2WaitingListController action = newController(WLAdd2WaitingListController.class);
 
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_demographic w");
+                .hasMessage("missing required sec object (_demographic)");
 
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -222,6 +223,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
                 return true;
             });
 
+            DeclaredRights.check(newController(WLAdd2WaitingListController.class), "execute", mockSecurityInfoManager, mockRequest);
             String result = newController(WLAdd2WaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
@@ -278,9 +280,8 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
         void shouldRejectGetWith405_beforeAnyPrivilegeCheck() throws Exception {
             mockRequest.setMethod("GET");
 
-            String result = newController(WLRemoveFromWaitingListController.class).execute(mockRequest, mockResponse);
+            DeclaredMethods.refuse(newController(WLRemoveFromWaitingListController.class), "execute", mockRequest, mockResponse);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             verifyNoInteractions(mockSecurityInfoManager);
             waitingListUtilMock.verifyNoInteractions();
@@ -295,9 +296,9 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
 
             WLRemoveFromWaitingListController action = newController(WLRemoveFromWaitingListController.class);
 
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_demographic w");
+                .hasMessage("missing required sec object (_demographic)");
 
             waitingListUtilMock.verifyNoInteractions();
         }
@@ -370,6 +371,7 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
                 return true;
             });
 
+            DeclaredRights.check(newController(WLRemoveFromWaitingListController.class), "execute", mockSecurityInfoManager, mockRequest);
             String result = newController(WLRemoveFromWaitingListController.class).execute(mockRequest, mockResponse);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);

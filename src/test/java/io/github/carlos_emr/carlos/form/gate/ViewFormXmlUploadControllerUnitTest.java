@@ -17,6 +17,8 @@ import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -122,9 +124,9 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.eform or _admin");
+                .hasMessage("missing required sec object (_admin.eform)");
     }
 
     @Test
@@ -132,9 +134,9 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectImportPage_whenUnauthenticated() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.eform or _admin");
+                .hasMessage("missing required sec object (_admin.eform)");
         verifyNoInteractions(securityInfoManager);
     }
 
@@ -154,9 +156,8 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnMethodNotAllowed_whenPost() throws Exception {
         when(request.getMethod()).thenReturn("POST");
 
-        String result = action.execute(request, response);
+        DeclaredMethods.refuse(action, "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         verify(response).setHeader("Allow", "GET, HEAD");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(securityInfoManager, never()).hasPrivilege(

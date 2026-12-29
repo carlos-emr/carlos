@@ -40,7 +40,7 @@ class EformLogErrorControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("formId", "42");
         request.setParameter("error", "Synthetic error");
         try (var utility = mockStatic(EFormUtil.class)) {
-            newController(EformLogErrorController.class).execute(/*response:new MockHttpServletResponse()*/ request);
+            newController(EformLogErrorController.class).execute(request);
             utility.verify(() -> EFormUtil.logError(42, "Synthetic error"));
         }
     }

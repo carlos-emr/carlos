@@ -31,6 +31,9 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -98,7 +101,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
                 any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(true);
 
-        String result = PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).call(request, response);
+        String result = PageRequests.answer(PageRoutes.of("/"+APCACHE_LOOKUP_ACTION).newController(), PageRoutes.of("/"+APCACHE_LOOKUP_ACTION).handler(), securityInfoManager, request, response);
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -124,13 +127,12 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             throws Exception {
         MockHttpServletRequest deniedReq = authenticatedRequest("GET", "/" + APCACHE_LOOKUP_ACTION);
         deniedReq.setParameter("fid", "10");
-        MockHttpServletResponse deniedResp = new MockHttpServletResponse();
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(false);
 
-        assertThat(PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).call(deniedReq, deniedResp)).isEqualTo(PageSupport.NONE);
-        assertThat(deniedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThatThrownBy(() -> DeclaredRights.check(PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).newController(), securityInfoManager, deniedReq))
+                .isInstanceOf(SecurityException.class);
 
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
@@ -206,11 +208,10 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
     @Test
     void shouldThrowSecurityException_whenSignatureControlLacksSessionOrWritePrivilege() {
         MockHttpServletRequest unauthRequest = new MockHttpServletRequest("GET", "/library/eforms/signatureControl");
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
         {
             ViewSignatureControlController action = newController(ViewSignatureControlController.class);
-            assertThatThrownBy(() -> action.execute(/*response:response*/ unauthRequest)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, unauthRequest)).isInstanceOf(SecurityException.class);
         }
 
         MockHttpServletRequest readOnlyRequest = authenticatedRequest("GET", "/library/eforms/signatureControl");
@@ -219,7 +220,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
 
         {
             ViewSignatureControlController action = newController(ViewSignatureControlController.class);
-            assertThatThrownBy(() -> action.execute(/*response:new MockHttpServletResponse()*/ readOnlyRequest)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, readOnlyRequest)).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -230,8 +231,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ViewSignatureControlController.class).execute(/*response:response*/ request);
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(ViewSignatureControlController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
@@ -239,11 +239,10 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnSuccess_whenSignatureControlReceivesAuthorizedGet() throws Exception {
         MockHttpServletRequest request = authenticatedRequest("GET", "/library/eforms/signatureControl");
-        MockHttpServletResponse response = new MockHttpServletResponse();
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ViewSignatureControlController.class).execute(/*response:response*/ request);
+        String result = newController(ViewSignatureControlController.class).execute(request);
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
 
@@ -254,8 +253,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletResponse postResponse = new MockHttpServletResponse();
 
         {
-            String result = newController(ViewTabletSignatureController.class).execute(postRequest, postResponse);
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(newController(ViewTabletSignatureController.class), "execute", postRequest, postResponse);
             assertThat(postResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(postResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
         }

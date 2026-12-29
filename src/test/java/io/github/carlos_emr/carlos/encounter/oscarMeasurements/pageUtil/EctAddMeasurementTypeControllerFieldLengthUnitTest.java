@@ -133,7 +133,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         String value = permittedText(COLUMN_WIDTH);
         form.put(field.field, value);
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
 
         assertThat(messages.errors()).isEmpty();
         ArgumentCaptor<MeasurementType> saved = ArgumentCaptor.forClass(MeasurementType.class);
@@ -148,7 +148,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         String value = permittedText(COLUMN_WIDTH + 1);
         form.put(field.field, value);
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         // Only the length error: every character is one the form accepts.
         assertThat(messages.errors()).isEqualTo(List.of(lengthError(field.label + value)));
@@ -162,7 +162,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
             form.put(field.field, value);
         }
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         assertThat(messages.errors()).isEqualTo(List.of(
                 lengthError(TextField.DESCRIPTION.label + value),
@@ -176,7 +176,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         String tail = permittedText(COLUMN_WIDTH - 2);
         form.put("typeDesc", "<b>" + tail);
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         // The form encodes each action error, so the submitted text must not arrive encoded already.
         assertThat(messages.errors()).isEqualTo(List.of(
@@ -191,7 +191,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         form.put("measuringInstrc", null);
         form.put("typeDisplayName", value);
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         assertThat(messages.errors())
                 .isEqualTo(List.of(lengthError(TextField.DISPLAY_NAME.label + value)));
@@ -205,7 +205,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         form.put("typeDesc", value);
         form.put("typeDisplayName", value);
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         assertThat(messages.errors()).isEqualTo(List.of(
                 rendered("errors.required", new String[]{"The type description"}),
@@ -219,7 +219,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     void shouldRejectBlankTypeWithoutQueryingOrWriting_whenTypeIsMissingOrWhitespace(String value) throws Exception {
         form.put("type", value);
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         assertThat(messages.errors()).isEqualTo(List.of(
                 rendered("errors.invalid", new String[]{"Measurement type is required"})));
@@ -231,7 +231,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         when(dao.findByType(CODE)).thenReturn(List.of(new MeasurementType()));
         form.put("type", "  syNlEn  ");
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         assertThat(messages.errors())
                 .isEqualTo(List.of("error.encounter.Measurements.duplicateTypeName"));
@@ -244,7 +244,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     void shouldReportRequiredValidationWithoutWriting_whenValidationIsBlank(String value) throws Exception {
         form.put("validation", value);
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         assertThat(messages.errors()).isEqualTo(List.of(
                 rendered("errors.required", new String[]{"The validation"})));
@@ -256,7 +256,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         String overlong = "1".repeat(100) + "<";
         form.put("validation", overlong);
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
         String field = "The validation " + overlong;
         assertThat(messages.errors()).isEqualTo(List.of(

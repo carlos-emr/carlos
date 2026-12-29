@@ -25,6 +25,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
@@ -624,11 +625,12 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseWithoutSearching_whenTheSearchLoginIsMissing() {
+        request.setParameter("method", "search");
         request.setParameter("demographicNo", "101");
         LoggedInInfo.setLoggedInInfoIntoSession(session, null);
 
-        // An explicit refusal, not a NullPointerException from the provider lookup.
-        assertThatThrownBy(() -> action.search(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        // The address refuses it, before the provider is looked up.
+        assertThatThrownBy(() -> PageRequests.answer(action, "execute", security, request, response)).isInstanceOf(SecurityException.class);
 
         verifyNoInteractions(manager);
     }

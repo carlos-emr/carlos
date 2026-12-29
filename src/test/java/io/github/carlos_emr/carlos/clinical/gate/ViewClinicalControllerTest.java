@@ -13,6 +13,8 @@
  */
 package io.github.carlos_emr.carlos.clinical.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,7 +66,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should deny when _eChart r is missing")
     void shouldDeny_whenEChartReadMissing() {
-        assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
+        assertThatThrownBy(() -> executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }
@@ -73,7 +75,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     @DisplayName("should return success when _eChart r is granted")
     void shouldAllow_whenEChartReadGranted() throws Exception {
         allowPrivilege("_eChart", "r");
-        assertThat(executeAction(newController(ViewClinicalController.class))).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView")).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_eChart", "r");
     }
 
@@ -81,8 +83,8 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     void shouldOpenCreationForm_forFlowsheetAdministratorWithoutChartAccess() throws Exception {
         allowPrivilege("_admin.flowsheet", "w");
 
-        assertThat(newController(ViewClinicalController.class).newFlowsheet(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
-        assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
+        assertThat(PageRequests.answer(newController(ViewClinicalController.class), "newFlowsheet", mockSecurityInfoManager, mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThatThrownBy(() -> executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView"))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
     }
 
@@ -95,23 +97,22 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     @Test
     void shouldRefuseCreationForm_whenNoAdministratorIsAuthenticated() {
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", null);
-        assertThatThrownBy(() -> newController(ViewClinicalController.class).newFlowsheet(mockRequest, mockResponse))
-                .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewClinicalController.class), "newFlowsheet", mockSecurityInfoManager, mockRequest))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_admin)");
     }
 
     @Test
     void shouldRefuseCreationForm_forChartReaderWithoutFlowsheetAdministration() {
         allowPrivilege("_eChart", "r");
 
-        assertThatThrownBy(() -> newController(ViewClinicalController.class).newFlowsheet(mockRequest, mockResponse))
-                .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewClinicalController.class), "newFlowsheet", mockSecurityInfoManager, mockRequest))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_admin)");
     }
 
     /**
-     * A future refactor that drops the explicit {@code loggedInInfo == null}
-     * guard could NPE inside {@code SecurityInfoManager#hasPrivilege} and
-     * swallow the {@code SecurityException} contract global exception mapping
-     * relies on. This test pins the behavior.
+     * A request without a signed-in user has no right at all: the declared right
+     * refuses it with the {@code SecurityException} that the exception mapping
+     * relies on, and the handler never sees it.
      */
     @Test
     @DisplayName("should throw SecurityException when session has no LoggedInInfo")
@@ -119,7 +120,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, null);
 
-        assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
+        assertThatThrownBy(() -> executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }
@@ -135,7 +136,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     void shouldDeny_whenOnlyUnrelatedPrivilegeGranted() {
         allowPrivilege("_admin", "r");
 
-        assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
+        assertThatThrownBy(() -> executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }
@@ -146,7 +147,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("POST");
 
-        String result = executeAction(newController(ViewClinicalController.class));
+        String result = executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView");
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -159,7 +160,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("PUT");
 
-        String result = executeAction(newController(ViewClinicalController.class));
+        String result = executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView");
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -171,7 +172,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("DELETE");
 
-        String result = executeAction(newController(ViewClinicalController.class));
+        String result = executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView");
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -183,6 +184,6 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("HEAD");
 
-        assertThat(executeAction(newController(ViewClinicalController.class))).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeActionMethod(newController(ViewClinicalController.class), "viewCaseManagementView")).isEqualTo(PageSupport.SUCCESS);
     }
 }

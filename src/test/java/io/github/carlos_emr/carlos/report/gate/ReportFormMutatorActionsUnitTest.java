@@ -44,6 +44,8 @@ import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -126,7 +128,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     void shouldRejectPutMethod_asMethodNotAllowed(Class<? extends PageSupport> actionClass) throws Exception {
         request.setMethod("PUT");
 
-        assertThat(PageRequests.call(newController(actionClass), "execute", request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(actionClass), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
     }
 
@@ -301,13 +303,13 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     @DisplayName("DemographicSetEligibilityController rejects GET with 405 and enforces _report write on POST")
     void shouldEnforcePostAndWritePrivilege_inDemographicSetEligibilityController() throws Exception {
         request.setMethod("GET");
-        assertThat(newController(DemographicSetEligibilityController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(DemographicSetEligibilityController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(DemographicSetEligibilityController.class).execute(/*response:response*/ request))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(DemographicSetEligibilityController.class), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
 
@@ -316,7 +318,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("delete", "Delete");
         request.setParameter("demoNo", new String[]{"101", "102"});
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(newController(DemographicSetEligibilityController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(DemographicSetEligibilityController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "101");
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "102");
         }

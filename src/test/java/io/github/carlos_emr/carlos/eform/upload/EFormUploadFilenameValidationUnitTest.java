@@ -115,7 +115,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         action.setImage(upload.toFile());
         action.setImageFileName(".hidden.png");
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo("error");
         assertThat(action.getActionErrors())
@@ -132,7 +132,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         action.setFormHtml(upload.toFile());
         action.setFormHtmlFileName(".hidden.html");
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo("fail");
         assertThat(request.getAttribute("errorMessage").toString())
@@ -153,7 +153,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         action.setFormName("FAKE form");
         action.withUploadedFiles(List.of(uploadedFile));
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo("fail");
         assertThat(action.getFormHtmlFileName()).isNull();
@@ -176,7 +176,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         action.withUploadedFiles(List.of(uploadedFile));
 
         try (MockedStatic<EFormUtil> eFormUtilMock = mockStatic(EFormUtil.class)) {
-            String result = action.execute(/*response:response*/ request);
+            String result = action.execute(request);
 
             assertThat(result).isEqualTo("success");
             eFormUtilMock.verify(() -> EFormUtil.saveEForm(
@@ -222,7 +222,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
             ImageUploadController action = newController(ImageUploadController.class);
             action.withUploadedFiles(List.of(uploadedFile));
 
-            assertThat(action.execute(/*response:response*/ request)).isEqualTo("success");
+            assertThat(action.execute(request)).isEqualTo("success");
             assertThat(request.getAttribute("status")).isEqualTo("uploaded");
         }
         assertThat(Files.readString(existing)).isEqualTo("REPLACEMENT");
@@ -241,7 +241,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         ImageUploadController action = newController(ImageUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo("error");
         assertThat(action.getActionErrors())
@@ -298,7 +298,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
             action.setImage(upload.toFile());
             action.setImageFileName("diagram.png");
 
-            assertThat(action.execute(/*response:response*/ request)).isEqualTo("error");
+            assertThat(action.execute(request)).isEqualTo("error");
             assertThat(action.getActionErrors()).singleElement().asString().contains("CARLOS service account");
             assertThat(request.getAttribute("status")).isNull();
         }
@@ -337,7 +337,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
             action.setImage(alias.toFile());
             action.setImageFileName("diagram.png");
 
-            assertThat(action.execute(/*response:response*/ request)).isEqualTo("error");
+            assertThat(action.execute(request)).isEqualTo("error");
             assertThat(action.getActionErrors()).anySatisfy(error -> assertThat(error).contains("Upload failed"));
             assertThat(images.resolve("diagram.png")).doesNotExist();
             assertThat(Files.readString(accepted)).isEqualTo("FAKE accepted image");

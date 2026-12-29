@@ -86,12 +86,9 @@ class ViewGenSimulationControllerUnitTest {
 
     @Test
     void shouldGenerateSimulation_whenBillingReadPrivilegePresent() throws Exception {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         OhipReportGenerationService service = mock(OhipReportGenerationService.class);
         MockHttpServletRequest request = new MockHttpServletRequest();
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
-                .thenReturn(true);
         when(service.generateSimulation(any()))
                 .thenReturn(new OhipReportGenerationService.SimulationResult("<table></table>", "", "", ""));
 

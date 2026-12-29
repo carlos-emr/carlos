@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnPaymentViewModel;
@@ -112,9 +113,9 @@ class BillingOnPaymentControllerUnitTest {
 
         BillingOnPaymentController action = new BillingOnPaymentController(mockSecurityInfoManager, mockAssembler);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_tasks)");
     }
 
     @Test
@@ -124,7 +125,7 @@ class BillingOnPaymentControllerUnitTest {
 
         BillingOnPaymentController action = new BillingOnPaymentController(mockSecurityInfoManager, mockAssembler);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tasks");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class), anyBoolean(), anyBoolean());

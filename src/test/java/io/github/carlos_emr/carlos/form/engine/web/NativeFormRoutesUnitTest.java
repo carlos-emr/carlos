@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
@@ -34,6 +35,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
@@ -50,6 +52,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -294,9 +297,8 @@ class NativeFormRoutesUnitTest {
         Exchange exchange = Exchange.post("/form/nativeSave", SAVE);
         exchange.request.setSession(new MockHttpSession());
 
-        new NativeFormSaveController(forms, audit).execute(exchange.request, exchange.response);
-
-        assertRefused(exchange, 403, "denied");
+        assertThatThrownBy(() -> PageRequests.answer(new NativeFormSaveController(forms, audit), "nativeSave",
+                mock(SecurityInfoManager.class), exchange.request, exchange.response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(forms);
     }
 

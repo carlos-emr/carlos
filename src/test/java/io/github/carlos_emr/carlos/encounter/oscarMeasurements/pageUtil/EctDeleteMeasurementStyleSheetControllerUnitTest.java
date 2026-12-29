@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -75,7 +74,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
     @Test
     void shouldAllowTheMeasurementAdministrator_whenGeneralAdminWriteIsNotGranted() throws Exception {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
-        assertThat(action.execute(/*request:request*//*response:new MockHttpServletResponse()*/ deleteCheckbox, messages)).isEqualTo("success");
+        assertThat(action.execute(deleteCheckbox, messages)).isEqualTo("success");
         verify(styles).remove(Integer.valueOf(91));
         verify(styles, never()).remove(row);
         verify(locations, never()).remove(any(Integer.class));
@@ -89,7 +88,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
         // The action passes ConversionUtils' Integer result to find(Object),
         // which is distinct from the DAO's primitive find(int) overload.
         when(locations.find(Integer.valueOf(27))).thenReturn(location);
-        assertThat(action.execute(/*request:request*//*response:new MockHttpServletResponse()*/ deleteCheckbox, messages)).isEqualTo("error");
+        assertThat(action.execute(deleteCheckbox, messages)).isEqualTo("error");
         // The page encodes the message, so the name goes into it as it is.
         assertThat(messages.errors()).containsExactly("The style sheet <script>owned</script>"
                 + " cannot be deleted since some groups are using it");
@@ -102,7 +101,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
     void shouldPropagateTheDatabaseFailure_whenDeletionCannotComplete() {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         when(styles.remove(Integer.valueOf(91))).thenThrow(new IllegalStateException("Owned test failure"));
-        assertThatThrownBy(() -> action.execute(/*request:request*//*response:new MockHttpServletResponse()*/ deleteCheckbox, messages)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> action.execute(deleteCheckbox, messages)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Owned test failure");
     }
 
@@ -114,7 +113,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
         location.setLocation("unused.css");
         when(locations.find(Integer.valueOf(27))).thenReturn(location);
         when(styles.findByCssId(27)).thenReturn(List.of());
-        assertThat(action.execute(/*request:request*//*response:new MockHttpServletResponse()*/ deleteCheckbox, messages)).isEqualTo("success");
+        assertThat(action.execute(deleteCheckbox, messages)).isEqualTo("success");
         verify(locations).remove(Integer.valueOf(27));
         verify(styles, never()).remove(any(Integer.class));
     }
@@ -132,7 +131,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
         when(locations.find(Integer.valueOf(27))).thenReturn(inUse);
         when(styles.findByCssId(26)).thenReturn(List.of());
         deleteCheckbox = new String[]{"26", "27"};
-        assertThat(action.execute(/*request:request*//*response:new MockHttpServletResponse()*/ deleteCheckbox, messages)).isEqualTo("error");
+        assertThat(action.execute(deleteCheckbox, messages)).isEqualTo("error");
         verify(locations, never()).remove(any(Integer.class));
     }
 }

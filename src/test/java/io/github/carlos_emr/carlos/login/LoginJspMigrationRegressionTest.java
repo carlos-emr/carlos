@@ -515,7 +515,7 @@ class LoginJspMigrationRegressionTest {
         String loginFilter = Files.readString(LOGIN_FILTER, StandardCharsets.UTF_8);
 
         assertThat(forcePasswordResetGate)
-                .contains("GET, HEAD")
+                .contains("@GetMapping(\"/forcepasswordreset\")")
                 .contains("if (session == null)")
                 .contains("Login2Action.hasValidLoginCredentialsToken(request)")
                 .contains("LoginMessages.loginFailedRedirectUrl(request,")

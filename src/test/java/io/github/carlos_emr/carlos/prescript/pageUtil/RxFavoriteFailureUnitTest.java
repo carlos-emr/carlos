@@ -85,10 +85,9 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             form.put("favoriteId", "42");
             form.put("repeat", "0");
 
-            assertThatThrownBy(() -> {
-                if (ajax) action.ajaxEditFavorite(request, response);
-                else PageRequests.answer(action, security, request, response, Forms.of(RxUpdateFavoriteForm.class, form));
-            }).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_rx)");
+            if (ajax) request.setParameter("method", "ajaxEditFavorite");
+            assertThatThrownBy(() -> PageRequests.answer(action, security, request, response, Forms.of(RxUpdateFavoriteForm.class, form)))
+                    .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_rx)");
             assertThat(data.constructed()).isEmpty();
             verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
         }
@@ -97,7 +96,8 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     private String useFavorite(boolean ajax, String id) throws Exception {
         RxUseFavoriteController action = newController(RxUseFavoriteController.class);
         request.setParameter("favoriteId", id);
-        return ajax ? action.useFav2(request, response) : PageRequests.answer(action, security, request, response, id);
+        if (ajax) request.setParameter("parameterValue", "useFav2");
+        return PageRequests.answer(action, security, request, response, id);
     }
 
     @ParameterizedTest

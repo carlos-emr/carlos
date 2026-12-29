@@ -268,7 +268,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturn405JsonWithNoStore_whenSplitCalledWithGet() throws Exception {
+    void shouldReturn405_whenSplitCalledWithGet() throws Exception {
         request.setMethod("GET");
         request.setParameter("method", "split");
         String result = answer(SPLIT_ACTION);
@@ -276,11 +276,8 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        JsonNode body = JSON.readTree(response.getContentAsString());
-        assertThat(body.get("success").asBoolean()).isFalse();
-        assertThat(body.get("accepted").asBoolean()).isFalse();
-        assertThat(body.get("retryable").asBoolean()).isFalse();
+        // The page refuses the method for the handler, so there is no JSON; the splitter only ever posts.
+        assertThat(response.getContentAsString()).isEmpty();
         verifyNoInteractions(securityInfoManager);
     }
 

@@ -32,6 +32,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -129,12 +131,12 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldRejectGetWith405_onAllHrmMutatorActionsAndFilter() throws Exception {
         request.setMethod("GET");
 
-        saveConfig().execute(request, response);
+        DeclaredMethods.refuse(saveConfig(), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         resetResponse();
-        new TriggerHrmPollController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute(request, response);
+        DeclaredMethods.refuse(new TriggerHrmPollController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
@@ -146,15 +148,15 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new SaveHrmSubClassMappingController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository, categoryModels()).execute(request, response);
+        DeclaredMethods.refuse(new SaveHrmSubClassMappingController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository, categoryModels()), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new DeleteHrmSubClassMappingController(securityInfoManager, ontarioAvailable, subClassRuleRepository).execute(request, response);
+        DeclaredMethods.refuse(new DeleteHrmSubClassMappingController(securityInfoManager, ontarioAvailable, subClassRuleRepository), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new FetchHrmReportsController(ontarioAvailable, providerOf(orchestrator)).execute(request, response);
+        DeclaredMethods.refuse(new FetchHrmReportsController(ontarioAvailable, providerOf(orchestrator)), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
 
         // Verify HttpMethodGuardFilter also blocks GET on TriggerHrmPoll and AcknowledgeHrmAlert
@@ -351,7 +353,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
 
     private String fetchReports(HrmFeatureAvailability availability) throws Exception {
         resetResponse();
-        assertThat(new FetchHrmReportsController(availability, providerOf(orchestrator)).execute(request, response))
+        assertThat(PageRequests.answer(new FetchHrmReportsController(availability, providerOf(orchestrator)), "execute", securityInfoManager, request, response))
                 .isEqualTo(PageSupport.NONE);
         return response.getHeader("Location");
     }
@@ -399,8 +401,8 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     }
 
     private HrmFetchReportsViewModel fetchPage() throws Exception {
-        assertThat(new ViewFetchHrmReportsController(
-                ontarioAvailable, providerOf(orchestrator), providerOf(pollRunDao), providerOf(configDao)).execute(request, response))
+        assertThat(PageRequests.answer(new ViewFetchHrmReportsController(
+                ontarioAvailable, providerOf(orchestrator), providerOf(pollRunDao), providerOf(configDao)), "execute", securityInfoManager, request, response))
                 .isEqualTo(PageSupport.SUCCESS);
         return (HrmFetchReportsViewModel) request.getAttribute(ViewFetchHrmReportsController.VIEW_MODEL_ATTR);
     }

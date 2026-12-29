@@ -513,7 +513,9 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
         MockHttpServletResponse resp = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-        assertThat(PageRequests.answer(newController(ExportResultsController.class), "execute", security, req, resp)).isEqualTo("unauthorized");
+        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "execute", security, req, resp))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
     }
 
     @Test

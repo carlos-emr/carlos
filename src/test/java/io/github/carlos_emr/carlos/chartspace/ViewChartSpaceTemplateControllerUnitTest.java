@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
@@ -149,7 +151,7 @@ class ViewChartSpaceTemplateControllerUnitTest {
     @Test
     @DisplayName("should refuse a provider who may not edit their own layout, before reading it")
     void shouldRefuse_whenPrefWriteMissing() {
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(layoutService);
     }
@@ -159,7 +161,7 @@ class ViewChartSpaceTemplateControllerUnitTest {
     void shouldRefuse_whenNoSession() {
         session.removeAttribute(SESSION_KEY);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(securityInfoManager, layoutService);
     }
 
@@ -169,7 +171,7 @@ class ViewChartSpaceTemplateControllerUnitTest {
     void shouldRejectMethod_whenNotGetOrHead(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(securityInfoManager, layoutService);

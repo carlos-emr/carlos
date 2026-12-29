@@ -35,7 +35,7 @@ class ViewClinicalPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return PageRequests.answer(newController(ViewClinicalController.class), security, request, response);
+        return PageRequests.answer(newController(ViewClinicalController.class), "viewCaseManagementView", security, request, response);
     }
 
     @ParameterizedTest @ValueSource(strings={"demographic_no", "demographicNo", "demographicId", "demographicID", "demoNo"})

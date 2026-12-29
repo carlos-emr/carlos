@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
@@ -405,7 +406,7 @@ class BillingInvoiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("invoiceNo", "1");
 
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
-            String result = newController(BillingInvoiceController.class).getPrintPDF(request, response);
+            String result = PageRequests.answer(newController(BillingInvoicePrintController.class), securityInfoManager, request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -423,7 +424,7 @@ class BillingInvoiceControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
-            String result = newController(BillingInvoiceController.class).getListPrintPDF(request, response);
+            String result = PageRequests.answer(newController(BillingInvoiceListPrintController.class), securityInfoManager, request, response);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

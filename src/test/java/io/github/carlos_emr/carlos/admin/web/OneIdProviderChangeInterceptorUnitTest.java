@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -48,6 +49,7 @@ import org.springframework.web.method.HandlerMethod;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -276,8 +278,11 @@ class OneIdProviderChangeInterceptorUnitTest {
         CarlosProperties properties = CarlosProperties.getInstance();
         String region = properties.getProperty("billregion", "");
         properties.setProperty("billregion", "ON");
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), nullable(String.class))).thenReturn(true);
         try (MockedStatic<SpringUtils> application = mockStatic(SpringUtils.class);
-             PageServletFixture pages = PageServletFixture.with(type, () -> controller)) {
+             PageServletFixture pages = PageServletFixture.with(everyRight, type, () -> controller)) {
+            request.setSession(pages.signedIn("POST", address).getSession());
             application.when(SpringUtils::getBeanFactory).thenReturn(beans);
             application.when(() -> SpringUtils.getBean(OneIdLifecycleInvalidationService.class)).thenReturn(lifecycle);
             return pages.send(request);

@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -168,7 +170,8 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         actionForm.setDelDocumentNo("42");
 
-        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("methodNotAllowed");
+        assertThat(PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse, actionForm)).isEqualTo(PageSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(action.deleted).isEmpty();
     }
 
@@ -181,9 +184,9 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
         actionForm.setDelDocumentNo("42");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, actionForm))
+        assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse, actionForm))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_eChart w");
+                .hasMessage("missing required sec object (_eChart)");
         assertThat(action.deleted).isEmpty();
     }
 
@@ -196,9 +199,9 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         actionForm.setDelDocumentNo("42");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, actionForm))
+        assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse, actionForm))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_eChart w");
+                .hasMessage("missing required sec object (_eChart)");
         assertThat(action.deleted).isEmpty();
     }
 
@@ -247,7 +250,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         actionForm.setViewstatus("active");
         actionForm.setSortorder("Content");
 
-        String result = action.execute(mockRequest, mockResponse, actionForm);
+        String result = PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse, actionForm);
 
         assertThat(result).isEqualTo(BROWSER + "&view=all&viewstatus=active&sortorder=Content");
         assertThat(action.deleted).containsExactly("42");

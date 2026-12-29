@@ -2,8 +2,10 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,8 @@ import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
+import static org.mockito.Mockito.mock;
+
 @Tag("unit")
 class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
 
@@ -42,10 +46,9 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         authorizeEndpoint("r", "_admin", "_admin.userAdmin");
 
         MockHttpServletRequest request = request("POST");
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> newController(ProviderAddARecordController.class).execute(request, response)).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> newController(ProviderUpdateController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ProviderAddARecordController.class), "execute", mock(SecurityInfoManager.class), request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ProviderUpdateController.class), "execute", mock(SecurityInfoManager.class), request)).isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest
@@ -68,7 +71,7 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         for (PageSupport action : List.of(newController(ProviderAddARecordController.class), newController(ProviderUpdateController.class))) {
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }

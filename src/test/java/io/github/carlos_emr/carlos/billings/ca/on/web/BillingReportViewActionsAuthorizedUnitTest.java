@@ -53,6 +53,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** Unit coverage for authorization gates on Ontario billing report-view actions. */
@@ -129,7 +130,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
-        verify(securityInfoManager).hasPrivilege(isNull(), eq("_billing"), eq("r"), isNull());
+        verifyNoInteractions(securityInfoManager);
     }
 
     @Test
@@ -147,7 +148,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = new ViewBillingOhipReportController().execute(/*request:request*/);
+        String result = new ViewBillingOhipReportController().execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(Collections.list(request.getAttributeNames())).isEmpty();

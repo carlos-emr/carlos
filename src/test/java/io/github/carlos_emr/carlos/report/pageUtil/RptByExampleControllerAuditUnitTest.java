@@ -32,6 +32,7 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
@@ -58,7 +59,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -204,7 +204,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         RptByExampleForm form = new RptByExampleForm();
         form.setSql("   ");
 
-        assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, form)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, form)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("queryValidationError")).isEqualTo(true);
         assertThat(theOneAuditRow()).isEqualTo(
@@ -219,7 +219,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         form.setSql(SQL);
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
-            assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, form)).isEqualTo(PageSupport.SUCCESS);
             assertThat(reportData.constructed()).isEmpty();
         }
 
@@ -249,7 +249,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         RptByExampleController action = new RptByExampleController(registered(ReportByExamplesDao.class));
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
-            assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
         }
 
         logActionMock.verifyNoInteractions();
@@ -263,9 +263,9 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         RptByExampleForm form = new RptByExampleForm();
         form.setSql(SQL);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(/*response:new MockHttpServletResponse()*/ request, form))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin or _admin.reporting)");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     private String runReturning(RptByExampleData.QueryResult queryResult) throws Exception {
@@ -274,7 +274,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         form.setSql(SQL);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class,
                 (mock, context) -> when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenReturn(queryResult))) {
-            String result = action.execute(/*response:new MockHttpServletResponse()*/ request, form);
+            String result = action.execute(request, form);
             assertThat(reportData.constructed()).hasSize(1);
             return result;
         }
@@ -286,7 +286,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         form.setSql(SQL);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class,
                 (mock, context) -> when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenThrow(failure))) {
-            return action.execute(/*response:new MockHttpServletResponse()*/ request, form);
+            return action.execute(request, form);
         }
     }
 

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
@@ -1230,9 +1231,9 @@ class ContactControllerUnitTest extends CarlosWebTestBase {
     void shouldRefuseDirectoryTarget_whenThereIsNoSession(String method) {
         directoryTarget(method);
         mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
-        assertThatThrownBy(() -> newController(ContactController.class).execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> PageRequests.answer(newController(ContactController.class), "execute", mockSecurityInfoManager, mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_demographic)");
+                .hasMessage("this address needs a signed-in user");
         // A null identity never reaches the rights manager, which would log it as an unexpected error.
         verifyNoInteractions(mockSecurityInfoManager);
         verifyNoDirectoryRead();
@@ -1413,10 +1414,11 @@ class ContactControllerUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRejectRemoval_whenTheSessionHasEnded() {
         registerContactActionBeans();
+        addRequestParameter("method", "removeContact");
         addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
         mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
 
-        assertThatThrownBy(() -> newController(ContactController.class).removeContact(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(newController(ContactController.class), "execute", mockSecurityInfoManager, mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockSecurityInfoManager, mockDemographicContactDao);
     }
 
@@ -1815,12 +1817,12 @@ class ContactControllerUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRefuseManagedContactSaveBeforeWriting_whenThereIsNoSession() {
         prepareSave("1", "0");
+        addRequestParameter("method", "saveManage");
         addSaveRow("contact_1", "0", "45", "2");
         mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
 
-        assertThatThrownBy(() -> newController(ContactController.class).saveManage(mockRequest, mockResponse))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_demographic)");
+        assertThatThrownBy(() -> PageRequests.answer(newController(ContactController.class), "execute", mockSecurityInfoManager, mockRequest, mockResponse))
+                .isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockSecurityInfoManager, mockContactDao, mockDemographicContactDao);
     }
 

@@ -28,6 +28,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -91,9 +92,9 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_con"), eq("r"), isNull())).thenReturn(true);
         id = "12";
 
-        assertThatThrownBy(() -> action.execute(request, response, id, name))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.consult)");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test
@@ -102,9 +103,9 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
         id = "12";
 
-        assertThatThrownBy(() -> action.execute(request, response, id, name))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.consult)");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test

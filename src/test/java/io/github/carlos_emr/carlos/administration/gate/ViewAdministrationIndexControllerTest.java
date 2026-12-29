@@ -80,7 +80,7 @@ class ViewAdministrationIndexControllerTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenAdminGranted() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -88,7 +88,7 @@ class ViewAdministrationIndexControllerTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenSubPrivilegeGranted() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), isNull()))
                 .thenReturn(true);
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -97,7 +97,7 @@ class ViewAdministrationIndexControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.flowsheet"), eq("r"), isNull()))
                 .thenReturn(true);
         mockRequest.setMethod(method);
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
     }
 
@@ -115,7 +115,7 @@ class ViewAdministrationIndexControllerTest extends CarlosUnitTestBase {
     void shouldOpenAdminShell_whenOnlyOneIdRecoveryIsGranted() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.oneid.recovery"), eq("r"), isNull()))
                 .thenReturn(true);
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
     }
 

@@ -11,7 +11,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +18,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,9 +49,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
         types = mock(MeasurementTypeDao.class);
         registerMock(MeasurementTypeDao.class, types);
         registerMock(ValidationsDao.class, mock(ValidationsDao.class));
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo user = mock(LoggedInInfo.class);
-        when(security.hasPrivilege(user, "_admin.measurements", "w", null)).thenReturn(true);
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/AddMeasuringInstruction");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         action = new EctAddMeasuringInstructionController(types);
@@ -73,7 +69,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(types).persist(any());
 
-        assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("success");
+        assertThat(action.execute(request, typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("success");
 
         ArgumentCaptor<MeasurementType> stored = ArgumentCaptor.forClass(MeasurementType.class);
         verify(types).persist(stored.capture());
@@ -86,7 +82,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStoreNothing_whenNoTypeHasTheDisplayName() throws Exception {
-        assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("failure");
 
         verify(types, never()).persist(any());
         assertThat(messages.errors()).singleElement().asString().contains("no matching measurement type found");

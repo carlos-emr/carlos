@@ -40,11 +40,9 @@ class RemoveUnavailableHrmControllerUnitTest extends CarlosUnitTestBase {
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
     }
     @AfterEach void close() { login.close(); }
-    @Test void shouldRefuseUnauthorizedRequest_beforeHandlingTheMethod() throws Exception {
-        request.setMethod("GET");
+    @Test void shouldRefuseUnauthorizedRequest_beforeTheService() throws Exception {
         when(security.hasPrivilege(actor, "_con", "w", (String) null)).thenReturn(false);
-        PageRequests.answer(newController(RemoveUnavailableHrmController.class), "execute", security, request, response);
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThatThrownBy(() -> PageRequests.answer(newController(RemoveUnavailableHrmController.class), "execute", security, request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(service);
     }
     @Test void shouldRejectGetAndHead_beforeCallingTheService() throws Exception {

@@ -70,7 +70,7 @@ class ViewOscarCalendarPopupControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnSuccess_whenAuthenticated() throws Exception {
-        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test

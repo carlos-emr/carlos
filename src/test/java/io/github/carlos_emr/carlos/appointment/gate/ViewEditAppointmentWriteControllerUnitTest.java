@@ -174,7 +174,7 @@ class ViewEditAppointmentWriteControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse))
+        assertThatThrownBy(() -> PageRequests.answer(action, "editappointment", mockSecurityInfoManager, mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment");
 

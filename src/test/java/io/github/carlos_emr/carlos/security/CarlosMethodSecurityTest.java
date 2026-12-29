@@ -132,29 +132,23 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return true when admin write privilege exists")
-    void shouldReturnTrue_whenAdminWritePrivilegeExists() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        PageRequests.open(request, null);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
+    @DisplayName("should return true when the first of two objects is granted")
+    void shouldReturnTrue_whenTheFirstObjectIsGranted() {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
-        boolean allowed = methodSecurity.hasAdminWrite();
+        boolean allowed = methodSecurity.hasPrivilege(loggedInInfo, "_admin,_admin.userAdmin", "w");
 
         assertThat(allowed).isTrue();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin", "w", null);
     }
 
     @Test
-    @DisplayName("should return true when user-admin write privilege exists")
-    void shouldReturnTrue_whenUserAdminWritePrivilegeExists() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        PageRequests.open(request, null);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
+    @DisplayName("should return true when only the second of two objects is granted")
+    void shouldReturnTrue_whenOnlyTheSecondObjectIsGranted() {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(false);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull())).thenReturn(true);
 
-        boolean allowed = methodSecurity.hasAdminWrite();
+        boolean allowed = methodSecurity.hasPrivilege(loggedInInfo, "_admin,_admin.userAdmin", "w");
 
         assertThat(allowed).isTrue();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin", "w", null);
@@ -162,15 +156,12 @@ class CarlosMethodSecurityTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return false when admin write privileges are denied")
-    void shouldReturnFalse_whenAdminWritePrivilegesAreDenied() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        PageRequests.open(request, null);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
+    @DisplayName("should return false when neither of two objects is granted")
+    void shouldReturnFalse_whenNoObjectIsGranted() {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(false);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.userAdmin"), eq("w"), isNull())).thenReturn(false);
 
-        boolean allowed = methodSecurity.hasAdminWrite();
+        boolean allowed = methodSecurity.hasPrivilege(loggedInInfo, "_admin,_admin.userAdmin", "w");
 
         assertThat(allowed).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin", "w", null);

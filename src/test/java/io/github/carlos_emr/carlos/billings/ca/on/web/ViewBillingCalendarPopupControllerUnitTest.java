@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -96,9 +97,9 @@ class ViewBillingCalendarPopupControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> new ViewBillingCalendarPopupController().execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(new ViewBillingCalendarPopupController(), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("session");
+                .hasMessage("missing required sec object (_billing)");
 
         verify(securityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), isNull());
     }

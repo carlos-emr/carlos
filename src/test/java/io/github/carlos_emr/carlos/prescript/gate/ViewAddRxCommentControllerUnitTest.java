@@ -5,6 +5,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
@@ -83,11 +85,10 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonPost_beforeLookup(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(ViewAddRxCommentController.class), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.WRITE, null);
         verifyNoInteractions(prescriptionDao);
     }
 
@@ -98,7 +99,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(
                 any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(null);
 
-        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewAddRxCommentController.class), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -112,7 +113,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
                 eq(SecurityInfoManager.WRITE), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewAddRxCommentController.class), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -124,6 +125,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedId_afterCoarseAuthorizationBeforeLookup() throws Exception {
         request.setParameter("scriptNo", "not-an-id");
 
+        DeclaredRights.check(newController(ViewAddRxCommentController.class), "execute", securityInfoManager, request);
         assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -138,7 +140,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
                 eq(SecurityInfoManager.WRITE), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewAddRxCommentController.class), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -152,7 +154,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(
                 any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(null);
 
-        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewAddRxCommentController.class), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 

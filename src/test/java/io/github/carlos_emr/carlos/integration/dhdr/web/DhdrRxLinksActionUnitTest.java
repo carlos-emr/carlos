@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrRxLinksViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
@@ -154,15 +155,15 @@ class DhdrRxLinksActionUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"POST", "PUT", "DELETE", "HEAD"})
+    @ValueSource(strings = {"POST", "PUT", "DELETE"})
     @DisplayName("should refuse any method but GET before reading DHDR's state")
     void shouldAnswerMethodNotAllowed_whenNotGet(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET");
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(availabilityResolver);
     }
 

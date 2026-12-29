@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -112,19 +114,18 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     }
 
     @Test
-    void lookupRequiresPostSessionAndWritePermission() throws IOException {
+    void lookupRequiresPostSessionAndWritePermission() throws Exception {
         mockRequest.setMethod("GET");
-        action.execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         mockRequest.setMethod("POST");
         denyPrivilege("_demographic", "w");
-        action.execute(mockRequest, mockResponse);
-        assertThat(mockResponse.getStatus()).isEqualTo(403);
-        mockResponse.reset();
+        assertThatThrownBy(() -> PageRequests.answer(action, "execute", mockSecurityInfoManager, mockRequest, mockResponse))
+                .isInstanceOf(SecurityException.class);
         allowPrivilege("_demographic", "w");
         mockSession.clearAttributes();
-        action.execute(mockRequest, mockResponse);
-        assertThat(mockResponse.getStatus()).isEqualTo(403);
+        assertThatThrownBy(() -> PageRequests.answer(action, "execute", mockSecurityInfoManager, mockRequest, mockResponse))
+                .isInstanceOf(SecurityException.class);
         assertThat(mockResponse.getContentAsString()).isEmpty();
     }
 

@@ -48,7 +48,6 @@ class ResourceRefreshUnitTest extends CarlosUnitTestBase {
             verify(delegate, times("delete".equals(method) ? 1 : 0)).delete(List.of(resource));
             verify(delegate).list(null, null, null);
             verify(delegate).getTypeList();
-            security.verify(() -> McedtSecurity.requireRead(request));
             if (method.equals("submit") || method.equals("delete")) {
                 security.verify(() -> McedtSecurity.requireWrite(request));
                 security.verify(() -> McedtSecurity.requirePost(request));

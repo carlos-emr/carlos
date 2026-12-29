@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssembler;
 
@@ -211,7 +212,7 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(statusAssembler());
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -229,9 +230,9 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
 
         ViewBillingOnStatusController action = new ViewBillingOnStatusController(statusAssembler());
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("session");
+                .hasMessage("missing required sec object (_billing)");
     }
 
     @Test

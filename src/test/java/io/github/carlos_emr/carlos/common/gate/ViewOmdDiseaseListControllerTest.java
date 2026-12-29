@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.common.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -74,7 +76,7 @@ class ViewOmdDiseaseListControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return SUCCESS when authorized and method is GET")
     void shouldReturnSuccess_whenAuthorized() throws Exception {
-        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -82,9 +84,9 @@ class ViewOmdDiseaseListControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenSessionMissing() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_eChart)");
     }
 
     @Test
@@ -92,16 +94,16 @@ class ViewOmdDiseaseListControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenPrivilegeDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_eChart r");
+                .hasMessage("missing required sec object (_eChart)");
     }
 
     @Test
     @DisplayName("should send 405 on POST even when authorized")
     void shouldSend405_onPost() throws Exception {
         mockRequest.setMethod("POST");
-        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
     }

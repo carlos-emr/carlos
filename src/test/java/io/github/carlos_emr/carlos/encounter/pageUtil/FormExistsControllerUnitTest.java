@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -179,8 +180,8 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectPost_forReadOnlyEndpoint() throws Exception {
         request.setMethod("POST");
-        newController(FormExistsController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(FormExistsController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET");
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
 }

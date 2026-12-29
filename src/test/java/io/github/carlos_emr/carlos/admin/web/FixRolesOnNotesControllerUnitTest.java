@@ -45,8 +45,10 @@ class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
         DeclaredRights.check(newController(FixRolesOnNotesController.class), "execute", security, request);
         assertThat(newController(FixRolesOnNotesController.class).execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verify(security).hasPrivilege(user, "_admin", "w", null);
+        // GET and HEAD reach the handler, which answers them itself; any other method is refused before it.
+        boolean reachesHandler = "GET".equals(method) || "HEAD".equals(method);
+        assertThat(response.getHeader("Allow")).isEqualTo(reachesHandler ? "POST" : "GET, HEAD, POST");
+        verify(security, times(reachesHandler ? 1 : 0)).hasPrivilege(user, "_admin", "w", null);
     }
 
     @ParameterizedTest

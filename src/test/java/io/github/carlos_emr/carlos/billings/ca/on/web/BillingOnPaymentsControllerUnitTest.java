@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyPaymentsViewModel;
@@ -219,11 +220,15 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldCheckPrivilege_whenListPaymentsCalledDirectly() {
+    void shouldCheckPrivilege_forListPayments() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(BillingOnPaymentsController.class).listPayments(new MockHttpServletRequest(), new MockHttpServletResponse()))
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("method", "listPayments");
+
+        assertThatThrownBy(() -> PageRequests.answer(newController(BillingOnPaymentsController.class), "execute",
+                mockSecurityInfoManager, request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -774,21 +779,29 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldCheckPrivilege_whenViewPaymentExtCalledDirectly() {
+    void shouldCheckPrivilege_forViewPaymentExt() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(BillingOnPaymentsController.class).viewPayment_ext(new MockHttpServletRequest()))
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("method", "viewPayment_ext");
+
+        assertThatThrownBy(() -> PageRequests.answer(newController(BillingOnPaymentsController.class), "execute",
+                mockSecurityInfoManager, request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
 
     @Test
-    void shouldCheckPrivilege_whenViewPaymentCalledDirectly() {
+    void shouldCheckPrivilege_forViewPayment() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(BillingOnPaymentsController.class).viewPayment(new MockHttpServletRequest(), new MockHttpServletResponse()))
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("method", "viewPayment");
+
+        assertThatThrownBy(() -> PageRequests.answer(newController(BillingOnPaymentsController.class), "execute",
+                mockSecurityInfoManager, request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

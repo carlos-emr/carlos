@@ -107,7 +107,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSubmissionService);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockSubmissionService).submit(eq(mockLoggedInInfo), any(BillingCorrectionSubmitCommand.class));
     }
 
@@ -136,7 +136,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSubmissionService);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         // The specific message must round-trip to the request so the JSP
         // can render the cause inline instead of a generic banner.
@@ -168,7 +168,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSubmissionService);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.ERROR);
         assertThat((String) mockRequest.getAttribute("correctionErrorMessage"))
                 .contains("invalid item count")
                 .doesNotContain("\n")

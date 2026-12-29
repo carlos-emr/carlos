@@ -69,7 +69,7 @@ class ViewOntarioMDRedirectControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return SUCCESS when both _admin r and _eChart r granted")
     void shouldReturnSuccess_whenBothPrivsGranted() throws Exception {
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -94,7 +94,7 @@ class ViewOntarioMDRedirectControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenEchartDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest)).isInstanceOf(SecurityException.class);
     }
 
     @Test

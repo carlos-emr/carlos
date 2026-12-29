@@ -122,15 +122,12 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should answer 401 without querying when there is no session")
-    void shouldReturnUnauthorized_whenNotLoggedIn() throws Exception {
+    @DisplayName("should refuse without querying when nobody is signed in")
+    void shouldRefuse_whenNobodyIsSignedIn() throws Exception {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        String result = PageRequests.answer(newAction(), "execute", securityInfoManager, request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(401);
+        assertThatThrownBy(() -> PageRequests.answer(newAction(), "execute", securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(consultationRequestDao);
     }
 

@@ -122,9 +122,9 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post", "Post", "PO\u017fT"})
-    void shouldRejectNonPostEdit_withoutReadingOrChangingTicklers(String method) {
+    void shouldRejectNonPostEdit_withoutReadingOrChangingTicklers(String method) throws Exception {
         mockRequest.setMethod(method);
-        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(editAction())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(manager);
@@ -133,11 +133,10 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post", "Post", "PO\u017fT"})
-    void shouldRejectNonPostSuggestedText_withoutChangingSuggestions(String method) {
+    void shouldRejectNonPostSuggestedText_withoutChangingSuggestions(String method) throws Exception {
         mockRequest.setMethod(method);
-        EditTicklerController action = editAction();
-        String[] inactiveText = new String[0];
-        assertThat(action.updateTextSuggest(mockRequest, mockResponse, new String[] { "new suggestion" }, inactiveText, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        mockRequest.setParameter("method", "updateTextSuggest");
+        assertThat(executeAction(editAction())).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(suggestDao);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");

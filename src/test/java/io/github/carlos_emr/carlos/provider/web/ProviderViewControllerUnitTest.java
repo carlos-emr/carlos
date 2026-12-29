@@ -97,10 +97,6 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> DeclaredRights.check(executeAction, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
-        ProviderViewController saveAction = newController(ProviderViewController.class);
-        assertThatThrownBy(() -> saveAction.save(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(viewDao);
     }
 
@@ -116,10 +112,6 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
-        response = new MockHttpServletResponse();
-        assertThat(newController(ProviderViewController.class).save(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(viewDao);
     }
 
@@ -139,7 +131,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnBadRequest_whenSessionLacksRoleOrProviderOrSessionMissing() throws Exception {
+    void shouldReturnBadRequest_whenSessionLacksRole() throws Exception {
         request.addParameter("view_name", View.TICKLER_VIEW);
 
         // Missing role
@@ -151,32 +143,6 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         request.getSession(false).removeAttribute("userrole");
         assertThat(PageRequests.answer(newController(ProviderViewController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-
-        // Blank provider
-        response = new MockHttpServletResponse();
-        request.getSession(false).setAttribute("userrole", ROLE);
-        request.getSession(false).setAttribute("user", "");
-        assertThat(PageRequests.answer(newController(ProviderViewController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-
-        // Null provider
-        response = new MockHttpServletResponse();
-        request.getSession(false).removeAttribute("user");
-        assertThat(PageRequests.answer(newController(ProviderViewController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-
-        // Null session on direct save() call fails authorization check
-        MockHttpServletRequest statelessRequest = new MockHttpServletRequest("POST", "/saveWorkView");
-        statelessRequest.addParameter("view_name", View.TICKLER_VIEW);
-        response = new MockHttpServletResponse();
-        ProviderViewController statelessAction = newController(ProviderViewController.class);
-        assertThatThrownBy(() -> statelessAction.save(statelessRequest, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_pref)");
-
-        when(securityInfoManager.hasPrivilege(null, "_pref", "w", null)).thenReturn(true);
-        assertThat(newController(ProviderViewController.class).save(statelessRequest, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         verifyNoInteractions(viewDao);

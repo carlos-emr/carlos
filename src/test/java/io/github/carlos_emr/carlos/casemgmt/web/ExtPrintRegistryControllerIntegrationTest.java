@@ -79,11 +79,11 @@ class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldRejectDirectRegistration_withoutPrivilege() {
+    void shouldRejectRegistration_withoutPrivilege() {
         mockRequest.setMethod("POST");
         denyPrivilege("_demographic", "w");
         ExtPrintRegistryController action = controller();
-        assertThatThrownBy(() -> action.register(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class);
     }
 
     @Test

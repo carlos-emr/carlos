@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.util.Collections;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
@@ -303,9 +305,9 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_billing)");
 
         verify(mockPersistenceService, never()).addOneClaimHeaderRecord(any());
     }
@@ -315,7 +317,7 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -323,12 +325,11 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturn405_whenNotPost() {
+    void shouldReturn405_whenNotPost() throws Exception {
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(newAction(), "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockPersistenceService, never()).addOneClaimHeaderRecord(any());
@@ -564,13 +565,12 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLeaveTheTokenUnclaimed_whenTheRequestIsNotAPost() {
+    void shouldLeaveTheTokenUnclaimed_whenTheRequestIsNotAPost() throws Exception {
         postBatchFor(7);
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(newAction(), "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(mockBillingInrDao, mockPersistenceService, mockAssembler);
         assertThat(transactions.begun).isZero();

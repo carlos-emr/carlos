@@ -33,6 +33,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidConfigurationException;
@@ -87,9 +89,9 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
     void shouldReject_missingFormPrivilege() throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(/*response:response*/ request))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_form w");
+                .hasMessage("missing required sec object (_form)");
         verify(configService, never()).save(any());
     }
 
@@ -99,7 +101,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(/*response:response*/ request))
+        assertThatThrownBy(() -> action.execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.misc w");
         verify(configService, never()).save(any());
@@ -111,7 +113,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(true);
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(configService).save("<riskFactors/>");
@@ -125,7 +127,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
     void shouldReject_nonPostRequest(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager);
@@ -138,7 +140,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should audit the configuration replacement only after a successful store")
     void shouldAudit_onSuccessfulSave() throws Exception {
-        action.execute(/*response:response*/ request);
+        action.execute(request);
 
         logActionMock.verify(() -> LogAction.addLogSynchronous(
                 eq("999998"),
@@ -154,7 +156,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new IOException("disk full"))
                 .when(configService).save("<riskFactors/>");
 
-        action.execute(/*response:response*/ request);
+        action.execute(request);
 
         logActionMock.verifyNoInteractions();
     }
@@ -165,7 +167,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new InvalidConfigurationException("invalid structure"))
                 .when(configService).save("<riskFactors/>");
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("riskEditorError")).isEqualTo("invalid structure");
@@ -178,7 +180,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new IOException("filesystem details"))
                 .when(configService).save("<riskFactors/>");
 
-        String result = action.execute(/*response:response*/ request);
+        String result = action.execute(request);
 
         assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("riskEditorError").toString())

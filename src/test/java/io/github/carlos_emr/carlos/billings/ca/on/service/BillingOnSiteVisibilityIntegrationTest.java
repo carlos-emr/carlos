@@ -323,7 +323,7 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
         try (var properties = mockStatic(IsPropertiesOn.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
             assertThat(new ViewBillingOhipSimulationController(security, simulation).execute(request)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ViewBillingOnMriController(generation).execute(/*response:new MockHttpServletResponse()*/ request)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ViewBillingOnMriController(generation).execute(request)).isEqualTo(PageSupport.SUCCESS);
         }
         var simulationView = (BillingOhipSimulationViewModel) request.getAttribute("simulationModel");
         var generationView = (BillingOnMriViewModel) request.getAttribute("mriModel");

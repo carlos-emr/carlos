@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -106,9 +108,9 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
             .thenReturn(false);
         form.put("delDocumentNo", "42");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, Forms.of(DocumentDeleteForm.class, form)))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
             .isInstanceOf(SecurityException.class)
-            .hasMessageContaining("_edoc w");
+            .hasMessage("missing required sec object (_edoc)");
         assertThat(deletedDocNos).isEmpty();
     }
 
@@ -118,7 +120,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     void shouldReturnMethodNotAllowed_onNonPost(String verb) throws Exception {
         mockRequest.setMethod(verb);
         form.put("delDocumentNo", "42");
-        assertThat(action.execute(mockRequest, mockResponse, Forms.of(DocumentDeleteForm.class, form))).isEqualTo("methodNotAllowed");
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(deletedDocNos).isEmpty();
     }

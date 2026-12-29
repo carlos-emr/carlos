@@ -216,12 +216,12 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should send a logged-out request to the logout result before any branch")
-    void shouldLogOut_whenNoSessionUser() throws Exception {
+    void shouldRefuse_whenNobodyIsSignedIn() throws Exception {
         request.setMethod("POST");
-        request.getSession().removeAttribute("user");
+        loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
         codeUpdate();
 
-        assertThat(PageRequests.answer(newController(BillingEditCodeController.class), "execute", security, request, response, new BillingEditCodeForm())).isEqualTo("Logout");
+        assertThatThrownBy(() -> PageRequests.answer(newController(BillingEditCodeController.class), "execute", security, request, response, new BillingEditCodeForm())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(billingServices);
     }
 

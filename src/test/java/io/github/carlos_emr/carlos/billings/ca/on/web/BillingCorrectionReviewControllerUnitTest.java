@@ -94,7 +94,7 @@ class BillingCorrectionReviewControllerUnitTest {
 
         BillingCorrectionReviewController action = new BillingCorrectionReviewController();
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("reviewModel")).isNotNull();
     }
 

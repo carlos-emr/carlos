@@ -102,7 +102,6 @@ class OnMohLReportWorkflowUnitTest {
     void shouldThrowSecurityException_whenAdminBillingWritePrivilegeDenied() {
         when(security.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(false);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/billingLreport");
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
         try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

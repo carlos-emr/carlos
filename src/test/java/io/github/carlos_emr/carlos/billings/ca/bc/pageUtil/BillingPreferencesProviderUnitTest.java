@@ -124,7 +124,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         form.setDefaultBillingProvider("clinicdefault");
         form.setDefaultServiceLocation("A");
 
-        save.execute(/*response:response*/ request, form);
+        save.execute(request, form);
 
         ArgumentCaptor<Property> properties = ArgumentCaptor.forClass(Property.class);
         verify(propertyDao, atLeastOnce()).persist(properties.capture());
@@ -173,7 +173,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         form.setDefaultBillingProvider("clinicdefault");
         form.setDefaultServiceLocation("clinicdefault");
 
-        save.execute(/*response:response*/ request, form);
+        save.execute(request, form);
 
         assertThat(own.getValue()).isEqualTo("true");
         verify(propertyDao, never()).merge(own);

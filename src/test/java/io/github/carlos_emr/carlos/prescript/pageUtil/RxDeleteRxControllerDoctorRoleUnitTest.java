@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -85,11 +86,12 @@ class RxDeleteRxControllerDoctorRoleUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         var request = new MockHttpServletRequest();
         request.setMethod("POST");
+        request.setParameter("parameterValue", "Discontinue");
         try (var loggedIn = mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
             var action = newController(RxDeleteRxController.class);
 
-            assertThatThrownBy(() -> action.Discontinue(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> PageRequests.answer(action, security, request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
             verifyNoInteractions(drugs, security);
         }
     }

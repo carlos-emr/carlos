@@ -28,6 +28,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport.Kind;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReport.Line;
@@ -76,7 +78,7 @@ class AvailabilityPageUnitTest {
 
     private String ask(String... parameters) throws Exception {
         exchange = Exchange.get("/form/nativeHandlers", parameters);
-        return new NativeHandlersController(reports).execute(exchange.request, exchange.response);
+        return PageRequests.answer(new NativeHandlersController(reports), "execute", security, exchange.request, exchange.response);
     }
 
     private AvailabilityPage page(String... parameters) throws Exception {
@@ -109,7 +111,7 @@ class AvailabilityPageUnitTest {
 
         if (allowed) assertThat(ask()).isEqualTo("success");
         else {
-            assertThatThrownBy(this::ask).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_admin.eform)");
+            assertThatThrownBy(this::ask).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_admin)");
             verifyNoInteractions(reports);
         }
     }
@@ -120,7 +122,7 @@ class AvailabilityPageUnitTest {
         exchange = Exchange.get("/form/nativeHandlers");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeHandlersController(reports).execute(exchange.request, exchange.response)).isEqualTo("none");
+        DeclaredMethods.refuse(new NativeHandlersController(reports), "execute", exchange.request, exchange.response);
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         verifyNoInteractions(reports, security);
     }

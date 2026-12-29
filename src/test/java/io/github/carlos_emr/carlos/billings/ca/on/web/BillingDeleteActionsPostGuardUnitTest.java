@@ -157,7 +157,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
             when(mockBillingDao.find(123)).thenReturn(billing);
 
             String result = new BillingDeleteNoApptController(
-                    mockBillingDao, mockCorrectionRecordService).execute(/*response:mockResponse*/ mockRequest);
+                    mockBillingDao, mockCorrectionRecordService).execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");
@@ -190,7 +190,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
                     mockAppointmentArchiveDao,
                     mockAppointmentDao,
                     mockCorrectionRecordService,
-                    new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(/*response:mockResponse*/ mockRequest);
+                    new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");

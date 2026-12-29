@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -573,8 +572,6 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         properties.setProperty("billregion", "BC");
         try (var _ = mockConstruction(DemographicData.class,
                 (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
-            SecurityInfoManager security = mock(SecurityInfoManager.class);
-            when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
             BillingReProcessBillController action = newController(BillingReProcessBillController.class);
             BillingReProcessBillForm form = new BillingReProcessBillForm();
             if (fromBillStatus) {

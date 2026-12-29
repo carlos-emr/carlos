@@ -26,7 +26,6 @@ package io.github.carlos_emr.carlos.admin.gate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -92,7 +91,6 @@ class ViewClinicNbrManageControllerUnitTest {
 
     @Test
     void shouldPopulateImmutableViewModelWithoutMutableEntities_whenAdminAuthorized() {
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
         ClinicNbrDao dao = mock(ClinicNbrDao.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/ViewClinicNbrManage");
@@ -105,7 +103,6 @@ class ViewClinicNbrManageControllerUnitTest {
         first.setId(7);
         ArrayList<ClinicNbr> records = new ArrayList<>(List.of(first));
 
-        when(security.hasPrivilege(eq(info), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         when(dao.findAll()).thenReturn(records);
 
         try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {

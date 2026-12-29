@@ -39,7 +39,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.*;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.model.DataExport;
@@ -219,7 +219,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"_demographic", "_admin"})
     void shouldDenyDownload_whenPrivilegeMissing(String privilege) {
         when(security.hasPrivilege(loggedInInfo, privilege, "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(RourkeExportController.class).getFile(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(newController(RourkeExportController.class), "execute", security, request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(exports);
     }
 
@@ -229,7 +229,7 @@ class RourkeExportControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.removeParameter("method");
         when(security.hasPrivilege(loggedInInfo, privilege, "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> DeclaredRights.check(newController(RourkeExportController.class), "execute", security, request))
+        assertThatThrownBy(() -> PageRequests.answer(newController(RourkeExportController.class), "execute", security, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (" + privilege + ")");
         verifyNoInteractions(exports, clinic);

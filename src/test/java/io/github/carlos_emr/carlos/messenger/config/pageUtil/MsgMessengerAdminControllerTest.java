@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.messenger.config.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
@@ -101,12 +100,14 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldEscapeLogLineBoundaries_whenDeniedMethodContainsControlCharacters() {
-        getMockRequest().setParameter("method", "fetch\r\nFORGED\u2028line");
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998\nFORGED");
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("r"), any())).thenReturn(false);
+    void shouldEscapeLogLineBoundaries_whenDeniedProviderNumberContainsControlCharacters() {
+        getMockRequest().setMethod("POST");
+        getMockRequest().setParameter("method", "remove");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998\r\nFORGED\u2028line");
+        allowPrivilege("_admin", "r");
+        denyPrivilege("_admin", "w");
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MsgMessengerAdminController.class)) {
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class);
             assertThat(logs.messages()).anySatisfy(message -> {
                 assertThat(message).contains("MsgMessengerAdmin denied", "FORGED");
                 assertThat(message).doesNotContain("\r", "\n", "\u2028");

@@ -29,7 +29,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -120,9 +119,7 @@ class AdministrationNavigationRegressionTest {
         for (Path navFile : ADMIN_NAV_FILES) {
             assertLinkGuardedBy(Files.readString(navFile), "/admin/GroupPreference", "_admin", "w");
         }
-        assertThat(Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreferenceController.java")))
-                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
+        assertThat(PageRoutes.of("/admin/GroupPreference").flags()).contains("right:_admin:w");
     }
 
     @Test
@@ -160,10 +157,7 @@ class AdministrationNavigationRegressionTest {
                 .doesNotContainPattern("objectName=\"[^\"]*,");
         assertThat(legacy.indexOf("<% } %>", link)).as("admin.jsp should close the flag test after the link")
                 .isPositive();
-        assertThat(Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/appt/web/AppointmentTypeController.java")))
-                .contains("hasPrivilege(loggedInInfo, \"_admin.schedule\", \"w\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
+        assertThat(PageRoutes.of("/appointment/appointmentTypeAction").flags()).contains("right:_admin.schedule,_admin:w");
     }
 
     @Test
@@ -290,12 +284,12 @@ class AdministrationNavigationRegressionTest {
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource({
-            "securitysearchrecordshtm.jsp, gate/ViewSecuritySearchRecordsHtmController.java",
-            "securitysearchresults.jsp, web/SecuritySearchResultsController.java",
-            "providersearchrecordshtm.jsp, gate/ViewProviderSearchRecordsHtmController.java",
-            "providersearchresults.jsp, gate/ViewProviderSearchResultsController.java"})
+            "securitysearchrecordshtm.jsp, /admin/ViewSecuritySearchRecordsHtm",
+            "securitysearchresults.jsp, /admin/SecuritySearchResults",
+            "providersearchrecordshtm.jsp, /admin/ViewProviderSearchRecordsHtm",
+            "providersearchresults.jsp, /admin/ViewProviderSearchResults"})
     @DisplayName("User search pages should admit the same read grants as their actions")
-    void shouldAdmitUserSearchPage_forReadOnEitherObject(String page, String action) throws IOException {
+    void shouldAdmitUserSearchPage_forReadOnEitherObject(String page, String address) throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page));
         int check = jsp.indexOf("if (!authed)");
         assertThat(check).as(page + " should end its page check with the authed test").isPositive();
@@ -311,11 +305,9 @@ class AdministrationNavigationRegressionTest {
                 .contains("response.sendRedirect(request.getContextPath() + \"/securityError?type=_admin&type=_admin.userAdmin\");")
                 .contains("return;");
 
-        String java = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/admin/" + action));
-        assertThat(java)
-                .as(action + " should admit read on either object, the grants its page repeats")
-                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_admin.userAdmin\", \"r\", null)");
+        assertThat(PageRoutes.of(address).flags())
+                .as(address + " should admit read on either object, the grants its page repeats")
+                .contains("right:_admin,_admin.userAdmin:r");
     }
 
     @Test
@@ -350,20 +342,16 @@ class AdministrationNavigationRegressionTest {
         assertThat(checks).doesNotContainPattern("objectName=\"[^\"]*,");
 
         // Everyone the Administration shell admits must be offered the link that opens it.
-        String action = Files.readString(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/administration/gate/ViewAdministrationIndexController.java"));
-        String admitted = action.substring(action.indexOf("ADMIN_PRIVS = {"), action.indexOf("};", action.indexOf("ADMIN_PRIVS = {")));
-        Matcher objects = Pattern.compile("\"(_admin[^\"]*)\"").matcher(admitted);
-        int count = 0;
-        while (objects.find()) {
-            count++;
-            String objectName = objects.group(1);
+        String right = PageRoutes.of("/administration").flags().stream().filter(flag -> flag.startsWith("right:")).findFirst().orElseThrow();
+        assertThat(right).endsWith(":r");
+        List<String> admitted = List.of(right.split(":")[1].split(","));
+        for (String objectName : admitted) {
             assertThat(checks)
                     .as("administration-menu-gate.jspf should check %s on its own", objectName)
                     .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
                             + Pattern.quote(objectName) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"\\$\\{true\\}\" />");
         }
-        assertThat(count).as("objects admitted by ViewAdministrationIndexController").isPositive();
+        assertThat(admitted).as("objects admitted by ViewAdministrationIndexController").contains("_admin").hasSizeGreaterThan(1);
 
         for (String page : List.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp",
                 "src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp")) {

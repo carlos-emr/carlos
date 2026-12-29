@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.share.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -108,14 +110,14 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
-                .hasMessageContaining("share/CalendarPopup");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_appointment)");
     }
 
     @Test
     void shouldThrow_whenPrivilegeMissing() {
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
-                .hasMessageContaining("share/CalendarPopup");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_appointment)");
     }
 
     @Test
@@ -124,7 +126,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setMethod("POST");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 

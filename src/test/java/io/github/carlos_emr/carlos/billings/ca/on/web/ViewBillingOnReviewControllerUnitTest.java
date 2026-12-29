@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnReviewViewModel;
@@ -118,7 +120,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnSuccess_whenAuthorizedPostRequest() throws Exception {
         ViewBillingOnReviewController action = newAction();
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getReviewModel()).isSameAs(STUB_MODEL);
     }
 
@@ -127,7 +129,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
 
         ViewBillingOnReviewController action = newAction();
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -145,9 +147,9 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
 
         ViewBillingOnReviewController action = newAction();
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("session");
+                .hasMessage("missing required sec object (_billing)");
     }
 
     @Test
@@ -156,7 +158,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         ViewBillingOnReviewController action = newAction();
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -164,7 +166,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldExposeModel_asRequestAttribute() throws Exception {
         ViewBillingOnReviewController action = newAction();
-        action.execute(/*response:mockResponse*/ mockRequest);
+        action.execute(mockRequest);
         assertThat(mockRequest.getAttribute("reviewModel")).isSameAs(STUB_MODEL);
     }
 
@@ -178,7 +180,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRunPersister_beforeAssembler() throws Exception {
         ViewBillingOnReviewController action = newAction();
-        action.execute(/*response:mockResponse*/ mockRequest);
+        action.execute(mockRequest);
 
         InOrder ordering = inOrder(mockDxPersister, mockAssembler);
         ordering.verify(mockDxPersister).persistIfRequested(any(), any());

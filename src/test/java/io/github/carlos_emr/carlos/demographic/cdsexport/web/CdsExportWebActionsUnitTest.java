@@ -31,6 +31,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
@@ -225,12 +226,10 @@ class CdsExportWebActionsUnitTest {
     void shouldRejectNonPostSubmissionAndControl_beforeAnyService(String method) throws Exception {
         request.setMethod(method);
         var parser = mock(CdsExportWebCommandParser.class);
-        assertThat(new SubmitCdsExportController(web, parser, exports, security).execute(request, response, Forms.of(SubmitCdsExportForm.class, Map.of())))
-                .isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(new SubmitCdsExportController(web, parser, exports, security), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
-        assertThat(new CdsExportControlController(web, exports, security).execute(request, response, new CdsExportControlForm(), PageRequests.noProblems(), PageRequests.messages()))
-                .isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(new CdsExportControlController(web, exports, security), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, parser, security);
     }
@@ -675,10 +674,10 @@ class CdsExportWebActionsUnitTest {
                 mock(
                         io.github.carlos_emr.carlos.demographic.cdsexport.service
                                 .CdsExportArtifactService.class);
-        new CdsExportDownloadController(web, exports, artifacts, security).execute(request, response, null, null);
+        DeclaredMethods.refuse(new CdsExportDownloadController(web, exports, artifacts, security), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
-        new CdsExportReportController(web, exports, security).execute(request, response, null);
+        DeclaredMethods.refuse(new CdsExportReportController(web, exports, security), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, artifacts);
     }

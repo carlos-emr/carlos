@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicEditDemographicJsController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -85,10 +86,10 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
         allowPrivilege("_demographic", "r");
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         denyPrivilege("_demographic", "r");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         mockRequest.setParameter("asset", "extension");
         denyPrivilege("_demographic", "w");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
 }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.AddEditServiceCodeViewModelAssembler;
@@ -193,9 +194,9 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
                 mockAssembler, mockServiceCodePersister);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing session");
+                .hasMessage("missing required sec object (_admin.billing)");
     }
 
     @Test
@@ -205,7 +206,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
                 mockAssembler, mockServiceCodePersister);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }

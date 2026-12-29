@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.SearchRefDocViewModel;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -53,7 +52,6 @@ class ViewSearchRefDocControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return empty results without calling findAll when search matches no specialists")
     void shouldReturnEmptyListWithoutFindAllFallback_whenSearchMatchesNoSpecialists() {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         ProfessionalSpecialistDao specialistDao = mock(ProfessionalSpecialistDao.class);
         when(specialistDao.findByLastName("NoSuchSpecialist")).thenReturn(Collections.emptyList());
 
@@ -73,7 +71,6 @@ class ViewSearchRefDocControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return empty results without calling findAll when DAO returns null for zero matches")
     void shouldReturnEmptyListWithoutFindAllFallback_whenDaoReturnsNull() {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         ProfessionalSpecialistDao specialistDao = mock(ProfessionalSpecialistDao.class);
         when(specialistDao.findByLastName("NoSuchSpecialist")).thenReturn(null);
 
@@ -93,7 +90,6 @@ class ViewSearchRefDocControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should preserve commas in first name portion when splitting specialist search keyword")
     void shouldPreserveCommasInFirstName_whenSplittingKeyword() {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         ProfessionalSpecialistDao specialistDao = mock(ProfessionalSpecialistDao.class);
         when(specialistDao.findByFullName(any(), any())).thenReturn(Collections.emptyList());
 

@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteExcept
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -59,6 +60,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 
 /** Architecture guard coverage for the Ontario billing review-findings refactor boundaries. */
 @DisplayName("Ontario billing review finding architecture checks")
@@ -86,7 +88,7 @@ class BillingOntarioReviewFindingsArchitectureTest {
     @ValueSource(classes = {BillingValidationException.class, BillingFileWriteException.class, BillingDataLoadException.class})
     void shouldKeepOntarioErrorPages_outOfBcBilling(Class<? extends Exception> failure) throws Exception {
         ViewBillingTAController controller = mock(ViewBillingTAController.class);
-        when(controller.execute(/*request:any()*/)).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
+        when(controller.execute()).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
 
         MockHttpServletResponse response = answerOf(controller);
 
@@ -97,7 +99,7 @@ class BillingOntarioReviewFindingsArchitectureTest {
     @Test
     void shouldShowTheSharedRefusalPage_forAMissingRightInBcBilling() throws Exception {
         ViewBillingTAController controller = mock(ViewBillingTAController.class);
-        when(controller.execute(/*request:any()*/)).thenThrow(new SecurityException("missing required sec object (_billing)"));
+        when(controller.execute()).thenThrow(new SecurityException("missing required sec object (_billing)"));
 
         MockHttpServletResponse response = answerOf(controller);
 
@@ -219,6 +221,8 @@ class BillingOntarioReviewFindingsArchitectureTest {
                 .containsEntry("outside", "forward:/billing/CA/ON/billingLreport");
         BillingDocumentErrorReportUploadController upload = mock(BillingDocumentErrorReportUploadController.class);
         when(upload.execute(any(), any())).thenReturn("outside");
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
         OnMohLReportController report = mock(OnMohLReportController.class);
         when(report.execute(any(), any())).thenAnswer(call -> {
             call.<HttpServletResponse>getArgument(1).getWriter().write("FAKE report");
@@ -226,9 +230,10 @@ class BillingOntarioReviewFindingsArchitectureTest {
         });
 
         try (JspRenderServer server = JspRenderServer.builder(directory)
+                .bean(SecurityInfoManager.class, rights)
                 .controller(BillingDocumentErrorReportUploadController.class, () -> upload)
                 .controller(OnMohLReportController.class, () -> report).start()) {
-            JspRenderServer.RenderedPage page = server.open("/oscarBilling/DocumentErrorReportUpload").render(request -> { });
+            JspRenderServer.RenderedPage page = server.open("/oscarBilling/DocumentErrorReportUpload").post().render(request -> { });
 
             assertThat(page.status()).isEqualTo(200);
             assertThat(page.body()).isEqualTo("FAKE report");

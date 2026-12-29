@@ -189,14 +189,10 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should redirect unauthenticated request when session user attribute is missing")
-    void shouldRedirectUnauthenticatedRequest_whenSessionUserAttributeIsMissing() throws Exception {
+    void shouldRefuse_whenNobodyIsSignedIn() throws Exception {
         request.setMethod("POST");
 
-        String result = PageRequests.answer(newController(BillingSaveBillingController.class), "execute", securityInfoManager, request, response, new BillingSaveBillingForm());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(302);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/logoutPage");
+        assertThatThrownBy(() -> PageRequests.answer(newController(BillingSaveBillingController.class), "execute", securityInfoManager, request, response, new BillingSaveBillingForm())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
     }
 

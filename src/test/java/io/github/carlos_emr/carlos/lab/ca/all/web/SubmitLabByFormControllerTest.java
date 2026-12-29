@@ -174,8 +174,9 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
     @Test
     void shouldRejectMutation_whenRequestUsesGet() throws Exception {
         mockRequest.setMethod("GET");
+        mockRequest.setParameter("method", "saveManage");
         cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
-        assertThat(executeActionMethod(action, "saveManage", messages)).isEqualTo("none");
+        assertThat(executeAction(action)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         cmlGeneratorMock.verifyNoInteractions();

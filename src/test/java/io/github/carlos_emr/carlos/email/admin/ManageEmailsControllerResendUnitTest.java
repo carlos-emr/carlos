@@ -33,6 +33,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -256,10 +257,8 @@ class ManageEmailsControllerResendUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse, not show the attachment message, when the user may not read emails")
     void shouldRefuse_whenEmailReadPrivilegeMissing() {
         prepareResend(false);
-
-        List<String> log = new ArrayList<>();
-        boolean[] anyThrowableLogged = new boolean[1];
-        assertThatThrownBy(() -> resend(log, anyThrowableLogged))
+        request.setParameter("method", "resendEmail");
+        assertThatThrownBy(() -> PageRequests.answer(newController(ManageEmailsController.class), "execute", securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("emailErrorMessage")).isNull();
     }

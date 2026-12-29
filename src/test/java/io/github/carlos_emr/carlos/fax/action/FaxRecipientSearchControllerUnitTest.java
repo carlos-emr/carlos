@@ -5,6 +5,7 @@ package io.github.carlos_emr.carlos.fax.action;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
@@ -55,13 +56,13 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectMutationMethod_whenPostPrecedesPrivilegeCheck() {
+    void shouldRejectMutationMethod_whenPostPrecedesPrivilegeCheck() throws Exception {
         request.setMethod("POST");
 
         assertThat(execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET");
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(security, specialists, pharmacies, providers);
     }
 
@@ -200,8 +201,8 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(pharmacies);
     }
 
-    private String execute() {
-        return new FaxRecipientSearchController(security, pharmacies, specialists, providers).execute(request, response);
+    private String execute() throws Exception {
+        return PageRequests.answer(new FaxRecipientSearchController(security, pharmacies, specialists, providers), "execute", security, request, response);
     }
 
     private static ProfessionalSpecialist specialist(String lastName, String firstName, String fax) {

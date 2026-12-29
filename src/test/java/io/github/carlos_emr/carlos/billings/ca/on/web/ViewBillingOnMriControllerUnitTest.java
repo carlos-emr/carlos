@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import java.io.IOException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
@@ -31,13 +30,11 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewMode
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -125,64 +122,23 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return success when assembler succeeds")
     void shouldReturnSuccess_whenAssemblerSucceeds() throws Exception {
-        assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     @DisplayName("should expose model as request attribute")
     void shouldExposeModel_asRequestAttribute() throws Exception {
-        newAction().execute(/*response:mockResponse*/ mockRequest);
+        newAction().execute(mockRequest);
         assertThat(mockRequest.getAttribute("mriModel")).isSameAs(STUB_MODEL);
     }
 
     @Test
-    @DisplayName("should redirect to logout page when session is missing")
-    void shouldRedirectToLogoutPage_whenSessionMissing() throws Exception {
+    @DisplayName("should refuse the page when nobody is signed in")
+    void shouldRefuse_whenSessionMissing() throws Exception {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThat(PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/logoutPage");
-        verify(mockSecurityInfoManager, never()).hasPrivilege(any(), any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("should return none when unauthenticated rejection redirect fails")
-    void shouldReturnNone_whenUnauthenticatedRejectionRedirectFails() throws Exception {
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(null);
-        RedirectFailingResponse failingResponse = new RedirectFailingResponse();
-
-        try (LogCapture capture = LogCapture.forLogger(ViewBillingOnMriController.class)) {
-            assertThat(PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, failingResponse)).isEqualTo(PageSupport.NONE);
-            assertThat(failingResponse.getStatus()).isEqualTo(500);
-
-            assertThat(capture.events()).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getMessage().getFormattedMessage())
-                        .contains("Unable to reject unauthenticated billing MRI request");
-            });
-        }
-        verify(mockSecurityInfoManager, never()).hasPrivilege(any(), any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("should return none when unauthenticated rejection fails after commit")
-    void shouldReturnNone_whenUnauthenticatedRejectionFailsAfterCommit() throws Exception {
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(null);
-        CommittedRedirectFailingResponse failingResponse = new CommittedRedirectFailingResponse();
-
-        try (LogCapture capture = LogCapture.forLogger(ViewBillingOnMriController.class)) {
-            assertThat(PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, failingResponse)).isEqualTo(PageSupport.NONE);
-            assertThat(failingResponse.getStatus()).isEqualTo(200);
-
-            assertThat(capture.events()).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.ERROR);
-                assertThat(event.getMessage().getFormattedMessage())
-                        .contains("after response commit");
-            });
-        }
+        assertThatThrownBy(() -> PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(), any(), any(), any());
     }
 
@@ -203,7 +159,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         RuntimeException cause = new NullPointerException("null bill center");
         when(mockAssembler.assemble(any(), any())).thenThrow(cause);
 
-        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> newAction().execute(mockRequest))
                 .isInstanceOf(BillingDataLoadException.class)
                 .hasMessageContaining("OHIP report view model")
                 .hasCause(cause);
@@ -215,22 +171,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         BillingDataLoadException original = new BillingDataLoadException("disk error");
         when(mockAssembler.assemble(any(), any())).thenThrow(original);
 
-        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> newAction().execute(mockRequest))
                 .isSameAs(original);
-    }
-
-    private static final class RedirectFailingResponse extends MockHttpServletResponse {
-        @Override
-        public void sendRedirect(String url) throws IOException {
-            throw new IOException("redirect failed");
-        }
-    }
-
-    private static final class CommittedRedirectFailingResponse extends MockHttpServletResponse {
-        @Override
-        public void sendRedirect(String url) throws IOException {
-            setCommitted(true);
-            throw new IOException("redirect failed after commit");
-        }
     }
 }

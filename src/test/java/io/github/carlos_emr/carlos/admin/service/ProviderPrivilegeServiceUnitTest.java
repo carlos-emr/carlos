@@ -139,7 +139,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("privilege$_admin$x", "1");
         request.setParameter("priority$_admin", "0");
 
-        ProviderPrivilegeController action = newController(ProviderPrivilegeController.class, securityInfoManager, service);
+        ProviderPrivilegeController action = newController(ProviderPrivilegeController.class, service);
 
         assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
@@ -160,7 +160,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("privilegex", "1");
         request.setParameter("priority", "0");
 
-        ProviderPrivilegeController action = newController(ProviderPrivilegeController.class, securityInfoManager, service);
+        ProviderPrivilegeController action = newController(ProviderPrivilegeController.class, service);
 
         assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)
@@ -234,7 +234,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("object$_demographic", "1");
         request.setParameter("privilege$_demographic$r", "1");
         request.setParameter("priority$_demographic", "1");
-        ProviderPrivilegeController addAction = newController(ProviderPrivilegeController.class, securityInfoManager, service);
+        ProviderPrivilegeController addAction = newController(ProviderPrivilegeController.class, service);
         assertThat(addAction.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<SecObjPrivilege> added = ArgumentCaptor.forClass(SecObjPrivilege.class);
         verify(secObjPrivilegeDao).persist(added.capture());
@@ -259,7 +259,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("privileger", "1");
         request.setParameter("privilegew", "1");
         request.setParameter("priority", "2");
-        ProviderPrivilegeController updateAction = newController(ProviderPrivilegeController.class, securityInfoManager, service);
+        ProviderPrivilegeController updateAction = newController(ProviderPrivilegeController.class, service);
         assertThat(updateAction.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(recycleBinDao).persist(any(RecycleBin.class));
         verify(secObjPrivilegeDao).merge(existing);
@@ -270,7 +270,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Delete");
         request.setParameter("roleUserGroup", "doctor");
         request.setParameter("objectName", "_demographic");
-        ProviderPrivilegeController deleteAction = newController(ProviderPrivilegeController.class, securityInfoManager, service);
+        ProviderPrivilegeController deleteAction = newController(ProviderPrivilegeController.class, service);
         assertThat(deleteAction.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(secObjPrivilegeDao).remove(existing.getId());
         verify(smartRevocation, org.mockito.Mockito.times(3))
@@ -556,7 +556,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("object$Name1", "_customObj");
         request.setParameter("privilege$Name1$r", "1");
         request.setParameter("priority$Name1", "0");
-        ProviderPrivilegeController frenchAdd = newController(ProviderPrivilegeController.class, securityInfoManager, service);
+        ProviderPrivilegeController frenchAdd = newController(ProviderPrivilegeController.class, service);
         assertThat(frenchAdd.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         verify(secObjPrivilegeDao).persist(any(SecObjPrivilege.class));
 
@@ -565,7 +565,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Add");
         request.setParameter("roleUserGroup", "doctor");
         request.setParameter("object$Name1", "   ");
-        assertThat(newController(ProviderPrivilegeController.class, securityInfoManager, service).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderPrivilegeController.class, service).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         // Localized French Delete
         request.removeAllParameters();
@@ -573,17 +573,17 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Supprimer");
         request.setParameter("roleUserGroup", "doctor");
         request.setParameter("objectName", "_demographic");
-        assertThat(newController(ProviderPrivilegeController.class, securityInfoManager, service).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderPrivilegeController.class, service).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         // Empty buttonUpdate with null submit -> dispatchWrite returns ""
         request.removeAllParameters();
         request.setParameter("buttonUpdate", "");
-        assertThat(newController(ProviderPrivilegeController.class, securityInfoManager, service).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderPrivilegeController.class, service).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         // Unrecognized submit label -> dispatchWrite returns ""
         request.removeAllParameters();
         request.setParameter("submit", "UnknownAction");
-        assertThat(newController(ProviderPrivilegeController.class, securityInfoManager, service).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderPrivilegeController.class, service).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         // Null locale and null parameterNames from servlet request
         HttpServletRequest nullMetaReq = mock(HttpServletRequest.class);
@@ -593,11 +593,11 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(nullMetaReq.getParameter("submit")).thenReturn("Add");
         when(nullMetaReq.getParameter("roleUserGroup")).thenReturn("doctor");
         when(nullMetaReq.getParameterNames()).thenReturn(null);
-        assertThat(newController(ProviderPrivilegeController.class, securityInfoManager, service).execute(nullMetaReq, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderPrivilegeController.class, service).execute(nullMetaReq, response)).isEqualTo(PageSupport.SUCCESS);
 
         when(nullMetaReq.getParameter("buttonUpdate")).thenReturn("Update");
         when(nullMetaReq.getParameter("objectName")).thenReturn("_demographic");
         when(nullMetaReq.getParameter("priority")).thenReturn("0");
-        assertThat(newController(ProviderPrivilegeController.class, securityInfoManager, service).execute(nullMetaReq, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProviderPrivilegeController.class, service).execute(nullMetaReq, response)).isEqualTo(PageSupport.SUCCESS);
     }
 }

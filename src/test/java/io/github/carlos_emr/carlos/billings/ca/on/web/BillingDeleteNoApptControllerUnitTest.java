@@ -160,7 +160,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("billing_no", "42");
             mockRequest.setParameter("billCode", postedCode);
 
-            String result = newAction().execute(/*response:mockResponse*/ mockRequest);
+            String result = newAction().execute(mockRequest);
 
             assertThat(result).isEqualTo("cannotDelete");
             assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
@@ -173,7 +173,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("billing_no", "42");
             mockRequest.setParameter("billCode", postedCode);
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
             verify(mockCorrectionRecordService).unbillClaim(42, PROVIDER_NO);
         }
 
@@ -182,7 +182,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.DELETED);
             mockRequest.setParameter("billing_no", "42");
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         }
 
         @Test
@@ -191,7 +191,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.ALREADY_DELETED);
             mockRequest.setParameter("billing_no", "42");
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
         }
 
@@ -200,7 +200,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.NOT_FOUND);
             mockRequest.setParameter("billing_no", "42");
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.ERROR);
             assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
         }
 
@@ -210,7 +210,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("billing_no", billingNo);
             mockRequest.setParameter("billCode", "O");
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.ERROR);
             verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
         }
 
@@ -218,7 +218,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         void shouldReturnErrorWithoutTouchingAnyClaim_whenBillingNoIsMissing() {
             mockRequest.setParameter("billCode", "O");
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.ERROR);
             verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
         }
 
@@ -229,7 +229,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("billing_no", "42\r\nFORGED ENTRY");
 
             try (LogCapture logCapture = LogCapture.forLogger(BillingDeleteNoApptController.class)) {
-                assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+                assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.ERROR);
 
                 assertThat(logCapture.events()).isNotEmpty()
                         .allSatisfy(event -> assertThat(event.getThrown()).isNull());
@@ -243,7 +243,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             when(mockCorrectionRecordService.unbillClaim(anyInt(), anyString())).thenReturn(UnbillOutcome.DELETED);
             mockRequest.setParameter("billing_no", "42");
 
-            newAction().execute(/*response:mockResponse*/ mockRequest);
+            newAction().execute(mockRequest);
 
             verifyNoInteractions(mockBillingDao);
         }
@@ -272,7 +272,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("billing_no", "42");
             mockRequest.setParameter("billCode", "O");
 
-            String result = newAction().execute(/*response:mockResponse*/ mockRequest);
+            String result = newAction().execute(mockRequest);
 
             assertThat(result).isEqualTo("cannotDelete");
             assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
@@ -287,7 +287,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("billing_no", "42");
             mockRequest.setParameter("billCode", "B");
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");
             verify(mockBillingDao).merge(billing);
         }
@@ -297,7 +297,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             when(mockBillingDao.find(42)).thenReturn(null);
             mockRequest.setParameter("billing_no", "42");
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.ERROR);
             verify(mockBillingDao, never()).merge(any(Billing.class));
         }
 
@@ -305,7 +305,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         void shouldReturnError_whenBillingNoIsNotANumber() {
             mockRequest.setParameter("billing_no", "abc");
 
-            assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+            assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.ERROR);
             verify(mockBillingDao, never()).merge(any(Billing.class));
         }
 
@@ -314,7 +314,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             mockRequest.setParameter("billing_no", "42\r\nFORGED ENTRY");
 
             try (LogCapture logCapture = LogCapture.forLogger(BillingDeleteNoApptController.class)) {
-                assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
+                assertThat(newAction().execute(mockRequest)).isEqualTo(PageSupport.ERROR);
 
                 assertThat(logCapture.events()).isNotEmpty()
                         .allSatisfy(event -> assertThat(event.getThrown()).isNull());
@@ -328,7 +328,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
             storedBilling("A");
             mockRequest.setParameter("billing_no", "42");
 
-            newAction().execute(/*response:mockResponse*/ mockRequest);
+            newAction().execute(mockRequest);
 
             verifyNoInteractions(mockCorrectionRecordService);
         }

@@ -171,7 +171,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
                 mockBillingDao, mockCorrectionPrep);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingDao, never()).merge(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
     }
@@ -401,7 +401,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         try (MockedStatic<CarlosProperties> singleton = mockStatic(CarlosProperties.class)) {
             singleton.when(CarlosProperties::getInstance).thenReturn(props);
             return new BillingDeleteWithBillNoController(
-                    mockBillingDao, mockCorrectionPrep).execute(/*response:mockResponse*/ mockRequest);
+                    mockBillingDao, mockCorrectionPrep).execute(mockRequest);
         }
     }
 

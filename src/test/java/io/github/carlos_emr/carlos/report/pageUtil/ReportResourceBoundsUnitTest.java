@@ -47,6 +47,8 @@ import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -97,13 +99,13 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     @DisplayName("RptCreateDemographicSetController rejects GET with 405 and missing write right")
     void shouldEnforcePostAndWritePrivilege_inRptCreateDemographicSetController() throws Exception {
         request.setMethod("GET");
-        assertThat(newController(RptCreateDemographicSetController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(RptCreateDemographicSetController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(RptCreateDemographicSetController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(RptCreateDemographicSetController.class), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
     }

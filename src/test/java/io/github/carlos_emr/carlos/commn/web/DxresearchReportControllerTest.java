@@ -798,7 +798,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"GET", "HEAD", "PUT"})
+        @ValueSource(strings = {"GET", "HEAD"})
         @DisplayName("should refuse an editDesc that is not posted, before writing the description")
         void shouldRefuseEditDesc_whenNotPosted(String httpMethod) throws Exception {
             getMockRequest().setMethod(httpMethod);

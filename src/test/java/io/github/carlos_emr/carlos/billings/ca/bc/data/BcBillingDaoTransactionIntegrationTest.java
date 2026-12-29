@@ -12,7 +12,6 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
@@ -133,8 +132,6 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         request.addParameter("billingmasterNo", line);
         request.getSession().setAttribute("user", "BC54");
         var user = Mockito.mock(LoggedInInfo.class);
-        var access = Mockito.mock(SecurityInfoManager.class);
-        Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
         var demo = new Demographic();
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");

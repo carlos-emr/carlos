@@ -8,6 +8,7 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
@@ -144,7 +145,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
         TicklerDao ticklers = createAndRegisterMock(TicklerDao.class);
         TicklerAttachmentService links = createAndRegisterMock(TicklerAttachmentService.class);
         UserPropertyDAO preferences = createAndRegisterMock(UserPropertyDAO.class);
-        for (int entrypoint = 0; entrypoint < 5; entrypoint++) {
+        for (int entrypoint = 0; entrypoint < 3; entrypoint++) {
             var response = new MockHttpServletResponse();
             request.removeParameter("method");
             ReportStatusUpdateController status = newController(ReportStatusUpdateController.class);
@@ -152,11 +153,9 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                 case 0 -> status.execute(request, response);
                 case 1 -> {
                     request.setParameter("method", "addComment");
-                    yield status.execute(request, response);
+                    yield PageRequests.answer(status, "execute", security, request, response);
                 }
-                case 2 -> status.executemain(request, response);
-                case 3 -> status.addComment(request, response);
-                default -> newController(ReportMacroController.class).execute(request, response);
+                default -> PageRequests.answer(newController(ReportMacroController.class), "execute", security, request, response);
             };
             assertThat(result).as("entrypoint %s result", entrypoint).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).as("entrypoint %s status", entrypoint).isEqualTo(405);

@@ -5,9 +5,12 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 
@@ -18,6 +21,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
@@ -45,8 +49,10 @@ class ManageFlowsheetsRefusedUploadUnitTest extends CarlosUnitTestBase {
     @DisplayName("should store nothing when one file of the upload is empty")
     void shouldStoreNothing_whenOneFileOfTheUploadIsEmpty() throws Exception {
         var flowsheets = mock(MeasurementTemplateFlowSheetConfig.class);
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), nullable(String.class))).thenReturn(true);
         try (var registry = mockStatic(MeasurementTemplateFlowSheetConfig.class);
-             var pages = PageServletFixture.with(ManageFlowsheetsUploadController.class,
+             var pages = PageServletFixture.with(everyRight, ManageFlowsheetsUploadController.class,
                      () -> new ManageFlowsheetsUploadController())) {
             registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(flowsheets);
             MockHttpServletRequest request = pages.signedIn("POST", "/admin/ManageFlowsheetsUpload");

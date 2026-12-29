@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -18,6 +19,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +80,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         specialistManager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
-        when(security.hasPrivilege(info, "_admin,_admin.consult", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(info, "_admin.consult", "w", null)).thenReturn(true);
         request = new MockHttpServletRequest("POST", "/carlos/encounter");
         request.setPreferredLocales(List.of(Locale.ENGLISH));
         response = new MockHttpServletResponse();
@@ -138,20 +140,23 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     @MethodSource("deniedWriters")
     void refusesWithoutAdminWriteBeforeParsingOrDataAccess(Class<? extends PageSupport> type,
                                                            String role) throws Exception {
-        when(security.hasPrivilege(info, "_admin,_admin.consult", "w", null)).thenReturn(false);
+        when(security.hasPrivilege(info, "_admin.consult", "w", null)).thenReturn(false);
         // Consultation clinical rights and administration read rights do not confer config write.
         when(security.hasPrivilege(eq(info), eq("_con"), anyString(), isNull())).thenReturn(true);
-        when(security.hasPrivilege(info, "_admin,_admin.consult", "r", null))
-                .thenReturn("admin-read-only".equals(role));
+        when(security.hasPrivilege(info, "_admin", "r", null)).thenReturn("admin-read-only".equals(role));
+        when(security.hasPrivilege(info, "_admin.consult", "r", null)).thenReturn("admin-read-only".equals(role));
         if ("anonymous".equals(role)) {
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(null);
         }
         PageSupport action = configuredWrite(type);
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response, form)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(action, "execute", security, request, response, form)).isInstanceOf(SecurityException.class);
         assertNoStoredDataAccess();
         if ("anonymous".equals(role)) verifyNoInteractions(security);
-        else verify(security).hasPrivilege(info, "_admin,_admin.consult", "w", null);
+        else {
+            verify(security).hasPrivilege(info, "_admin", "w", null);
+            verify(security).hasPrivilege(info, "_admin.consult", "w", null);
+        }
     }
 
     @ParameterizedTest(name = "{0}: {1} cannot perform its write")
@@ -160,9 +165,11 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
                                                  String method) throws Exception {
         when(security.hasPrivilege(eq(info), eq("_con"), anyString(), isNull())).thenReturn(true);
         request.setMethod(method);
-        assertThat(PageRequests.call(configuredWrite(type), "execute", request, response, form)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(configuredWrite(type), "execute", security, request, response, form)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        // An address that also shows its form for a GET refuses the writing GET itself.
+        Set<String> declared = DeclaredMethods.of(type, "execute");
+        assertThat(response.getHeader("Allow")).isEqualTo(declared.contains(method) ? "POST" : String.join(", ", declared));
         assertNoStoredDataAccess();
     }
 
@@ -306,7 +313,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     @Test
     void adminPostEnablesRequestResponseAndReferringDoctor() throws Exception {
         EctConEnableReqRespController action = newController(EctConEnableReqRespController.class);
-        assertThat(action.execute(/*response:response*/ request, true, true)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, true, true)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Property> flags = ArgumentCaptor.forClass(Property.class);
         verify(properties, times(2)).merge(flags.capture());
         assertThat(flags.getAllValues()).allSatisfy(flag -> assertThat(flag.getValue()).isEqualTo("Y"));

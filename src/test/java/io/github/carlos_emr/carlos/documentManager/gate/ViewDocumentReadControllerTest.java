@@ -16,6 +16,7 @@ package io.github.carlos_emr.carlos.documentManager.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -85,24 +88,31 @@ class ViewDocumentReadControllerTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldThrowSecurityException_whenEdocReadPrivilegeMissing() {
+    /** The gate has no address of its own: each page behind it declares the right. */
+    @ParameterizedTest
+    @ValueSource(classes = {ViewDocumentBrowserReadController.class, ViewDocumentReportReadController.class,
+            ViewIncomingDocumentsController.class, ViewStoredDocumentReadController.class})
+    void shouldThrowSecurityException_whenEdocReadPrivilegeMissing(Class<? extends PageSupport> page) throws Exception {
+        PageSupport controller = page.getConstructor().newInstance();
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(controller, mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_edoc r");
+                .hasMessage("missing required sec object (_edoc)");
     }
 
-    @Test
-    void shouldThrowSecurityException_whenLoggedInInfoNull() {
+    @ParameterizedTest
+    @ValueSource(classes = {ViewDocumentBrowserReadController.class, ViewDocumentReportReadController.class,
+            ViewIncomingDocumentsController.class, ViewStoredDocumentReadController.class})
+    void shouldThrowSecurityException_whenLoggedInInfoNull(Class<? extends PageSupport> page) throws Exception {
+        PageSupport controller = page.getConstructor().newInstance();
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(controller, mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_edoc r");
+                .hasMessage("missing required sec object (_edoc)");
     }
 
     @Test

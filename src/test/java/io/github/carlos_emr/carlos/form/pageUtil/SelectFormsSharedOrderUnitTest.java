@@ -39,7 +39,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -110,7 +109,7 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
         FrmSelectForm form = new FrmSelectForm();
         form.setForward(button);
         form.setSelectedDeleteTypes(new String[]{formName});
-        select.execute(/*request:request*//*response:new MockHttpServletResponse()*/ form);
+        select.execute(form);
     }
 
     private List<Integer> shownOrders() {

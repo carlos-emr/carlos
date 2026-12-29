@@ -442,9 +442,6 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var action=newController(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController.class);
         WcbFormForm form = new WcbFormForm();
-        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
-                org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         // A browser submits empty text controls too; leave none of the form's String
         // fields null merely because this integration fixture binds without a browser.
         for (var setter : WcbFormForm.class.getMethods()) {
@@ -562,8 +559,6 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var response = new MockHttpServletResponse();
         var login = mock(LoggedInInfo.class);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        var security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(login, "_admin.billing", "w", null)).thenReturn(true);
         var patients = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         var worker = new io.github.carlos_emr.carlos.commn.model.Demographic(985560, "Worker", "FAKE");
         worker.setHin("9012372173");

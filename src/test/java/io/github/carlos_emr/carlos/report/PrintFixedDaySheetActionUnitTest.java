@@ -54,9 +54,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldMapInvalidBundledDates_toAnExplicitBadRequest() throws Exception {
-        var security = mock(SecurityInfoManager.class);
         var service = mock(FixedDaySheetReportService.class);
-        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
         doThrow(FixedDaySheetReportService.InvalidDateException.class).when(service).writePdf(any(), any(), any(), any());
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
@@ -68,9 +66,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse() throws Exception {
-        var security = mock(SecurityInfoManager.class);
         var service = mock(FixedDaySheetReportService.class);
-        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
         doThrow(new ReportCapacityException()).when(service).writePdf(any(), any(), any(), any());
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();

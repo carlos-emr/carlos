@@ -63,7 +63,7 @@ class ViewDemographicAddARecordHtmControllerUnitTest {
     void shouldOpenTheForm_withDemographicWriteAccess() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "w", null)).thenReturn(true);
 
-        assertThat(new ViewDemographicAddARecordHtmController().execute(/*request:request*/)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewDemographicAddARecordHtmController().execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test

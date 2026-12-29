@@ -10,12 +10,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -47,6 +48,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/report/RemoveClinicalReport");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private SecurityInfoManager security;
     private final ReportEvaluator first = new ReportEvaluator();
     private final ReportEvaluator second = new ReportEvaluator();
     private final ReportEvaluator third = new ReportEvaluator();
@@ -60,7 +62,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
     @Test
     @DisplayName("should remove the report with the posted key and keep the others")
-    void shouldRemoveTheReport_whenItsKeyIsPosted() {
+    void shouldRemoveTheReport_whenItsKeyIsPosted() throws Exception {
         var reports = reports(first, second, third);
         request.setParameter("key", second.getKey());
 
@@ -72,7 +74,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
     @Test
     @DisplayName("should remove nothing more when the same post comes again (a refresh or a double click)")
-    void shouldRemoveNothingMore_whenTheSamePostRepeats() {
+    void shouldRemoveNothingMore_whenTheSamePostRepeats() throws Exception {
         var reports = reports(first, second, third);
         request.setParameter("key", first.getKey());
 
@@ -85,7 +87,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
     @Test
     @DisplayName("should drop the list once its last report is removed")
-    void shouldDropTheList_whenItsLastReportIsRemoved() {
+    void shouldDropTheList_whenItsLastReportIsRemoved() throws Exception {
         reports(first);
         request.setParameter("key", first.getKey());
 
@@ -96,7 +98,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
     @Test
     @DisplayName("should leave the list as it is for a key that is not in it, or no key")
-    void shouldLeaveTheList_whenTheKeyIsNotInIt() {
+    void shouldLeaveTheList_whenTheKeyIsNotInIt() throws Exception {
         var reports = reports(first, second);
         request.setParameter("key", "FAKE-no-such-report");
         assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
@@ -110,7 +112,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
     @Test
     @DisplayName("should show the page when no report has been run in this session")
-    void shouldShowThePage_whenNoReportHasBeenRun() {
+    void shouldShowThePage_whenNoReportHasBeenRun() throws Exception {
         request.setParameter("key", first.getKey());
 
         assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
@@ -120,7 +122,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
     @Test
     @DisplayName("should clear the whole list on clear=yes")
-    void shouldClearTheList_whenClearIsYes() {
+    void shouldClearTheList_whenClearIsYes() throws Exception {
         reports(first, second);
         request.setParameter("clear", "yes");
 
@@ -132,7 +134,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     @DisplayName("should answer 405 to anything but a post, and leave the list as it is")
-    void shouldRefuseTheRequest_whenItIsNotAPost(String method) {
+    void shouldRefuseTheRequest_whenItIsNotAPost(String method) throws Exception {
         var reports = reports(first, second);
         request.setMethod(method);
         request.setParameter("key", first.getKey());
@@ -148,7 +150,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
     @Test
     @DisplayName("should keep what is in the list that is not a run report, and remove only the posted report")
-    void shouldKeepOtherEntries_whenTheListHoldsSomethingThatIsNotAReport() {
+    void shouldKeepOtherEntries_whenTheListHoldsSomethingThatIsNotAReport() throws Exception {
         var reports = reports(first, "FAKE-not-a-report", second);
         request.setParameter("key", first.getKey());
 
@@ -156,25 +158,6 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
 
         assertThat(reports).containsExactly(first, "FAKE-not-a-report", second);
         assertThat(history()).containsExactly("FAKE-not-a-report", second);
-    }
-
-    @Test
-    @DisplayName("should still answer with no page and leave the list as it is when the 405 cannot be sent")
-    void shouldAnswerNone_whenTheRefusalCannotBeSent() {
-        var reports = reports(first, second);
-        request.setMethod("GET");
-        request.setParameter("key", first.getKey());
-        var unsendable = new MockHttpServletResponse() {
-            @Override
-            public void sendError(int status) throws IOException {
-                throw new IOException("FAKE connection closed");
-            }
-        };
-
-        assertThat(remove(unsendable)).isEqualTo(PageSupport.NONE);
-
-        assertThat(unsendable.getHeader("Allow")).isEqualTo("POST");
-        assertThat(reports).containsExactly(first, second);
     }
 
     @Test
@@ -203,7 +186,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         var removal = removalAction();
 
         try (var workers = Executors.newFixedThreadPool(2)) {
-            var removed = workers.submit(() -> removal.execute(/*response:response*/ request));
+            var removed = workers.submit(() -> removal.execute(request));
             assertThat(removingLast.await(5, TimeUnit.SECONDS)).isTrue();
             var appended = workers.submit(() -> {
                 appendRequested.countDown();
@@ -234,16 +217,17 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         return reports;
     }
 
-    private String remove() {
+    private String remove() throws Exception {
         return remove(response);
     }
 
-    private String remove(MockHttpServletResponse answer) {
-        return removalAction().execute(/*response:answer*/ request);
+    private String remove(MockHttpServletResponse answer) throws Exception {
+        return PageRequests.answer(removalAction(), "execute", security, request, answer);
     }
 
     private RemoveClinicalReportFromHistoryController removalAction() {
-        var security = createAndRegisterMock(SecurityInfoManager.class);
+        PageServletFixture.signIn(request.getSession());
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
         return newController(RemoveClinicalReportFromHistoryController.class);
     }

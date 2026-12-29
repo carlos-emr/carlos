@@ -46,8 +46,6 @@ class BillingPatientContextUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "17");
         request.setParameter("demo_name", "Forged label");
         when(manager.getDemographic(login, 17)).thenReturn(patient("FAKE-History", "Alice"));
-        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
         var assembler = mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler.class);
         var action = new io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialistController(assembler);
         assertThat(action.execute(request)).isEqualTo("success");

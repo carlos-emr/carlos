@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
@@ -99,9 +100,9 @@ class DxResearchLoadAssociationsControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_dxresearch"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_dxresearch r");
+                .hasMessage("missing required sec object (_dxresearch)");
     }
 
     @ParameterizedTest
@@ -219,7 +220,7 @@ class DxResearchLoadAssociationsControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("method", "unknown");
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_dxresearch"), eq("r"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockDxDao);
     }
 }

@@ -38,6 +38,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
@@ -303,11 +304,10 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         newAction().execute(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
 
-        // Unauthenticated session -> 401
+        // Nobody signed in: the address refuses the request
         request.getSession(false).invalidate();
-        response = new MockHttpServletResponse();
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(401);
+        assertThatThrownBy(() -> PageRequests.answer(newAction(), "execute", securityInfoManager, request, response))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test

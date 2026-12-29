@@ -96,7 +96,7 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
         stubLabWritePrivilege(true);
         mockRequest.setMethod(method);
 
-        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test

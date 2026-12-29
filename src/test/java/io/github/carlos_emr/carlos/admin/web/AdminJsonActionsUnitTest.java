@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
@@ -129,13 +130,14 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     void shouldAllowReadPrivilege_forClientList() throws Exception {
         request.setMethod("GET");
         request.addParameter("method", "list");
-        when(methodSecurity.hasPrivilege("_admin", "r")).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
         when(serviceClientDao.findAll()).thenReturn(List.of(client()));
 
-        String result = newController(ClientManageController.class).execute(request, response);
+        String result = PageRequests.answer(newController(ClientManageController.class), "execute", securityInfoManager, request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
-        verify(methodSecurity, never()).hasAdminWrite();
+        verify(methodSecurity, never()).hasPrivilege("_admin", "w");
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get(0).get("name").asText()).isEqualTo("client");
     }
@@ -145,7 +147,6 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     void shouldOmitClientSecret_fromListResponse() throws Exception {
         request.setMethod("GET");
         request.addParameter("method", "list");
-        when(methodSecurity.hasPrivilege("_admin", "r")).thenReturn(true);
         when(serviceClientDao.findAll()).thenReturn(List.of(client()));
 
         newController(ClientManageController.class).execute(request, response);
@@ -160,7 +161,6 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     void shouldOmitTokenCredentials_fromListTokensResponse() throws Exception {
         request.setMethod("GET");
         request.addParameter("method", "listTokens");
-        when(methodSecurity.hasPrivilege("_admin", "r")).thenReturn(true);
         when(serviceAccessTokenDao.findAll()).thenReturn(List.of(accessToken()));
 
         newController(ClientManageController.class).execute(request, response);
@@ -199,7 +199,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("method", "add");
         request.addParameter("name", "Delegated client");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin.userAdmin", "w")).thenReturn(true);
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(false);
 
         ClientManageController action = newController(ClientManageController.class);
@@ -420,7 +420,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("method", "revokeToken");
         request.addParameter("id", "42");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin.userAdmin", "w")).thenReturn(true);
         when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(false);
 
         ClientManageController action = newController(ClientManageController.class);

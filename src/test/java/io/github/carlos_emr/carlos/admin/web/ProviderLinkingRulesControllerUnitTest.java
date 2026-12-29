@@ -104,7 +104,7 @@ class ProviderLinkingRulesControllerUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
         when(rules.isEnabled()).thenReturn(true);
 
-        assertThat(view().execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(view().execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("providerLinkingRulesEnabled")).isEqualTo(true);
         assertThat(request.getAttribute("providerLinkingRulesCanWrite")).isEqualTo(false);

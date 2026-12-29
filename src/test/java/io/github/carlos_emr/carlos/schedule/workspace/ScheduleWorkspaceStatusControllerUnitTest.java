@@ -41,6 +41,8 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
@@ -118,7 +120,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         other.setMethod(method);
         use(other);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, transitions);
@@ -130,7 +132,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         MockHttpServletRequest anonymous = ScheduleWorkspaceFixtures.request("POST", null);
         use(anonymous);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(security, transitions);
     }
 
@@ -149,7 +151,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
     void shouldThrow_whenAppointmentWriteMissing() {
         grant(security, "_appointment", "r");
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(transitions);
     }
