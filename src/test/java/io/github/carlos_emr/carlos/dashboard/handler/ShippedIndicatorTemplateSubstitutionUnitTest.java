@@ -110,8 +110,7 @@ class ShippedIndicatorTemplateSubstitutionUnitTest {
         List<RangeInterface> drilldownRanges = xml.getDrilldownRanges();
 
         String indicatorSql = assertParity(xml.getIndicatorQuery(), indicatorParameters, indicatorRanges);
-        // Guards against a vacuous pass: every placeholder must have been filled. (Some templates,
-        // e.g. patient_status.xml, have an indicator query with no placeholders at all.)
+        // Both algorithms could leave the same placeholder unresolved.
         assertThat(indicatorSql).doesNotContain("${");
         assertParity(xml.getDrilldownQuery(), drilldownParameters, drilldownRanges);
 

@@ -31,18 +31,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.IOException;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,20 +42,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code web.xml}.
  *
  * <p>A file extension missing there is a 404: the page servlet gets the request and knows no page
- * of that name, even though the file is packaged and deployed. {@code formmmse.jsp} references
- * {@code MMSEpentagons.bmp} and {@code bmp} was absent once, so that image had never loaded — a
- * failure indistinguishable from the broken relative paths #3727 is about, and one that only shows
- * up against a running server.
+ * of that name, even though the file is packaged and deployed. {@code bmp} was absent once, so the
+ * only bmp of the forms had never loaded — a failure indistinguishable from the broken relative
+ * paths #3727 is about, and one that only shows up against a running server. The pictures of the
+ * forms now travel with their packages; the rule is about the extensions, so the names here are
+ * examples.
  */
 @DisplayName("Form static asset routing Tests")
 @Tag("unit")
 @Tag("form")
 class FormStaticAssetRoutingUnitTest {
-
-    private static final Path WEBAPP = Path.of("src/main/webapp");
-    /** The address that showNotes() of a Rourke page opens, as the action of a form or in a window of its own. */
-    private static final Pattern NOTES_ADDRESS = Pattern.compile(
-            "function showNotes\\(\\) \\{[^}]*?(?:frm\\.action = \"|popPage\\(')([^\"']+\\.pdf)[\"']");
 
     @TempDir
     private static Path directory;
@@ -82,13 +69,13 @@ class FormStaticAssetRoutingUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "/form/graphics/MMSEpentagons.bmp",
-            "/form/graphics/checkmark.gif",
-            "/form/graphics/caregiver/scale.png",
-            "/form/graphics/functionVisualAid/some.jpg",
+            "/form/pictures/example.bmp",
+            "/form/pictures/example.gif",
+            "/form/pictures/nested/example.png",
+            "/form/pictures/nested/example.jpg",
             // bmp and jpeg were the two missing extensions; without a case each, dropping one
             // again would leave the suite green.
-            "/form/graphics/functionVisualAid/some.jpeg",
+            "/form/pictures/nested/example.jpeg",
             "/form/print.css",
             "/form/formScripts.js",
     })
@@ -108,35 +95,13 @@ class FormStaticAssetRoutingUnitTest {
         assertThat(servlets.answering("/form/formlabreq07")).isEqualTo(PageDispatcherServlet.NAME);
     }
 
-    @Test
-    @DisplayName("should let the file servlet answer for every PDF packaged beside the forms")
-    void shouldServeFile_forEveryPackagedNotesFile() throws Exception {
-        List<String> notes;
-        try (Stream<Path> files = Files.list(WEBAPP.resolve("form"))) {
-            notes = files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".pdf")).toList();
-        }
-        assertThat(notes).containsExactlyInAnyOrder("Rourke2006_Notes.pdf", "Rourke2009_Notes.pdf",
-                "Rourke2017_Ontario_English_Notes.pdf", "Rourke2020_Ontario_English_Notes.pdf");
-        for (String name : notes) {
-            assertThat(servlets.answering("/form/" + name)).as(name).isEqualTo(ShippedServlets.FILES);
-        }
-    }
-
+    /** The notes of the Rourke editions travel with their packages, so no PDF beside the forms is served as a file. */
     @ParameterizedTest
     @ValueSource(strings = {
+            "/form/Rourke2006_Notes.pdf",
             "/form/Rourke2006_Notes.pdf;jsessionid=FAKE",
-            // Other spellings of the same address: the container undoes them before it chooses the servlet.
             "/form/Rourke2006_Notes%2Epdf",
-            "/form/graphics/../Rourke2006_Notes.pdf",
-    })
-    @DisplayName("should let the file servlet answer for the notes however their address is written")
-    void shouldServeFile_forOtherSpellingsOfTheNotesAddress(String address) throws Exception {
-        assertThat(servlets.answering(address)).isEqualTo(ShippedServlets.FILES);
-    }
-
-    /** The notes ask nobody for a login, so no other address may be served like them. */
-    @ParameterizedTest
-    @ValueSource(strings = {
+            "/form/Rourke2020_Ontario_English_Notes.pdf",
             "/form/Rourke2006_Notes",
             "/form/Rourke2006_NotesXpdf",
             "/form/Rourke2006_Notes.pdf/",
@@ -153,8 +118,8 @@ class FormStaticAssetRoutingUnitTest {
             "/form/other.pdf/../x",
             "/form/Rourke2006_Notes.pdf/../formrourke2006p1",
     })
-    @DisplayName("should let the page servlet answer for every other PDF address")
-    void shouldNotServeFile_forAnyOtherPdfAddress(String path) throws Exception {
+    @DisplayName("should let the page servlet answer for every PDF address")
+    void shouldNotServeFile_forAnyPdfAddress(String path) throws Exception {
         assertThat(servlets.answering(path))
                 .as("%s must stay with the pages", path)
                 .isEqualTo(PageDispatcherServlet.NAME);
@@ -169,60 +134,5 @@ class FormStaticAssetRoutingUnitTest {
     @DisplayName("should let the container refuse an address that leads into WEB-INF")
     void shouldRefuseAddress_whenItLeadsIntoWebInf(String address) throws Exception {
         assertThat(servlets.answering(address)).isEqualTo("404");
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "formrourke2006p1, formrourke2006p1, Rourke2006_Notes.pdf",
-            "formrourke2006p2, formrourke2006p2, Rourke2006_Notes.pdf",
-            "formrourke2006p3, formrourke2006p3, Rourke2006_Notes.pdf",
-            "formrourke2006p4, formrourke2006p4, Rourke2006_Notes.pdf",
-            "formrourke2009complete, formrourke2009complete, Rourke2009_Notes.pdf",
-            "formrourke2017complete, formrourke2017complete, Rourke2017_Ontario_English_Notes.pdf",
-            "formrourke2020complete, formrourke2020complete, Rourke2020_Ontario_English_Notes.pdf",
-            // After a save the same pages stand at this address.
-            "formrourke2006p1, forwardname, Rourke2006_Notes.pdf",
-            "formrourke2009complete, forwardname, Rourke2009_Notes.pdf",
-            "formrourke2017complete, forwardname, Rourke2017_Ontario_English_Notes.pdf",
-            "formrourke2020complete, forwardname, Rourke2020_Ontario_English_Notes.pdf",
-    })
-    @DisplayName("should open the packaged notes of the edition from its page")
-    void shouldOpenThePackagedNotes_fromTheAddressOfThePage(String page, String route, String notes) throws Exception {
-        String source = Files.readString(WEBAPP.resolve("WEB-INF/jsp/form/" + page + ".jsp"), StandardCharsets.UTF_8);
-        Matcher address = NOTES_ADDRESS.matcher(source);
-        assertThat(address.find()).as("%s opens its notes", page).isTrue();
-
-        // A page with a <base> writes the context root there; without one the address starts at the page itself.
-        URI base = URI.create("https://fixture.invalid/carlos/" + (source.contains("<base href=") ? "" : "form/" + route));
-        String path = base.resolve(address.group(1)).getPath();
-        assertThat(path).isEqualTo("/carlos/form/" + notes);
-        assertThat(WEBAPP.resolve("form").resolve(notes)).isRegularFile();
-        assertThat(servlets.answering(path.substring("/carlos".length()))).isEqualTo(ShippedServlets.FILES);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"formrourke2006p1", "formrourke2006p2", "formrourke2006p3", "formrourke2006p4", "formrourke2009complete"})
-    @DisplayName("should ask for the notes with GET and without an answer of the form")
-    void shouldSendNoAnswer_withTheRequestForTheNotes(String page) throws IOException {
-        assertThat(Files.readString(WEBAPP.resolve("WEB-INF/jsp/form/" + page + ".jsp"), StandardCharsets.UTF_8))
-                .contains("var frm = document.getElementById(\"frmPopUp\");")
-                .containsOnlyOnce("id=\"frmPopUp\"")
-                .contains("<form id=\"frmPopUp\" method=\"get\" action=\"\" target=\"_blank\"></form>");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"formrourke2006p1", "formrourke2006p2", "formrourke2006p3", "formrourke2006p4", "formrourke2009complete",
-            "formrourke2017complete", "formrourke2020complete"})
-    @DisplayName("should open the notes beside the guide, whose answers may not be saved yet")
-    void shouldLeaveTheGuideOpen_whenTheNotesOpen(String page) throws IOException {
-        String source = Files.readString(WEBAPP.resolve("WEB-INF/jsp/form/" + page + ".jsp"), StandardCharsets.UTF_8);
-        String notes = source.substring(source.indexOf("function showNotes()"));
-        notes = notes.substring(0, notes.indexOf('}'));
-        if (notes.contains("popPage(")) {
-            assertThat(source).containsPattern("function popPage\\([^}]*window\\.open\\(");
-        } else {
-            assertThat(notes).contains("frm.submit();");
-            assertThat(source).containsPattern("<form id=\"frmPopUp\"[^>]* target=\"_blank\"");
-        }
     }
 }

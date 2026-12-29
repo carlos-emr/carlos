@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2420cc269cc06a41b002e50dec5278045e075ed6",
+  "comparisonSha256": "4414a0b844a90d227a96e09c0b42a04bf1f71d7921d0962e9642604abb124723",
+  "baselineCommit": "879dd1833d77c129f20fc19bb233d008b453f657",
+  "baselineSourceTree": "2420cc269cc06a41b002e50dec5278045e075ed6",
+  "baselineReportSha256": "41a83bc97516443b9c9a2bf2181594d62c3c7c035a599ddb0b8c0c8b15429ba4",
+  "baselineLane": "Issue #7629 review follow-up. JDK 25 Maven Surefire with JaCoCo. Reporting, eForm, dashboard, prevention and CDS suites, including H2 integration. Retain higher floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 577,
+      "lines": 80.58925476603119,
+      "instructions": 78.08264462809917,
+      "branches": 61.333333333333336,
+      "sourceBlob": "a2a0bb6e29598251e74bdb2de0457c14abe3b390"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 288,
+      "lines": 93.40277777777777,
+      "instructions": 96.71399594320486,
+      "branches": 80.08849557522124,
+      "sourceBlob": "ab3c6f3df29fb8addd5b1bbe9778e39f08ea2de6"
+    }
+  }
+}

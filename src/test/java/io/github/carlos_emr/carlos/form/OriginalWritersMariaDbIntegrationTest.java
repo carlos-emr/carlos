@@ -242,7 +242,7 @@ class OriginalWritersMariaDbIntegrationTest {
         bean(PlatformTransactionManager.class, transactions);
         bean(DemographicManager.class, mock(DemographicManager.class));
         bean(DemographicExtDao.class, mock(DemographicExtDao.class));
-        var form = new FrmRourke2009Record();
+        var form = RourkeVisitWriter.edition(2009);
         var fields = posted("demographic_no", Integer.toString(PATIENT));
         fields.setProperty("formId", "0");
         fields.setProperty("provider_no", PROVIDER);

@@ -118,13 +118,28 @@ copyright CARLOS Contributors, unless the file or its directory names someone
 else or another licence. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this
 for files that cannot hold a notice of their own.
 
+## SQL parser
+
+CARLOS distributes the unmodified [JSqlParser 5.4](https://github.com/JSQLParser/JSqlParser/tree/jsqlparser-5.4)
+under the [Apache License 2.0](LICENSES/Apache-2.0.txt) option offered by the project.
+The WAR includes the [attribution](src/main/webapp/WEB-INF/licenses/jsqlparser.txt)
+and the licence text in `WEB-INF/licenses/`.
+
 ## Web services
 
 The [CARLOS WAR](docs/soap-wsdl-provider.md) includes
 [Spring Web MVC 7.0.11](https://repo.maven.apache.org/maven2/org/springframework/spring-webmvc/7.0.11/spring-webmvc-7.0.11.pom)
-for SOAP dispatch and [Jersey 3.1.12](https://repo.maven.apache.org/maven2/org/glassfish/jersey/containers/jersey-container-servlet-core/3.1.12/jersey-container-servlet-core-3.1.12.pom)
-for REST. The Jersey servlet JAR retains its original
-`META-INF/LICENSE.md` and `META-INF/NOTICE.md` files.
+for SOAP, REST and OAuth dispatch under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
+The Spring Web MVC JAR retains its original `META-INF/license.txt` and
+`META-INF/notice.txt` files.
+
+For XML streaming, the WAR includes
+[Aalto XML 1.4.0](https://repo.maven.apache.org/maven2/com/fasterxml/aalto-xml/1.4.0/aalto-xml-1.4.0.pom)
+under the [Apache License 2.0](LICENSES/Apache-2.0.txt) and
+[StAX2 API 4.3.2](https://repo.maven.apache.org/maven2/org/codehaus/woodstox/stax2-api/4.3.2/stax2-api-4.3.2.pom)
+(Copyright © 2010– FasterXML.com) under the [BSD 2-Clause License](LICENSES/BSD-2-Clause.txt).
+Both JARs retain their original `META-INF/LICENSE` files. The WAR includes
+this notice and the full terms of both licences under `META-INF/`.
 
 WSDL model tests and reference clients use [Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
 on the test classpath. The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven

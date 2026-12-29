@@ -417,8 +417,7 @@
                     </td>
                 </tr>
                 <tr>
-                    <td align="center"><img style="width: 40%; height: 126px;"
-                                            src="${pageContext.request.contextPath}/form/graphics/MMSEpentagons.bmp"/></td>
+                    <td align="center"><fmt:message key="form.original.pictureMissing"/></td>
                 </tr>
             </table>
         </td>

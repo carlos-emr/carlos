@@ -36,10 +36,17 @@ public record CdsExportCapturedTableDto(
         @JsonInclude(JsonInclude.Include.NON_NULL) ReportRevision reportRevision) {
     /**
      * Only the latest revision produces a printed guide. Capture its identity together with the
-     * optional immutable release pin. An absent revision means a pre-provenance capture, whereas
-     * an explicitly unpinned legacy revision has a known identity and no package fields.
+     * optional immutable release pin. An absent revision means a pre-provenance capture. A legacy
+     * visit has no ledger digest, even when an approved package is selected to print it.
      */
-    public record ReportRevision(int patient, String table, int record, String form, String edition, String digest) {
+    public record ReportRevision(
+            int patient, String table, int record, String form, String edition, String digest,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ReportRendering rendering) {
+        /** The ledger identity alone, including manifests captured before rendering pins. */
+        public ReportRevision(int patient, String table, int record, String form, String edition, String digest) {
+            this(patient, table, record, form, edition, digest, null);
+        }
+
         public ReportRevision {
             if (patient <= 0 || record <= 0 || table == null || !Set.of("formRourke2017", "formRourke2020").contains(table)
                     || ((form != null || edition != null || digest != null)
@@ -50,7 +57,63 @@ public record CdsExportCapturedTableDto(
             }
         }
 
+        /** Keep the visit's provenance unchanged even when a different release presents it. */
+        public ReportRevision withRendering(ReportRendering choice) {
+            return new ReportRevision(patient, table, record, form, edition, digest, choice);
+        }
+
         @Override public String toString() { return "ReportRevision[protected]"; }
+    }
+
+    /**
+     * The approved reader and guide selection at capture, or a fixed print refusal. The protected
+     * chart fingerprint includes refusals for visits without an installed package. Installing one
+     * later cannot turn a refused print into a PDF when replaying the capture.
+     */
+    public record ReportRendering(
+            String form, String edition, String digest, String source, String report, String selection, String refusal) {
+        /**
+         * Records exactly one outcome. An approved rendering has all six package and report fields and a
+         * null refusal. A refusal has only a reason code. Identifiers start with an ASCII letter or digit
+         * and allow letters, digits, dots, underscores and hyphens up to 128 characters.
+         *
+         * @param form String identifier of the presenting form
+         * @param edition String identifier of the edition read from the source
+         * @param digest String SHA-256 of the presenting manifest in lowercase hexadecimal
+         * @param source String identifier of the granted source
+         * @param report String report name, always {@code print} for an approved rendering
+         * @param selection String guide selection, always {@code all} for an approved rendering
+         * @param refusal String reason matching {@code [A-Z][A-Z0-9_]{0,63}} or null on success
+         * @throws IllegalArgumentException if the outcome is incomplete, contradictory or malformed
+         */
+        public ReportRendering {
+            if (refusal == null) {
+                if (!identifier(form) || !identifier(edition) || digest == null || !SHA256.matcher(digest).matches()
+                        || !identifier(source) || !"print".equals(report) || !"all".equals(selection)) {
+                    throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_RENDERING_INVALID");
+                }
+            } else if (form != null || edition != null || digest != null || source != null || report != null
+                    || selection != null || !refusal.matches("[A-Z][A-Z0-9_]{0,63}")) {
+                throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_RENDERING_INVALID");
+            }
+        }
+
+        private static boolean identifier(String value) {
+            return value != null && value.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
+        }
+
+        /**
+         * Records a print refusal that the summary can repeat on replay.
+         *
+         * @param code String reason matching {@code [A-Z][A-Z0-9_]{0,63}}
+         * @return a {@link ReportRendering} with that refusal and all six rendering fields null
+         * @throws IllegalArgumentException if the code is null or malformed
+         */
+        public static ReportRendering refused(String code) {
+            return new ReportRendering(null, null, null, null, null, null, code);
+        }
+
+        @Override public String toString() { return "ReportRendering[protected]"; }
     }
 
     public CdsExportCapturedTableDto(

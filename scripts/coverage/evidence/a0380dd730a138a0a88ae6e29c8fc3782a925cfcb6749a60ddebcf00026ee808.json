@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "283aa7968697da3d3809a98ec596009d7dc33a6c",
+  "comparisonSha256": "ec9ebdd8544dc9d54989e73c594b9b1a28796143ecc149383c8700200be8293b",
+  "baselineCommit": "084b24a7640365bec1fe80bb95723b8798d062a2",
+  "baselineSourceTree": "283aa7968697da3d3809a98ec596009d7dc33a6c",
+  "baselineReportSha256": "ffff38e638b2c43149771e25d6cc6a79047f7928286be409415549c7db142f9a",
+  "baselineLane": "Focused JDK 25.0.3 and JaCoCo 0.8.16 measurement. JUnit Platform 6.1.3 ran 9 Spring MVC REST, JAXB and exception handling test classes. 150 tests passed with no failures, aborts or skips. Recompiled selected sources using javac -g -parameters --release 25 against Maven application classes. Changed-line coverage against the reviewed release baseline. Full release union runs separately.",
+  "testLogSha256": [
+    "ca6d3cf2e6b736be73a702639bc6a4980c8b35cd4e46ed7b39213ae97aa130db"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/CompatibilityJaxbProvider.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.61016949152543,
+      "executableLines": 192,
+      "sourceBlob": "1340144ea9f31a28387de8dcd8f852b62462fec9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/GeneralExceptionMapper.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 30,
+      "sourceBlob": "0413a85558aa0d92b803a47ccb326e9e3b817b80"
+    }
+  }
+}

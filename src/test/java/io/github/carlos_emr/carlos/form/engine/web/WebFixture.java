@@ -132,6 +132,18 @@ final class WebFixture {
                 plan.alternates(), plan.operations(), plan.settings(), plan.assets());
     }
 
+    /** The same form with one more link. */
+    static FormPlan withLink(FormPlan plan, String name, Behaviour.Link link) {
+        Behaviour old = plan.behaviour();
+        var links = new LinkedHashMap<>(old.links());
+        links.put(name, link);
+        var behaviour = new Behaviour(old.prefill(), old.live(), old.chartRefresh(), old.derived(), old.calculations(), old.choices(), old.dependencies(), old.copies(),
+                old.checks(), old.operations(), old.effects(), old.submissions(), old.lifecycle(), links, old.order(), old.browser(), old.lookups(), old.commandTargets());
+        return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(), plan.questions(),
+                plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), plan.registration(), behaviour, plan.storage(), plan.reports(), plan.locales(),
+                plan.alternates(), plan.operations(), plan.settings(), plan.assets());
+    }
+
     private static Question yesNo(String control) {
         return new Question("seen", Question.Type.BOOLEAN, "FAKE seen", "first", null, List.of(), false, false, 0, new JsonControl(control, json("{}")));
     }

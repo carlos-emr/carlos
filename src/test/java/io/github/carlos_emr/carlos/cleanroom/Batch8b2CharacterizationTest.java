@@ -59,7 +59,6 @@ import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferr
 import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
 import io.github.carlos_emr.carlos.form.model.FormValuePK;
-import io.github.carlos_emr.carlos.form.pageUtil.tagLib.FormRourkeDiscussionRadioSelect;
 import io.github.carlos_emr.carlos.managers.NoteManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -67,8 +66,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
 import jakarta.servlet.jsp.JspWriter;
-import jakarta.servlet.jsp.PageContext;
-import jakarta.servlet.jsp.tagext.TagSupport;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
@@ -76,7 +73,6 @@ import java.io.StringWriter;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Properties;
 import java.util.Set;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
@@ -91,7 +87,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Pure black-box characterization tests for Option B Batch 8b2 external contracts:
- * {@link GstReport}, {@link FormRourkeDiscussionRadioSelect}, {@link FormValuePK},
+ * {@link GstReport}, {@link FormValuePK},
  * {@link FormRourke2017Constants}, {@link FormRourke2020Constants},
  * {@link EReferAttachment}, {@link EReferAttachmentData}, {@link EReferAttachmentDataCompositeKey},
  * {@link EReferAttachmentDao}, {@link OceanEReferralAttachmentUtil}, {@code encounter/eRefer},
@@ -112,68 +108,6 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
     void shouldInstantiateGstReport_viaNoArgConstructor() {
         GstReport report = new GstReport();
         assertThat(report).isNotNull();
-    }
-
-    @Test
-    void shouldRenderOwaspEncodedRadioCellsAcrossModes_inFormRourkeDiscussionRadioSelect() {
-        FormRourkeDiscussionRadioSelect tag = new FormRourkeDiscussionRadioSelect();
-        assertThat(tag).isInstanceOf(TagSupport.class);
-
-        // 1. Both optional options enabled + checked state + XSS payload in sectionName and property
-        StringWriter allOptionsBuf = new StringWriter();
-        PageContext pageContext = mock(PageContext.class);
-        when(pageContext.getOut()).thenReturn(new StringWriterJspWriter(allOptionsBuf));
-
-        Properties props = new Properties();
-        String section = "p1_feed\"'><script>alert(1)</script>";
-        props.setProperty(section + "Ok", "checked\" onmouseover=\"alert(1)");
-        props.setProperty(section + "No", "true");
-
-        tag.setPageContext(pageContext);
-        tag.setSectionName(section);
-        tag.setFormProperties(props);
-        tag.setShowNoOption(Boolean.TRUE);
-        tag.setShowNotDiscussedOption(Boolean.TRUE);
-
-        int rc = tag.doStartTag();
-        String html = allOptionsBuf.toString();
-
-        assertThat(rc).isEqualTo(TagSupport.SKIP_BODY);
-        assertThat(html).contains("type=\"radio\"");
-        assertThat(html).contains("Ok\"");
-        assertThat(html).contains("OkConcerns\"");
-        assertThat(html).contains("No\"");
-        assertThat(html).contains("NotDiscussed\"");
-        assertThat(html).contains("checked=\"checked\"");
-        assertThat(html).doesNotContain("<script>");
-        assertThat(html).doesNotContain("onmouseover=");
-
-        // 2. Optional options explicitly disabled (false) omits No and NotDiscussed inputs
-        StringWriter hiddenOptionsBuf = new StringWriter();
-        when(pageContext.getOut()).thenReturn(new StringWriterJspWriter(hiddenOptionsBuf));
-        Properties plainProps = new Properties();
-        tag.setSectionName("p1_sleep");
-        tag.setFormProperties(plainProps);
-        tag.setShowNoOption(Boolean.FALSE);
-        tag.setShowNotDiscussedOption(Boolean.FALSE);
-
-        assertThat(tag.doStartTag()).isEqualTo(TagSupport.SKIP_BODY);
-        String hiddenHtml = hiddenOptionsBuf.toString();
-        assertThat(hiddenHtml).contains("id=\"p1_sleepOk\"", "id=\"p1_sleepOkConcerns\"");
-        assertThat(hiddenHtml).doesNotContain("id=\"p1_sleepNo\"", "id=\"p1_sleepNotDiscussed\"");
-
-        // 3. Optional options null emits spacer cells without No/NotDiscussed radio inputs
-        StringWriter nullOptionsBuf = new StringWriter();
-        when(pageContext.getOut()).thenReturn(new StringWriterJspWriter(nullOptionsBuf));
-        tag.setSectionName("p1_safety");
-        tag.setFormProperties(plainProps);
-        tag.setShowNoOption(null);
-        tag.setShowNotDiscussedOption(null);
-
-        assertThat(tag.doStartTag()).isEqualTo(TagSupport.SKIP_BODY);
-        String nullHtml = nullOptionsBuf.toString();
-        assertThat(nullHtml).contains("id=\"p1_safetyOk\"", "id=\"p1_safetyOkConcerns\"", "&nbsp;");
-        assertThat(nullHtml).doesNotContain("id=\"p1_safetyNo\"", "id=\"p1_safetyNotDiscussed\"");
     }
 
     @Test

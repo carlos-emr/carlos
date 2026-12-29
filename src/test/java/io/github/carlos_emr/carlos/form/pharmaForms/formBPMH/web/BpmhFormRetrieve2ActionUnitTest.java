@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -161,20 +162,15 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(filled.getFormDate()).isNull();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"fetch", "print"})
-    void shouldShowAReviewNoticeWithoutRenderingMedicationOrPrinting_whenSavedHistoryIsUnreadable(String method) throws Exception {
+    @Test
+    void shouldShowAReviewNoticeWithoutRenderingMedication_whenSavedHistoryIsUnreadable() throws Exception {
         var saved = new FormBPMH();
         saved.setDemographicNo(1001);
         when(handler.getFormHistory()).thenReturn(saved);
         when(request.getParameter("demographic_no")).thenReturn("1001");
         when(request.getParameter("formId")).thenReturn("7");
-        when(request.getParameter("method")).thenReturn(method);
-        when(request.getMethod()).thenReturn("print".equals(method) ? "POST" : "GET");
-        var posted = new BpmhForm2Bean();
-        posted.setDemographicNo("1001");
-        posted.setFormId("7");
-        action.setForm(posted);
+        when(request.getParameter("method")).thenReturn("fetch");
+        when(request.getMethod()).thenReturn("GET");
         org.mockito.Mockito.doThrow(BpmhForm2Handler.UnreadableMedicationHistory.class).when(handler).populateFormBean();
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -271,9 +267,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(response, org.mockito.Mockito.times(2)).sendRedirect(target);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"print", "save"})
-    void shouldRedisplayACorrectedDraftAfterItsEarlierVersionWasSaved(String method) throws Exception {
+    @Test
+    void shouldRedisplayACorrectedDraft_afterItsEarlierVersionWasSaved() throws Exception {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("save");
         when(handler.savePreparedHistory(any())).thenReturn(42);
@@ -289,7 +284,6 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         action.setForm(posted);
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         row.setPatientReportedUse("One every other day");
-        when(request.getParameter("method")).thenReturn(method);
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(response).setStatus(409);
         verify(request).setAttribute("bpmhSavedDraftChanged", true);
@@ -431,27 +425,6 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(response, never()).setHeader("Allow", "POST");
     }
 
-    @Test
-    @DisplayName("should let a posted print through to the print path")
-    void shouldReachPrint_whenPrintIsPosted() throws Exception {
-        when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn("print");
-        BpmhForm2Bean posted = new BpmhForm2Bean();
-        posted.setDemographicNo("1001");
-        posted.setFormId("0");
-        posted.setReviewToken("reviewed");
-        filled.setReviewToken("reviewed");
-        action.setForm(posted);
-
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-
-        // The print path built its handler and loaded the form; it then stops at the PDF template, which
-        // this unit test has no servlet context for.
-        assertThat(handedToHandler).isNotNull();
-        verify(handler).populateFormBean();
-        verify(response, never()).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"previous", "current"})
     void shouldReloadTheChartAndPreserveTheDraft_withoutSavingOrPrinting(String token) throws Exception {
@@ -472,11 +445,10 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(response, never()).getOutputStream();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "print"})
-    void shouldShowChartConflictBeforeSavingOrPrinting(String method) throws Exception {
+    @Test
+    void shouldShowChartConflict_beforeSaving() throws Exception {
         when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn(method);
+        when(request.getParameter("method")).thenReturn("save");
         BpmhForm2Bean posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
         posted.setFormId("0");
@@ -489,11 +461,10 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "print"})
-    void shouldKeepTheDraftAndAllowCorrection_whenTheSnapshotExceedsDatabaseCapacity(String method) throws Exception {
+    @Test
+    void shouldKeepTheDraftAndAllowCorrection_whenTheSnapshotExceedsDatabaseCapacity() throws Exception {
         when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn(method);
+        when(request.getParameter("method")).thenReturn("save");
         var posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
         posted.setFormId("0");
@@ -503,18 +474,13 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         var snapshot = new FormBPMH();
         when(handler.prepareHistory()).thenThrow(new BpmhForm2Handler.HistoryCapacityExceeded()).thenReturn(snapshot);
 
-        try (var controllers = org.mockito.Mockito.mockConstruction(
-                io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFController.class)) {
-            assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
-            assertThat(controllers.constructed()).isEmpty();
-        }
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(response).setStatus(400);
         verify(request).setAttribute("bpmh", filled);
         verify(request).setAttribute("bpmhHistoryTooLarge", true);
         verify(handler, never()).savePreparedHistory(any());
         verify(response, never()).getOutputStream();
 
-        when(request.getParameter("method")).thenReturn("save");
         when(handler.savePreparedHistory(snapshot)).thenReturn(42);
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         verify(handler).savePreparedHistory(snapshot);
@@ -522,31 +488,9 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldShowAReadOnlyNotice_whenASavedHistoryRemainsLockedOnRetry() throws Exception {
+    void shouldReturnTheReviewedDraft_whenTheSubmittingProviderCannotBeIdentified() throws Exception {
         when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn("print");
-        var posted = new BpmhForm2Bean();
-        posted.setDemographicNo("1001");
-        posted.setFormId("42");
-        var conflict = new jakarta.persistence.PersistenceException(new java.sql.SQLException("lock", "40001", 1213));
-        var locked = new BpmhFormRetrieve2Action() {
-            @Override <T> T inReviewTransaction(java.util.function.Supplier<T> work) { throw conflict; }
-        };
-        locked.setForm(posted);
-        assertThat(locked.execute()).isEqualTo(PageSupport.SUCCESS);
-        verify(response).setStatus(409);
-        verify(request).setAttribute("bpmhHistoryBusy", true);
-        verify(request).setAttribute("bpmhHistoryUnavailable", true);
-        verify(request, never()).setAttribute(eq("bpmhReviewChanged"), any());
-        verify(request, never()).setAttribute(eq("bpmh"), any());
-        verify(response, never()).getOutputStream();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "print"})
-    void shouldReturnTheReviewedDraft_whenTheSubmittingProviderCannotBeIdentified(String method) throws Exception {
-        when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn(method);
+        when(request.getParameter("method")).thenReturn("save");
         var posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
         posted.setFormId("0");
@@ -564,14 +508,13 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(response, never()).getOutputStream();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRefuseAnInvalidHistoryId_whenSavingOrPrintingDirectly(boolean print) throws Exception {
+    @Test
+    void shouldRefuseASavedHistory_whenSavingDirectly() throws Exception {
         var reviewed = new BpmhForm2Bean();
         reviewed.setDemographicNo("1001");
-        reviewed.setFormId(print ? "-1" : "57");
+        reviewed.setFormId("57");
         action.setForm(reviewed);
-        assertThat(print ? action.print(loggedInInfo) : action.save(loggedInInfo)).isEqualTo(PageSupport.NONE);
+        assertThat(action.save(loggedInInfo)).isEqualTo(PageSupport.NONE);
         verify(response).setStatus(400);
         verify(handler, never()).savePreparedHistory(any());
     }
@@ -594,9 +537,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"save,partial", "print,partial", "save,empty", "print,empty", "save,extra", "print,extra",
-            "save,stale", "print,stale", "save,complete"})
-    void shouldRequireEveryReviewedChartRowBeforeSavingOrPrinting(String method, String submission) throws Exception {
+    @ValueSource(strings = {"partial", "empty", "extra", "stale", "complete"})
+    void shouldRequireEveryReviewedChartRow_beforeSaving(String submission) throws Exception {
         int count = switch (submission) {
             case "empty" -> 0;
             case "partial" -> 1;
@@ -622,7 +564,7 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         posted.setReviewToken(chart.getBpmhFormBean().getReviewToken());
         action.setForm(posted);
         when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn(method);
+        when(request.getParameter("method")).thenReturn("save");
         if (count > 0) {
             postChartRows(count);
             String[] versions = request.getParameterValues("bpmhReviewedVersion");
@@ -862,11 +804,10 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         verify(request).setAttribute("bpmhReviewChanged", true);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "print"})
-    void shouldRequireFormWritePrivilege_whenCreatingNewSnapshot(String method) {
+    @Test
+    void shouldRequireFormWritePrivilege_whenCreatingNewSnapshot() {
         when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn(method);
+        when(request.getParameter("method")).thenReturn("save");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", 1001)).thenReturn(false);
         BpmhForm2Bean posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
@@ -881,88 +822,6 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(handler, never()).populateFormBean();
         verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldDeliverASavedPdfToAReadOnlyUser_whenTheHistoryStillBelongsToThePatient(
-            boolean stillOwned, @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
-        var pdf = java.nio.file.Files.writeString(tempDir.resolve("history.pdf"), "%PDF-saved");
-        var servletContext = org.mockito.Mockito.mock(jakarta.servlet.ServletContext.class);
-        when(servletContext.getRealPath(any())).thenReturn(tempDir.resolve("template.pdf").toString());
-        servletActionContextMock.when(CurrentRequest::getServletContext).thenReturn(servletContext);
-        var recordedResponse = new org.springframework.mock.web.MockHttpServletResponse();
-        action.response = recordedResponse;
-        when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn("print");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", 1001)).thenReturn(false);
-        FormBPMH saved = new FormBPMH();
-        saved.setDemographicNo(1001);
-        when(handler.getFormHistory()).thenReturn(saved, stillOwned ? saved : null);
-        BpmhForm2Bean posted = new BpmhForm2Bean();
-        posted.setDemographicNo("1001");
-        posted.setFormId("7");
-        action.setForm(posted);
-
-        try (var controllers = org.mockito.Mockito.mockConstruction(
-                io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFController.class,
-                (controller, ctx) -> {
-                    when(controller.getFileName()).thenReturn("history.pdf");
-                    when(controller.getOutputPath()).thenReturn(pdf.toString());
-                })) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-            assertThat(controllers.constructed()).hasSize(1);
-        }
-        assertThat(recordedResponse.getStatus()).isEqualTo(stillOwned ? 200 : 404);
-        if (stillOwned) {
-            assertThat(recordedResponse.getContentType()).isEqualTo("application/pdf");
-            assertThat(recordedResponse.getContentAsString()).isEqualTo("%PDF-saved");
-        } else {
-            assertThat(recordedResponse.getContentAsByteArray()).isEmpty();
-        }
-        verify(handler, org.mockito.Mockito.times(2)).setFormHistory(7);
-        verify(handler).populateFormBean();
-        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
-        assertThat(pdf).doesNotExist();
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(ints = 2002)
-    void shouldReturnNotFoundWithoutPrinting_whenSavedHistoryIsMissingOrBelongsToAnotherPatient(
-            Integer savedPatient) throws Exception {
-        when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn("print");
-        if (savedPatient != null) {
-            FormBPMH saved = new FormBPMH();
-            saved.setDemographicNo(savedPatient);
-            when(handler.getFormHistory()).thenReturn(saved);
-        }
-        BpmhForm2Bean posted = new BpmhForm2Bean();
-        posted.setDemographicNo("1001");
-        posted.setFormId("7");
-        action.setForm(posted);
-
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-        verify(response).setStatus(HttpServletResponse.SC_NOT_FOUND);
-        verify(handler, never()).populateFormBean();
-        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
-        verify(response, never()).getOutputStream();
-    }
-
-    @Test
-    void shouldRejectNegativeFormId_beforePreparingPrint() throws Exception {
-        when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn("print");
-        BpmhForm2Bean posted = new BpmhForm2Bean();
-        posted.setDemographicNo("1001");
-        posted.setFormId("-5");
-        action.setForm(posted);
-
-        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-        verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        assertThat(handedToHandler).isNull();
-        verify(handler, never()).populateFormBean();
     }
 
     @Test
@@ -992,24 +851,10 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSetNoStoreCacheHeadersAndDeleteTempPdf_whenPrintSucceeds(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
-        java.nio.file.Path generatedPdf = tempDir.resolve("bpmh-test.pdf");
-        byte[] pdfBytes = "%PDF-1.4\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
-        java.nio.file.Files.write(generatedPdf, pdfBytes);
-
-        var servletContext = org.mockito.Mockito.mock(jakarta.servlet.ServletContext.class);
-        when(servletContext.getRealPath(any())).thenReturn(tempDir.resolve("template.pdf").toString());
-        servletActionContextMock.when(CurrentRequest::getServletContext).thenReturn(servletContext);
-
-        var written = new java.io.ByteArrayOutputStream();
-        when(response.getOutputStream()).thenReturn(new jakarta.servlet.ServletOutputStream() {
-            @Override public boolean isReady() { return true; }
-            @Override public void setWriteListener(jakarta.servlet.WriteListener writeListener) {}
-            @Override public void write(int b) { written.write(b); }
-        });
-
+    void shouldSaveEveryReviewedChartRow_insideTheReviewTransaction() throws Exception {
         when(request.getMethod()).thenReturn("POST");
-        when(request.getParameter("method")).thenReturn("print");
+        when(request.getParameter("method")).thenReturn("save");
+        when(request.getContextPath()).thenReturn("/carlos");
         when(handler.savePreparedHistory(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
             assertThat(reviewTransactionActive).isTrue();
             return 42;
@@ -1019,93 +864,34 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
         posted.setFormId("0");
         posted.setReviewToken("reviewed");
         filled.setReviewToken("reviewed");
-        var rechecked = org.mockito.Mockito.mock(BpmhForm2Handler.class);
-        var recheckedValues = new BpmhForm2Bean();
-        recheckedValues.setReviewToken("reviewed");
-        when(rechecked.getBpmhFormBean()).thenReturn(recheckedValues);
-        action = org.mockito.Mockito.spy(action);
-        org.mockito.Mockito.doReturn(handler, rechecked).when(action).newHandler(any(BpmhForm2Bean.class));
         action.setForm(posted);
         postChartRows(257);
 
-        try (var controllers = org.mockito.Mockito.mockConstruction(
-                io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFController.class,
-                (controller, ctx) -> {
-                    org.mockito.Mockito.doAnswer(call -> {
-                        assertThat(reviewTransactionActive).as("PDF rendering holds no chart transaction").isFalse();
-                        return null;
-                    }).when(controller).writeDataToPDF(eq(filled), any(String[].class), eq("history"));
-                    when(controller.getFileName()).thenReturn("bpmh-test.pdf");
-                    when(controller.getOutputPath()).thenReturn(generatedPdf.toString());
-                })) {
-            assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-            assertThat(controllers.constructed()).hasSize(1);
-        }
-
-        var capturedRows = org.mockito.ArgumentCaptor.forClass(BpmhForm2Bean.class);
-        verify(action, org.mockito.Mockito.times(2)).newHandler(capturedRows.capture());
-        capturedRows.getAllValues().forEach(BpmhFormRetrieve2ActionUnitTest::assertAllChartRows);
-        verify(response).reset();
-        verify(response).setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-        verify(response).setHeader("Pragma", "no-cache");
-        verify(response).setContentType("application/pdf");
-        verify(response).setContentLength(pdfBytes.length);
-        verify(handler).savePreparedHistory(org.mockito.ArgumentMatchers.any());
-        verify(rechecked).populateFormBean();
-        verify(rechecked, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
-        assertThat(written.toByteArray()).isEqualTo(pdfBytes);
-        assertThat(java.nio.file.Files.exists(generatedPdf)).isFalse();
-
-        // A fresh Save request from the same rendering must reuse the row committed by Print.
-        posted.setDrugs(null);
-        when(request.getParameter("method")).thenReturn("save");
-        when(request.getContextPath()).thenReturn("/carlos");
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
-        verify(response).sendRedirect("/carlos/formBPMH?method=fetch&demographic_no=1001&formId=42&provNo=");
+
+        assertAllChartRows(handedToHandler);
         verify(handler).savePreparedHistory(org.mockito.ArgumentMatchers.any());
+        verify(response).sendRedirect("/carlos/formBPMH?method=fetch&demographic_no=1001&formId=42&provNo=");
     }
 
+    /** The paper of this form travels with its package. Print stored a new history, so nothing may be stored for it now. */
     @ParameterizedTest
-    @CsvSource({"chart,409,success", "directive,403,none"})
-    void shouldDiscardTheRenderedPdf_whenTheChartOrAccessChangesBeforeSaving(
-            String change, int expectedStatus, String expectedResult,
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
-        var pdf = java.nio.file.Files.writeString(tempDir.resolve("review.pdf"), "%PDF-reviewed");
-        var servletContext = org.mockito.Mockito.mock(jakarta.servlet.ServletContext.class);
-        when(servletContext.getRealPath(any())).thenReturn(tempDir.resolve("template.pdf").toString());
-        servletActionContextMock.when(CurrentRequest::getServletContext).thenReturn(servletContext);
+    @ValueSource(strings = {"0", "7", "-5"})
+    void shouldExplainThatThePrintedPageIsMissing_withoutReadingOrSaving(String formId) throws Exception {
         when(request.getMethod()).thenReturn("POST");
         when(request.getParameter("method")).thenReturn("print");
         BpmhForm2Bean posted = new BpmhForm2Bean();
         posted.setDemographicNo("1001");
-        posted.setFormId("0");
-        posted.setReviewToken("reviewed");
-        filled.setReviewToken("reviewed");
+        posted.setFormId(formId);
         action.setForm(posted);
 
-        try (var controllers = org.mockito.Mockito.mockConstruction(
-                io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFController.class,
-                (controller, ctx) -> {
-                    when(controller.getFileName()).thenReturn("review.pdf");
-                    when(controller.getOutputPath()).thenReturn(pdf.toString());
-                    org.mockito.Mockito.doAnswer(call -> {
-                        if ("chart".equals(change)) {
-                            filled.setReviewToken("later chart revision");
-                        } else {
-                            when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", 1001))
-                                    .thenThrow(new io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException());
-                        }
-                        return null;
-                    }).when(controller).writeDataToPDF(eq(filled), any(String[].class), eq("history"));
-                })) {
-            assertThat(action.execute()).isEqualTo(expectedResult);
-            assertThat(controllers.constructed()).hasSize(1);
-        }
-        verify(response).setStatus(expectedStatus);
-        if ("chart".equals(change)) verify(request).setAttribute("bpmhReviewChanged", true);
-        verify(handler, never()).savePreparedHistory(org.mockito.ArgumentMatchers.any());
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
+
+        verify(request).setAttribute(RefusalNotice.KEY_ATTRIBUTE, "error.refusal.formPrintedPageMissing");
+        verify(response).sendError(eq(422), any());
+        assertThat(handedToHandler).isNull();
+        org.mockito.Mockito.verifyNoInteractions(handler);
         verify(response, never()).getOutputStream();
-        assertThat(java.nio.file.Files.exists(pdf)).isFalse();
     }
 
     @Test

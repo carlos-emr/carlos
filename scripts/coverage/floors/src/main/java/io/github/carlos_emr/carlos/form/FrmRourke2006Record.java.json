@@ -1,15 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2006Record.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 4,
-    "sourceBlob": "b77bb8d955428b37f1e6e14f768a1099ba1bf265"
-  },
-  "evidenceSha256": "c2729a01d40aac1c556639e7d03e82fdd346fb6e9ad282ea86ea0173d5b3e607"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2006Record.java"
 }

@@ -73,6 +73,16 @@ class LegacyFormRefusalUnitTest {
     }
 
     @Test
+    void shouldExplainThatThePrintedPageIsMissing_forAPrintWithoutThePackage() {
+        var request = new MockHttpServletRequest("POST", "/form/createpdf");
+        var response = new MockHttpServletResponse();
+        LegacyFormRefusal.withoutPrintedPage(request, response);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.formPrintedPageMissing");
+        assertThat(response.getHeader("X-Native-Reopen")).isNull();
+    }
+
+    @Test
     void shouldMapStorageBadRequestIoAndUnexpectedFailures_toExpectedStatuses() {
         var storageRequest = new MockHttpServletRequest("POST", "/form/formname");
         var storageResponse = new MockHttpServletResponse();

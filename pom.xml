@@ -357,7 +357,7 @@
         <!-- OWASP CSRFGuard -->
         <csrfguard.version>4.5.0-jakarta</csrfguard.version>
         <!-- Structural validation for authorized Query-by-Example SELECTs -->
-        <jsqlparser.version>5.3</jsqlparser.version>
+        <jsqlparser.version>5.4</jsqlparser.version>
         <!-- HAPI HL7 v2 (ca.uhn.hapi, separate from the HAPI FHIR line above). Keep hapi-base and every
              hapi-structures-vNN module on this one property: the modules share internal APIs and a
              mixed set fails at runtime. 2.x stopped loading external entities and external DTDs in
@@ -422,14 +422,6 @@
                 <version>${junit-jupiter.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
-            </dependency>
-            <!-- Woodstox for Jackson XML, CXF and Santuario: a release-line maintenance pin that
-                 holds the version this line resolved (CXF 4.1.9 asks for 7.2.2, Santuario for
-                 7.1.0). Moving it is a separate upgrade; requireUpperBoundDeps lists the pin. -->
-            <dependency>
-                <groupId>com.fasterxml.woodstox</groupId>
-                <artifactId>woodstox-core</artifactId>
-                <version>7.2.0</version>
             </dependency>
             <!-- Every Jackson module at one version (#5711): the declared ones, JasperReports'
                  jackson-dataformat-xml, and the jsr310 module HAPI FHIR and OpenSAML request.
@@ -638,7 +630,7 @@
                 <version>${httpclient5.version}</version>
             </dependency>
             <!-- Maintenance pins for selected transitive libraries. -->
-            <!-- StAX helpers used by Jackson XML and Woodstox. -->
+            <!-- StAX extensions used by CARLOS writer delegates, Jackson XML and Aalto. -->
             <dependency>
                 <groupId>org.codehaus.woodstox</groupId>
                 <artifactId>stax2-api</artifactId>
@@ -1172,6 +1164,7 @@
             <artifactId>jasperreports</artifactId>
             <version>${jasperreports.version}</version>
             <exclusions>
+                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion>
                     <groupId>bouncycastle</groupId>
                     <artifactId>bcprov-jdk14</artifactId>
@@ -1216,6 +1209,7 @@
             <artifactId>jasperreports-openpdf</artifactId>
             <version>${jasperreports.version}</version>
             <exclusions>
+                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion>
                     <groupId>com.github.librepdf</groupId>
                     <artifactId>openpdf</artifactId>
@@ -1228,6 +1222,19 @@
             <groupId>net.sf.jasperreports</groupId>
             <artifactId>jasperreports-fonts</artifactId>
             <version>${jasperreports.version}</version>
+        </dependency>
+
+        <!-- StAX discovery and native StAX2 writing (#7633). Bounded REST
+             and SOAP readers explicitly use the Java 25 platform provider. -->
+        <dependency>
+            <groupId>com.fasterxml</groupId>
+            <artifactId>aalto-xml</artifactId>
+            <version>1.4.0</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.codehaus.woodstox</groupId>
+            <artifactId>stax2-api</artifactId>
         </dependency>
 
         <!-- ==================== Jackson / JSON ==================== -->
@@ -1358,6 +1365,7 @@
             <version>${metro.version}</version>
             <scope>test</scope>
             <exclusions>
+                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-impl</artifactId></exclusion>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-core</artifactId></exclusion>
                 <exclusion><groupId>org.glassfish.ha</groupId><artifactId>ha-api</artifactId></exclusion>
@@ -1559,6 +1567,8 @@
             <version>${hapifhir.version}</version>
             <scope>test</scope>
             <exclusions>
+                <!-- Maven reads FHIR validation's xmlsec dependencies before mediation. -->
+                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <!-- Keep the JDK transformer in both the WAR and the validation harness (#7429). -->
                 <exclusion>
                     <groupId>net.sf.saxon</groupId>
@@ -1804,6 +1814,9 @@
             <groupId>org.apache.santuario</groupId>
             <artifactId>xmlsec</artifactId>
             <version>4.0.4</version>
+            <exclusions>
+                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.apache.wss4j</groupId>
@@ -1811,6 +1824,7 @@
             <version>4.0.2</version>
             <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
+                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
                     <artifactId>jasypt</artifactId>
@@ -1823,6 +1837,7 @@
             <version>4.0.2</version>
             <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
+                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
                     <artifactId>jasypt</artifactId>
@@ -1878,6 +1893,9 @@
             <groupId>net.sf.jasperreports</groupId>
             <artifactId>jasperreports-pdf-core</artifactId>
             <version>${jasperreports.version}</version>
+            <exclusions>
+                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -2274,6 +2292,25 @@
                 <version>3.5.1</version>
                 <configuration>
                     <webResources>
+                        <!-- Ship the licence selected for JSqlParser alongside its attribution. -->
+                        <resource>
+                            <directory>LICENSES</directory>
+                            <includes>
+                                <include>Apache-2.0.txt</include>
+                            </includes>
+                            <targetPath>WEB-INF/licenses</targetPath>
+                        </resource>
+                        <!-- The upstream Aalto and StAX2 jars contain licence pointers.
+                             Supply the attribution and full terms in binary releases. -->
+                        <resource>
+                            <directory>${project.basedir}</directory>
+                            <targetPath>META-INF</targetPath>
+                            <includes>
+                                <include>NOTICE.md</include>
+                                <include>LICENSES/Apache-2.0.txt</include>
+                                <include>LICENSES/BSD-2-Clause.txt</include>
+                            </includes>
+                        </resource>
                         <resource>
                             <directory>src/main/webapp</directory>
                         </resource>
@@ -2540,6 +2577,21 @@
                                         <exclude>org.xmlresolver:*</exclude>
                                     </excludes>
                                     <message>Keep Saxon and its resolver out of all scopes, including FHIR validation (#7429).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>ban-woodstox-core</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>com.fasterxml.woodstox:woodstox-core</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>Keep Woodstox and its bundled validators out of CARLOS. Use the JDK reader and Aalto with stax2-api (#7633).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
@@ -2934,7 +2986,6 @@
                                     <excludes>
                                         <!-- Release-line maintenance pins holding the version this
                                              line resolved; see their dependencyManagement entries. -->
-                                        <exclude>com.fasterxml.woodstox:woodstox-core</exclude>
                                         <exclude>com.github.javaparser:javaparser-core</exclude>
                                         <!-- Mediated by nearer requests and not yet reviewed for a
                                              move (#5711): ehcache 3.10.8 from CXF (WSS4J asks for

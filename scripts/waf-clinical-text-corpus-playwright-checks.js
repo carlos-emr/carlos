@@ -891,23 +891,35 @@ function rows(s, ctx) {
   });
 
   all['measurement-data'] = () => {
-    // The Rourke form's measurement dialog saves one measurement, with the instruction that goes with it.
+    // The measurement dialog of BC-AR 2020 saves one measurement, with the instruction that goes with it. Its
+    // Forms-menu entry belongs to the run (Ontario ships none), and the dialog saves without saving the form.
     let mark = 0;
+    const entry = { name: `${s.marker} AR`, value: `../form/formBCAR2020pg1.jsp?fixture=${s.marker}&demographic_no=` };
+    const registered = `form_name=${q(entry.name)} AND form_value=${q(entry.value)}`;
     const { route } = FACTS['measurement-data'];
     const fields = [{ name: 'instruction', column: 'measuringInstruction', limit: 255 }];
     return replayRow(s, ctx, {
       key: 'measurement-data', ...FACTS['measurement-data'],
-      drive: 'replay: real UI (E-Chart ▸ Forms ▸ Rourke2017 ▸ weight ▸ Save), then the captured POST',
+      drive: 'replay: real UI (E-Chart ▸ Forms ▸ BC-AR 2020 ▸ weight ▸ Save), then the captured POST',
       fields,
-      prepare() { s.cleanup(() => removeMeasurements(s)); },
+      prepare() {
+        s.cleanup(() => removeMeasurements(s));
+        s.cleanup(() => {
+          s.sql.execute(`DELETE FROM encounterForm WHERE ${registered}`);
+          expectGone(s, 'The owned Forms-menu entry', `SELECT COUNT(*) FROM encounterForm WHERE ${registered}`);
+        });
+        s.sql.execute(`INSERT INTO encounterForm (form_value,form_name,form_table,hidden)
+          SELECT ${q(entry.value)},${q(entry.name)},'formBCAR2020',COALESCE(MAX(hidden),0)+1 FROM encounterForm;
+          UPDATE demographic SET hin='', ver='', hc_type='', address='', city='', province='', postal='', phone='', phone2=''
+          WHERE demographic_no=${patient} AND last_name=${q(s.marker)}`);
+      },
       async control() {
         let form;
         try {
           const chart = await s.chart();
           await openFormsMenu(chart);
-          form = await s.popup(chart, chart.getByRole('link', { name: 'Rourke2017', exact: true }), 'rourke');
-          await form.locator('#frmP1').waitFor();
-          await form.locator(`a[onclick*="displayDemographicMeasurements('p1_wt1w'"]`).first().click();
+          form = await s.popup(chart, chart.getByRole('link', { name: entry.name, exact: true }), 'antenatal');
+          await form.locator('#t_initialExamWT').dblclick();
           await form.locator('#currentMeasurementValue').fill('3.75');
           await form.locator('#currentMeasurementObservationDate').fill('2026-01-08');
           const captured = await captureRequest(form, (url) => url.pathname.endsWith(`/${route}`) && url.searchParams.get('action') === 'saveMeasurement',

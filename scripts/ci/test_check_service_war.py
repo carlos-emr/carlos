@@ -13,7 +13,7 @@ def _jar_bytes(*entries: str) -> bytes:
     buf = BytesIO()
     with ZipFile(buf, "w") as jar:
         for entry in entries:
-            jar.writestr(entry, b"fixture")
+            jar.writestr(entry, check_service_war.STAX_SERVICES.get(entry, "fixture"))
     return buf.getvalue()
 
 
@@ -44,14 +44,44 @@ class CheckServiceWarTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             check_service_war.check(self._build_war(directory))
 
+    def test_debian_checks_the_selected_war_after_both_source_and_prebuilt_branches(self):
+        rules = (check_service_war.ROOT / "debian/rules").read_text()
+        build = rules.split("override_dh_auto_build:", 1)[1].split("\noverride_", 1)[0]
+        selection = build.split('if [ -n "$$CARLOS_WAR" ]; then', 1)[1]
+        branches, after = selection.split("\n\tfi\n", 1)
+        self.assertIn('cp -f "$$CARLOS_WAR" $(BUILDDIR)/carlos.war', branches)
+        self.assertIn("cp -f target/carlos-*.war $(BUILDDIR)/carlos.war", branches)
+        check = "\tpython3 -B $(CURDIR)/scripts/ci/check_service_war.py $(BUILDDIR)/carlos.war"
+        self.assertIn(check, after.split("$(CURDIR)/debian/build-flyway-runner.sh", 1)[0].splitlines())
+
     def test_requires_spring_mvc_dispatcher(self):
         with tempfile.TemporaryDirectory() as directory:
             war = self._build_war(directory, omit="org/springframework/web/servlet/DispatcherServlet.class")
             with self.assertRaisesRegex(ValueError, "Missing service classes.*DispatcherServlet"):
                 check_service_war.check(war)
 
+    def test_requires_exactly_one_provider_and_api(self):
+        for marker in (*check_service_war.STAX_CLASSES, *check_service_war.STAX_SERVICES):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(ValueError, "Missing service classes"):
+                    check_service_war.check(self._build_war(directory, omit=marker))
+                with self.assertRaisesRegex(ValueError, "Duplicate StAX provider"):
+                    check_service_war.check(self._build_war(directory, {"copy.jar": (marker,)}))
+
+    def test_rejects_stale_discovery_even_without_the_implementation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            war = self._build_war(directory)
+            with ZipFile(war, "a") as archive:
+                archive.writestr("WEB-INF/classes/META-INF/services/javax.xml.stream.XMLInputFactory",
+                                 "# stale\n com.ctc.wstx.stax.WstxInputFactory # provider\n")
+            with self.assertRaisesRegex(ValueError, "Stale Woodstox registration"):
+                check_service_war.check(war)
+
     def test_rejects_retired_jars_and_repackaged_classes(self):
         cases = (
+            ({"woodstox-core-7.2.0.jar": ("org/example/Empty.class",)}, (), "Retired library"),
+            ({"renamed.jar": ("META-INF/versions/25/com/ctc/wstx/X.class",)}, (), "retired classes"),
+            ({}, ("com/ctc/wstx/Reader.class",), "retired classes"),
             ({"jaxws-rt-4.0.5.jar": ("org/example/Empty.class",)}, (), "Retired library"),
             ({"repackaged.jar": ("META-INF/versions/25/com/sun/xml/ws/spi/ProviderImpl.class",)}, (),
              "retired classes"),

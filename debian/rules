@@ -132,6 +132,8 @@ override_dh_auto_build:
 	    $(MVN) $(MVN_FLAGS) $$pinned clean package; \
 	  cp -f target/carlos-*.war $(BUILDDIR)/carlos.war; \
 	fi
+	# Check the selected WAR after stamping. A supplied CARLOS_WAR skips Maven Enforcer.
+	python3 -B $(CURDIR)/scripts/ci/check_service_war.py $(BUILDDIR)/carlos.war
 	# The Flyway migration runner: a ~100-line launcher compiled against the
 	# flyway-core/flyway-mysql/JDBC jars the WAR already ships, so the package
 	# needs no separate Flyway CLI download and the migrations it applies are
@@ -212,8 +214,7 @@ endif
 
 # dh_clean deletes every *.bak, *.orig, *.rej and *~ it finds ANYWHERE in the
 # source tree, on the assumption that they are editor and patch droppings. This
-# tree has a tracked one — src/main/webapp/form/graphics/boyLength36m.jpg.bak,
-# an asset of a growth-chart form — so an unguarded package build silently
+# tree has had tracked ones, and an unguarded package build then silently
 # deletes a file from the working copy and leaves the repository dirty.
 # -X.bak stops dh_clean from touching any of them; this packaging creates none,
 # so nothing is left behind by the exclusion.

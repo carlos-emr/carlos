@@ -613,10 +613,6 @@
         <url-pattern>/library/eforms/pdf/vendor/eng.traineddata.gz</url-pattern>
         <url-pattern>/billing/CA/ON/ES.xsl</url-pattern>
         <url-pattern>/billing/CA/ON/OU.xsl</url-pattern>
-        <url-pattern>/form/Rourke2006_Notes.pdf</url-pattern>
-        <url-pattern>/form/Rourke2009_Notes.pdf</url-pattern>
-        <url-pattern>/form/Rourke2017_Ontario_English_Notes.pdf</url-pattern>
-        <url-pattern>/form/Rourke2020_Ontario_English_Notes.pdf</url-pattern>
     </servlet-mapping>
 
     <!-- Only the published endpoints have servlet mappings. No service catalog. -->

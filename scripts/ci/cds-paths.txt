@@ -59,6 +59,12 @@ src/*/java/*/util/StringUtils.java
 src/*/java/*/util/UtilDateUtilities.java
 src/*/java/*/utility/*
 
+# JDBC admission shares the report validator and tests the bundled eForm measurement lookup.
+src/*/java/*/report/data/QueryByExampleSqlValidator*.java
+src/*/java/*/eform/data/DatabaseAP*.java
+src/*/java/*/eform/data/EFormApConfig*.java
+src/main/resources/oscar/eform/apconfig.xml
+
 # Wiring, schemas, dependencies and the installed runtime exercised by CDS.
 # The CDS fresh-authorization advisor bypasses the DAO caches for live access checks.
 src/*/java/*/config/*Cache*.java

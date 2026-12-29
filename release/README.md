@@ -3,7 +3,7 @@
 
 # `release/` — release data assets
 
-This directory holds reference SQL, eForm bundles, form images and optional
+This directory holds reference SQL, eForm templates and scripts, and optional
 Excelleris lab helpers.
 
 For OSCAR 19 migrations, see [in-place adoption](../docs/oscar19-legacy-adoption.md)
@@ -64,23 +64,28 @@ unprivileged account behind an nginx/ModSecurity front door.
 
 ## What remains here
 
-- Reference and dashboard SQL (`OLIS.sql`, `ontarioLab.sql`, `FIT.sql`,
-  `opr2017.sql`, `DoBC_dashboard.sql`, `bc_billing_dashboard.sql`,
-  `indicatorTemplatePANEL.sql`, `tallMAN*.sql`, `RNGPA.sql`, `special.sql`,
-  `OfficeCodes.sql`).
+- Reference and dashboard SQL (`DoBC_dashboard.sql`, `bc_billing_dashboard.sql`,
+  `indicatorTemplatePANEL.sql`, `tallMAN*.sql`, `OfficeCodes.sql`).
 - Demo data (`demo.sql`, `unDemo.sql`) — legacy OSCAR demo data, development
   only; never load it on a system that will hold patient information. The
   supported demo dataset for the deb install is the optional
   `carlos-ctl demo-data` load (see `docs/install-deb.md`), built from
   `.devcontainer/db/scripts/development.sql`.
-- eForm bundles and their assets (`ndss.zip`/`ndss.sql`, `rbr2014.zip`,
-  `RourkeEform.sql`, `Document/`, `OPR-2017*.png`, `4422-84v9-1.png`,
-  `labDecisionSupport.js`, `editControl2.js`). Installing the Rourke Baby
-  Record from these is described in `docs/eform-oscar19-compatibility.md`.
-- Excelleris lab downloads. `ExcellerisDownload.sh` hands files to a Mule /
-  hl7_file_management bridge. [`excelleris_pull.py`](../docs/excelleris-pull.md)
-  uploads directly into CARLOS or OSCAR 19. See `excelleris_pull.conf.example`
-  and `test_excelleris_pull.py` for configuration and tests.
+- Optional eForm templates and helpers (`FIT.sql`, `ndss.sql`, `ontarioLab.sql`, `Document/`,
+  `labDecisionSupport.js`, `editControl2.js`). The Rourke Baby Record is licensed work and comes from
+  `legacy-eforms/` of `github.com/carlos-emr/carlos-forms-rourke`.
+- [`excelleris_pull.py`](../docs/excelleris-pull.md) downloads Excelleris lab results
+  and uploads them directly to CARLOS or OSCAR 19. See `excelleris_pull.conf.example`
+  and `test_excelleris_pull.py` for configuration and tests. Clinics using Mule can
+  [migrate their existing schedule](../docs/excelleris-pull.md#replacing-excellerisdownloadsh-with-excelleris_pullpy).
+
+Before loading the optional eForm SQL, check that the clinic has authorised
+copies of the matching assets in its eForm image library. CARLOS does not
+supply them. Preserve the original filenames when migrating a clinic.
+
+- `ndss.sql` uses the Nipissing (NDDS) images for each age group,
+  `NDDS_new.css` and `NDDS_prompts.js`.
+- `ontarioLab.sql` references `4422-84v11.png` for the laboratory requisition.
 
 The `carlos-emr` package omits these optional files. A site can load a
 reference SQL file with a command such as

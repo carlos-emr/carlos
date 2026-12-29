@@ -5,15 +5,8 @@
 `excelleris_pull.py` pulls pending lab results from the Excelleris HL7 pull endpoint and
 uploads them straight into CARLOS EMR, or into OSCAR 19, with no middleware in between.
 
-It is one of two Excelleris options shipped under `release/`:
-
-| Option | Pull | Hand-off to the EMR | Choose it when |
-|---|---|---|---|
-| `ExcellerisDownload.sh` | `curl` with the clinic certificate | Drops the file for a Mule 1.3.3 / `hl7_file_management` bridge to upload | The site already runs the Mule bridge and wants to keep that pipeline. |
-| `excelleris_pull.py` | Python, same protocol | Uploads directly over the EMR's lab-upload route | The site has no bridge, or prefers not to run one. |
-
-Both speak the same Excelleris protocol and both end at the same EMR upload action; the
-difference is whether Mule sits in between. This guide covers the Python option.
+CARLOS no longer ships `ExcellerisDownload.sh`. Clinics using the shell script and Mule
+can [switch to direct uploads](#replacing-excellerisdownloadsh-with-excelleris_pullpy).
 
 No change to CARLOS or OSCAR is needed. The upload uses the lab-upload route both EMRs
 already expose to external lab senders (`lab/newLabUpload`), which is exactly what the
@@ -30,7 +23,6 @@ Files:
 | `release/excelleris_pull.py` | The tool. Python 3.10+, standard library plus `python3-cryptography`. |
 | `release/excelleris_pull.conf.example` | Annotated configuration template. Copy and edit. |
 | `release/test_excelleris_pull.py` | Unit and live-TLS tests. Run manually, see below. |
-| `release/ExcellerisDownload.sh` | The shell-and-Mule option, unchanged. |
 
 ## How one run works
 
@@ -479,9 +471,16 @@ and `mule-config*.xml`), so the comparison is against the actual bridge, not a g
 
 ## Replacing `ExcellerisDownload.sh` with `excelleris_pull.py`
 
-Only if a site chooses to move from the shell-and-Mule option to this one. The tool takes
-the shell script's cron slot as is. On the Excelleris side the requests are the script's
-requests, whatever `[carlos] flavour` is set to (the Excelleris session code never reads it):
+If your cron job runs the script from a CARLOS checkout, switch it before updating
+that checkout. A separate copy of the script will stay in place after an upgrade.
+
+1. Configure `pull.conf` using the mapping below and run `--check-config`.
+2. Disable the old cron job and let any running pull finish. Check that Mule has
+   delivered the queued results and resolve any failed uploads.
+3. Run `--dry-run` as the service user. Once it succeeds, schedule `excelleris_pull.py`
+   in the old cron slot. Run only one downloader for each Excelleris account.
+
+The Excelleris requests follow the same sequence for both `[carlos] flavour` settings.
 
 - The same four `GET`s in the same order, with the same query strings byte for byte
   (parameter names and order included): `Page=Login&Mode=Silent&UserID=…&Password=…`,
@@ -527,8 +526,8 @@ Excelleris' notes for EMR clients, and where the tool meets each:
 | Follow all redirects; a redirected POST is re-sent as a POST | Followed to any `https://` destination with the original method and body (the four Excelleris operations are GETs, so a POST redirect only arises if that ever changes). Plain `http://` targets are refused, per the TLS requirement. |
 | User-Agent `Mozilla/5.0 (Windows NT 6.2; [ApplicationName]; [VersionID]) Gecko/20100101 Firefox/32.0` | Sent in exactly that format with `CARLOS` (or `OSCAR19`) and the tool's version; `[excelleris] user_agent` overrides it for a site conformance-tested under another string. |
 
-`ShellScriptWireParityTest` in the test file runs curl with the script's exact flags and the
-tool's real transport against one recording TLS server and compares the request heads.
+`CurlWireParityTest` compares the four requests from curl and the Python tool against
+the same local TLS server. It checks the request lines, cookies and headers.
 
 On the host side: the same `YYYYMMDD-HHMMSS.xml` file names, the same `xz` compression of
 the kept copy (the script ran `xz` on its own copy and on Mule's done directory; the tool
@@ -608,7 +607,7 @@ python3 -m unittest release/test_excelleris_pull.py -v
 ```
 
 They are not part of the repository's CI, which does not discover tests under `release/`.
-`ShellScriptWireParityTest` also needs `curl` on the machine running the tests and is skipped
+`CurlWireParityTest` also needs `curl` on the machine running the tests and is skipped
 without it.
 
 ## Known limits

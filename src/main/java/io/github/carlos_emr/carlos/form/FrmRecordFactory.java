@@ -102,11 +102,6 @@ public class FrmRecordFactory {
         allowed.add("PositionHazard");
         allowed.add("ReceptionAssessment");
         allowed.add("RhImmuneGlobulin");
-        allowed.add("Rourke");
-        allowed.add("Rourke2006");
-        allowed.add("Rourke2009");
-        allowed.add("Rourke2017");
-        allowed.add("Rourke2020");
         allowed.add("SF36");
         allowed.add("SF36Caregiver");
         allowed.add("SatisfactionScale");

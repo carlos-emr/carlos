@@ -54,21 +54,6 @@ class BpmhSavedHistoryJspIntegrationTest {
         assertThat(page.body()).doesNotContain(NOTE);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"en", "fr-CA", "es", "pl", "pt-BR"})
-    void shouldShowOnlyTheRetryNotice_whenTheSavedSnapshotIsTemporarilyUnavailable(String language) throws Exception {
-        var page = server.request(PAGE).header("Accept-Language", language).render(request -> {
-            openSavedForm(request);
-            request.setAttribute("bpmhHistoryBusy", true);
-            request.setAttribute("bpmhHistoryUnavailable", true);
-        }).assertOk();
-        String notice = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language))
-                .getString("colcamex.formBPMH.history.busy");
-        assertThat(page.document().select("[role=alert]").eachText()).containsExactly(notice);
-        assertThat(page.document().select("form, button, textarea")).isEmpty();
-        assertThat(page.body()).doesNotContain(NOTE);
-    }
-
     @Test
     void shouldKeepTextAndReviewedIdentifiersAligned_whenRenderingChartAndReportedMedications() throws Exception {
         var html = server.render(PAGE, request -> {

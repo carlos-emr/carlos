@@ -23,7 +23,6 @@ import jakarta.xml.soap.SOAPConstants;
 import jakarta.xml.soap.SOAPException;
 import jakarta.xml.soap.SOAPMessage;
 import org.apache.wss4j.common.ext.WSSecurityException;
-import org.codehaus.stax2.XMLInputFactory2;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.context.support.WebApplicationContextUtils;
@@ -49,6 +48,8 @@ import java.util.Set;
 
 /** Synchronous Spring MVC transport for the published CARLOS SOAP 1.1 contracts. */
 public final class SoapServlet extends HttpServlet {
+    private static final java.util.regex.Pattern DTD_DENIED = java.util.regex.Pattern.compile(
+            "(?:ParseError at \\[row,col\\]:\\[-?\\d+,-?\\d+\\]\\RMessage: )?JAXP00010008\\b");
     private static final String SOAP_11_NS = SOAPConstants.URI_NS_SOAP_1_1_ENVELOPE;
     static final int MAX_PREAUTH_HEADER_BYTES = 32 * 1024;
     private static final byte[] SECURITY_FAULT_BODY = (
@@ -314,11 +315,9 @@ public final class SoapServlet extends HttpServlet {
     }
 
     /** Header, preflight and SAAJ all use the HTTP charset or fall back to the XML declaration or BOM. */
-    static XMLStreamReader envelopeReader(InputStream input, String charset) throws XMLStreamException, IOException {
-        var factory = BoundedXmlInputFactory.create();
-        // The StAX-to-SAAJ bridge copies CHARACTERS events but drops distinct CDATA events.
-        factory.setProperty(XMLInputFactory2.P_REPORT_CDATA, false);
-        return BoundedXmlInputFactory.reader(factory, input, charset);
+    static BoundedXmlInputFactory.ReaderHandle envelopeReader(InputStream input, String charset)
+            throws XMLStreamException {
+        return BoundedXmlInputFactory.createReader(input, charset);
     }
 
     /**
@@ -330,9 +329,7 @@ public final class SoapServlet extends HttpServlet {
             throws XMLStreamException, IOException, ServletException {
         boolean truncated = prefix.length >= MAX_PREAUTH_HEADER_BYTES;
         var out = new ByteArrayOutputStream(Math.min(Math.max(prefix.length, 256), MAX_PREAUTH_HEADER_BYTES));
-        XMLStreamReader reader = envelopeReader(new ByteArrayInputStream(prefix), charset);
-        boolean dtdEncountered = false;
-        try {
+        try (var reader = envelopeReader(new ByteArrayInputStream(prefix), charset)) {
             XMLStreamWriter writer = new SoapTextWriter(out, "UTF-8");
             try {
                 String envPrefix = null;
@@ -341,8 +338,7 @@ public final class SoapServlet extends HttpServlet {
                 while (reader.hasNext()) {
                     int event = reader.next();
                     if (event == XMLStreamConstants.DTD) {
-                        dtdEncountered = true;
-                        throw new XMLStreamException("DTD disabled");
+                        throw new SoapRequestRejection(500, "Client", "Problems creating SAAJ object model");
                     }
                     if (event == XMLStreamConstants.START_ELEMENT) {
                         depth++;
@@ -387,13 +383,15 @@ public final class SoapServlet extends HttpServlet {
                 writer.close();
             }
         } catch (XMLStreamException failure) {
-            if (!dtdEncountered && truncated) {
+            // JDK 25 reports denied DTDs as a parser error before delivering a DTD event.
+            // Keep the Client fault even when the pre-authentication buffer is full.
+            // Likewise an unsupported version: the declaration decides it, not where the buffer ends.
+            if (truncated && !(failure instanceof BoundedXmlInputFactory.UnsupportedVersionException)
+                    && !DTD_DENIED.matcher(Objects.toString(failure.getMessage(), "")).lookingAt()) {
                 // The envelope/header did not complete within the 32 KiB pre-auth ceiling.
                 return null;
             }
             throw failure;
-        } finally {
-            reader.close();
         }
     }
 
@@ -443,12 +441,11 @@ public final class SoapServlet extends HttpServlet {
         }
     }
 
-    static QName checkEnvelope(InputStream input, String charset) throws XMLStreamException, IOException {
-        var reader = envelopeReader(input, charset);
+    static QName checkEnvelope(InputStream input, String charset) throws XMLStreamException {
         int depth = 0;
         int headerCount = 0;
         QName root = null;
-        try {
+        try (var reader = envelopeReader(input, charset)) {
             while (reader.hasNext()) {
                 int event = reader.next();
                 if (event == XMLStreamConstants.DTD) {
@@ -470,8 +467,6 @@ public final class SoapServlet extends HttpServlet {
             }
             if (root == null) throw new XMLStreamException("Missing document element");
             return root;
-        } finally {
-            reader.close();
         }
     }
 

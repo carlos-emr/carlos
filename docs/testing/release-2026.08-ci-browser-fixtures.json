@@ -127,8 +127,8 @@
         "scripts/calendar-eform-browser-check.js"
       ],
       "source": "scripts/calendar-eform-browser-check.js",
-      "sourceSha256": "ff4e1b7007b9a2af471df5a43659de4b0268b5196f94bdf294bad1a97e104950",
-      "minimumAssertions": 473
+      "sourceSha256": "28cf28c148a0beec3331ac171ce8f0df951d23ea8e03a2e6b56978f886fefef7",
+      "minimumAssertions": 456
     },
     {
       "id": "prevention-print-popup-browser-check",

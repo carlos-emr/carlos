@@ -46,13 +46,10 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
-import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
@@ -168,17 +165,6 @@ public final class Frm2Action extends PageSupport {
         if (coverageWarning.isPresent()) {
             return refuseAnswers(coverageWarning.get());
         }
-        if (!isReadOnlySubmit(submitType) && !RourkeStartOfPregnancyValidator.accepts(formClassName, request::getParameter)) {
-            return refuseAnswers(LocaleUtils.getMessage(request, RourkeStartOfPregnancyValidator.MESSAGE_KEY));
-        }
-        if (rec instanceof FrmRourke2017Record) {
-            try {
-                LegacyRourkeRevision.check2017Parameters(request::getParameterValues);
-            } catch (IllegalArgumentException invalid) {
-                LegacyFormRefusal.reject(request, response, invalid);
-                return NONE;
-            }
-        }
         String id = request.getParameter("formId");
         Integer formId = null;
 
@@ -205,7 +191,6 @@ public final class Frm2Action extends PageSupport {
 
             //if we are graphing, we need to grab info from db and add it to request object
             if ("graph".equals(submitType)) {
-                //Rourke needs to know what type of graph is being plotted
                 String graphType = request.getParameter("__graphType");
                 if (graphType != null) {
                     rec.setGraphType(graphType);
@@ -222,38 +207,17 @@ public final class Frm2Action extends PageSupport {
             //if we are printing all pages of form, grab info from db and merge with current page info
             else if ("printAll".equals(request.getParameter("submit")) || "printAllJasperReport".equals(request.getParameter("submit"))) {
 
-                if (rec instanceof JasperReportPdfPrint report) {
-                    if (formId == null) {
-                        LegacyFormRefusal.reject(request, response, new IllegalArgumentException("Missing report ID"));
-                        return NONE;
-                    }
-                    List<Integer> pagesToPrint = jasperPages(formClassName, request.getParameterValues("__cfgfile"));
-                    if (pagesToPrint.isEmpty()) {
-                        rejectReportPage();
-                        return NONE;
-                    }
-                    response.setContentType("application/pdf");
-                    if ("Rourke2020".equals(formClassName)) {
-                        // Replace the print-progress popup with the PDF viewer.
-                        response.setHeader("Content-Disposition", "inline; filename=\"Rourke2020_" + formId + ".pdf\"");
-                    } else {
-                        response.setHeader("Content-Disposition", "attachment; filename=\"Rourke2017_" + formId + ".pdf\"");
-                    }
-                    writeJasperPdf(report, loggedInInfo, demographicNo, formId, pagesToPrint);
-                    return NONE;
-                } else {
-                    props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter(PATIENT_PARAMETER)), formId);
-                    ShownTicks.clearAbsent(props, request);
+                props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter(PATIENT_PARAMETER)), formId);
+                ShownTicks.clearAbsent(props, request);
 
-                    String name;
-                    for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
-                        name = (String) e.nextElement();
-                        if (request.getParameter(name) == null) {
-                            request.setAttribute(name, props.getProperty(name));
-                        }
+                String name;
+                for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
+                    name = (String) e.nextElement();
+                    if (request.getParameter(name) == null) {
+                        request.setAttribute(name, props.getProperty(name));
                     }
-                    newID = formId;
                 }
+                newID = formId;
             } else if ("true".equals(request.getParameter("update"))) {
                 boolean bMulPage = request.getParameter("c_lastVisited") != null;
                 String name;
@@ -354,9 +318,6 @@ public final class Frm2Action extends PageSupport {
             if (newID > -1) {
                 String strAction = rec.findActionValue(submitType);
                 String actionUrl = rec.createActionURL(strAction, strAction, demographicNo + "", "" + newID);
-                if (wantsLegacyReceipt(formClassName, submitType)) {
-                    return writeManualReceipt(newID, demographicNo, "exit".equals(strAction) ? null : legacySaveUrl(actionUrl));
-                }
                 if (actionUrl.startsWith(SAVE_ACTION_PREFIX)) {
                     sendForwardNameRedirect(legacySaveUrl(actionUrl));
                     return null;
@@ -414,87 +375,8 @@ public final class Frm2Action extends PageSupport {
         return saved;
     }
 
-    /**
-     * Both native print-all links send four repeated configuration parameters. A subset must
-     * never print unrequested pages. Preserve document order and collapse repeated selections.
-     * The 2017 link uses a lower-case initial and the 2020 link uses an upper-case initial.
-     * An empty result rejects missing, unknown or mixed-edition selections before rendering.
-     */
-    private static List<Integer> jasperPages(String formClass, String[] configurations) {
-        if (configurations == null || !isRourkeGuide(formClass)) {
-            return List.of();
-        }
-        var remaining = new HashSet<>(Arrays.asList(configurations));
-        var pages = new ArrayList<Integer>(4);
-        String legacyPrefix = formClass.toLowerCase(Locale.ROOT) + "printCfgPg";
-        for (int page = 1; page <= 4; page++) {
-            boolean current = remaining.remove(formClass + "printCfgPg" + page);
-            boolean legacy = remaining.remove(legacyPrefix + page);
-            if (current || legacy) pages.add(page);
-        }
-        return remaining.isEmpty() ? List.copyOf(pages) : List.of();
-    }
-
-    private void writeJasperPdf(JasperReportPdfPrint report, LoggedInInfo loggedInInfo,
-                               Integer demographicNo, Integer formId, List<Integer> pagesToPrint) {
-        try {
-            report.PrintJasperPdf(response.getOutputStream(), loggedInInfo, demographicNo, formId, pagesToPrint);
-        } catch (RuntimeException | IOException ex) {
-            sendPdfError(ex);
-        }
-    }
-
-    private void sendPdfError(Exception failure) {
-        log.error("Could not generate form PDF", failure);
-        // Never forward an HTML result over a configured or partial PDF response.
-        if (response.isCommitted()) return;
-        response.reset();
-        try {
-            if (failure instanceof RenderingException) {
-                // The generic error JSP hides sendError messages in production. These
-                // enum-backed messages contain no record data and must remain actionable.
-                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                response.setContentType("text/plain;charset=UTF-8");
-                response.getOutputStream().write(failure.getMessage().getBytes(StandardCharsets.UTF_8));
-            } else {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Could not generate form PDF");
-            }
-        } catch (IOException sendError) {
-            log.error("Could not send PDF generation error response", sendError);
-        }
-    }
-
     private String legacySaveUrl(String actionUrl) {
         return forwardNameRedirectUrl(request.getContextPath(), request.getParameter("form_link"), actionUrl);
-    }
-
-    private static boolean isRourkeGuide(String formClassName) {
-        return "Rourke2017".equals(formClassName) || "Rourke2020".equals(formClassName);
-    }
-
-    /** Only these two legacy editors support a refusal without replacing the clinician's unsaved document. */
-    private boolean wantsLegacyReceipt(String formClassName, String operation) {
-        return ("save".equals(operation) || "exit".equals(operation))
-                && isRourkeGuide(formClassName)
-                && wantsManualReceipt();
-    }
-
-    private boolean wantsManualReceipt() {
-        return "1".equals(request.getHeader("X-Native-Manual"));
-    }
-
-    /** Both editors use the same post-commit receipt. A null redirect is the exit command. */
-    private String writeManualReceipt(int formId, int patient, String redirect) throws IOException {
-        if (formId <= 0 || patient <= 0) throw new IllegalStateException("Incomplete manual save receipt");
-        var receipt = objectMapper.createObjectNode()
-                .put("formId", formId)
-                .put("patient", patient)
-                .put("action", redirect == null ? "exit" : "save");
-        if (redirect != null) receipt.put("redirect", redirect);
-        response.setContentType("application/json");
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        objectMapper.writeValue(response.getOutputStream(), receipt);
-        return NONE;
     }
 
     static String forwardNameRedirectUrl(String contextPath, String formLink, String actionForward) {
@@ -575,13 +457,5 @@ public final class Frm2Action extends PageSupport {
      */
     private static boolean isReadOnlySubmit(String submit) {
         return "graph".equals(submit) || "printAll".equals(submit) || "printAllJasperReport".equals(submit);
-    }
-
-    private void rejectReportPage() {
-        try {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report page selection");
-        } catch (IOException sendError) {
-            log.error("Could not send invalid report selection response", sendError);
-        }
     }
 }

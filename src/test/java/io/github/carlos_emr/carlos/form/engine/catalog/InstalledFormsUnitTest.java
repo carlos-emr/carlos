@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -114,6 +115,48 @@ class InstalledFormsUnitTest {
         assertThat(forms().releaseProblem("0".repeat(64))).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.RELEASE_MISSING);
         // The relations of the site are registered as history also when no form is installed.
         verify(sources, times(1)).apply(null, "ON");
+    }
+
+    @Test
+    @DisplayName("a foreground report reader checks the site inventory without applying it")
+    void shouldVerifyOnly_whenRunningReadOnly() {
+        var generation = SampleGeneration.ofSamples(root);
+        when(sources.verify(any(JsonNode.class), eq("BC"))).thenReturn(List.of(new SourceInventory.Problem("fakeShapes", "not installed")));
+        var reader = InstalledForms.readOnly(SamplePackage.compiler(), sources, root.toString(), " bc ");
+        assertThat(reader.generation()).isEqualTo(generation.name());
+        assertThat(reader.active()).containsOnlyKeys("visit-check", "shape-map");
+        assertThat(reader.problems()).extracting(HandlerProblem::state, HandlerProblem::label)
+                .containsExactly(tuple(HandlerState.STORAGE_MISMATCH, "fakeShapes"));
+        verify(sources, never()).apply(any(), any());
+    }
+
+    @Test
+    @DisplayName("a foreground reader recovers when the site applies the same generation's inventory")
+    void shouldRetryUnappliedInventory_withoutRecompilingOrWriting() {
+        var generation = SampleGeneration.ofSamples(root);
+        var pending = List.of(new SourceInventory.Problem("fakeShapes", "not installed"));
+        when(sources.verify(any(JsonNode.class), eq("ON"))).thenReturn(pending).thenReturn(List.of()).thenReturn(pending).thenReturn(List.of());
+        var reader = InstalledForms.readOnly(counting(SamplePackage.compiler()), sources, root, "ON", () -> now);
+        var plan = reader.active("shape-map").orElseThrow();
+        now = now.plusSeconds(4);
+        assertThat(reader.problems()).extracting(HandlerProblem::state).containsExactly(HandlerState.STORAGE_MISMATCH);
+        verify(sources).verify(any(JsonNode.class), eq("ON"));
+
+        now = now.plusSeconds(1);
+        assertThat(reader.problems()).isEmpty();
+        assertThat(reader.active("shape-map").orElseThrow()).isSameAs(plan);
+        assertThat(compiled).hasSize(2);
+        now = now.plusSeconds(5);
+        assertThat(reader.generation()).isEqualTo(generation.name());
+        verify(sources, times(2)).verify(any(JsonNode.class), eq("ON"));
+
+        // The hourly integrity check also verifies the database, even with unchanged inventory bytes.
+        now = now.plusSeconds(3600);
+        assertThat(reader.problems()).extracting(HandlerProblem::label).containsExactly("fakeShapes");
+        now = now.plusSeconds(3600);
+        assertThat(reader.problems()).isEmpty();
+        verify(sources, times(4)).verify(any(JsonNode.class), eq("ON"));
+        verify(sources, never()).apply(any(), any());
     }
 
     @Test
@@ -723,6 +766,10 @@ class InstalledFormsUnitTest {
         SampleGeneration.ofSamples(root);
         assertThat(forms().active()).hasSize(2);
         assertThat(forms().problems()).singleElement().extracting(HandlerProblem::detail).isEqualTo("inventory.json fakeShapes: A frozen source cannot be written again");
+        assertThat(later(5).problems()).hasSize(1);
+        assertThat(later(3600).problems()).hasSize(1);
+        verify(sources).apply(any(), any());
+        verify(sources, never()).verify(any(), any());
     }
 
     @Test

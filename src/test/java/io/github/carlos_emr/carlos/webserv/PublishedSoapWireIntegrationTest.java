@@ -9,16 +9,20 @@ import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
+import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import jakarta.activation.MimeType;
 import jakarta.xml.soap.MessageFactory;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.xml.namespace.QName;
+import javax.xml.stream.XMLStreamConstants;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,7 +35,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -172,14 +178,54 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldRejectDocumentType_beforeDispatchingAWellFormedEnvelope() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
-        request.setServletPath("/ws/LoginService");
-        request.setContentType("text/xml");
-        request.setContent("""
+        assertRejectedBeforeDispatch("""
                 <!DOCTYPE soap:Envelope>
                 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
                   <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/"/></soap:Body>
                 </soap:Envelope>""".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldRejectConflictingXmlEncoding_beforeDispatchingAWellFormedEnvelope() throws Exception {
+        assertRejectedBeforeDispatch("""
+                \ufeff<?xml version="1.0" encoding="UTF-8"?>
+                <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+                  <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/"/></soap:Body>
+                </soap:Envelope>""".getBytes(StandardCharsets.UTF_16BE));
+    }
+
+    @Test
+    void shouldRejectXml11_beforeDispatchingAWellFormedEnvelope() throws Exception {
+        assertRejectedBeforeDispatch("""
+                <?xml version="1.1" encoding="UTF-8"?>
+                <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+                  <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/"/></soap:Body>
+                </soap:Envelope>""".getBytes(StandardCharsets.UTF_8));
+    }
+
+    // The header check reads only the first 32 KiB, and only on an initialized, authenticated service.
+    @Test
+    void shouldReturnClientFault_whenLargeXml11RequestReachesAnAuthenticatedService() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            var response = postRaw(servlet, "/ws/ScheduleService", "<?xml version=\"1.1\"?>"
+                    + "<Envelope xmlns=\"http://schemas.xmlsoap.org/soap/envelope/\"><Body><a>"
+                    + "x".repeat(SoapServlet.MAX_PREAUTH_HEADER_BYTES) + "</a></Body></Envelope>");
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getContentAsString()).contains(">soap:Client</faultcode>");
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    private static void assertRejectedBeforeDispatch(byte[] body) throws Exception {
+        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setContentType("text/xml");
+        request.setContent(body);
         var response = new MockHttpServletResponse();
         var dispatcher = mock(SoapServlet.EndpointDispatcher.class);
         var servlet = new SoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(),
@@ -432,6 +478,68 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
+    void shouldRejectDtdAndMissingHeaderEvents_beforeAuthentication() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var dispatcher = mock(SoapServlet.EndpointDispatcher.class);
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator(), new SoapRequestGuardInInterceptor(), dispatcher);
+        servlet.init(new MockServletConfig());
+        try (var factories = mockStatic(BoundedXmlInputFactory.class); var ignored = mockStatic(LogAction.class)) {
+            // The JDK normally throws before returning either of these event sequences.
+            var dtd = mock(BoundedXmlInputFactory.ReaderHandle.class);
+            when(dtd.hasNext()).thenReturn(true, false);
+            when(dtd.next()).thenReturn(XMLStreamConstants.DTD);
+            var empty = mock(BoundedXmlInputFactory.ReaderHandle.class);
+            factories.when(() -> BoundedXmlInputFactory.createReader(any(InputStream.class), any(String.class)))
+                    .thenReturn(dtd, empty);
+
+            var denied = postRaw(servlet, "/ws/ScheduleService", "<!DOCTYPE r><r/>");
+            assertThat(denied.getStatus()).isEqualTo(500);
+            assertThat(denied.getContentAsString()).contains(">soap:Client</faultcode>");
+            verify(dtd).close();
+            var missing = postRaw(servlet, "/ws/ScheduleService", "<r/>");
+            assertThat(missing.getStatus()).isEqualTo(400);
+            assertThat(missing.getContentAsString()).contains("ns1:SecurityError");
+            verify(empty).close();
+            verifyNoInteractions(dispatcher);
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
+    void shouldPreserveCdataAndSpaceEvents_whenReadingTheSecurityToken() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        String xml = WireProbe.envelope(WireProbe.operation("getAppointment", "<arg0>1</arg0>"),
+                "<![CDATA[fixture]]> <![CDATA[only]]>");
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator("fixture only"),
+                new SoapRequestGuardInInterceptor(), (request, response) -> {
+            assertThat(SoapRequestContext.current().isAuthenticated()).isTrue();
+            response.setStatus(204);
+        });
+        servlet.init(new MockServletConfig());
+        try (var header = BoundedXmlInputFactory.createReader(new StringReader(xml));
+             var preflight = BoundedXmlInputFactory.createReader(new StringReader(xml));
+             var factories = mockStatic(BoundedXmlInputFactory.class);
+             var ignored = mockStatic(LogAction.class)) {
+            // The JDK reports both as CHARACTERS. Simulate providers that distinguish them.
+            var events = mock(BoundedXmlInputFactory.ReaderHandle.class, delegatesTo(header));
+            doAnswer(call -> {
+                int event = header.next();
+                if (event != XMLStreamConstants.CHARACTERS) return event;
+                return header.isWhiteSpace() ? XMLStreamConstants.SPACE : XMLStreamConstants.CDATA;
+            }).when(events).next();
+            factories.when(() -> BoundedXmlInputFactory.createReader(any(InputStream.class), any(String.class)))
+                    .thenReturn(events, preflight);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", xml).getStatus()).isEqualTo(204);
+            verify(events).close();
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
     void shouldIgnoreCommentsAndKeepCharacterData_whenReadingTheSoapHeader() throws Exception {
         var beans = new DefaultListableBeanFactory();
         SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
@@ -545,6 +653,8 @@ class PublishedSoapWireIntegrationTest {
             assertThat(postRaw(servlet, "/ws/ScheduleService", "<unterminated").getStatus()).isEqualTo(500);
             assertThat(postRaw(servlet, "/ws/ScheduleService",
                     "<!DOCTYPE foo><soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"/>").getStatus()).isEqualTo(500);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", "<!DOCTYPE foo><foo/>"
+                    + " ".repeat(SoapServlet.MAX_PREAUTH_HEADER_BYTES)).getStatus()).isEqualTo(500);
             // Default namespace + unprefixed element + namespaced attribute inside Header.
             String defaultNs = "<Envelope xmlns=\"http://schemas.xmlsoap.org/soap/envelope/\">"
                     + "<Header><?note test?><w:Security xmlns:w=\"" + org.apache.wss4j.common.WSS4JConstants.WSSE_NS + "\" "

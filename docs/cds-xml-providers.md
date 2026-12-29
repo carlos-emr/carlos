@@ -62,10 +62,32 @@ checks for prepared imports.
 Maven Enforcer rejects `xerces:xercesImpl`, the former CARLOS `xercesImpl-cds`
 artifact, `xerces:xmlParserAPIs`, `xml-apis:xml-apis` and `xalan:serializer`, including transitive paths.
 Classpath regressions check that standalone Xerces classes are absent and ordinary
-DOM/SAX/schema/datatype/DOM Load-Save discovery uses JDK implementations. StAX
-uses Woodstox. JAXP transformations use the JDK provider and CARLOS serializes
-stored and transmitted DOMs with [DomXml](dom-serialization.md). Keep the supported JDK patched; default provider selection alone does not
-secure arbitrary parser configurations.
+DOM/SAX/schema/datatype/DOM Load-Save discovery uses JDK implementations.
+JAXP transformations use the JDK provider and CARLOS serializes stored and
+transmitted DOMs with [DomXml](dom-serialization.md).
+
+Ordinary StAX input, output and event factory discovery selects Aalto XML 1.4.0.
+JasperReports uses its native StAX2 writer via Jackson XML to write report
+designs. Keep the BSD-licensed `org.codehaus.woodstox:stax2-api:4.3.2` API.
+Maven Enforcer bans the separate Woodstox implementation.
+
+For inbound REST and SOAP documents, `BoundedXmlInputFactory` explicitly calls
+`XMLInputFactory.newDefaultFactory()` to select the Java 25 reader from `java.xml`.
+SOAP uses this reader for the 32 KiB authentication prefix, the complete
+preflight and SAAJ replay. All three use the same parsed HTTP charset or
+fall back to XML encoding detection. OLIS checks each bounded reply with
+the same factory before replaying its bytes to the DOM reader.
+It refuses XML 1.1: Java misses the end of a 1.1 CDATA section after `]]]>`
+(JDK-8343885), which misreads the text and lets an oversized attribute past the
+early size check. HRM files use a different reader and are not affected.
+It denies DTDs and external entities and enforces depth 100, 500 attributes per
+element (including namespace declarations), 10,000 direct children per element,
+50,000 elements per document and 65,536 UTF-16 code units per attribute value.
+The contiguous text limit and the decoded document limit are each 67,108,864
+UTF-16 code units. The document count includes markup and whitespace. Byte
+limits apply separately at the transport layer. See the [packaged provider
+checks](soap-wsdl-provider.md) for classpath verification. Keep the supported
+JDK patched and configure limits explicitly when adding a parser.
 
 On Java 25, both `DOMImplementationRegistry` lookups (`LS` and `LS 3.0`) return
 an implementation whose `createLSSerializer()` creates a serializer in the

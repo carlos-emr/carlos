@@ -28,9 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.form.FormStorageUnavailableException;
-import io.github.carlos_emr.carlos.form.FrmRecord;
-import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
-import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
+import io.github.carlos_emr.carlos.form.RourkeVisitWriter;
 import io.github.carlos_emr.carlos.form.LegacyRourkeRevision;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
@@ -139,8 +137,8 @@ class LegacyRourkeRevisionIntegrationTest {
         if (factory != null) factory.close();
     }
 
-    private static FrmRecord editor(int year) {
-        return year == 2017 ? new FrmRourke2017Record() : new FrmRourke2020Record();
+    private static RourkeVisitWriter editor(int year) {
+        return RourkeVisitWriter.edition(year);
     }
 
     private static Properties post(int source, String note) {
@@ -373,7 +371,7 @@ class LegacyRourkeRevisionIntegrationTest {
         assertThat(writer.saveFormRecord(post(source, SECOND))).isGreaterThan(source);
     }
 
-    private static void expectStorageRejection(FrmRecord writer, int source) {
+    private static void expectStorageRejection(RourkeVisitWriter writer, int source) {
         for (int revision : List.of(source, 0, -1)) {
             var submission = post(revision, SECOND);
             assertThatThrownBy(() -> writer.saveFormRecord(submission))

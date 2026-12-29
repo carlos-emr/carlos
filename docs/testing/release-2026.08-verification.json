@@ -524,16 +524,14 @@
         "src/test/java/io/github/carlos_emr/carlos/report/JasperExporterCompatibilityUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/JasperReportTemplatesIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServletUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/printing/JasperTemplateFontPolicyUnitTest.java",
         "docs/testing/release-2026.08-main-release-browser-findings.json",
-        "scripts/form-growth-clinical-geometry-playwright-checks.js",
-        "scripts/form-rourke2020-growth-playwright-checks.js",
-        "scripts/lib/growth-clinical-oracle.js",
-        "docs/testing/growth-clinical-geometry-inventory.md",
-        "scripts/privacy-static-html-metadata-playwright-checks.js"
+        "scripts/privacy-static-html-metadata-playwright-checks.js",
+        "scripts/form-catalog-smoke-playwright-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java"
       ],
       "implementation": "Rerun the established before/after PDF corpus on the final packaged WAR; extend renderer security and concurrency, and preserve the already-added half-letter browser dimension/content assertions.",
-      "cases": "A4/Letter/A6/396x612 half-letter, print/reprint/fax, auto-print, signatures, long patient/pharmacy headers, all Rourke/BC/legacy forms, long notes and checked marks, CJK/emoji/accents, no host fonts/unwritable font cache, PDF 2.0 consumers, Brotli input, warm-cache two-patient parallel rendering; Flying Saucer resource/network/path refusals. Native Rourke/Growth output for fixed male/female infant birth dates, independent WHO grid/curve/unit/age-axis and median relationships, irregular and birth/24-month-edge observations, form/module inclusion and exact duplicate representation, complete saved-history and unrelated-control preservation.",
+      "cases": "A4/Letter/A6/396x612 half-letter, print/reprint/fax, auto-print, signatures, long patient/pharmacy headers, all BC and legacy forms, long notes and checked marks, CJK/emoji/accents, no host fonts/unwritable font cache, PDF 2.0 consumers, Brotli input, warm-cache two-patient parallel rendering; Flying Saucer resource/network/path refusals. Growth form graphs open as PDF for a synthetic infant. The Rourke record prints only from an installed carlos-forms-rourke package.",
       "acceptance": "No clipped, blank, overlapped or omitted clinical content, unsupported font fallback, cross-patient cache leakage, partial PDF success, SSRF or leaked temporary artifact.",
       "requiredChecks": [
         "evidence-self-tests",
@@ -4151,7 +4149,7 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
-              "name": "shouldObserveAndCancelOwnedMetadata_andSeeLiveRevocationThroughTheRealPrivilegeGraph",
+              "name": "shouldObserveAndCancelOwnedMetadata_andSeeLiveRevocationThroughTheRealPrivilegeGraph(Path)",
               "container": "",
               "check": "java-cds-transfer-export"
             }
@@ -5527,6 +5525,11 @@
         "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportResumeMariaDbIntegrationTest": {
           "check": "java-cds-transfer-export",
           "cases": [
+            {
+              "name": "shouldRebuildGuidesFromTheSameSnapshotAsTheSummary_whenAStoppedExportIsResumed",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
             {
               "name": "shouldAdoptOnlyUnchangedCharts_whenAStoppedExportIsResumed",
               "container": "",
@@ -9188,6 +9191,10 @@
         "io.github.carlos_emr.carlos.form.engine.store.SourceInventoryIntegrationTest": {
           "check": "java-native-form-store-on",
           "cases": [
+            {
+              "name": "shouldVerifyWithoutInstallingOrUpdating_whenReadingForReports",
+              "container": ""
+            },
             {
               "name": "shouldApplyOnlySources_ofThisProvince",
               "container": ""
@@ -13314,7 +13321,8 @@
         "CdsExportGroupCaptureUnitTest": 2,
         "CdsExportRetainedMergedChartRecordsUnitTest": 2,
         "CdsExportMergedChartMariaDbIntegrationTest": 3,
-        "CdsExportChartAdoptionUnitTest": 10,
+        "CdsExportChartAdoptionUnitTest": 11,
+        "CdsExportResumeMariaDbIntegrationTest": 2,
         "CdsExportDataSummaryMariaDbIntegrationTest": 7
       },
       "minimumCases": 2364,
@@ -14727,10 +14735,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
-      "reason": "PDF tests render the actual BPMH template and inspect its text, overflow pages, Unicode fields and failure privacy.",
+      "reason": "The printed page of BPMH moved to its carlos-forms package and this file was removed. The page must not return, and Print must say that the page is not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFControllerLogPrivacyUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -20856,12 +20864,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java": {
-      "reason": "Pins the generic form action refusing every BCAR 2020 save, update, autosave and saveFormLetter submission with a failure result, no acknowledgement, audit or write (#6286). Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record.",
+      "reason": "Pins the generic form action refusing every BCAR 2020 save, update, autosave and saveFormLetter submission with a failure result, no acknowledgement, audit or write (#6286). Verify separate Guide III and IV immunization notes through the locked append, exact reopen and rollback without changing the previous record.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020LegacySaveUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -28251,10 +28257,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java": {
-      "reason": "Growth reports may use a missing birth date from the same chart only. A different patient or malformed date cannot supply a growth point.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourkePdfDelegationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourkeGrowthJourneyUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28266,9 +28272,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java": {
-      "reason": "The growth page uses the same civil day when a birth date arrives as a date or a timestamp.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/RourkeGrowthPagesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28278,10 +28285,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/RourkeLegacyDisplay.java": {
-      "reason": "The 2017 and 2020 readers keep recorded identity on a saved visit and restrict demographic refresh to an eligible current visit.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2020RecordUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28291,10 +28298,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java": {
-      "reason": "Jasper layout tests reject truncated clinical values and enforce embedded Unicode fonts. BC-AR report tests cover the selected pages.",
+      "reason": "The printed pages of BC-AR 2020 moved to its carlos-forms package and this file was removed. The pages must not return, and Print must say that they are not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR20202ActionPatientAccessUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28501,10 +28508,10 @@
       ]
     },
     "src/main/resources/oscar/form/prop/bcnewborn2.pdf": {
-      "reason": "Use the printed checkbox outline and caption in the original BC Newborn background in both PDF renderers.",
+      "reason": "The printed page moved to its carlos-forms package and this file was removed. It must not return, and Print must say that it is not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
-        "scripts/native-form-integrity.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -28540,10 +28547,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2020Record.java": {
-      "reason": "Reject submitted values for undisplayed 2020 fields on both a first visit and an existing visit.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2020RecordUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -28566,9 +28574,10 @@
       ]
     },
     "src/main/resources/oscar/form/rourke2017/page1.jrxml": {
-      "reason": "Keep hot water and pacifier marks in their respective Guide I rows.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28579,9 +28588,10 @@
       ]
     },
     "src/main/resources/oscar/form/rourke2017/page2.jrxml": {
-      "reason": "Print two-month formula feeding on Guide II for each recorded response.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28592,9 +28602,10 @@
       ]
     },
     "src/main/resources/oscar/form/rourke2017/page4.jrxml": {
-      "reason": "Keep the 18- and 24-month breastfeeding and food guide responses separate on Guide IV.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28605,9 +28616,10 @@
       ]
     },
     "src/main/resources/oscar/form/rourke2020/page1.jrxml": {
-      "reason": "Keep night waking, crying, parental fatigue and financial concerns on their own Guide I rows.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28618,9 +28630,10 @@
       ]
     },
     "src/main/resources/oscar/form/rourke2020/page2.jrxml": {
-      "reason": "Place formula feeding, iron, the six-month hand item and examination answers on their own Guide II rows.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28631,9 +28644,10 @@
       ]
     },
     "src/main/resources/oscar/form/rourke2020/page3.jrxml": {
-      "reason": "Keep dietary, self-feeding, safe sleep, firearm, pacifier and hot water answers on distinct Guide III rows.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28644,9 +28658,10 @@
       ]
     },
     "src/main/resources/oscar/form/rourke2020/page4.jrxml": {
-      "reason": "Place the later nutrition answers beside the matching ages and questions on Guide IV.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28657,16 +28672,13 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formrourke2017complete.jsp": {
-      "reason": "The 2017 editor initializes the shared age display and retains the saved revision during timed and manual saves.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "scripts/native-form-age.test.js",
-        "scripts/forms-timed-autosave.test.js",
-        "scripts/calendar-eform-browser-check.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
-        "node-all",
-        "jsp-compile",
-        "fixture-calendar-eform"
+        "java-all"
       ],
       "workstreams": [
         "T27",
@@ -28674,13 +28686,13 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formrourke2017p1.jsp": {
-      "reason": "The 2017 gestation date must accept the complete date without widening the displayed field.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "scripts/native-form-age.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
-        "node-all",
-        "jsp-compile"
+        "java-all"
       ],
       "workstreams": [
         "T27",
@@ -28688,14 +28700,13 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formrourke2020complete.jsp": {
-      "reason": "The 2020 editor initializes the shared age display and retains the saved revision during timed and manual saves.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "scripts/native-form-age.test.js",
-        "scripts/forms-timed-autosave.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
-        "node-all",
-        "jsp-compile"
+        "java-all"
       ],
       "workstreams": [
         "T27",
@@ -28703,13 +28714,13 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formRourke2020p1.jsp": {
-      "reason": "The 2020 gestation date must accept the complete date without widening the displayed field.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "scripts/native-form-age.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
-        "node-all",
-        "jsp-compile"
+        "java-all"
       ],
       "workstreams": [
         "T27",
@@ -28717,15 +28728,13 @@
       ]
     },
     "src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag": {
-      "reason": "Both legacy guides use completed calendar units and preserve the age cycle on all four pages.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "scripts/native-form-age.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeAgeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
-        "java-all",
-        "node-all",
-        "jsp-compile"
+        "java-all"
       ],
       "workstreams": [
         "T27",
@@ -28806,11 +28815,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReport.java": {
-      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order. Compare rendered marks for a false or null answer paired with a confirmed concern. Preserve blank text.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28820,11 +28828,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReport.java": {
-      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order. Compare rendered marks for a false or null answer paired with a confirmed concern. Preserve blank text.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28834,10 +28841,10 @@
       ]
     },
     "src/main/resources/oscar/form/rourke2020/page2-notes.jrxml": {
-      "reason": "The separate Page II template was removed. Verify that the shared continuation sheets print each selected note once, preserve long text and guide order, and identify the patient.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28848,9 +28855,7 @@
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2017Dao.java": {
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
       ],
       "workstreams": [
         "T27"
@@ -28858,13 +28863,13 @@
       "checks": [
         "java-all"
       ],
-      "reason": "Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record."
+      "reason": "Verify separate Guide III and IV immunization notes through the locked append, exact reopen and rollback without changing the previous record."
     },
     "src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2017Record.java": {
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
       ],
       "workstreams": [
         "T27"
@@ -28872,47 +28877,42 @@
       "checks": [
         "java-all"
       ],
-      "reason": "Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record."
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went."
     },
     "src/main/webapp/WEB-INF/jsp/form/formrourke2017p3.jsp": {
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java",
-        "scripts/forms-timed-autosave.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
       ],
       "workstreams": [
         "T27",
         "T40"
       ],
       "checks": [
-        "java-all",
-        "jsp-compile",
-        "node-all"
+        "java-all"
       ],
-      "reason": "Reopen each later immunization note under its original guide. Keep encoded text, line endings and older windows distinct from an explicit clear."
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went."
     },
     "src/main/webapp/WEB-INF/jsp/form/formrourke2017p4.jsp": {
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java",
-        "scripts/forms-timed-autosave.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
       ],
       "workstreams": [
         "T27",
         "T40"
       ],
       "checks": [
-        "java-all",
-        "jsp-compile",
-        "node-all"
+        "java-all"
       ],
-      "reason": "Reopen each later immunization note under its original guide. Keep encoded text, line endings and older windows distinct from an explicit clear."
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went."
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java": {
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java"
       ],
       "workstreams": [
         "T27"
@@ -28920,7 +28920,7 @@
       "checks": [
         "java-all"
       ],
-      "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys."
+      "reason": "Require transactional note storage and capture the saved visit notes even without an installed package. The mapped reader rejects a wrong edition, patient or visit, a missing note column or duplicate keys."
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposer.java": {
       "tests": [
@@ -28932,7 +28932,7 @@
       "checks": [
         "java-all"
       ],
-      "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys. Keep saved identity, dates and notes on unmarked exports and avoid false-positive marks."
+      "reason": "Print the guides only from an approved installed package and refuse the PDF by name without one. Hand over the saved identity, dates, notes and raw tick codes unchanged. Reject a wrong edition, patient or visit."
     },
     "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java": {
       "reason": "On the original BC forms a tick that was taken away does not return from the last saved record, neither at a save nor on a print. A tick of another page, or of a page that does not name its shown boxes, stays, and the identity of the record can never be cleared.",
@@ -28976,9 +28976,9 @@
       ]
     },
     "src/main/webapp/js/carlosTextCounter.js": {
-      "reason": "The four Rourke 2006 guides keep a stored remark beyond the limit when it is opened, visited or saved, and send it without the line breaks of the screen. The limit stops only further typing.",
+      "reason": "The counter keeps a stored remark beyond the limit when it is opened, visited or saved, and sends it without the line breaks of the screen. The limit stops only further typing.",
       "tests": [
-        "scripts/rourke2006-text-counter.test.js"
+        "scripts/text-counter.test.js"
       ],
       "checks": [
         "node-all"
@@ -29028,14 +29028,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeAge.java": {
-      "reason": "Computes civil calendar completed age units for the legacy Rourke 2017 and 2020 JSP tag.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeAgeUnitTest.java",
-        "scripts/native-form-age.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
-        "java-all",
-        "node-all"
+        "java-all"
       ],
       "workstreams": [
         "T27"
@@ -29055,10 +29054,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/RourkeDemographics.java": {
-      "reason": "Computes authorized demographic identity refresh proposals and SHA-256 verification tokens for legacy Rourke editors.",
+      "reason": "The form moved to its carlos-forms-rourke package and this file was removed. Its content must not return, and the old address must explain where the form went.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/RourkeDemographicsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/web/RemovedFormsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -29081,10 +29080,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/BcarPdf.java": {
-      "reason": "Renders BC-AR 2020 selected pages and attachment continuation sheets with embedded Unicode fonts and text-fit protection.",
+      "reason": "The printed pages of BC-AR 2020 moved to its carlos-forms package and this file was removed. The pages must not return, and Print must say that they are not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTextFitUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR20202ActionPatientAccessUnitTest.java"
       ],
       "checks": [
         "java-all"

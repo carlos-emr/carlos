@@ -35,27 +35,15 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.commn.dao.PrintResourceLogDao;
-import io.github.carlos_emr.carlos.commn.model.PrintResourceLog;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
-import io.github.carlos_emr.carlos.form.util.BcarPdf;
-import io.github.carlos_emr.carlos.form.util.JasperTextGuard;
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.io.UncheckedIOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -170,62 +158,17 @@ public class FrmBCAR20202Action extends PageSupport {
                 + "&provNo=" + saved.getProviderNo();
     }
 
+    /**
+     * Says that the paper of this record is not installed. Its six pages are pictures that travel with the form's package,
+     * and the package prints them; this action only answers when it is not installed.
+     */
     public String print() {
         if (!acceptsPost()) return NONE;
         Integer demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
         Integer formId = Integer.parseInt(request.getParameter("formId"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        requirePatientRights(loggedInInfo, demographicNo, "r");
+        requirePatientRights(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo, "r");
         FrmBCAR2020Record.requireFormOfPatient(bcar2020Dao, formId, demographicNo);
-
-        List<Integer> pagesToPrint = new ArrayList<>();
-        // Loops through checking which pages were selected for printing
-        for (int page = 1; page <= 6; page++) {
-            // If a page was selected to print, adds it to the list to print
-            if (Boolean.parseBoolean(request.getParameter("printPg" + page))) {
-                pagesToPrint.add(page);
-            }
-        }
-
-        response.setHeader("Cache-Control", "private, no-store");
-        if (pagesToPrint.isEmpty()) {
-            return printFailure(HttpServletResponse.SC_BAD_REQUEST, "Choose at least one BC-AR page.");
-        }
-        var output = new ByteArrayOutputStream();
-        try {
-            printPdf(output, loggedInInfo, demographicNo, formId, pagesToPrint);
-        } catch (JasperTextGuard.RenderingFailure failure) {
-            return switch (failure.reason()) {
-                case FONT_UNAVAILABLE -> printFailure(HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                        "The BC-AR report font is unavailable. Ask your administrator to restore the bundled fonts.");
-                case UNSUPPORTED_CHARACTER -> printFailure(422,
-                        "The BC-AR font cannot display all the selected text. Review the record before printing.");
-                case TEXT_OVERFLOW -> printFailure(422,
-                        "Text does not fit the selected BC-AR pages. Review the record and attachment options.");
-            };
-        }
-        response.setContentType("application/pdf");
-        response.setContentLength(output.size());
-        response.setHeader("Content-Disposition", "attachment; filename=\"BCAR2020_" + formId + ".pdf\"");
-
-        try {
-            output.writeTo(response.getOutputStream());
-        } catch (IOException e) {
-            throw new UncheckedIOException("BC-AR download failed", e);
-        }
-
-        return null;
-    }
-
-    // A fixed message is visible in the print window even when the generic error JSP hides details.
-    private String printFailure(int status, String message) {
-        response.setStatus(status);
-        response.setContentType("text/plain;charset=UTF-8");
-        try {
-            response.getOutputStream().write((message + " No PDF was generated.").getBytes(StandardCharsets.UTF_8));
-        } catch (IOException failure) {
-            throw new UncheckedIOException("BC-AR print warning could not be delivered", failure);
-        }
+        LegacyFormRefusal.withoutPrintedPage(request, response);
         return NONE;
     }
 
@@ -240,32 +183,6 @@ public class FrmBCAR20202Action extends PageSupport {
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", rights, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
-        }
-    }
-
-    public void printPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo, Integer formId, List<Integer> pagesToPrint) {
-
-        var formReader = new FrmBCAR2020Record();
-        byte[] pdf = BcarPdf.render(pagesToPrint,
-                page -> formReader.getFormRecord(loggedInInfo, demographicNo, formId, page));
-
-        // Creates a new print resource log item so we can track who has printed the perinatal form
-        PrintResourceLog item = new PrintResourceLog();
-        item.setDateTime(new Date());
-        item.setExternalLocation("None");
-        item.setExternalMethod("None");
-        item.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        item.setResourceId(demographicNo.toString());
-        item.setResourceName("BCAR2020");
-
-        PrintResourceLogDao printLogDao = SpringUtils.getBean(PrintResourceLogDao.class);
-        printLogDao.persist(item);
-
-
-        try {
-            os.write(pdf);
-        } catch (IOException ex) {
-            throw new UncheckedIOException("BC-AR export failed", ex);
         }
     }
 }
