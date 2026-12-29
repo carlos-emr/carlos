@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 201,
+    "lines": 98.50746268656717,
+    "instructions": 98.70863599677159,
+    "branches": 98.11320754716981,
+    "sourceBlob": "6e978cf52755614d417eb9ec93394e48f956ad43"
+  },
+  "evidenceSha256": "e7b90e67f1c9b0b1a1c288b2c18d02ac283034e223158587613f6f79b39bbc94"
+}

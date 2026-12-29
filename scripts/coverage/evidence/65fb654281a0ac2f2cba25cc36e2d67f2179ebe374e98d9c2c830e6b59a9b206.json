@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "040914530ed3ffed9ae08d5ef1f7ac2a14099b42",
+  "comparisonSha256": "552f60b20bf3ee1189662b550529c27f10517f8fc0912c451dcaf3dc9a1c8dfa",
+  "baselineCommit": "8a69b24ee6a7e2b851807a52ae65642ef383bc2a",
+  "baselineSourceTree": "040914530ed3ffed9ae08d5ef1f7ac2a14099b42",
+  "baselineReportSha256": "f743ce621a897433dd4cb4ebea79f4269a7a621dad227d997f1fb18fb9d8bc41",
+  "baselineLane": "Focused Corretto 25 Maven contract run, JaCoCo 0.8.16. The 93 classes from evidence 85490713 plus DelegateFactoryUnitTest passed 1352 tests. Recompiled the additional test cases at 8a69b24ee6a and reran EbsTransportPolicyUnitTest and PublishedSoapWireIntegrationTest (17 passing, overlapping). Combined both runs for the same production class files. No failures or skips. Changed-line measures use check-coverage-floors.py against the reviewed base. Full release union is separate.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "executableLines": 75,
+      "lines": 90.66666666666667,
+      "instructions": 87.38532110091744,
+      "branches": 72.5,
+      "sourceBlob": "330d92e30fe84fb62fd5122b084c473cf3055dba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 37,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d741dec58e7a70d6cea7abd5676306913fe9d2d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderConfig.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b1de194f33dffd553db13b82f1177825ae35408"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+      "executableLines": 207,
+      "lines": 92.7536231884058,
+      "instructions": 92.38845144356955,
+      "branches": 73.75,
+      "sourceBlob": "3afa63714ca87337854eacc01c891039d48f0dea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlWriterSupport.java": {
+      "executableLines": 53,
+      "lines": 83.01886792452831,
+      "instructions": 77.19298245614036,
+      "branches": 68.75,
+      "sourceBlob": "ba72568f7ce6f727048197a6c2984308cb398c2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java": {
+      "executableLines": 95,
+      "lines": 95.78947368421052,
+      "instructions": 95.29190207156309,
+      "branches": 86.04651162790698,
+      "sourceBlob": "9a24299906b317b317928ca9998c12c0d970cd39"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroLegacyInputs.java": {
+      "executableLines": 102,
+      "lines": 99.01960784313725,
+      "instructions": 98.01324503311258,
+      "branches": 83.78378378378379,
+      "sourceBlob": "04fb6b4a9f6d9024a20a58fc0446575f82e206aa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java": {
+      "executableLines": 131,
+      "lines": 86.25954198473282,
+      "instructions": 85.84905660377359,
+      "branches": 61.627906976744185,
+      "sourceBlob": "117b17476db0e8321fe18e4a264b4e0a5c46eeff"
+    }
+  }
+}

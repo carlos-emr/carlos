@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/model/ProviderSettings.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 232,
+    "lines": 42.24,
+    "instructions": 51.97,
+    "branches": 100.0,
+    "sourceBlob": "0b1b2e7f8791d3f8cb1b37f791bf927092a64ea8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

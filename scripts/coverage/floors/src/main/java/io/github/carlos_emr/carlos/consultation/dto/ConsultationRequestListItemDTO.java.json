@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/consultation/dto/ConsultationRequestListItemDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 69,
+    "lines": 2.9,
+    "instructions": 1.21,
+    "branches": 0.0,
+    "sourceBlob": "09bed825b2d165f95c907b2281ec898875a174ae"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

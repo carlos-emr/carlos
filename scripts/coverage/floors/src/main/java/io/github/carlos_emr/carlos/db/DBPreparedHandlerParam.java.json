@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/db/DBPreparedHandlerParam.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 52,
+    "lines": 59.62,
+    "instructions": 64.42,
+    "branches": 58.33,
+    "sourceBlob": "f52d8d52cbff52d3dbaec8cae5d0788b8178fd4c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

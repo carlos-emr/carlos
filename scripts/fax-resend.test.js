@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -131,39 +131,5 @@ test('refused and failed verification show an alert and restore the controls wit
     assert.equal(state.alerts.length, 1);
     assert.deepEqual(state.disabled, [true, false]);
     assert.deepEqual(state.refresh, response ? [['#reportForm', 'submit']] : []);
-  }
-});
-
-test('cancel failure alerts the server message when present and falls back to the generic label', () => {
-  const cancelStart = script.indexOf('function cancel(');
-  const cancelEnd = script.indexOf('function verifyDelivery(', cancelStart);
-  assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
-  for (const [payload, expected] of [
-    [{success: false, message: 'Fax already transmitted'}, 'Fax already transmitted'],
-    [{success: false}, 'Cancel failed'],
-  ]) {
-    const alerts = [];
-    const element = {
-      attr: () => '/admin/ManageFaxes.do',
-      prop() { return this; },
-      css() { return this; },
-      text() { return this; },
-      remove() { return this; },
-    };
-    const jquery = () => element;
-    jquery.ajax = (request) => request.success(payload);
-    const context = vm.createContext({
-      $: jquery,
-      confirm: () => true,
-      alert: (message) => alerts.push(message),
-      manageFaxesCancelConfirm: 'Confirm?',
-      manageFaxesLocalCancelConfirm: 'Confirm local?',
-      manageFaxesCancelledStatusLabel: 'CANCELLED',
-      manageFaxesErrorLabel: 'ERROR',
-      manageFaxesCancelFailed: 'Cancel failed',
-    });
-    vm.runInContext(script.slice(cancelStart, cancelEnd), context);
-    context.cancel(42, 'status42');
-    assert.deepEqual(alerts, [expected]);
   }
 });

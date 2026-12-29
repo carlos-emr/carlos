@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeHistory2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 96.5034965034965,
+    "branches": 87.5,
+    "missedLines": [],
+    "missedBranchLines": [
+      56
+    ],
+    "executableLines": 33,
+    "sourceBlob": "8d569b87fd6050d93fcc83cda3598e93322b019a"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

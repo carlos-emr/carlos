@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/TeleplanResponseLog.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 22,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 75.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      69
-    ],
-    "executableLines": 3,
-    "sourceBlob": "527e042d0126fcd384ea318fb1bc83d9ccc243df"
+    "branches": 100.0,
+    "sourceBlob": "092feef3d186f52dfbec07406a9b8098d0274a77"
   },
-  "evidenceSha256": "227c243a1cb74b8ea177f5f610955402d70948bac18b0959a69837a2a19a2788"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/entities/MSPBill.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 229,
+    "lines": 91.66666666666667,
+    "instructions": 91.04477611940298,
+    "branches": 87.5,
+    "sourceBlob": "45675bf8a0fa884736576aa3e056188cb9d2f2df"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

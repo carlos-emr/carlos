@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/service/ReportProviderRoleService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 70,
+    "lines": 100.0,
+    "instructions": 97.0,
+    "branches": 85.18518518518519,
+    "sourceBlob": "9cc7cfd425e1bcec9882f778b22d62be8370ee25"
+  },
+  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
+}

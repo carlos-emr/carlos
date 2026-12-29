@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -31,7 +32,8 @@ import io.github.carlos_emr.carlos.webserv.rest.MeasurementService;
 import io.github.carlos_emr.carlos.webserv.rest.RxWebService;
 import java.util.HashSet;
 import java.util.List;
-import org.apache.cxf.jaxws.support.JaxWsServiceFactoryBean;
+import com.sun.xml.ws.api.databinding.DatabindingConfig;
+import com.sun.xml.ws.model.RuntimeModeler;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,10 +63,6 @@ class CdsEndpointProjectionInjectionUnitTest {
             AnnotationConfigUtils.registerAnnotationConfigProcessors(context);
             context.registerBean(
                     "cdsLegacyProjectionService", CdsLegacyProjectionService.class, () -> guard);
-            context.registerBean(
-                    "context",
-                    jakarta.xml.ws.WebServiceContext.class,
-                    () -> mock(jakarta.xml.ws.WebServiceContext.class));
             var registered = new HashSet<Class<?>>();
             for (Class<?> endpoint : ENDPOINTS) {
                 assertThat(endpoint.getConstructor().newInstance()).isInstanceOf(endpoint);
@@ -114,20 +112,13 @@ class CdsEndpointProjectionInjectionUnitTest {
     @Test
     void shouldExcludeInfrastructureSetters_fromActualSoapOperationModels() {
         for (Class<?> endpoint : List.of(AllergyWs.class, MeasurementWs.class)) {
-            var bus = new org.apache.cxf.bus.extension.ExtensionManagerBus();
-            try {
-                var factory = new JaxWsServiceFactoryBean();
-                factory.setBus(bus);
-                factory.setServiceClass(endpoint);
-                var service = factory.create();
-                var operations =
-                        service.getServiceInfos().getFirst().getInterface().getOperations().stream()
-                                .map(operation -> operation.getName().getLocalPart())
-                                .toList();
-                assertThat(operations).isNotEmpty().doesNotContain("setCdsLegacyProjectionService");
-            } finally {
-                bus.shutdown(true);
-            }
+            var config = new DatabindingConfig();
+            config.setEndpointClass(endpoint);
+            var model = new RuntimeModeler(config).buildRuntimeModel();
+            var operations = model.getJavaMethods().stream()
+                    .map(method -> method.getOperationName()).toList();
+            assertThat(operations).isNotEmpty().doesNotContain("setCdsLegacyProjectionService");
+
         }
     }
 

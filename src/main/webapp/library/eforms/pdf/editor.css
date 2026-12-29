@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 #pdfTools:not([hidden]) {
     display: grid;
     grid-template-columns: 1fr 1fr;

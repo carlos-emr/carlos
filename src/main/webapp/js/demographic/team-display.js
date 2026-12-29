@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 document.addEventListener('DOMContentLoaded', function () {
     var items = document.querySelectorAll('.hovereffect');
     for (var i = 0; i < items.length; i++) {

@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Maven for the release builds: the release WAR and SBOM (publish-release.yml) and the
+# Debian packages (deb-packages.yml, through debian/rules' bare mvn). It waits out Maven
+# Central rate limiting instead of failing the release.
+#
+# When a Central download fails with HTTP 429 or 5xx before any test has started, the
+# same command runs again after a wait (1, 2, 4 minutes, then every 5). Everything
+# already downloaded stays in the local repository, so each attempt only fetches what
+# is still missing. After CARLOS_RELEASE_MAVEN_CENTRAL_WAIT seconds of waiting (default
+# 600), the command switches to the Google Cloud mirror of Central, but only if it
+# enforces the pinned SHA-512 list (scripts/maven_trusted_checksums.py args): then
+# Maven refuses any byte the mirror serves that Central did not publish, and which
+# server delivered a file does not matter (docs/maven-trusted-checksums.md). A command
+# without that list, such as a developer's own DrugRef checkout, only ever waits on
+# Central. Waiting stops after CARLOS_RELEASE_MAVEN_TOTAL_WAIT seconds (default 1500).
+#
+# Any other failure, and any failure after tests have started, is returned at once and
+# never repeated. The CI wrapper (.github/actions/dev-container/bin/mvn) is separate: it
+# retries once through the mirror with no pinned list, which a release must never do.
+set -euo pipefail
+
+wrapper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# The release workflows put this directory first on PATH. Use the real Maven below.
+export PATH="${PATH#"$wrapper_dir:"}"
+mirror_settings="$wrapper_dir/central-mirror-settings.xml"
+central_wait=${CARLOS_RELEASE_MAVEN_CENTRAL_WAIT:-600}
+total_wait=${CARLOS_RELEASE_MAVEN_TOTAL_WAIT:-1500}
+
+has_argument() {
+  local wanted=$1 argument
+  shift
+  for argument in "$@"; do
+    [[ "$argument" == "$wanted" ]] && return 0
+  done
+  return 1
+}
+
+# The flags scripts/maven_trusted_checksums.py prints for enforcement, and not for recording.
+pinned() {
+  local argument basedir=
+  for argument in "$@"; do
+    case "$argument" in
+      -Daether.trustedChecksumsSource.summaryFile.basedir=?*) basedir=1 ;;
+      -Daether.artifactResolver.postProcessor.trustedChecksums.record=*) return 1 ;;
+      --settings|--settings=*|-s|-s?*|--global-settings|--global-settings=*|-gs|-gs?*) return 1 ;;
+    esac
+  done
+  [[ -n "$basedir" ]] \
+    && has_argument -Daether.artifactResolver.postProcessor.trustedChecksums=true "$@" \
+    && has_argument -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true "$@" \
+    && has_argument -Daether.artifactResolver.postProcessor.trustedChecksums.checksumAlgorithms=SHA-512 "$@" \
+    && has_argument -Daether.trustedChecksumsSource.summaryFile=true "$@"
+}
+
+run_maven() {
+  command mvn \
+    -Daether.connector.http.retryHandler.intervalMax=10000 \
+    -Dmaven.wagon.httpconnectionManager.maxBackoffSeconds=10 \
+    "$@"
+}
+
+ansi=$'\033''\[[0-9;]*m'
+maven_level="^(${ansi})*\[(${ansi})*"
+maven_message="(${ansi})*\](${ansi})*[[:space:]]+"
+central_host='https?://(repo\.maven\.apache\.org|repo1\.maven\.org)/maven2'
+mirror_host='https://storage\.googleapis\.com/maven-central/maven2'
+# Rate limiting, and the server errors Central answers with while it is overloaded.
+busy='(status( code)?:?[[:space:]]+(429|5[0-9][0-9])|HTTP(/[0-9.]+)?[[:space:]]+(429|5[0-9][0-9])|429[[:space:]]+Too Many Requests)([^0-9]|$)'
+
+# Did the repository at $1 fail a download with 429 or 5xx, and is that what failed the build?
+failed_busy() {
+  local host=$1 log=$2 prefix descriptor
+  if grep -Eiq "${maven_level}ERROR${maven_message}.*Could not transfer (artifact|metadata) .*${host}.*${busy}" "$log"; then
+    return 0
+  fi
+  # Maven reports a missing plugin prefix as the fatal error and puts the failed
+  # descriptor transfer on a separate line. Match the same plugin.
+  prefix=$(grep -Em1 "${maven_level}ERROR${maven_message}No plugin found for prefix '[a-z][a-z0-9-]*' in the current project " "$log" \
+    | cut -d"'" -f2) || return 1
+  descriptor="org\.apache\.maven\.plugins:maven-${prefix}-plugin:pom:[^[:space:]]+"
+  grep -Eiq "Could not transfer artifact ${descriptor} from/to central \(${host}/?\).*${busy}" "$log"
+}
+
+test_output='(Running[[:space:]]+|.*(Tests run:[[:space:]]+[0-9]|There are test failures|The forked VM terminated))'
+tests_started() {
+  local log=$1 started=$2 reports_directory=target/surefire-reports argument report
+  shift 2
+  if grep -Eiq "${maven_level}(INFO|ERROR)${maven_message}${test_output}" "$log"; then
+    return 0
+  fi
+  for argument in "$@"; do
+    case "$argument" in
+      -Dtest.reportsDirectory=*) reports_directory=${argument#*=} ;;
+    esac
+  done
+  [[ -d "$reports_directory" ]] || return 1
+  # An unreadable reports directory counts as started: never repeat what may have run.
+  report=$(find "$reports_directory" -maxdepth 1 -type f -name 'TEST-*.xml' -newer "$started" -print -quit) || return 0
+  [[ -n "$report" ]]
+}
+
+log=$(mktemp)
+started=$(mktemp)
+trap 'rm -f "$log" "$started"' EXIT
+source=central
+waited=0
+delay=60
+while true; do
+  if [[ "$source" == mirror ]]; then
+    attempt=(--settings "$mirror_settings" "$@")
+    host=$mirror_host
+  else
+    attempt=("$@")
+    host=$central_host
+  fi
+  touch "$started"
+  if run_maven "${attempt[@]}" 2>&1 | tee "$log"; then
+    exit 0
+  else
+    attempt_status=("${PIPESTATUS[@]}")
+  fi
+  # A failed log copy can leave an incomplete error message. Preserve its status
+  # without classifying the recorded output as a Maven failure.
+  if (( attempt_status[1] != 0 )); then
+    exit "${attempt_status[1]}"
+  fi
+  status=${attempt_status[0]}
+  if ! failed_busy "$host" "$log" || tests_started "$log" "$started" "$@"; then
+    exit "$status"
+  fi
+
+  if [[ "$source" == central ]] && (( waited + delay > central_wait )) && pinned "$@"; then
+    source=mirror
+    echo "::warning::Maven Central is still rate limiting after ${waited}s of retries. Continuing through the Google Cloud mirror of Central; every download must match the pinned SHA-512 list."
+    continue
+  fi
+  if (( waited + delay > total_wait )); then
+    echo "::error::Maven downloads were still refused (HTTP 429 or 5xx) after ${waited}s of retries. Re-run the job."
+    exit "$status"
+  fi
+  echo "::warning::The Maven repository answered HTTP 429 or 5xx. Waiting ${delay}s before trying again (${waited}s waited so far)."
+  sleep "$delay"
+  waited=$(( waited + delay ))
+  delay=$(( delay * 2 > 300 ? 300 : delay * 2 ))
+done

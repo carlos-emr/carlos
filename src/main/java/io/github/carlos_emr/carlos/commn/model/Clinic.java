@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -407,5 +407,34 @@ public class Clinic extends AbstractModel<Integer> implements Serializable, Cont
 
     public String toString() {
         return super.toString();
+    }
+
+    /**
+     * Returns a detached copy of {@code source} copying raw backing fields directly (without
+     * re-normalizing phone/fax fields), or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Clinic entity to copy, may be {@code null}
+     * @return Clinic detached copy, or {@code null}
+     */
+    public static Clinic copyOf(Clinic source) {
+        if (source == null) {
+            return null;
+        }
+        Clinic copy = new Clinic();
+        copy.id = source.id;
+        copy.clinicName = source.clinicName;
+        copy.clinicAddress = source.clinicAddress;
+        copy.clinicCity = source.clinicCity;
+        copy.clinicPostal = source.clinicPostal;
+        copy.clinicPhone = source.clinicPhone;
+        copy.clinicFax = source.clinicFax;
+        copy.clinicLocationCode = source.clinicLocationCode;
+        copy.status = source.status;
+        copy.clinicProvince = source.clinicProvince;
+        copy.clinicDelimPhone = source.clinicDelimPhone;
+        copy.clinicDelimFax = source.clinicDelimFax;
+        copy.contactRelationship = source.contactRelationship;
+        copy.contactType = source.contactType;
+        return copy;
     }
 }

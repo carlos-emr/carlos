@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -35,7 +36,11 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportState;
 import io.github.carlos_emr.carlos.demographic.cdsimport.cli.CdsCliSpringConfiguration;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAbandonService;
+import io.github.carlos_emr.carlos.demographic.cds.security.CdsFreshAuthorizationReadAspect;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
+import org.springframework.aop.framework.Advised;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.transaction.interceptor.BeanFactoryTransactionAttributeSourceAdvisor;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportJobService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.CarlosProperties;
@@ -190,6 +195,7 @@ class CdsExportMergedChartMariaDbIntegrationTest {
         context.registerBean("cdsExportProperties", Properties.class, () -> settings);
         context.register(CdsExportCliSpringConfiguration.class);
         context.refresh();
+        assertFreshAuthorizationProxy(context.getBean(CdsExportAccessService.class));
         sql = new JdbcTemplate(context.getBean(DataSource.class));
         assertThat(sql.queryForObject("SELECT DATABASE()", String.class))
                 .isEqualTo("cds_export_test");
@@ -744,6 +750,7 @@ class CdsExportMergedChartMariaDbIntegrationTest {
             importer.registerBean("cdsImportProperties", Properties.class, () -> settings);
             importer.register(CdsCliSpringConfiguration.class);
             importer.refresh();
+            assertFreshAuthorizationProxy(importer.getBean(CdsImportAccessService.class));
             // The import's native helpers read the published bridge and the document store, as
             // in the command-line runtime's own JVM; both are put back afterwards.
             publish(importer);
@@ -765,6 +772,21 @@ class CdsExportMergedChartMariaDbIntegrationTest {
         var field = SpringUtils.class.getDeclaredField("beanFactory");
         field.setAccessible(true);
         field.set(null, factory);
+    }
+
+    private static void assertFreshAuthorizationProxy(Object service) throws Exception {
+        assertThat(AopUtils.isCglibProxy(service)).isTrue();
+        Advised proxy = (Advised) service;
+        assertThat(AopUtils.isAopProxy(proxy.getTargetSource().getTarget())).isFalse();
+        var advisors = proxy.getAdvisors();
+        // Export opens transactions explicitly. Import uses declarative transactions.
+        if (service instanceof CdsImportAccessService) {
+            assertThat(advisors).hasSize(2);
+            assertThat(advisors[1]).isInstanceOf(BeanFactoryTransactionAttributeSourceAdvisor.class);
+        } else {
+            assertThat(advisors).hasSize(1);
+        }
+        assertThat(advisors[0]).isInstanceOf(CdsFreshAuthorizationReadAspect.class);
     }
 
     /** Imports one package as the receiving CARLOS would, and returns the run. */

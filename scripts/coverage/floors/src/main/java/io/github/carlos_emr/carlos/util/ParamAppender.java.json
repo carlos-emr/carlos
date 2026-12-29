@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/ParamAppender.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 31,
+    "lines": 93.55,
+    "instructions": 96.0,
+    "branches": 100.0,
+    "sourceBlob": "7871e06368e60dfd1e35bec9dcd253937048803b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

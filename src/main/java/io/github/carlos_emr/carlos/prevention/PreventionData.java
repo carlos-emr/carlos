@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -94,6 +96,30 @@ public class PreventionData {
     private static PreventionDateDTO dateOf(Prevention prevention) {
         return PreventionDateDTO.from(prevention.getPreventionDate(), prevention.getId() == null ? null
                 : partialDateDao.getFormat(PartialDate.PREVENTION, prevention.getId(), PartialDate.PREVENTION_PREVENTIONDATE));
+    }
+
+    private static Map<Integer, String> formatsOf(List<Prevention> preventions) {
+        if (preventions == null || preventions.isEmpty()) {
+            return Map.of();
+        }
+        List<Integer> ids = new ArrayList<>(preventions.size());
+        for (Prevention prevention : preventions) {
+            if (prevention != null && prevention.getId() != null) {
+                ids.add(prevention.getId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, String> found = partialDateDao.findFormatsByTableFieldAndIds(
+                PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, ids);
+        // An unavailable lookup must not turn a partial date into an exact date.
+        return Objects.requireNonNull(found, "Partial-date lookup returned no result map");
+    }
+
+    private static PreventionDateDTO dateOf(Prevention prevention, Map<Integer, String> formats) {
+        return PreventionDateDTO.from(prevention.getPreventionDate(),
+                prevention.getId() == null ? null : formats.get(prevention.getId()));
     }
 
     /** Legacy authorized patient boundary; population SQL does not gate unrelated charts. */
@@ -198,6 +224,12 @@ public class PreventionData {
         preventionExtDao.persist(preventionExt);
     }
 
+    /**
+     * The stored extension values of a prevention, by key. A vaccine without a {@code name} of its
+     * own answers the name a CDS import stored under {@code cdsName}. The import keeps the two keys
+     * apart because the CDS export refuses a row that stores both, so the name is filled in here,
+     * for the screens and the printout, and is not written back.
+     */
     public static Map<String, String> getPreventionKeyValues(String preventionId) {
         Map<String, String> h = new HashMap<String, String>();
 
@@ -211,6 +243,9 @@ public class PreventionData {
             for (PreventionExt preventionExt : preventionExts) {
                 h.put(preventionExt.getkeyval(), preventionExt.getVal());
             }
+        }
+        if (StringUtils.isBlank(h.get("name")) && StringUtils.isNotBlank(h.get("cdsName"))) {
+            h.put("name", h.get("cdsName"));
         }
         return h;
     }
@@ -277,18 +312,30 @@ public class PreventionData {
         }
     }
 
+    /** The type that active prevention {@code id} is recorded as, or null when missing or deleted. */
+    public static String storedPreventionType(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention == null || prevention.isDeleted() ? null : prevention.getPreventionType();
+    }
+
+    /** The owning patient demographic id of active prevention {@code id}, or null when missing or deleted. */
+    public static Integer storedPreventionDemographicId(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention == null || prevention.isDeleted() ? null : prevention.getDemographicId();
+    }
+
     /**
-     * Throws unless prevention {@code id} is recorded as {@code preventionType}. prevention/AddPrevention
+     * Throws unless prevention {@code id} is active and recorded as {@code preventionType}. prevention/AddPrevention
      * accepts the RH form's type though no Preventions-page item lists it (issue #4992); an RH edit or
      * delete must reach only an RH record, never another type's record in the same chart.
      *
      * @param id             int: the prevention record id
      * @param preventionType String: the type the request was posted as
-     * @throws IllegalArgumentException when the record is missing or of another type
+     * @throws IllegalArgumentException when the record is missing, deleted, or of another type
      */
     public static void requirePreventionType(int id, String preventionType) {
         Prevention prevention = preventionDao.find(id);
-        if (prevention == null || !Objects.equals(prevention.getPreventionType(), preventionType)) {
+        if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getPreventionType(), preventionType)) {
             throw new IllegalArgumentException("Prevention record is not of the posted type");
         }
     }
@@ -435,7 +482,18 @@ public class PreventionData {
     /** Legacy clinical calculations require exact imported timing and preserve native Date semantics. */
     public static List<Prevention> getExactPrevention(LoggedInInfo loggedInInfo, String preventionType, Integer demographicId) {
         List<Prevention> records = getPrevention(loggedInInfo, preventionType, demographicId);
-        for (Prevention record : records) if (record.isCdsImported()) dateOf(record).requireExact();
+        List<Prevention> imported = new ArrayList<>();
+        for (Prevention record : records) {
+            if (record.isCdsImported()) {
+                imported.add(record);
+            }
+        }
+        if (!imported.isEmpty()) {
+            Map<Integer, String> formats = formatsOf(imported);
+            for (Prevention record : imported) {
+                dateOf(record, formats).requireExact();
+            }
+        }
         return records;
     }
 
@@ -516,6 +574,7 @@ public class PreventionData {
             List<Prevention> preventions = preventionType == null
                     ? preventionDao.findNotDeletedByDemographicId(demographicId)
                     : findHistory(preventionType, demographicId, clinical);
+            Map<Integer, String> partialDateFormats = formatsOf(preventions);
             for (Prevention prevention : preventions) {
                 Map<String, Object> h = new HashMap<String, Object>();
                 h.put("id", prevention.getId().toString());
@@ -532,7 +591,7 @@ public class PreventionData {
                 }
 
 
-                PreventionDateDTO date = dateOf(prevention);
+                PreventionDateDTO date = dateOf(prevention, partialDateFormats);
                 Date pDate = !prevention.isCdsImported() || date.isExact() ? prevention.getPreventionDate() : null;
                 String d1 = date.isExact() ? UtilDateUtilities.DateToString(pDate, "yyyy-MM-dd HH:mm")
                         : date.getOriginalValue() == null ? "Unknown" : date.getOriginalValue();
@@ -544,6 +603,8 @@ public class PreventionData {
                 h.put("prevention_date_no_time", blankIfNull(d2));
                 h.put("prevention_date_info", date);
                 h.put("cds_imported", prevention.isCdsImported());
+                // A dose given or a test done, not a refusal, an ineligible patient or "never remind".
+                h.put("complete", prevention.isComplete());
 
                 h.put("comments", "");
                 String age = date.isExact() ? "N/A" : "Unknown";
@@ -580,8 +641,51 @@ public class PreventionData {
 
     public static io.github.carlos_emr.carlos.prevention.Prevention getPrevention(LoggedInInfo loggedInInfo, Integer demoNo) {
         DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-        Demographic dd = demographicManager.getDemographic(loggedInInfo, demoNo);
+        return getPreventionOf(demographicManager.getDemographic(loggedInInfo, demoNo), demoNo);
+    }
 
+    /**
+     * The prevention history of a patient the caller has already loaded and checked access to. It
+     * makes no access check of its own.
+     *
+     * @param dd     the patient, or {@code null} for one with no record
+     * @param demoNo the patient number
+     * @return the patient's preventions, with the sex and birth date the rules read
+     */
+    public static io.github.carlos_emr.carlos.prevention.Prevention getPreventionOf(Demographic dd, Integer demoNo) {
+        PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
+        var records = new ArrayList<>(dao.findActiveByDemoId(demoNo));
+        return ruleHistory(dd, records, formatsOf(records));
+    }
+
+    /**
+     * One authorized batch. Read the date metadata together, but build each patient's
+     * rule input separately so a malformed record only affects its own chart.
+     */
+    public static final class RuleHistories {
+        private final Map<Integer, List<Prevention>> byPatient = new HashMap<>();
+        private final Map<Integer, String> formats;
+
+        /** @param patientIds authorized patient numbers, including those with no records
+         *  @param records active histories keyed by requested chart, including its merged records */
+        public RuleHistories(List<Integer> patientIds, Map<Integer, List<Prevention>> records) {
+            List<Prevention> all = new ArrayList<>();
+            for (Integer id : patientIds) {
+                var history = Objects.requireNonNull(records.get(id), "Incomplete prevention history batch");
+                byPatient.put(id, new ArrayList<>(history));
+                all.addAll(history);
+            }
+            formats = formatsOf(all);
+        }
+
+        /** Returns a fresh rule input, including sex and birth date even for an empty history. */
+        public io.github.carlos_emr.carlos.prevention.Prevention getPreventionOf(Demographic patient) {
+            return ruleHistory(patient, byPatient.get(patient.getDemographicNo()), formats);
+        }
+    }
+
+    private static io.github.carlos_emr.carlos.prevention.Prevention ruleHistory(
+            Demographic dd, List<Prevention> records, Map<Integer, String> partialDateFormats) {
         java.util.Date dob = null;
         String sex = null;
         if (dd != null) {
@@ -592,14 +696,12 @@ public class PreventionData {
 
         io.github.carlos_emr.carlos.prevention.Prevention p = new io.github.carlos_emr.carlos.prevention.Prevention(sex, dob);
 
-        PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
         var config = PreventionDisplayConfig.getInstance();
-        // The DAO groups by stored name. Once labels share a rule key, the last item
+        // Once labels share a rule key, the last item
         // must still be the newest dose for next-date and never-again checks.
-        var records = new ArrayList<>(dao.findActiveByDemoId(demoNo));
         records.sort(OLDEST_FIRST);
         for (Prevention pp : records) {
-            PreventionItem pi = new PreventionItem(pp, dateOf(pp));
+            PreventionItem pi = new PreventionItem(pp, dateOf(pp, partialDateFormats));
             String confirmed = config.confirmedType(pp.getPreventionType(), pp.getSnomedId());
             // Index one transient item without changing the saved type or counting a dose twice.
             if (confirmed != null) pi.name = confirmed;

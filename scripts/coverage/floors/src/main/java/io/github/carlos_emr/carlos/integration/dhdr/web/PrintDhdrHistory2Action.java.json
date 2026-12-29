@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/web/PrintDhdrHistory2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 95.38,
+    "instructions": 96.39,
+    "branches": 77.27,
+    "sourceBlob": "0f83f2c28c59f33428f88997da261be5d34711a8"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

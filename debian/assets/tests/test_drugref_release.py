@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """The DrugRef pin builds the release it names, from drugref2026's default branch.
 
@@ -257,6 +257,8 @@ class TestRulesStageOnlyAnAcceptedWar(unittest.TestCase):
         "#!/usr/bin/env python3",
         "import os, sys, zipfile",
         'src = os.path.dirname(sys.argv[sys.argv.index("-f") + 1])',
+        'with open(os.environ["STUB_MVN_ARGS"], "w") as args:',
+        '    args.write("\\n".join(sys.argv[1:]) + "\\n")',
         'if os.environ.get("STUB_MVN_FAIL"):',
         '    sys.exit("stub mvn: the build failed")',
         'os.makedirs(os.path.join(src, "target"), exist_ok=True)',
@@ -283,6 +285,13 @@ class TestRulesStageOnlyAnAcceptedWar(unittest.TestCase):
         shutil.copy(CHECK, debian / "check-drugref-release.py")
         (debian / "drugref-dependencies-lock.json").write_text("{}\n", encoding="utf-8")
         self.script(debian / "fetch-drugref.sh", self.FETCH)
+        # The pinned DrugRef build reads its trusted-checksum flags from the real script.
+        (self.root / "scripts").mkdir()
+        shutil.copy(RULES.parent.parent / "scripts/maven_trusted_checksums.py", self.root / "scripts")
+        (debian / "drugref-maven-checksums").mkdir()
+        (debian / "drugref-maven-checksums/checksums.sha512").write_text(
+            "0" * 128 + "  g/a/1/a-1.jar\n", encoding="utf-8")
+        self.maven_args = self.root / "mvn-args"
         mvn = self.script(self.root / "mvn", self.MVN)
         self.build = self.root / "build"
         self.build.mkdir()
@@ -309,7 +318,7 @@ class TestRulesStageOnlyAnAcceptedWar(unittest.TestCase):
 
     def make(self, version, ref=PIN_REF, tag="1.0.0", **env):
         clean = {k: v for k, v in os.environ.items() if not k.startswith(("DRUGREF_", "STUB_"))}
-        clean.update(STUB_VERSION=version, STUB_FETCH_ARGS=str(self.fetched), **env)
+        clean.update(STUB_VERSION=version, STUB_FETCH_ARGS=str(self.fetched), STUB_MVN_ARGS=str(self.maven_args), **env)
         return subprocess.run(["make", "--no-print-directory", "drugref", f"DRUGREF_REF={ref}", f"DRUGREF_TAG={tag}"],
                               cwd=self.root, env=clean, capture_output=True, text=True)
 
@@ -323,6 +332,11 @@ class TestRulesStageOnlyAnAcceptedWar(unittest.TestCase):
         self.assertFalse((self.build / "drugref2.war.candidate").exists())
         self.assertEqual(self.fetched.read_text(encoding="utf-8").splitlines(),
                          [self.PIN_REF, str(self.build / "drugref-src"), "1.0.0"])
+        # A fetched DrugRef is built only from downloads on the committed checksum list.
+        arguments = self.maven_args.read_text(encoding="utf-8").splitlines()
+        self.assertIn("-Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true", arguments)
+        self.assertIn("-Daether.trustedChecksumsSource.summaryFile.basedir="
+                      + str(self.root / "debian/drugref-maven-checksums"), arguments)
 
     def test_a_war_the_release_check_rejects_is_not_staged(self):
         self.war(self.staged, "0.9.0")
@@ -353,6 +367,8 @@ class TestRulesStageOnlyAnAcceptedWar(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.staged_version(), "1.1.0-SNAPSHOT")
         self.assertFalse(self.fetched.exists())
+        # A developer's own checkout is not the pinned DrugRef, so its downloads are not pinned.
+        self.assertFalse([a for a in self.maven_args.read_text(encoding="utf-8").splitlines() if "aether" in a])
         prebuilt = self.war(self.root / "prebuilt.war", "1.2.0-SNAPSHOT")
         result = self.make("unused", DRUGREF_WAR=str(prebuilt))
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. --%>
 <%@ page contentType="text/html; charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -12,6 +12,10 @@
 <fmt:message key="eform.capacity.cancelled" var="cancelledMessage"/>
 <fmt:message key="eform.capacity.continuing" var="continuingMessage"/>
 <fmt:message key="eform.capacity.uncertain" var="uncertainMessage"/>
+<%-- A warning about the saved form holds the automatic continuation (eform-render-capacity.js). --%>
+<c:if test="${not empty requestScope.warningMessage}">
+    <p id="eform-render-capacity-notice" role="alert"><carlos:encode value="${requestScope.warningMessage}"/></p>
+</c:if>
 <form id="eform-render-capacity" method="post"
       action="<carlos:encode value="${requestScope.renderCapacityAction}" context="htmlAttribute"/>"
       data-cancelled-message="<carlos:encode value="${cancelledMessage}" context="htmlAttribute"/>"

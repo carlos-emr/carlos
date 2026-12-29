@@ -1,11 +1,11 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
-
     This program is distributed in the hope that it will be useful,
     but WITHOUT ANY WARRANTY; without even the implied warranty of
     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
@@ -43,7 +43,7 @@
 <head>
         <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
 </head>
 <body>
 <center>
@@ -77,6 +77,9 @@
     <% if (Boolean.TRUE.equals(request.getAttribute("invalidConsent"))) { %>
         <p role="alert"><fmt:message key="demographic.consent.invalidChoice"/></p>
         <button type="button" data-record-click="back"><fmt:message key="global.btnBack"/></button>
+    <% } else if (Boolean.TRUE.equals(request.getAttribute("invalidWaitingListDate"))) { %>
+        <p role="alert"><fmt:message key="oscarwaitinglist.displayWaitingList.invalidDate"/></p>
+        <button type="button" data-record-click="back"><fmt:message key="global.btnBack"/></button>
     <% } else if (fieldLengthValidationErrors != null && !fieldLengthValidationErrors.isEmpty()) { %>
     <span style="color:red;">One or more demographic fields exceed the maximum allowed length.</span><br><br>
     <ul>
@@ -107,11 +110,11 @@
         <input type="hidden" name="dboperation" value="search_detail"/>
 
         <% if (Boolean.TRUE.equals(needsWlConfirm)) { %>
-        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-confirm.js" integrity="sha384-ExUI0ayN3tt/03R6rEuLSbWW514A2QvnR8RbvCGoRp1DQXxzeqOY6LhmBzQ7k3Z9"
+        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-confirm.js" integrity="sha384-HF55n+LCWAc3vsCE/aIM6fy4BomCDh8M+aFmnT9W67qkHqqHeQjgZ870oVa77zpW"
                 data-context-path="${pageContext.request.contextPath}"
                 data-patient="<carlos:encode value='<%= wlDemoNo %>' context="htmlAttribute"/>"></script>
         <% } else { %>
-        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-submit.js" integrity="sha384-BiP5YA+0vcoJv6tQVrHV5sH7QFpUz72Mf5WyA0kSgPgABxqgcXF6e9IT97sM/M88"
+        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-submit.js" integrity="sha384-3sKH5Y7aJO8uDQpZSOLVMpulQmkkVBn3KengwRftZ0NUQpJaQl8/cX1JUSmzKlah"
                 data-context-path="${pageContext.request.contextPath}"></script>
         <% } %>
     </form>

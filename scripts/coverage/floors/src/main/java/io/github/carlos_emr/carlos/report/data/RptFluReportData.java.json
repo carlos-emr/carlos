@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/RptFluReportData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 77.78,
+    "instructions": 84.31,
+    "branches": 100.0,
+    "sourceBlob": "ad0622df7b7771d8e34e852413d66f6bcac60676"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

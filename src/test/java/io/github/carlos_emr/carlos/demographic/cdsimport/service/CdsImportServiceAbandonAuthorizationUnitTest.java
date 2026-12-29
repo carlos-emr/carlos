@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -28,6 +29,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
@@ -59,6 +62,7 @@ class CdsImportServiceAbandonAuthorizationUnitTest {
     private final CdsImportAccessService access = mock(CdsImportAccessService.class);
     private final CdsImportCommand command = mock(CdsImportCommand.class);
     private final CdsImportReviewService reviews = mock(CdsImportReviewService.class);
+    private final CdsImportExecutionService execution = mock(CdsImportExecutionService.class);
     private CdsImportService service;
 
     @BeforeEach
@@ -79,7 +83,7 @@ class CdsImportServiceAbandonAuthorizationUnitTest {
                 new CdsImportService(
                         ledger,
                         jobs,
-                        mock(CdsImportExecutionService.class),
+                        execution,
                         mock(CdsImportResultService.class),
                         access,
                         mock(CdsImportConfigurationService.class),
@@ -122,6 +126,20 @@ class CdsImportServiceAbandonAuthorizationUnitTest {
         verify(ledger).cancel(RUN);
         org.assertj.core.api.Assertions.assertThat(service.status(delegated, RUN)).isSameAs(job);
         verify(ledger, never()).authorizationStopped(anyString(), anyLong());
+    }
+
+    @Test
+    void shouldOpenCarlosFromTheCommandLine_whenTheCancelledRunWroteNothing() throws Exception {
+        var delegated = new CdsImportActorDto("unix:operator", "999998", null, null, 1, 2);
+        service.cancel(delegated, RUN);
+        verifyNoInteractions(execution);
+
+        when(ledger.cancelledReleaseRequested(RUN)).thenReturn(true);
+        service.cancel(delegated, RUN);
+
+        // The release only: the run is never executed for an operator that did not start it.
+        verify(execution).releaseCancelled(RUN);
+        verifyNoMoreInteractions(execution);
     }
 
     @Test

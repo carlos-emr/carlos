@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ec9622868e2d2b37d7c45a2f7ea2f62aab33312d",
+  "comparisonSha256": "d3b63600b56661b705ecb6a4f36078c72a27282cd10d8bcb3da69863f3b3f7a4",
+  "baselineCommit": "9d7fc9a6f1d69834ce3c1f805c6730cb6635e56e",
+  "baselineSourceTree": "ec9622868e2d2b37d7c45a2f7ea2f62aab33312d",
+  "baselineReportSha256": "ca9e64228d6a8a9c9b378c3382a8983e94adc3b230f953be2557b1d191ebef1d",
+  "baselineLane": "SMART consent, role revocation rollback, demographic DAO and questionnaire regression tests (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java": {
+      "executableLines": 192,
+      "lines": 98.95833333333333,
+      "instructions": 99.5575221238938,
+      "branches": 90.81632653061224,
+      "sourceBlob": "91ac2db1caf30947b278edf1d783a46e87522509"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/OneIdProviderChangeInterceptor.java": {
+      "executableLines": 50,
+      "lines": 84.0,
+      "instructions": 84.26966292134831,
+      "branches": 65.625,
+      "sourceBlob": "48df78b9d9b3546acb43afc92775c6cd5766b90c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java": {
+      "executableLines": 125,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6078a07d6176ee9d254e8c213b26e7493e38887a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
+      "executableLines": 5,
+      "lines": 20.0,
+      "instructions": 60.0,
+      "branches": 0.0,
+      "sourceBlob": "459a99a8c0326faf6097b401d34aaace8a304904"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 1359,
+      "lines": 52.906548933039,
+      "instructions": 51.13602391629298,
+      "branches": 49.18604651162791,
+      "sourceBlob": "80861357a3e7bda172d3690adaf9e94db6ea4075"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuthorizationService.java": {
+      "executableLines": 645,
+      "lines": 79.37984496124031,
+      "instructions": 73.36158192090396,
+      "branches": 61.31221719457014,
+      "sourceBlob": "4758a5fa88b5cb3d8ea60922a1967cf6d2d65e40"
+    }
+  }
+}

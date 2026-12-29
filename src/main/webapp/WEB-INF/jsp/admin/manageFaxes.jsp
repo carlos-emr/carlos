@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -75,31 +75,37 @@
     <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>
     <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
     <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
+    <script type="text/javascript" src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js" integrity="sha384-0DtMdCQCFL8O5lXJYl4eGBuRsCtqCfnkUr/L//e5gjGSBLG5U2ITNQ4YJq1pD1mE"></script>
 
+    <fmt:message key="admin.manageFaxes.searchFailed" var="manageFaxesSearchFailedText"/>
     <fmt:message key="admin.manageFaxes.resendPrompt" var="manageFaxesResendPromptText"/>
     <fmt:message key="phone.faxExtensionNotDialled" var="manageFaxesExtensionText"/>
     <fmt:message key="admin.manageFaxes.resendFailed" var="manageFaxesResendFailedText"/>
+    <fmt:message key="admin.manageFaxes.resendUnconfirmed" var="manageFaxesResendUnconfirmedText"/>
     <fmt:message key="admin.manageFaxes.faxNumbersInvalid" var="manageFaxesFaxNumbersInvalidText"/>
     <fmt:message key="admin.manageFaxes.cancelConfirm" var="manageFaxesCancelConfirmText"/>
     <fmt:message key="admin.manageFaxes.localCancelConfirm" var="manageFaxesLocalCancelConfirmText"/>
     <fmt:message key="admin.manageFaxes.cancelFailed" var="manageFaxesCancelFailedText"/>
     <fmt:message key="admin.manageFaxes.completeConfirm" var="manageFaxesCompleteConfirmText"/>
+    <fmt:message key="admin.manageFaxes.completeUnconfirmed" var="manageFaxesCompleteUnconfirmedText"/>
     <fmt:message key="admin.manageFaxes.resentLabel" var="manageFaxesResentLabelText"/>
     <fmt:message key="admin.manageFaxes.errorLabel" var="manageFaxesErrorLabelText"/>
     <fmt:message key="admin.manageFaxes.status.RESENT" var="manageFaxesResentStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.CANCELLED" var="manageFaxesCancelledStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.RESOLVED" var="manageFaxesResolvedStatusLabelText"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-wAmoUfPabR3MKGMTUZa2AXfHOoMlv+gf55PJ79AiSB/SPSilTvJQOYVsdRPXR4RH"
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-wyxIWCzPvSNbrjzQK60GqASyUsxTQ6x1CfX0Gngv642Z3rbC9yVOzUgwvdMnpUle"
             data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+            data-search-failed="${carlos:forHtmlAttribute(manageFaxesSearchFailedText)}"
             data-extension-notice="${carlos:forHtmlAttribute(manageFaxesExtensionText)}"
             data-resend-prompt="${carlos:forHtmlAttribute(manageFaxesResendPromptText)}"
             data-resend-failed="${carlos:forHtmlAttribute(manageFaxesResendFailedText)}"
+            data-resend-unconfirmed="${carlos:forHtmlAttribute(manageFaxesResendUnconfirmedText)}"
             data-fax-numbers-invalid="${carlos:forHtmlAttribute(manageFaxesFaxNumbersInvalidText)}"
             data-cancel-confirm="${carlos:forHtmlAttribute(manageFaxesCancelConfirmText)}"
             data-local-cancel-confirm="${carlos:forHtmlAttribute(manageFaxesLocalCancelConfirmText)}"
             data-cancel-failed="${carlos:forHtmlAttribute(manageFaxesCancelFailedText)}"
             data-complete-confirm="${carlos:forHtmlAttribute(manageFaxesCompleteConfirmText)}"
+            data-complete-unconfirmed="${carlos:forHtmlAttribute(manageFaxesCompleteUnconfirmedText)}"
             data-resent-label="${carlos:forHtmlAttribute(manageFaxesResentLabelText)}"
             data-error-label="${carlos:forHtmlAttribute(manageFaxesErrorLabelText)}"
             data-resent-status-label="${carlos:forHtmlAttribute(manageFaxesResentStatusLabelText)}"

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -63,9 +63,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -215,8 +215,8 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         RetainedDraft retained = retainedDraft();
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
             assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO, "FAKE invalid options", retained.request()))
-                    .isInstanceOf(ForbiddenException.class)
-                    .satisfies(thrown -> assertThat(((ForbiddenException) thrown).getResponse().getStatus()).isEqualTo(403));
+                    .isInstanceOf(RestForbiddenException.class)
+                    .satisfies(thrown -> assertThat(((RestForbiddenException) thrown).getStatus()).isEqualTo(403));
             assertThat(printers.constructed()).isEmpty();
         }
         assertRetainedDraft(retained);
@@ -228,8 +228,8 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     void shouldRejectBeforeAuthorizationOrPrinting_whenTheRestPrintPatientIsNotPositive(Integer patient) {
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
             assertThatThrownBy(() -> service.print(patient, "FAKE invalid options", new MockHttpServletRequest()))
-                    .isInstanceOf(BadRequestException.class)
-                    .satisfies(thrown -> assertThat(((BadRequestException) thrown).getResponse().getStatus()).isEqualTo(400));
+                    .isInstanceOf(RestBadRequestException.class)
+                    .satisfies(thrown -> assertThat(((RestBadRequestException) thrown).getStatus()).isEqualTo(400));
             assertThat(printers.constructed()).isEmpty();
         }
         verifyNoInteractions(mockSecurityInfoManager);
@@ -272,7 +272,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"blank", "forged", "ambiguous", "foreign"})
     void shouldRefuseBeforeReturningAStream_whenThePrintChartContextIsInvalid(String invalid) {
         grantPrintRead();
-        CaseManagementManager manager = createAndRegisterMock(CaseManagementManager.class);
+        CaseManagementManager manager = printManager;
         PreventionManager preventions = createAndRegisterMock(PreventionManager.class);
         AllergyDao allergies = createAndRegisterMock(AllergyDao.class);
         RetainedDraft retained = retainedDraft();
@@ -296,14 +296,16 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         // refuses before a stream exists, because CXF logs a refusal thrown while it writes as a failed write.
         assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
                 "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", request))
-                .isInstanceOf(ForbiddenException.class)
+                .isInstanceOf(RestForbiddenException.class)
                 .satisfies(thrown -> {
-                    assertThat(((ForbiddenException) thrown).getResponse().getStatus()).isEqualTo(403);
+                    assertThat(((RestForbiddenException) thrown).getStatus()).isEqualTo(403);
                     assertThat(thrown.getCause()).isInstanceOf(CaseManagementPrint.NoteAccessDeniedException.class);
                     assertThat(thrown.getCause().getCause()).isInstanceOf(SecurityException.class);
                 });
 
-        verifyNoInteractions(manager, preventions, allergies);
+        verify(manager).isClientInProgramDomain(any(), eq(DEMOGRAPHIC_NO.toString()));
+        org.mockito.Mockito.verifyNoMoreInteractions(manager);
+        verifyNoInteractions(preventions, allergies);
         assertRetainedDraft(retained);
     }
 
@@ -317,9 +319,9 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
                 "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", request))
-                .isInstanceOf(ForbiddenException.class)
+                .isInstanceOf(RestForbiddenException.class)
                 .satisfies(thrown -> {
-                    assertThat(((ForbiddenException) thrown).getResponse().getStatus()).isEqualTo(403);
+                    assertThat(((RestForbiddenException) thrown).getStatus()).isEqualTo(403);
                     assertThat(thrown.getCause()).isInstanceOf(CaseManagementPrint.NoteAccessDeniedException.class)
                             .hasNoCause();
                 });
@@ -340,6 +342,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         assertThat(service.print(DEMOGRAPHIC_NO,
                 "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", retained.request())).isNotNull();
 
+        verify(manager).isClientInProgramDomain(any(), eq(DEMOGRAPHIC_NO.toString()));
         verify(manager).getNote("501");
         verify(manager).filterNotes(eq(loggedInInfo), any(), eq(List.of(selected)), eq("7"));
         verifyNoMoreInteractions(manager);
@@ -357,10 +360,10 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = new MockHttpServletRequest();
             assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
                     "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", request))
-                    .isInstanceOf(WebApplicationException.class)
-                    .isNotInstanceOf(ForbiddenException.class)
+                    .isInstanceOf(RestHttpException.class)
+                    .isNotInstanceOf(RestForbiddenException.class)
                     .satisfies(thrown -> {
-                        assertThat(((WebApplicationException) thrown).getResponse().getStatus()).isEqualTo(500);
+                        assertThat(((RestHttpException) thrown).getStatus()).isEqualTo(500);
                         assertThat(thrown.getCause()).isSameAs(failure);
                     });
 
@@ -382,13 +385,13 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
              var printers = mockConstruction(CaseManagementPrint.class)) {
             assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO,
                     "{\"printType\":\"selected\",\"selectedList\":[\"501\"]}", request))
-                    .isInstanceOf(WebApplicationException.class)
+                    .isInstanceOf(RestHttpException.class)
                     .satisfies(thrown -> {
-                        var response = ((WebApplicationException) thrown).getResponse();
-                        assertThat(response.getStatus()).isEqualTo(409);
-                        assertThat(response.getMediaType()).hasToString("text/plain");
-                        assertThat(response.getEntity()).isEqualTo(unsupported.getMessage());
-                        assertThat(response.getHeaderString("Cache-Control")).isEqualTo("no-store");
+                        var response = ((RestHttpException) thrown).getResponse();
+                        assertThat(response.getStatusCode().value()).isEqualTo(409);
+                        assertThat(response.getHeaders().getContentType()).hasToString("text/plain");
+                        assertThat(response.getBody()).isEqualTo(unsupported.getMessage());
+                        assertThat(response.getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
                         assertThat(thrown.getCause()).isSameAs(unsupported);
                     });
 
@@ -449,7 +452,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         String options = "{\"printType\":\"all\",\"selectedList\":[],\"" + section + "\":true}";
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
             assertThatThrownBy(() -> service.print(DEMOGRAPHIC_NO, options, request))
-                    .isInstanceOf(ForbiddenException.class)
+                    .isInstanceOf(RestForbiddenException.class)
                     .hasMessage("missing required sec object (" + object + ")");
             assertThat(printers.constructed()).isEmpty();
         }
@@ -487,13 +490,13 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
             verify(printer).requirePrintable(loggedInInfo, DEMOGRAPHIC_NO, false, new String[]{"501"}, request);
             verifyNoMoreInteractions(printer); // PDF generation remains lazy until write
 
-            assertThatThrownBy(() -> stream.write(output)).isInstanceOf(WebApplicationException.class)
+            assertThatThrownBy(() -> stream.write(output)).isInstanceOf(RestHttpException.class)
                     .satisfies(thrown -> {
-                        WebApplicationException response = (WebApplicationException) thrown;
-                        assertThat(response.getResponse().getStatus()).isEqualTo(expectedStatus);
+                        RestHttpException response = (RestHttpException) thrown;
+                        assertThat(response.getStatus()).isEqualTo(expectedStatus);
                         assertThat(response.getCause()).isSameAs(failure);
-                        if (expectedStatus == 403) assertThat(response).isInstanceOf(ForbiddenException.class);
-                        else assertThat(response).isNotInstanceOf(ForbiddenException.class);
+                        if (expectedStatus == 403) assertThat(response).isInstanceOf(RestForbiddenException.class);
+                        else assertThat(response).isNotInstanceOf(RestForbiddenException.class);
                     });
 
             assertThat(printers.constructed()).hasSize(1);
@@ -541,7 +544,7 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     /** Grants the print reads and serves note 501 to the chart's program 7, which shows {@code readable}. */
     private CaseManagementManager selectNote(List<CaseManagementNote> readable) {
         grantPrintRead();
-        CaseManagementManager manager = createAndRegisterMock(CaseManagementManager.class);
+        CaseManagementManager manager = printManager;
         CaseManagementNote selected = readable.isEmpty() ? selectedNote() : readable.getFirst();
         when(manager.getNote("501")).thenReturn(selected);
         when(manager.filterNotes(eq(loggedInInfo), any(), any(), eq("7"))).thenReturn(readable);
@@ -557,7 +560,11 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
         return note;
     }
 
+    private CaseManagementManager printManager;
+
     private void grantPrintRead() {
+        printManager = createAndRegisterMock(CaseManagementManager.class);
+        lenient().when(printManager.isClientInProgramDomain(any(), eq(DEMOGRAPHIC_NO.toString()))).thenReturn(true);
         for (String module : new String[]{"_demographic", "_eChart", "_casemgmt.notes"}) {
             when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, module, "r", DEMOGRAPHIC_NO)).thenReturn(true);
         }
@@ -580,6 +587,6 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     void shouldRequirePatientAccess_beforeLoadingAnySummarySection() {
         when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", DEMOGRAPHIC_NO)).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
-        assertThatThrownBy(() -> service.getFamilyHistory(DEMOGRAPHIC_NO)).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        assertThatThrownBy(() -> service.getFamilyHistory(DEMOGRAPHIC_NO)).isInstanceOf(RestForbiddenException.class);
     }
 }

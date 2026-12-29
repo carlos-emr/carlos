@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SimulateTeleplanFile2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 27,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "40f95ddb14dc35d7351b6732bfddd5a5f5285b71"
+    "sourceBlob": "0c2a14bd62bab73384231dbbd223cd1c1b1500a1"
   },
-  "evidenceSha256": "3b26748dcfcae42becf78442742de9ccf6ec21218e948ce13cc24ebc82434d9d"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

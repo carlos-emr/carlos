@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 374,
+    "lines": 96.79144385026738,
+    "instructions": 96.73236514522821,
+    "branches": 86.67,
+    "sourceBlob": "7c72a2216eeb456824d0510136fd09d70f7843e9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

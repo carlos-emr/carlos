@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisTransactionLog.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 97.43589743589743,
+    "instructions": 97.29729729729729,
+    "branches": 100.0,
+    "sourceBlob": "cf25d7444137658fe15ba382a9c7af0a9a478f46"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

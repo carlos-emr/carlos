@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUpload2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 90.48,
+    "instructions": 92.0,
+    "branches": 100.0,
+    "sourceBlob": "6eab2668e4308821a857bfe3e4a5e6f1b896c59a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

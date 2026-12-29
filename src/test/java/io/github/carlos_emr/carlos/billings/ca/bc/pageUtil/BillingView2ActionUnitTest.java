@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -180,7 +180,8 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
         stored.setName("Acme Insurance");
         stored.setAddress("1 Test Street");
         stored.setCity("Victoria");
-        stored.setProvince("BC");
+        // Saved by an earlier version, which took over the code of the province list.
+        stored.setProvince("CA-BC");
         stored.setPostal("V8V1A1");
         try (MockedConstruction<BillingViewBean> _ = mockConstruction(BillingViewBean.class,
                      (bean, context) -> {
@@ -209,6 +210,56 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(receipt.getRecipientProvince()).isEqualTo("BC");
             assertThat(receipt.getRecipientPostal()).isEqualTo("V8V1A1");
             assertThat(receipt.getMessageNotes()).isEqualTo("Paid by cheque");
+        }
+    }
+
+    @Test
+    void shouldOfferTheProvinceSymbol_whenTheBillGoesToThePatient() throws Exception {
+        Demographic patient = patient("1101");
+        patient.setProvince("CA-BC");
+        try (MockedConstruction<BillingViewBean> _ = mockConstruction(BillingViewBean.class,
+                     (bean, context) -> {
+                         when(bean.getBillingNo()).thenReturn("101");
+                         when(bean.getPatientNo()).thenReturn("1101");
+                         when(bean.getBillRecipient(anyString())).thenReturn(List.of());
+                     });
+             MockedConstruction<BillingBillingManager> _ = mockConstruction(BillingBillingManager.class,
+                     (manager, context) -> {
+                         when(manager.getBillView(anyString())).thenReturn(new ArrayList<>());
+                         when(manager.getGrandTotal(any())).thenReturn("0.00");
+                     });
+             MockedConstruction<DemographicData> _ = mockConstruction(DemographicData.class,
+                     (data, context) -> when(data.getDemographic(any(), anyString())).thenReturn(patient))) {
+
+            view("101");
+
+            assertThat(((BillingView2Action) request.getAttribute(BillingView2Action.RECEIPT_FORM)).getRecipientProvince())
+                    .isEqualTo("BC");
+        }
+    }
+
+    @Test
+    void shouldShowTheHealthNumberAlone_whenTheCardHasNoVersion() throws Exception {
+        Demographic imported = patient("1101");
+        imported.setHin("9000000001");
+        imported.setVer(null);
+        try (MockedConstruction<BillingViewBean> beans = mockConstruction(BillingViewBean.class,
+                     (bean, context) -> {
+                         when(bean.getBillingNo()).thenReturn("101");
+                         when(bean.getPatientNo()).thenReturn("1101");
+                         when(bean.getBillRecipient(anyString())).thenReturn(List.of());
+                     });
+             MockedConstruction<BillingBillingManager> _ = mockConstruction(BillingBillingManager.class,
+                     (manager, context) -> {
+                         when(manager.getBillView(anyString())).thenReturn(new ArrayList<>());
+                         when(manager.getGrandTotal(any())).thenReturn("0.00");
+                     });
+             MockedConstruction<DemographicData> _ = mockConstruction(DemographicData.class,
+                     (data, context) -> when(data.getDemographic(any(), anyString())).thenReturn(imported))) {
+
+            assertThat(view("101")).isEqualTo(ActionSupport.SUCCESS);
+
+            verify(beans.constructed().get(0)).setPatientPHN("9000000001");
         }
     }
 

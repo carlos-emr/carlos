@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/EFormContentSecurityPolicy.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 0,
     "lines": 100.0,
-    "sourceBlob": "0dea68cab20a72cb05dfbb2f360e18bc377d7818",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "40c0ea80ce0bf08a0262e842a3a167daf501afa0"
   },
-  "evidenceSha256": "48972900f2a3d2f07b59790b46eb4339019dc95ce24dd803036ba3d0256a2c5d"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a7309d2e2748dca643246de4fb0007cee9f27757",
+  "comparisonSha256": "254fe0ccdaa10e16f8295070a96de7b7a87a6cd61d1b75e4896d292c470bb2ba",
+  "baselineCommit": "d19d05f9a26ca09a7973fdff0cf3d56b18a68dd9",
+  "baselineSourceTree": "a7309d2e2748dca643246de4fb0007cee9f27757",
+  "baselineReportSha256": "e6f237eef584cd9677e5b93690f557185982430f0d055318ac1ded08884759fd",
+  "baselineLane": "Java 25, JaCoCo 0.8.16, 127 FrmCustomedPDFServletUnitTest cases passed, including decoding multi-page QR codes on three paper sizes. Focused run only. Previously higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 829,
+      "lines": 91.6767189384801,
+      "instructions": 92.68476621417798,
+      "branches": 78.48970251716247,
+      "sourceBlob": "c32586d6a9eb35edd7c682718c398b28937ab3c3"
+    }
+  }
+}

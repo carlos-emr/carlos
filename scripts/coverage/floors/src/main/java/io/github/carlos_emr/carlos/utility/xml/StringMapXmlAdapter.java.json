@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/StringMapXmlAdapter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "eb0e21f90a5159efa7cde115837ad2a77edd0d7d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

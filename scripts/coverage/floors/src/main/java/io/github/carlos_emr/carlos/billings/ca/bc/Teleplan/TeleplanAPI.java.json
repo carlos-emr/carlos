@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanAPI.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 180,
     "lines": 96.29629629629629,
     "instructions": 98.54368932038835,
     "branches": 100.0,
-    "sourceBlob": "7ebf2cb535c4aab06a0829c834a0e6a0e0019cb5"
+    "sourceBlob": "9187e062d328a4999afabd042ea48a233870a10c"
   },
-  "evidenceSha256": "ab52b1815a9efdbb9d2a0c30ee13805f24ed7124cc9ce7c53a826beeada16231"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

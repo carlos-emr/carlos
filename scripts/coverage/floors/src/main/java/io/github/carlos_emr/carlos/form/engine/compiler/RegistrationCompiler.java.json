@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/RegistrationCompiler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.36065573770492,
+    "instructions": 95.87737843551797,
+    "branches": 86.73469387755102,
+    "missedLines": [
+      182,
+      183
+    ],
+    "missedBranchLines": [
+      79,
+      93,
+      99,
+      100,
+      101,
+      114,
+      115,
+      181,
+      214
+    ],
+    "executableLines": 122,
+    "sourceBlob": "a14a3390346e058c64cf370d80ff8191c832ce06"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

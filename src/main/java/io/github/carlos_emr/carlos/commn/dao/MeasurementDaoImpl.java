@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -52,11 +52,13 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements MeasurementDao {
+    private static final String PARAM_PATIENT = "patient";
+
     @Override
     public Measurement findForCorrection(int patient, int id) {
         return entityManager.createQuery("select m from Measurement m where m.id = :id and m.demographicId = :patient",
                         Measurement.class)
-                .setParameter("id", id).setParameter("patient", patient)
+                .setParameter("id", id).setParameter(PARAM_PATIENT, patient)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
     }
 
@@ -66,7 +68,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         return !entityManager.createQuery("select d from MeasurementsDeleted d "
                         + "where d.originalId = :id and d.demographicNo = :patient",
                         MeasurementsDeleted.class)
-                .setParameter("id", id).setParameter("patient", patient)
+                .setParameter("id", id).setParameter(PARAM_PATIENT, patient)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).setMaxResults(1).getResultList().isEmpty();
     }
 
@@ -76,7 +78,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                         + "where d.demographicNo = :patient and d.dateObserved = :observed "
                         + "and d.type = :type and d.providerNo = :provider and d.dataField = :value",
                         MeasurementsDeleted.class)
-                .setParameter("patient", reading.getDemographicId()).setParameter("observed", reading.getDateObserved())
+                .setParameter(PARAM_PATIENT, reading.getDemographicId()).setParameter("observed", reading.getDateObserved())
                 .setParameter("type", reading.getType()).setParameter("provider", reading.getProviderNo())
                 .setParameter("value", reading.getDataField()).getResultList();
     }
@@ -139,7 +141,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                 + "where m.id=:id and m.demographicId=:previous and m.id in "
                 + "(select e.measurementId from MeasurementsExt e "
                 + "where e.keyVal='lab_no' and e.val=:lab)")
-                .setParameter("patient", demographicNo).setParameter("id", measurement.getId())
+                .setParameter(PARAM_PATIENT, demographicNo).setParameter("id", measurement.getId())
                 .setParameter("previous", measurement.getDemographicId()).setParameter("lab", labNo)
                 .executeUpdate();
         if (changed != 1) throw new IllegalStateException("Lab measurement ownership changed during correction");
@@ -280,15 +282,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
 
         List<Measurement> results = query.getResultList();
 
-        return results;
-    }
-
-    @Override
-    public List<Measurement> findByAppointmentNo2(Integer appointmentNo) {
-        String sqlCommand = "select x from Measurement x where x.appointmentNo = ?1 ORDER BY x.type, x.dateObserved ASC";
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, appointmentNo);
-        List<Measurement> results = query.getResultList();
         return results;
     }
 
@@ -912,18 +905,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Object> findLabNumbersOrderByObserved(Integer demoNo, String identCode) {
-        String sql = "SELECT DISTINCT e2.val FROM Measurement m, MeasurementsExt e1, MeasurementsExt e2 "
-                + "WHERE m.id = e1.measurementId " + "AND e1.keyVal = 'identifier' " + "AND m.id = e2.measurementId "
-                + "AND e2.keyVal = 'lab_no' " + "AND e1.val= ?1"
-                + "AND m.demographicId = ?2 ORDER BY m.dateObserved";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, identCode);
-        query.setParameter(2, demoNo);
-        return query.getResultList();
-    }
-
-    @Override
     public Measurement findLastEntered(Integer demo, String type) {
         Query query = createQuery("ms", "ms.demographicId = ?1 AND ms.type = ?2 ORDER BY ms.createDate DESC");
         query.setParameter(1, demo);
@@ -1106,13 +1087,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Object[]> findTypesAndMeasuringInstructionByDemographicId(Integer demoNo) {
-        Query query = createQuery("SELECT DISTINCT m.type, m.measuringInstruction", "m", "m.demographicId = ?1");
-        query.setParameter(1, demoNo);
-        return query.getResultList();
-    }
-
-    @Override
     @SuppressWarnings("unchecked")
     public Map<String, List<String>> findDistinctMeasuringInstructionsByTypes(Collection<String> types) {
         Map<String, List<String>> byType = new HashMap<>();
@@ -1142,8 +1116,39 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     public List<Measurement> findHistoryPage(Integer demographicId, String type, int offset, int limit) {
         return entityManager.createQuery("select m from Measurement m where m.demographicId = :patient and m.type = :type "
                         + "order by m.dateObserved desc, m.createDate desc, m.id desc", Measurement.class)
-                .setParameter("patient", demographicId).setParameter("type", type)
+                .setParameter(PARAM_PATIENT, demographicId).setParameter("type", type)
                 .setFirstResult(offset).setMaxResults(limit).getResultList();
+    }
+
+    @Override
+    public Map<String, Measurement> findLatestByDemographicId(Integer demographicId) {
+        if (demographicId == null) {
+            return Collections.emptyMap();
+        }
+        // Rank only IDs for this patient. Join the winning rows to the same catalogue
+        // revision as findMeasurementsTypes, so the map has the panel's exact keys.
+        // Hibernate's MariaDB dialect otherwise infers Object for the window result.
+        List<Object[]> rows = entityManager.createQuery("""
+                select t.type, m
+                  from Measurement m join MeasurementType t on t.type = m.type
+                 where m.demographicId = :patient
+                   and t.id = (select max(d.id) from MeasurementType d where d.type = m.type)
+                   and m.id in (
+                       select ranked.readingId from (
+                           select r.id as readingId,
+                                  cast(row_number() over (partition by r.type
+                                      order by r.dateObserved desc, r.createDate desc, r.id desc) as Long) as rn
+                             from Measurement r where r.demographicId = :patient
+                       ) ranked where ranked.rn = 1
+                   )
+                """, Object[].class)
+                .setParameter(PARAM_PATIENT, demographicId)
+                .getResultList();
+        Map<String, Measurement> latestByType = new HashMap<>();
+        for (Object[] row : rows) {
+            latestByType.put((String) row[0], (Measurement) row[1]);
+        }
+        return latestByType;
     }
 
     @Override
@@ -1295,20 +1300,9 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                 select m from Measurement m
                 where m.demographicId = :patient and m.dateObserved >= :since
                 """, Measurement.class)
-                .setParameter("patient", demographicId)
+                .setParameter(PARAM_PATIENT, demographicId)
                 .setParameter("since", sinceInclusive)
                 .getResultList();
-    }
-
-    @NativeSql("measurements")
-    @Override
-    public List<Integer> findNewMeasurementsSinceDemoKey(String keyName) {
-
-        String sql = "select distinct m.demographicNo from measurements m,demographic d,demographicExt e where m.demographicNo = d.demographic_no and d.demographic_no = e.demographic_no and e.key_val=?1 and m.type in ('HT','WT') and m.dateEntered > e.value";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, keyName);
-
-        return query.getResultList();
     }
 
     @SuppressWarnings("unchecked")

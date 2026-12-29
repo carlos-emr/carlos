@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/AddressTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 92.86,
+    "instructions": 93.94,
+    "branches": 100.0,
+    "sourceBlob": "483af569455f1264fd245abe365e72e68fdf02bc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

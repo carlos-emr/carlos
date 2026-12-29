@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/AbstractQueryHandler.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.08664259927798,
-    "instructions": 89.4921875,
-    "branches": 75.0,
-    "sourceBlob": "1ac2b735f57ebfb8c74c0646e48f681f1cffde22"
+    "executableLines": 573,
+    "lines": 88.66,
+    "instructions": 89.67,
+    "branches": 75.5,
+    "sourceBlob": "7d87a9d1b33432a52e6102ee9b6c1947ec474297"
   },
-  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

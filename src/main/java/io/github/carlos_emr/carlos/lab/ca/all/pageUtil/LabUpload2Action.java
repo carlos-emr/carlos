@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -226,6 +226,13 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
                 } else if (stored == FileUploadCheck.StoreOutcome.ALREADY_RECORDED) {
                     outcome = "uploaded previously";
                     httpCode = HttpServletResponse.SC_CONFLICT;
+                } else if (msgHandler != null && msgHandler.isNotApplied()) {
+                    // The outcome tells the sender that nothing was stored and that the same file is
+                    // still accepted. The status stays 200, as for a filtered lab above: a hospital's
+                    // feed also names patients the clinic never had, and a failure would hold it up.
+                    outcome = "not applied";
+                    audit = msgHandler.getRejectionReason();
+                    httpCode = HttpServletResponse.SC_OK;
                 } else {
                     // A handler may name the rejected part of a batch (fixed text, no PHI). Without
                     // one, the release contract is an empty audit, never null.
@@ -240,7 +247,7 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
                 httpCode = HttpServletResponse.SC_NOT_ACCEPTABLE;
             }
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            logger.error("Error: {}", LogSafe.exceptionTrace(e));
             outcome = OUTCOME_EXCEPTION;
             httpCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
         } finally {
@@ -376,8 +383,8 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
             }
 
         } catch (Exception e) {
-            logger.debug("Could not validate signature: " + e);
-            MiscUtils.getLogger().error("Error", e);
+            logger.debug("Could not validate signature: {}", LogSafe.exceptionTrace(e));
+            MiscUtils.getLogger().error("Error validating signature: {}", LogSafe.exceptionTrace(e));
             return (false);
         }
     }

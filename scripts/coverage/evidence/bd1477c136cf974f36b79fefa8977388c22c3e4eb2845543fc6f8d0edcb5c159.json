@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fb8a8d71fd6d166e15442eff4ca7007eecc6bc8a",
+  "comparisonSha256": "0ddde88fc4da4b85174941ae2482b546835fcc4a0ac17e04deb37e1c1ecb44e0",
+  "baselineCommit": "25793536973e4e13bfa14ff2b53330f9770c636c",
+  "baselineSourceTree": "fb8a8d71fd6d166e15442eff4ca7007eecc6bc8a",
+  "baselineReportSha256": "b10cb2a802a6339a1e880442977474a0877335fc9be8a1e3a9f3162212f350a8",
+  "baselineLane": "Startup listener, DB request cleanup, cache manager and phone SQL reader policy. Focused JDK 25.0.3, JaCoCo 0.8.16 run, 4 Surefire reports, 25 tests, 0 skipped, no failures or errors. Higher prior floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/ContextStartupListener.java": {
+      "executableLines": 128,
+      "lines": 47.65625,
+      "instructions": 38.888888888888886,
+      "branches": 29.166666666666668,
+      "sourceBlob": "ad31f213b6ba40b55b01f773155929c7f0558625"
+    }
+  }
+}

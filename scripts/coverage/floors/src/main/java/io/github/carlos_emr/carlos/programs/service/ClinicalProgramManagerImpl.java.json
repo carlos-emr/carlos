@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 8.900523560209423,
-    "instructions": 8.236808236808237,
-    "branches": 4.918032786885246,
-    "sourceBlob": "f7e6fefd75de5eddc0f35cd7b7665040561daa41"
+    "executableLines": 192,
+    "lines": 18.229166666666668,
+    "instructions": 18.693982074263765,
+    "branches": 15.573770491803279,
+    "sourceBlob": "d7b21b959873c5ec87d34ca254497c93084705f1"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "cfc6f6a97ffadc4dc48313d4b8e6607b0366918004af409bc8c850c78e10380f"
 }

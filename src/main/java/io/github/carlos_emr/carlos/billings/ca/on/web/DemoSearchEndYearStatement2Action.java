@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -25,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -82,7 +83,7 @@ public class DemoSearchEndYearStatement2Action extends ActionSupport {
                 .patientName(demographic.getFormattedName())
                 .hin(demographic.getHin())
                 .address(demographic.getAddress() + " "
-                        + demographic.getCity() + " " + demographic.getProvince())
+                        + demographic.getCity() + " " + ISO36612.forAddress(demographic.getProvince()))
                 .phone(demographic.getPhone() + " " + demographic.getPhone2())
                 .build();
         request.setAttribute("summary", summary);

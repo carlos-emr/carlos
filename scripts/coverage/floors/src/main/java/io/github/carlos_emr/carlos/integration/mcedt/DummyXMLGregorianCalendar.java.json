@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/DummyXMLGregorianCalendar.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 4.76,
+    "instructions": 3.85,
+    "branches": 100.0,
+    "sourceBlob": "521bc2e85765b7c49f6410a660934be67925bd43"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

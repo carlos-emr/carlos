@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -96,6 +96,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
     @Mock private NioFileManager nioFileManager;
     @Mock private FaxConfigDao faxConfigDao;
     @Mock private io.github.carlos_emr.carlos.commn.dao.FaxJobDao faxJobDao;
+    @Mock private io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao faxClientLogDao;
     @Mock private ClinicDAO clinicDAO;
     @Mock private LoggedInInfo loggedInInfo;
 
@@ -111,6 +112,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         injectDependency(manager, "nioFileManager", nioFileManager);
         injectDependency(manager, "faxConfigDao", faxConfigDao);
         injectDependency(manager, "faxJobDao", faxJobDao);
+        injectDependency(manager, "faxClientLogDao", faxClientLogDao);
         injectDependency(manager, "clinicDAO", clinicDAO);
 
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_fax"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
@@ -381,6 +383,8 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         assertThat(saves.get(0).getDestination()).isEqualTo("+442079460100");
         assertThat(saves.get(0).getJobId()).isNull();
         assertThat(source.getStatus()).isEqualTo(FaxJob.STATUS.RESENT);
+        // The source has no log row, as faxes from before the log: there is nothing to copy.
+        verify(faxClientLogDao, never()).persist(any());
         assertThat(manager.resendFax(loggedInInfo, "123", replacement)).isFalse();
         assertThat(saves).hasSize(2);
     }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedAllergyDefaults.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 100.0,
+    "instructions": 96.42857142857143,
+    "branches": 81.81818181818181,
+    "sourceBlob": "17d665b3911ff0cf47649b512e6878e49786a614"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/MedicationReviewOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 96.93877551020408,
+    "branches": 82.3529411764706,
+    "missedLines": [],
+    "missedBranchLines": [
+      58,
+      69,
+      70,
+      73,
+      78
+    ],
+    "executableLines": 27,
+    "sourceBlob": "3c4248e534300487d7c9222f03b0c542658b784f"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

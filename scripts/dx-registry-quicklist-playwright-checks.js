@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Disease Registry quick-list management, end to end.
 // User path: Schedule ▸ Administration ▸ Customize Disease Registry Quick List
 // (iframe) ▸ Add New Quick List / Edit Quick List / Edit Associations popups ▸
@@ -9,8 +9,9 @@
 // visibly, writing nothing), removal of only the selected item, the reopened
 // list, the billing-review quick pick writing an active dxresearch row and
 // refreshing both fragments without saving a bill, retirement of an emptied
-// list, the association list, the sidebar switching to a named list whose "add"
-// registers the code, and a CSV association appended through the upload form.
+// list, the association list, the sidebar dialog preserving the draft and
+// keyboard focus, the sidebar registering the selected list's code, and a CSV
+// association appended through the upload form.
 // Fixtures: owned FAKE- patient, a UI-created list and a seeded list (FAKE<base36>
 // names, VARCHAR(10)-safe), associations whose code starts with the run marker;
 // cleanup deletes only those rows and asserts they are gone.
@@ -24,6 +25,54 @@ const { createOwnedBillingPhysician } = require('./lib/owned-billing-physician')
 const { createQuickListPreferenceFixture } = require('./lib/quick-list-preference-fixture');
 
 const CODES = ['250', '401', '428'];
+
+async function checkRegistryDialog(s, registry, seeded) {
+  const trigger = registry.locator('#dxQuickListOpen');
+  const dialog = registry.getByRole('dialog', { name: 'Customize Disease Registry Quick List', exact: true });
+  const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  const frame = dialog.frameLocator('iframe');
+  const draft = registry.locator('input[name="xml_research1"]');
+  const pagesBefore = s.context.pages().length;
+  await draft.fill('428');
+  await trigger.press('Enter');
+  await dialog.waitFor({ state: 'visible' });
+  assert(await dialog.evaluate(el => el.matches(':modal')), 'Quick-list customization did not open as a modal');
+  for (const name of ['Add New Quick List', 'Edit Quick List', 'Edit Associations']) {
+    await frame.getByRole('button', { name, exact: true }).waitFor({ state: 'visible' });
+  }
+  assert(s.context.pages().length === pagesBefore, 'Opening quick-list customization launched a popup');
+
+  const chooser = await s.popup(registry, frame.getByRole('button', { name: 'Edit Quick List', exact: true }),
+    'dx-quicklist-sidebar-edit');
+  try {
+    await chooser.locator('select[name="quickListName"]').selectOption(seeded);
+    await clickAndAwaitReload(chooser, chooser.getByRole('button', { name: 'Continue', exact: true }));
+    assert(await chooser.locator('input[name="quickListName"]').inputValue() === seeded,
+      'The sidebar editor opened a different quick list');
+    const items = chooser.locator('select[name="quickListItems"] option');
+    assert(await items.count() === 1 && await items.first().getAttribute('value') === 'icd9,250',
+      'The sidebar editor did not show the seeded code');
+  } finally {
+    await chooser.close();
+  }
+
+  async function checkDismissed() {
+    await dialog.waitFor({ state: 'hidden' });
+    await registry.locator('#dxQuickListOpen:focus').waitFor({ state: 'visible' });
+    assert(await draft.inputValue() === '428', 'Closing quick-list customization lost the unsaved diagnosis');
+    assert(s.context.pages().length === pagesBefore, 'Quick-list customization left a stray popup');
+  }
+  await close.click();
+  await checkDismissed();
+  await trigger.click();
+  await close.press('Escape');
+  await checkDismissed();
+  await trigger.press('Space');
+  // Escape inside the embedded page does not bubble up to the dialog.
+  await frame.getByRole('button', { name: 'Add New Quick List', exact: true }).press('Escape');
+  await checkDismissed();
+  await draft.fill('');
+}
 
 async function workflow(s) {
   const { sql, patient, provider, marker } = s;
@@ -204,6 +253,7 @@ async function workflow(s) {
       'Sidebar changed the literal quick-list label');
     assert(await registry.locator('#dxCodeQuicklist select[name="quickList"] option[selected]').count() === 1,
       'Sidebar marked both the explicit list and its default as selected');
+    await checkRegistryDialog(s, registry, seeded);
     const add = registry.locator('#dxCodeQuicklist a[title="250"]');
     await add.waitFor({ state: 'visible' });
     await clickAndAwaitReload(registry, add);

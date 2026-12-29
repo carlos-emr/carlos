@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartReplayProtectionService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 82.3529411764706,
+    "instructions": 92.1875,
+    "branches": 56.25,
+    "sourceBlob": "dd64a999708800e9b56dc6c483630e7f160f4aaa"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

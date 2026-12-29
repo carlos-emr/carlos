@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnDiskLoader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 134,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b11c090192dfb14a573fc67ef03770e03b97c823"
+    "sourceBlob": "2812537ebec12b15e5da95c112586e1913cf70f5"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

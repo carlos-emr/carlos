@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -121,7 +121,17 @@ public class HealthTrackerSubmissionParser {
     public List<HealthTrackerEntry> parse(MeasurementFlowSheet flowSheet,
                                           Function<String, String> parameters,
                                           String defaultDateObserved) {
-        List<HealthTrackerEntry> entries = new ArrayList<>();
+        return parseRows(flowSheet, parameters, defaultDateObserved).stream()
+                .map(ParsedRow::entry).filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+    }
+
+    /** Preserve form order for both accepted entries and values whose definitions disappeared. */
+    record ParsedRow(HealthTrackerEntry entry, String rejection) { }
+
+    List<ParsedRow> parseRows(MeasurementFlowSheet flowSheet, Function<String, String> parameters,
+            String defaultDateObserved) {
+        List<ParsedRow> entries = new ArrayList<>();
         if (flowSheet == null) {
             return entries;
         }
@@ -134,15 +144,24 @@ public class HealthTrackerSubmissionParser {
                 continue;
             }
 
-            String displayName = info.get("display_name");
             String fieldName = fieldNameFor(measure);
             String value = trimToEmpty(parameters.apply(fieldName));
             if (value.isEmpty()) {
                 continue;
             }
 
-            EctMeasurementTypesBean typeBean = measurementTypes.getMeasurementType(measure);
-            if (typeBean == null) {
+            String displayName = info.get("display_name");
+            if (displayName == null || displayName.isBlank()) {
+                displayName = measure;
+            }
+            // Match the form's per-row lookup. A timed-out definition must be
+            // reported as unavailable without discarding unrelated entries.
+            EctMeasurementTypesBean typeBean = measurementTypes.getEntryType(measure).type();
+            // A form opened before an admin change must not silently change units.
+            // The ID is only a consistency check. The server still resolves the definition.
+            String renderedId = parameters.apply(fieldName + "_definition");
+            if (typeBean == null || (renderedId != null && !Integer.toString(typeBean.getId()).equals(renderedId))) {
+                entries.add(new ParsedRow(null, displayName + ": " + value));
                 continue;
             }
 
@@ -151,7 +170,7 @@ public class HealthTrackerSubmissionParser {
                 date = defaultDateObserved;
             }
 
-            entries.add(new HealthTrackerEntry(
+            entries.add(new ParsedRow(new HealthTrackerEntry(
                     typeBean.getType(),
                     fieldName,
                     displayName,
@@ -159,7 +178,7 @@ public class HealthTrackerSubmissionParser {
                     value,
                     trimToEmpty(parameters.apply(fieldName + "_comments")),
                     date,
-                    !trimToEmpty(parameters.apply(fieldName + "_note")).isEmpty()));
+                    !trimToEmpty(parameters.apply(fieldName + "_note")).isEmpty()), null));
         }
         return entries;
     }

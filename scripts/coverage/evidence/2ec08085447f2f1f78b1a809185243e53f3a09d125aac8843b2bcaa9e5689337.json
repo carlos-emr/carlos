@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b1eef410a6391d0bec2be298b2c8c78c688c801d",
+  "comparisonSha256": "9a39c2959055c2b5e3f38ea46ddbdcd7198f12a33fc7cf91c27331bd074574a4",
+  "baselineCommit": "e60fdd4ee72bddc3f50dba3e5b425f0a75280825",
+  "baselineSourceTree": "b1eef410a6391d0bec2be298b2c8c78c688c801d",
+  "baselineReportSha256": "80ed7254b4f25e9c08f286c967b1f550141728285debeb7d355102f27fe411e4",
+  "baselineLane": "JDK 25 integrated prescribing, reprint and profile regressions",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 246,
+      "lines": 95.52845528455285,
+      "instructions": 98.6842105263158,
+      "branches": 81.25,
+      "sourceBlob": "0dcea71a1470dc87736ad688e5c42b6bf18a8dbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyWrite.java": {
+      "executableLines": 42,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ddfbdfc24e4111f80a48192298548318b2c2e9ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 897,
+      "lines": 93.08807134894091,
+      "instructions": 93.86248269497,
+      "branches": 81.46639511201629,
+      "sourceBlob": "e9e7c66b0af6b17bb65ee1a3e2d9563ebb057fcb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPatientData.java": {
+      "executableLines": 148,
+      "lines": 50.67567567567568,
+      "instructions": 52.22381635581062,
+      "branches": 65.45454545454545,
+      "sourceBlob": "ef2ba6bda8511b8afaf13f9e12d580e8e3ab5fa3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1483,
+      "lines": 88.33445718138907,
+      "instructions": 87.30940279542567,
+      "branches": 71.6,
+      "sourceBlob": "34aad802c835b6a617d267c5592a91cd10e6ffe6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2091,
+      "lines": 72.93161166905787,
+      "instructions": 75.26094910147422,
+      "branches": 66.10644257703082,
+      "sourceBlob": "905d3af191dc3a18a32f6606843126000e4cb350"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxReorder2Action.java": {
+      "executableLines": 61,
+      "lines": 95.08196721311475,
+      "instructions": 96.1977186311787,
+      "branches": 86.11111111111111,
+      "sourceBlob": "7dfb158c5402f6f3961afad568e1af5f5ae2150d"
+    }
+  }
+}

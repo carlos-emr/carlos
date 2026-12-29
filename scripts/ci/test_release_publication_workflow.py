@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Run the release workflow's final Bash and server digest check against a local draft."""
 import hashlib
 import json
@@ -14,6 +14,7 @@ import unittest
 import zipfile
 
 from modsecurity_packages import versions as modsecurity_versions
+from transaction_sbom import add_component, describe_jstl
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "test/release"
@@ -123,10 +124,21 @@ class ReleaseWorkflowTest(unittest.TestCase):
             archive.writestr("WEB-INF/classes/buildNumber.properties", f"git-sha-1={commit}\n")
         original = source.read_bytes()
         sbom_name = f"carlos-{tag}-cyclonedx.json"
-        (target / sbom_name).write_text('{"bomFormat":"CycloneDX"}\n')
+        jar = ROOT / "local_repo/io/github/carlos_emr/carlos-jstl/1.0.0/carlos-jstl-1.0.0.jar"
+        jstl = {"name": "carlos-jstl", "group": "io.github.carlos_emr", "version": "1.0.0", "bom-ref": "jstl",
+                "hashes": [{"alg": "SHA-256", "content": hashlib.sha256(jar.read_bytes()).hexdigest()}]}
+        (target / sbom_name).write_text(json.dumps({
+            "bomFormat": "CycloneDX", "specVersion": "1.6",
+            "metadata": {"component": {"bom-ref": "carlos"}},
+            "components": [{"name": "hibernate-core", "bom-ref": "hibernate"}, jstl],
+            "dependencies": [{"ref": "carlos", "dependsOn": ["hibernate", "jstl"]}],
+        }))
         target.chmod(0o555)
         self.addCleanup(target.chmod, 0o755)
         (self.folder / "debian").symlink_to(ROOT / "debian", target_is_directory=True)
+        # The step reads the pinned Maven download list before the container build.
+        for tree in ("scripts", ".mvn"):
+            (self.folder / tree).symlink_to(ROOT / tree, target_is_directory=True)
         (self.folder / "pom.xml").write_text(
             f'<project xmlns="http://maven.apache.org/POM/4.0.0"><version>{tag}</version></project>')
 
@@ -142,9 +154,45 @@ class ReleaseWorkflowTest(unittest.TestCase):
         with zipfile.ZipFile(staged / war_name) as archive:
             self.assertEqual(archive.read(properties).decode().splitlines(),
                              ["build.job=carlos-emr-deb", "build.number=2030.08.0~beta1"])
+        staged_bom = json.loads((staged / sbom_name).read_text())
+        hibernate, provider, subset = staged_bom["components"]
+        self.assertEqual(provider["licenses"], [{"license": {"id": "Apache-2.0"}}])
+        self.assertIn("GlassFish JSTL 3.0.1", provider["description"])
+        provider["hashes"] = []
+        with self.assertRaisesRegex(ValueError, "JSTL SBOM hash"):
+            describe_jstl(staged_bom)
+        staged_bom["components"].append({"name": "jakarta.servlet.jsp.jstl"})
+        with self.assertRaisesRegex(ValueError, "only the CARLOS JSTL"):
+            describe_jstl(staged_bom)
+        self.assertEqual(hibernate["name"], "hibernate-core")
+        self.assertEqual(subset["licenses"], [{"license": {"id": "Apache-2.0"}}])
+        self.assertEqual(subset["bom-ref"], "pkg:generic/apache/tomcat@11.0.29#java/jakarta/transaction")
+        subset_dir = ROOT / "third-party/tomcat-transaction"
+        self.assertIn(subset["externalReferences"][1]["url"], (subset_dir / "README.md").read_text())
+        self.assertIn("Files: third-party/tomcat-transaction/src/*", (ROOT / "debian/copyright").read_text())
+        self.assertEqual(staged_bom["dependencies"], [
+            {"ref": "carlos", "dependsOn": ["hibernate", "jstl", subset["bom-ref"]]},
+            {"ref": subset["bom-ref"], "dependsOn": []},
+        ])
         for name in (war_name, sbom_name):
             checksum = hashlib.sha256((staged / name).read_bytes()).hexdigest()
             self.assertEqual((staged / (name + ".sha256")).read_text(), f"{checksum}  {name}\n")
+
+    def test_transaction_inventory_rejects_an_unlinked_or_competing_provider(self):
+        bom = {"bomFormat": "CycloneDX", "specVersion": "1.6",
+               "metadata": {"component": {"bom-ref": "carlos"}},
+               "components": [], "dependencies": []}
+        with self.assertRaisesRegex(ValueError, "CARLOS dependency graph"):
+            add_component(bom)
+        bom["dependencies"] = [{"ref": "carlos", "dependsOn": ["hibernate"]}]
+        for name in ("jakarta.transaction-api", "sardine-api"):
+            bom["components"] = [{"name": name, "bom-ref": name}]
+            with self.assertRaisesRegex(ValueError, "duplicate transaction component"):
+                add_component(bom)
+        bom["components"] = [{"name": "hibernate-core", "bom-ref": "hibernate"}]
+        add_component(bom)
+        with self.assertRaisesRegex(ValueError, "duplicate transaction component"):
+            add_component(bom)
 
     def test_normal_dispatch_builds_and_checks_every_asset_before_shared_publication(self):
         upstream = steps("publish-release.yml")

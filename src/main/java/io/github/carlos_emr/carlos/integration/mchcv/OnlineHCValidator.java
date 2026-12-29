@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -28,8 +28,6 @@
  */
 package io.github.carlos_emr.carlos.integration.mchcv;
 
-import io.github.carlos_emr.carlos.utility.LogSafe;
-
 import ca.ontario.health.ebs.EbsFault;
 import ca.ontario.health.hcv.Faultexception;
 import ca.ontario.health.hcv.HCValidation;
@@ -38,27 +36,24 @@ import ca.ontario.health.hcv.HcvResults;
 import ca.ontario.health.hcv.Requests;
 
 import java.io.File;
-import java.net.MalformedURLException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 import jakarta.xml.soap.SOAPFault;
+import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.soap.SOAPFaultException;
 
-import org.apache.cxf.endpoint.Client;
-import org.apache.cxf.frontend.ClientProxy;
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.CarlosProperties;
 
 public class OnlineHCValidator implements HCValidator {
-    private static Logger logger = MiscUtils.getLogger();
 
+    private static final Logger logger = MiscUtils.getLogger();
     private final EdtClientBuilder builder;
 
     public OnlineHCValidator() {
@@ -92,27 +87,30 @@ public class OnlineHCValidator implements HCValidator {
             request.getFeeServiceCodes().add(serviceCode);
         }
         requests.getHcvRequest().add(request);
-        HcvResults results = null;
-        HCValidationResult result = null;
+        // Without a response code: the card was not checked. A fault is about the connection or the clinic's login,
+        // and code 05 would say that the number of the card is wrong.
+        HCValidationResult notChecked = new HCValidationResult();
         try {
-            results = validate(requests, "en");
-            if (results != null) {
-                result = HCValidator.createSingleResult(results, 0);
+            HcvResults results = validate(requests, "en");
+            if (results != null && !results.getResults().isEmpty()) {
+                return HCValidator.createSingleResult(results, 0);
             }
+            logger.error("The health card validation service answered without a result");
         } catch (Faultexception e) {
-            result = new HCValidationResult();
-            result.setEbsFault(e.getFaultInfo());
-            result.setResponseCode(NOT_VALID_RESPONSE_CODE);
+            notChecked.setEbsFault(e.getFaultInfo());
+            logger.error("The health card validation service answered with a fault: {} {}",
+                    LogSafe.sanitize(notChecked.getEbsFaultCode()), LogSafe.sanitize(notChecked.getEbsFaultDescription()));
+        } catch (WebServiceException e) {
+            // A plain HTTP error carries no fault.
+            logger.error("The health card validation service gave no answer: {}", LogSafe.exceptionTrace(e));
         }
-
-        return result;
+        return notChecked;
     }
 
     @Override
     public HcvResults validate(Requests requests, String local) throws Faultexception {
         HCValidation validation = builder.build(HCValidation.class);
-        Client client = ClientProxy.getClient(validation);
-        try {
+        try (var ignored = (java.io.Closeable) validation) {
             return validation.validate(requests, local);
         } catch (SOAPFaultException sfx) {
             SOAPFault soapFault = sfx.getFault();
@@ -120,8 +118,8 @@ public class OnlineHCValidator implements HCValidator {
             ebsFault.setCode(soapFault.getFaultCode());
             ebsFault.setMessage(soapFault.getFaultString());
             throw new Faultexception("", ebsFault);
-        } finally {
-            client.destroy();
+        } catch (java.io.IOException failure) {
+            throw new jakarta.xml.ws.WebServiceException("Unable to close HCV client", failure);
         }
     }
 
@@ -132,12 +130,11 @@ public class OnlineHCValidator implements HCValidator {
     /**
      * Set an external client keystore properties file for the EDT client builder.
      * This method configures a custom keystore properties file path for HCV service
-     * client certificate authentication. If the provided path is null or the file does
-     * not exist, the default keystore at src/main/resources/clientKeystore.properties
-     * will be used.
+     * client certificate authentication. If a non-blank path is configured, it is
+     * passed to the builder verbatim so missing files fail closed at signing time.
      *
      * @param builder EdtClientBuilder the EDT client builder instance to configure
-     * @param clientKeystorePropertiesPath String the absolute path to the client keystore properties file, or null to use default
+     * @param clientKeystorePropertiesPath String the absolute path to the client keystore properties file
      * @since 2026-01-29
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
@@ -147,13 +144,6 @@ public class OnlineHCValidator implements HCValidator {
             return;
         }
         File signatureFile = PathValidationUtils.resolveTrustedPath(new File(clientKeystorePropertiesPath));
-        Path signaturePropFile = signatureFile.toPath();
-        if (Files.exists(signaturePropFile)) {
-            try {
-                builder.setClientKeystoreFilename(signatureFile.toURI().toURL().toString());
-            } catch (MalformedURLException e) {
-                logger.error("Malformed client keystore configuration URL: {}", LogSafe.exceptionTrace(e));
-            }
-        }
+        builder.setClientKeystoreFilename(signatureFile.toURI().toString());
     }
 }

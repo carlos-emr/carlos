@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/printing/StyledReportText.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 6,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "16cdb3d9e53a51ea202bb44edb2212725d1099c1"
+    "sourceBlob": "aa407ad5812b55f4e945c87c6e2504dc0dd5d23d"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

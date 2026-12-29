@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,12 +30,15 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
@@ -55,6 +58,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.owasp.encoder.Encode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -124,7 +129,7 @@ public final class RxShowAllergy2Action extends ActionSupport {
         reorder(request);
         try {
             String chartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
-            response.sendRedirect(request.getContextPath() + "/rx/showAllergy?demographicNo=" + Encode.forUriComponent(demoNoParam)
+            response.sendRedirect(request.getContextPath() + CarlosRxFilter.route(request, "/rx/showAllergy", "/carlosrx/allergies") + "?demographicNo=" + Encode.forUriComponent(demoNoParam)
                     + (chartContext == null ? "" : "&chartContext=" + Encode.forUriComponent(chartContext)));
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -243,7 +248,7 @@ public final class RxShowAllergy2Action extends ActionSupport {
         result.put("checkComplete", false);
         Allergy[] allergies = new Allergy[0];
         try {
-            if (!"false".equals(CarlosProperties.getInstance().getProperty("rx.disable_allergy_warnings", "false"))) {
+            if ("true".equals(CarlosProperties.getInstance().getProperty("rx.disable_allergy_warnings", "false"))) {
                 result.put("disabled", true);
             } else {
                 String demographicNo = request.getParameter("demographicNo");
@@ -252,18 +257,26 @@ public final class RxShowAllergy2Action extends ActionSupport {
                 }
                 // Another prescribing tab can replace the shared RxSessionBean. The
                 // request must identify the patient whose page initiated this check.
-                allergies = RxPatientData.getPatient(loggedInInfo, Integer.parseInt(demographicNo)).getActiveAllergies();
+                int owner = Integer.parseInt(demographicNo);
+                // Keep the known reactions for the incomplete check if linked-chart review fails.
+                allergies = RxPatientData.getPatient(loggedInInfo, owner).getActiveAllergies();
+                var review = CarlosRxAllergyWrite.forSidebar(loggedInInfo, owner, allergies);
+                allergies = review.entries();
+                if (!review.complete()) {
+                    throw new IllegalStateException("Incomplete linked allergy review");
+                }
                 List<Allergy> missing = new ArrayList<>();
                 Allergy[] matches = new RxDrugData().getAllergyWarnings(request.getParameter("atcCode"), allergies, missing,
                         request.getParameter("din"));
                 boolean highestOnly = systemPreferencesDao.isReadBooleanPreference(
                         SystemPreferences.RX_PREFERENCE_KEYS.rx_show_highest_allergy_warning);
-                Allergy highest = null;
-                for (Allergy allergy : matches) {
-                    if (!highestOnly) warnings.add(allergyJson(mapper, allergy));
-                    if (highest == null || severity(allergy) > severity(highest)) highest = allergy;
+                if (highestOnly && matches.length > 0) {
+                    Allergy highest = Collections.min(Arrays.asList(matches), AllergyAlerts.DISPLAY_ORDER);
+                    warnings.add(allergyJson(mapper, highest));
+                    result.put("additionalMatches", matches.length - 1);
+                } else {
+                    for (Allergy allergy : matches) warnings.add(allergyJson(mapper, allergy));
                 }
-                if (highestOnly && highest != null) warnings.add(allergyJson(mapper, highest));
                 // An unresolved allergen is not a negative allergy check. Keep every unresolved
                 // entry even when the preference limits confirmed matches to highest severity.
                 for (Allergy allergy : missing) unchecked.add(allergyJson(mapper, allergy));
@@ -274,7 +287,9 @@ public final class RxShowAllergy2Action extends ActionSupport {
             result.put("checkFailed", true);
             result.put("checkComplete", false);
             unchecked.removeAll();
-            for (Allergy allergy : allergies) unchecked.add(allergyJson(mapper, allergy));
+            for (Allergy allergy : allergies) {
+                if (AllergyAlerts.needsDrugReview(allergy)) unchecked.add(allergyJson(mapper, allergy));
+            }
         }
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
@@ -288,15 +303,6 @@ public final class RxShowAllergy2Action extends ActionSupport {
         item.put("reaction", StringUtils.trimToEmpty(allergy.getReaction()));
         item.put("severity", StringUtils.trimToEmpty(allergy.getSeverityOfReactionDesc()));
         return item;
-    }
-
-    private static int severity(Allergy allergy) {
-        try {
-            int level = Integer.parseInt(allergy.getSeverityOfReaction());
-            return level >= 1 && level <= 3 ? level : 0; // 5 means No Reaction.
-        } catch (NumberFormatException _) {
-            return 0;
-        }
     }
 
     /**

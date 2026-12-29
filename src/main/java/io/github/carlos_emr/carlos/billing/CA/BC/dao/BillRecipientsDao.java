@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -43,8 +43,16 @@ public class BillRecipientsDao extends AbstractDaoImpl<BillRecipients> {
         super(BillRecipients.class);
     }
 
+    /**
+     * Finds the recipients stored for a bill, newest first. The table has no unique key on the bill,
+     * so a bill can have more than one row; readers that need one recipient take the first, the same
+     * row the private billing statement uses.
+     *
+     * @param billingNo the bill's number
+     * @return the stored recipients, newest first; empty when there are none
+     */
     public List<BillRecipients> findByBillingNo(int billingNo) {
-        Query q = entityManager.createQuery("SELECT b FROM BillRecipients b WHERE b.billingNo=?1");
+        Query q = entityManager.createQuery("SELECT b FROM BillRecipients b WHERE b.billingNo=?1 ORDER BY b.id DESC");
 
         q.setParameter(1, billingNo);
 

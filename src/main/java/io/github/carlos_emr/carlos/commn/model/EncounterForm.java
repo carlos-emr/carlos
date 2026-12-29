@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -114,5 +114,23 @@ public class EncounterForm extends AbstractModel<String> implements Serializable
 
     public boolean isHidden() {
         return (displayOrder == 0);
+    }
+
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source EncounterForm entity to copy, may be {@code null}
+     * @return EncounterForm detached copy, or {@code null}
+     */
+    public static EncounterForm copyOf(EncounterForm source) {
+        if (source == null) {
+            return null;
+        }
+        EncounterForm copy = new EncounterForm();
+        copy.formValue = source.formValue;
+        copy.formName = source.formName;
+        copy.formTable = source.formTable;
+        copy.displayOrder = source.displayOrder;
+        return copy;
     }
 }

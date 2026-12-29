@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsHealthCardAuthority.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "186306e1096fd93bc89a466e7dc192ee4a4c7591"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

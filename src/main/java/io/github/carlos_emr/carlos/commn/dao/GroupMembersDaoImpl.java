@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -48,24 +48,6 @@ public class GroupMembersDaoImpl extends AbstractDaoImpl<GroupMembers> implement
     }
 
     /**
-     * Only group members with an integrated facility ID that is remote - greater
-     * than zero.
-     *
-     * @param groupId
-     * @return
-     */
-    @Override
-    public List<GroupMembers> findRemoteByGroupId(int groupId) {
-        Query q = entityManager.createQuery("SELECT x FROM GroupMembers x WHERE x.facilityId > 0 AND x.groupId=?1");
-        q.setParameter(1, groupId);
-
-        @SuppressWarnings("unchecked")
-        List<GroupMembers> results = q.getResultList();
-
-        return results;
-    }
-
-    /**
      * Only group members that have a facility id of 0 - for local.
      *
      * @param groupId
@@ -100,36 +82,6 @@ public class GroupMembersDaoImpl extends AbstractDaoImpl<GroupMembers> implement
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, groupId);
         return query.getResultList();
-    }
-
-    @Override
-    public List<GroupMembers> findByProviderNumberAndFacilityId(String providerNo, Integer facilityId) {
-        Query query = entityManager
-                .createQuery("SELECT x FROM GroupMembers x WHERE x.providerNo LIKE ?1 AND x.facilityId=?2");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, facilityId);
-
-        @SuppressWarnings("unchecked")
-        List<GroupMembers> results = query.getResultList();
-
-        if (results == null) {
-            results = Collections.emptyList();
-        }
-
-        return results;
-    }
-
-    @Override
-    public List<GroupMembers> findGroupMember(String providerNo, int groupId) {
-        Query query = entityManager.createQuery("SELECT x FROM GroupMembers x WHERE x.providerNo LIKE ?1 AND x.groupId = ?2");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, groupId);
-        @SuppressWarnings("unchecked")
-        List<GroupMembers> results = query.getResultList();
-        if (results == null) {
-            results = Collections.emptyList();
-        }
-        return results;
     }
 
     @Override

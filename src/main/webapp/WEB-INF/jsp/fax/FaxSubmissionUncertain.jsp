@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. --%>
 <%--
     Purpose: explain an unconfirmed fax queue transaction without enabling a duplicate send.
     Features: localized warning, accessible alert, no retry form or automatic navigation.

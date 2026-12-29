@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Helpers for the export-content checks: save what the browser downloads, then read the file back
  * the way a recipient would (CSV parse, XLSX / XLS cell grid, pdftotext) so a check can compare the CONTENT

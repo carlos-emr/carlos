@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchLoadAssociations2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 120,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b8e3a4d9a8f6ed987abd26f5f913b6c1ac316a33"
+    "sourceBlob": "27b7a452c73dd9b6066f12d2ebf54cce550ef360"
   },
-  "evidenceSha256": "dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

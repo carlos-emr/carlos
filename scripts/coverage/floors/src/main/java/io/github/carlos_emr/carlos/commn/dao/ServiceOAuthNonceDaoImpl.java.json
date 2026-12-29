@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceOAuthNonceDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 40.0,
+    "instructions": 22.22,
+    "branches": 100.0,
+    "sourceBlob": "9d6e8aaad3f9fe1e8cc983d919303287bc60c06c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

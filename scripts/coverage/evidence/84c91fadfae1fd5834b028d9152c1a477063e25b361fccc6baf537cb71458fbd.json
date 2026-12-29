@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b718a3f7212e324a0b0058c3078c494ab0f48973",
+  "comparisonSha256": "1408b5678d4d3129c562e778256c2d6e5af44866f9377761fc7ddbc768fc2e94",
+  "baselineCommit": "8eb0b36f304cf10f51e1bf559e83e6f0d49707be",
+  "baselineSourceTree": "b718a3f7212e324a0b0058c3078c494ab0f48973",
+  "baselineReportSha256": "9c065c7443caae93afe86dbb048f0d46c18438c7be3f672e0df3ed86da7d4804",
+  "baselineLane": "Focused XML, SOAP and Messenger checks for #7429 (195 tests passed on JDK 25.0.3)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalRiskConfigService.java": {
+      "executableLines": 191,
+      "lines": 87.95811518324608,
+      "instructions": 90.12016021361816,
+      "branches": 86.79245283018868,
+      "sourceBlob": "c498376367d58b6a2218f0e6e05f2d22eaaf5c00"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEnvelopeCodec.java": {
+      "executableLines": 108,
+      "lines": 85.18518518518519,
+      "instructions": 82.56704980842912,
+      "branches": 56.25,
+      "sourceBlob": "524299c0ad6fb0872f8a54aa8eeb16b8417b9234"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/util/MsgCommxml.java": {
+      "executableLines": 31,
+      "lines": 48.38709677419355,
+      "instructions": 47.794117647058826,
+      "branches": 25.0,
+      "sourceBlob": "f6ed0ea7b04d2e940c4df8a5217ff62c157a8df8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/util/Msgxml.java": {
+      "executableLines": 27,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "cd7234e6dfd4d6ae75aac6315bb70cebda7f5d86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/xml.java": {
+      "executableLines": 27,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "58cad827adb64c7c4822323a91e952f023b9faa7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java": {
+      "executableLines": 133,
+      "lines": 90.97744360902256,
+      "instructions": 92.70664505672609,
+      "branches": 84.48275862068965,
+      "sourceBlob": "a386dbef6b4374f83483396c00f8a8378a37ff5e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/UtilXML.java": {
+      "executableLines": 149,
+      "lines": 19.463087248322147,
+      "instructions": 17.729393468118197,
+      "branches": 12.195121951219512,
+      "sourceBlob": "f4def364154877b20426ecc350598b84b9ec78a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/XmlUtils.java": {
+      "executableLines": 271,
+      "lines": 50.18450184501845,
+      "instructions": 49.740932642487046,
+      "branches": 36.458333333333336,
+      "sourceBlob": "c7af6213ff1ba92bc73a96de1bdb9025bb9ebc84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/DomXml.java": {
+      "executableLines": 166,
+      "lines": 96.98795180722891,
+      "instructions": 95.74468085106383,
+      "branches": 88.31168831168831,
+      "sourceBlob": "5d9fbd93eef05f29fd5f5201a35e151d18a1876b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestGuardInInterceptor.java": {
+      "executableLines": 196,
+      "lines": 92.34693877551021,
+      "instructions": 95.28662420382166,
+      "branches": 80.35714285714286,
+      "sourceBlob": "bcc8dda15263bc237f08b073aad96e8042415994"
+    }
+  }
+}

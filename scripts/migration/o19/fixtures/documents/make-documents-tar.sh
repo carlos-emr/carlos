@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 #
 # make-documents-tar.sh — generate the O19 OscarDocument fixture tree and tar

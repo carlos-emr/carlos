@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  * <p>
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  * <p>
@@ -75,7 +76,8 @@ class RxFaxPipelineRegressionUnitTest {
             "<constant name=\"struts\\.action\\.excludePattern\" value=\"([^\"]+)\"\\s*/>");
     private static final Pattern CUSTOMED_PDF_SERVLET_MAPPING = Pattern.compile(
             "<servlet-mapping>\\s*<servlet-name>pdfCustomedCreator</servlet-name>\\s*"
-                    + "<url-pattern>/form/createcustomedpdf</url-pattern>\\s*</servlet-mapping>",
+                    + "<url-pattern>/form/createcustomedpdf</url-pattern>\\s*"
+                    + "<url-pattern>/carlosrx/createcustomedpdf</url-pattern>\\s*</servlet-mapping>",
             Pattern.DOTALL);
     private static final Pattern FAX_DISABLED_PREDICATE = Pattern.compile(
             "function\\s+shouldDisableFaxControls\\(\\)\\s*\\{(.*?)\\}", Pattern.DOTALL);
@@ -92,6 +94,8 @@ class RxFaxPipelineRegressionUnitTest {
         Pattern excludePattern = Pattern.compile(matcher.group(1));
         assertThat(excludePattern.matcher("/form/createcustomedpdf").matches()).isTrue();
         assertThat(excludePattern.matcher("/carlos/form/createcustomedpdf").matches()).isTrue();
+        assertThat(excludePattern.matcher("/carlosrx/createcustomedpdf").matches()).isTrue();
+        assertThat(excludePattern.matcher("/carlos/carlosrx/createcustomedpdf").matches()).isTrue();
     }
 
     @Test

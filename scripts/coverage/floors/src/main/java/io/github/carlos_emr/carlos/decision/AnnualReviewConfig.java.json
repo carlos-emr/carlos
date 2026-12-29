@@ -3,25 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/decision/AnnualReviewConfig.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 94,
     "lines": 97.87234042553192,
     "instructions": 99.16666666666667,
     "branches": 93.13725490196079,
-    "missedLines": [
-      144,
-      164
-    ],
-    "missedBranchLines": [
-      58,
-      96,
-      105,
-      110,
-      137,
-      163,
-      192,
-      195
-    ],
-    "executableLines": 94,
-    "sourceBlob": "4f64e440fecb80f5c57d2a6835d26d37f56e2802"
+    "sourceBlob": "b2f63f7d9971cee5b274fa8dba5fd165ad7ceab2"
   },
-  "evidenceSha256": "c0d13d9106cd9b2e39150bbfd8f041bb6c3c81ac7021067e85f01d33b5394c15"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

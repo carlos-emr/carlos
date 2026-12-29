@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/jdbc/CdsBinaryReads.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 100.0,
+    "instructions": 88.88888888888889,
+    "branches": 70.0,
+    "sourceBlob": "a13a5f2b66bb714ff3391b71c51c886474863880"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

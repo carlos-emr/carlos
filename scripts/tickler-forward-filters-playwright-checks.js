@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * tickler-forward-filters — coverage plan §3.4 (`tickler-forward-filters`: forward a tickler to
  * another provider and the tickler list's Assigned To filter). The preference half of that row

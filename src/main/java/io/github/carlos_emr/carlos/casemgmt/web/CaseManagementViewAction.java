@@ -1,9 +1,11 @@
 /**
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -56,8 +58,6 @@ import java.util.*;
  * Updated by Eugene Petruhin on 21 jan 2009 while fixing missing "New Note" link
  */
 public class CaseManagementViewAction {
-
-    private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
     private CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
     private IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
@@ -422,6 +422,9 @@ public class CaseManagementViewAction {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getRiskFactorsResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
         }
@@ -431,6 +434,9 @@ public class CaseManagementViewAction {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getOtherMedsResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
         }
@@ -440,12 +446,21 @@ public class CaseManagementViewAction {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getFamilyHistoryResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
             if (prefsBean.getFamilyHistoryTreatment().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Treatment:" + getNoteExt(noteId, "Treatment", noteExts));
             }
             if (prefsBean.getFamilyHistoryRelationship().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Relationship:" + getNoteExt(noteId, "Relationship", noteExts));
             }
         }

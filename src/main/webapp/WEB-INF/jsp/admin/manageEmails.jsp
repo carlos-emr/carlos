@@ -1,3 +1,27 @@
+<%--
+    Copyright (c) 2024. Magenta Health. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for
+    Magenta Health
+    Toronto, Ontario, Canada
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+--%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -152,7 +176,7 @@
         const manageEmailsNoData = "<fmt:message key='admin.manageEmails.noData'/>";
         const manageEmailsFetchFailed = "<fmt:message key='admin.manageEmails.fetchFailed'/>";
         const manageEmailsResolveConfirm = "<fmt:message key='admin.manageEmails.resolveConfirm'/>";
-        const manageEmailsResolved = "<fmt:message key='admin.manageEmails.resolved'/>";
+        const manageEmailsResolved = "<fmt:message key='admin.manageEmails.status.RESOLVED'/>";
         const manageEmailsResolveError = "<fmt:message key='admin.manageEmails.resolveError'/>";
         const manageEmailsServerError = "<fmt:message key='admin.manageEmails.serverError'/>";
 
@@ -234,9 +258,10 @@
                         alert(manageEmailsServerError);
                         return;
                     }
-                    $('#emailStatus' + emailLogId).removeClass('status-tag-failed').addClass('status-tag-resolved');
-                    $('#cardBody' + emailLogId).removeClass('vertical-status-divider-failed').addClass('vertical-status-divider-resolved');
+                    $('#emailStatus' + emailLogId).removeClass('status-tag-failed status-tag-unconfirmed').addClass('status-tag-resolved');
+                    $('#cardBody' + emailLogId).removeClass('vertical-status-divider-failed vertical-status-divider-unconfirmed').addClass('vertical-status-divider-resolved');
                     $("#btnResolve" + emailLogId).remove();
+                    $("#deliveryNote" + emailLogId).remove();
                     $('#emailStatus' + emailLogId).text(manageEmailsResolved);
                     HideSpin();
                 },
@@ -258,6 +283,8 @@
         }
 
         function resetForm() {
+            // A form reset does not touch hidden fields, so the patient of the last search has to be cleared here.
+            $("#demographic_no").val("");
             $("#emailSearchForm").trigger("reset");
             $("#results").empty();
             return false;
@@ -316,7 +343,7 @@
                             <option value="-1"><fmt:message key="admin.manageEmails.all"/></option>
                             <c:forEach items="${ emailStatusList }" var="status">
                                 <option value="${ status }">
-                                    ${carlos:forHtml(status)}
+                                    <fmt:message key="admin.manageEmails.status.${status}"/>
                                 </option>
                             </c:forEach>
                         </select>

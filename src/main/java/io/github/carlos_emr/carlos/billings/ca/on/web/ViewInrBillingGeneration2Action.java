@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.io.IOException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -161,7 +162,7 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
         }
         String demoNo = String.valueOf(demographicNo);
         String demoName = inr.getDemographicName();
-        String demoHin = demo.getHin() + demo.getVer();
+        String demoHin = Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), "");
         String demoDob = demo.getYearOfBirth() + demo.getMonthOfBirth() + demo.getDateOfBirth();
         String providerNo = String.valueOf(inr.getProviderNo());
         String providerOhipNo = inr.getProviderOhipNo();

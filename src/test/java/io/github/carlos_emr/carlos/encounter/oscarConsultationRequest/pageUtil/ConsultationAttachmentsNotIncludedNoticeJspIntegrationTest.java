@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
@@ -153,8 +153,9 @@ class ConsultationAttachmentsNotIncludedNoticeJspIntegrationTest {
                 ? List.of(new ConsultDocs(CONSULTATION, 11, ConsultDocs.DOCTYPE_FORM, "999998")) : List.of();
         List<ConsultDocs> storedHrms = hrmOmitted
                 ? List.of(new ConsultDocs(CONSULTATION, 12, ConsultDocs.DOCTYPE_HRM, "999998")) : List.of();
+        List<ConsultDocs> stored = Stream.concat(storedForms.stream(), storedHrms.stream()).toList();
         request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE,
-                ConsultationAttachmentsNotIncluded.describe(storedForms, storedHrms, NO_VISIBLE_FORMS,
+                ConsultationAttachmentsNotIncluded.describe(stored, List.of(), List.of(), NO_VISIBLE_FORMS,
                         NO_VISIBLE_HRMS, LocaleUtils.resolveBundleLocale(request)));
     }
 }

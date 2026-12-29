@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentManagerImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 142,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9d647506ab361a72eb62b932bcf4176f177a401a"
+    "sourceBlob": "9dc90b2b391a7e679366465569bebc86233df0b9"
   },
-  "evidenceSha256": "92ea4126bcbdd977a75114135ea5086e3ea5d60ce300004f10c878304aea98d3"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

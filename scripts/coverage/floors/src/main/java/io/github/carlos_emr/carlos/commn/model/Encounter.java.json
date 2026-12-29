@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Encounter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 1,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ac0be36137b9d841d0f9a1213dcf3c6701519bf3"
+    "sourceBlob": "8761b1781bc2c91dd09355810a2a2c15138bd606"
   },
-  "evidenceSha256": "12dc438db69e508dfc8936c283ee18b4f23ea1ec5d5a1304c42ae1bc835627ee"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

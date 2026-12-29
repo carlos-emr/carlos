@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctEditMeasurementStyle2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 89.66,
+    "instructions": 92.03,
+    "branches": 78.57,
+    "sourceBlob": "2f0653f8743ffc69f96dc0d6597d41e2dd7900ff"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

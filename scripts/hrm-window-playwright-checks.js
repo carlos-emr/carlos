@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Real Chromium window/iframe regression checks using the shipped HRM actions and Inboxhub
  * handlers, real jQuery AJAX and BroadcastChannel. A loopback fixture supplies report HTML and

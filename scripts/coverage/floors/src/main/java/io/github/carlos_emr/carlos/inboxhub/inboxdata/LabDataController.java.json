@@ -3,19 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 48,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 90.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      378,
-      381,
-      399,
-      403,
-      491
-    ],
-    "executableLines": 44,
-    "sourceBlob": "c9192569815e72690b172ed43634b05744dbfb0e"
+    "sourceBlob": "0eb58158b10ade583e5645924bce77e411147126"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

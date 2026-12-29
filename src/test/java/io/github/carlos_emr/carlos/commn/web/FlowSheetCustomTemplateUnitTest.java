@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.commn.web;
@@ -11,12 +11,14 @@ import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -99,10 +101,12 @@ class FlowSheetCustomTemplateUnitTest extends CarlosUnitTestBase {
         if (!"absent".equals(count)) request.setParameter("count", count);
         var response = new MockHttpServletResponse();
         var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("Synthetic template")).thenReturn(exists ? mock(MeasurementFlowSheet.class) : null);
-        when(config.getItemFromObject(any())).thenReturn(new Element("measurement"));
+        when(config.getFlowSheet(eq("Synthetic template"), any(), any())).thenReturn(exists ? mock(MeasurementFlowSheet.class) : null);
+        when(config.getItemFromObject(any())).thenReturn(new XmlElement("measurement"));
         try (var servlet = mockStatic(ServletActionContext.class);
-             var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+             var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+             var types = mockConstruction(EctMeasurementTypeBeanHandler.class, (known, context) ->
+                     when(known.getMeasurementType("BP")).thenReturn(mock(EctMeasurementTypesBean.class)))) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);

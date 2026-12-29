@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 37,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fbd87f510f03ea476136f03271f07e75329084b8"
+    "sourceBlob": "c6e3228d39f2077b9371d0cb3d50063a44cdc3dc"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/Artwork.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.28571428571429,
+    "instructions": 92.14659685863874,
+    "branches": 92.85714285714286,
+    "missedLines": [
+      63,
+      64,
+      131,
+      132,
+      141,
+      142
+    ],
+    "missedBranchLines": [
+      79
+    ],
+    "executableLines": 56,
+    "sourceBlob": "9eda792b308947315b1ea4af41306862b4cfd041"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

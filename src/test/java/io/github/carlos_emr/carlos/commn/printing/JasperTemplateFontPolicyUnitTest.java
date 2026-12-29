@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.printing;
 
 import java.awt.font.FontRenderContext;
@@ -131,17 +131,19 @@ class JasperTemplateFontPolicyUnitTest {
     @Test
     @DisplayName("should find every shipped template, so the policy checks below are never vacuous")
     void shouldDiscoverShippedTemplates_forTheWholeApplication() {
-        // The two obsolete Java-source statement copies were removed; all 40 runtime
-        // templates remain under resources and must still compile and satisfy the font policy.
-        assertThat(templates).hasSizeGreaterThanOrEqualTo(40);
+        // The two obsolete Java-source statement copies and the two sample root label templates
+        // (label-appt.xml, label.xml) were removed, and the Rourke templates left with their form
+        // packages, as did the pages of the other forms; the 23 runtime templates under resources must
+        // still compile and satisfy the font policy.
+        assertThat(templates).hasSizeGreaterThanOrEqualTo(23);
         assertThat(templates).extracting(Template::path)
                 .allMatch(path -> path.startsWith(Path.of("src/main/resources")))
                 .contains(Path.of("src/main/resources/oscar/oscarBilling/ca/on/reports/end_year_statement_report.jrxml"),
                         Path.of("src/main/resources/oscar/oscarBilling/ca/on/reports/end_year_statement_subreport.jrxml"));
         assertThat(templates).extracting(t -> t.path().getFileName().toString())
-                .contains("end_year_statement_report.jrxml", "page1.jrxml", "BCAR2020_pg1.jrxml",
+                .contains("end_year_statement_report.jrxml",
                         "label.xml", "reflabel.xml", "pdf_rep_wo.jrxml", "billDaySheet.xml");
-        assertThat(textBoxes()).as("text elements across the shipped templates").hasSizeGreaterThan(1500);
+        assertThat(textBoxes()).as("text elements across the shipped templates").hasSizeGreaterThan(550);
     }
 
     @Test

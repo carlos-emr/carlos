@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -39,7 +39,7 @@
 "http://www.w3.org/TR/html4/loose.dtd">
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page
-        import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.report.ClinicalReports.*, io.github.carlos_emr.carlos.workflow.*" %>
+        import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.workflow.*" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
 <%@ page import="io.github.carlos_emr.carlos.workflow.WorkFlowDS" %>
 <%@ page import="io.github.carlos_emr.carlos.workflow.WorkFlowFactory" %>
@@ -52,6 +52,7 @@
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
@@ -112,6 +113,7 @@
             }
         </script>
 
+        <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
@@ -145,62 +147,70 @@
                     //WorkFlowState workFlow = new WorkFlowState();
                     WorkFlowFactory flowFactory = new WorkFlowFactory();
                     WorkFlow flow = flowFactory.getWorkFlow(workflowType);
-                    ArrayList workList = flow.getActiveWorkFlowList();
+                    ArrayList<Hashtable> activeList = flow.getActiveWorkFlowList();
 
-                    if (workList != null && workList.size() > 0) {
+                    if (activeList != null && activeList.size() > 0) {
                         DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
+                        List<Hashtable> workList = deName.readableRows(LoggedInInfo.getLoggedInInfoFromSession(request), activeList, "demographic_no");
+                        if (workList.size() < activeList.size()) {
                 %>
+                <div class="alert alert-warning" role="status" id="restrictedPatientsOmitted">
+                    <fmt:message key="report.msgRestrictedPatientsOmitted"/>
+                </div>
+                <%      } %>
 
-                <table class="sortable tabular_list results" id="results_table">
+                <table data-carlos-table class="carlos-sort-arrows tabular_list results" id="results_table">
                     <thead>
                     <tr>
-                        <th>Type</th>
-                        <th>Create Date</th>
-                        <th>Demographic</th>
-                        <th>EDD</th>
-                        <th>State</th>
-                        <th>Weeks</th>
-                        <th>Next Appt</th>
+                        <th scope="col"><span data-table-sort>Type</span></th>
+                        <th scope="col"><span data-table-sort>Create Date</span></th>
+                        <th scope="col"><span data-table-sort>Demographic</span></th>
+                        <th scope="col"><span data-table-sort>EDD</span></th>
+                        <th scope="col"><span data-table-sort>State</span></th>
+                        <th scope="col"><span data-table-sort>Weeks</span></th>
+                        <th scope="col"><span data-table-sort>Next Appt</span></th>
                     </tr>
                     </thead>
+                    <tbody>
                     <%
                         WorkFlowDS wfDS = flow.getWorkFlowDS();
 
                         for (int j = 0; j < workList.size(); j++) {
-                            Hashtable h = (Hashtable) workList.get(j);
+                            Hashtable h = workList.get(j);
                           Map<String, String> demoHash = deName.getNameAgeSexHashtable(LoggedInInfo.getLoggedInInfoFromSession(request), ""+h.get("demographic_no"));
                             String colour = "";
 
                             WorkFlowInfo wfi = flow.executeRules(wfDS, h);
                             colour = wfi.getColour();
-                            String gestAge = "";
-                            try {
-                                gestAge = "" + UtilDateUtilities.calculateGestationAge(new Date(), (Date) h.get("completion_date"));
-                            } catch (Exception e) {
-                            }
+                            Date dueDate = (Date) h.get("completion_date");
+                            String gestAge = dueDate == null ? "" : String.valueOf(UtilDateUtilities.calculateGestationAge(new Date(), dueDate));
                     %>
                     <tr style="background-color: <%=colour%>">
                         <td><a
                                 href="<carlos:encode value='<%= request.getContextPath() + flow.getLink(""+h.get("demographic_no"),""+h.get("ID")) %>' context="htmlAttribute"/>"
                                 target="_blank"><%=h.get("workflow_type")%>
                         </a></td>
-                        <td><%=h.get("create_date_time")%>
+                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.value(h.get("create_date_time")) %>' context="htmlAttribute"/>"><%=h.get("create_date_time")%>
                         </td>
                         <td><a
                                 href="javascript: function myFunction() {return false; }"
                                 onclick="popup(700,1000,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<%=(String) h.get("demographic_no")%>','master')"
 					title="Master File"> <carlos:encode value='<%= demoHash.get("lastName") %>' context="html"/>, <carlos:encode value='<%= demoHash.get("firstName") %>' context="html"/>
                         </a></td>
-                        <td><%=h.get("completion_date")%>
+                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.value(dueDate) %>' context="htmlAttribute"/>"><%=h.get("completion_date")%>
                         </td>
                         <td><%=flow.getState("" + h.get("current_state"))%>
                         </td>
-                        <td><%=gestAge%>
+                        <td data-sort-type="number" data-sort-value="<carlos:encode value='<%= gestAge %>' context="htmlAttribute"/>"><%=gestAge%>
                         </td>
-	                        <c:set var="__enc_1"><carlos:encode value='<%= (String) h.get("demographic_no") %>' context="htmlAttribute"/></c:set>
-	                        <td><oscar:nextAppt demographicNo="${__enc_1}" /></td>
+                        <c:set var="__enc_1"><carlos:encode value='<%= (String) h.get("demographic_no") %>' context="htmlAttribute"/></c:set>
+                        <c:set var="nextAppointment"><oscar:nextAppt demographicNo="${__enc_1}" /></c:set>
+                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.dateValue((String) pageContext.getAttribute("nextAppointment")) %>' context="htmlAttribute"/>">
+                            ${carlos:forHtml(nextAppointment)}
+                        </td>
                     </tr>
                     <%}%>
+                    </tbody>
                 </table>
                 <%} else {%>
                 <div>None in List</div>
@@ -218,66 +228,5 @@
 
 
     </script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js">
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js">
-        <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js">
-        </body>
+    </body>
 </html>
-<%!
-
-    String completed(boolean b) {
-        String ret = "";
-        if (b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
-    String refused(boolean b) {
-        String ret = "";
-        if (!b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
-    String str(String first, String second) {
-        String ret = "";
-        if (first != null) {
-            ret = first;
-        } else if (second != null) {
-            ret = second;
-        }
-        return ret;
-    }
-
-    String checked(String first, String second) {
-        String ret = "";
-        if (first != null && second != null) {
-            if (first.equals(second)) {
-                ret = "checked";
-            }
-        }
-        return ret;
-    }
-
-
-    String sel(String s1, String s2) {
-        String ret = "";
-        if (s1 != null && s2 != null && s1.equals(s2)) {
-            ret = "selected";
-        }
-        return ret;
-    }
-
-    String replaceHeading(String s) {
-        if (s != null && s.equals("_demographic_no")) {
-            return "Demographic #";
-        } else if (s.equals("_report_result")) {
-            return "Report Result";
-        }
-        return s;
-    }
-
-
-%>

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Backbone loopback test: injects a WAITING outbound fax to the account's own
 // number, confirms the scheduler sends it through the real SRFax Queue_Fax API
 // (WAITING -> SENT with a provider job id), then confirms an inbound fax is

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -453,10 +454,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/images/favicon.ico",
-                // The sign-in flow's shared frame: brand panel logo, stylesheet and font.
+                // The sign-in flow's shared frame: brand panel logo and stylesheet.
                 "/images/carlos-logo.png",
                 "/share/css/login-shell.css",
-                "/css/Roboto.css",
                 "/library/jquery/jquery-ui-1.14.2.min.css",
                 "/library/jquery/jquery-ui-1.14.2.min.js",
                 "/library/jquery/jquery-3.7.1.min.js",
@@ -515,7 +515,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/css/bootstrap",
                 "/library/future-library/future-asset.min.js",
                 // Reached without a session only by the PDF renderer, through its per-render grant.
-                "/share/javascript/prototype-compat.js"
+                "/share/javascript/prototype-compat.js",
+                // Struts leaves the notes of the Rourke editions to the default servlet, which asks nobody for a login.
+                "/form/Rourke2006_Notes.pdf"
         })
         @DisplayName("should redirect non-exempt asset routes when unauthenticated")
         void shouldRedirectNonExemptAssetRoutes_whenUnauthenticated(String assetPath)
@@ -596,6 +598,83 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 assertThat(chain.getRequest()).isNotNull();
                 assertThat(request.getSession(false).getAttribute("last_request_time")).isInstanceOf(Date.class);
             }
+        }
+
+        @ParameterizedTest
+        @CsvSource({"/schedule/workspace/poll,true", "/schedule/workspace/pollEvil,true", "/ws/rs/status,false",
+                "/provider/ViewTabAlertsRefresh,false"})
+        @DisplayName("a session whose first request is the workspace's refresh starts its inactivity timer there; the other ignored addresses start none")
+        void shouldStartTimer_forFirstWorkspacePoll(String path, boolean started) throws Exception {
+            var request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            assertThat(filteredTimer(request)).isEqualTo(started);
+        }
+
+        @Test
+        @DisplayName("a later refresh of the workspace leaves the timer where the user's own last request put it")
+        void shouldLeaveTimer_forLaterWorkspacePoll() throws Exception {
+            var request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + "/schedule/workspace/poll");
+            var previous = new Date(System.currentTimeMillis() - 30_000);
+            request.getSession(false).setAttribute("last_request_time", previous);
+
+            assertThat(filteredTimer(request)).isTrue();
+
+            assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(previous);
+        }
+
+        @Test
+        @DisplayName("the schedule page a user signs in to starts the timer, for it may be all that is ever asked for")
+        void shouldStartTimer_forTheFirstSchedulePage() throws Exception {
+            assertThat(filteredTimer(authenticatedRequest())).isTrue();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"GET,,false", "GET,?0,false", "GET,?1,true", "POST,,true"})
+        @DisplayName("a click on another day, a status click or a change of group in the old schedule is the user's own, its refresh is not")
+        void shouldMoveTimer_onlyForWhatTheUserAsksTheSchedulePage(String method, String startedByUser, boolean moves)
+                throws Exception {
+            var request = authenticatedRequest();
+            request.setMethod(method);
+            // Browsers send it with a navigation that a person started, and leave it out of a page's own refresh.
+            if (startedByUser != null) {
+                request.addHeader("Sec-Fetch-User", startedByUser);
+            }
+            var previous = new Date(System.currentTimeMillis() - 30_000);
+            request.getSession(false).setAttribute("last_request_time", previous);
+
+            assertThat(filteredTimer(request)).isTrue();
+
+            assertThat(((Date) request.getSession(false).getAttribute("last_request_time")).after(previous))
+                    .isEqualTo(moves);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/schedule/workspace/poll", "/css/topnav.css", "/provider/ViewSchedulePageJs"})
+        @DisplayName("a poll or a file of a page is never the user's own, whatever the browser says of it")
+        void shouldLeaveTimer_forOtherIgnoredAddresses(String path) throws Exception {
+            var request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            request.addHeader("Sec-Fetch-User", "?1");
+            var previous = new Date(System.currentTimeMillis() - 30_000);
+            request.getSession(false).setAttribute("last_request_time", previous);
+
+            assertThat(filteredTimer(request)).isTrue();
+
+            assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(previous);
+        }
+
+        /** Runs an authenticated request through the filter, and tells whether its session has a timer after it. */
+        private boolean filteredTimer(MockHttpServletRequest request) throws Exception {
+            var chain = new MockFilterChain();
+            try (var statics = mockStatic(CarlosProperties.class)) {
+                var properties = mock(CarlosProperties.class);
+                statics.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+                filter.doFilter(request, new MockHttpServletResponse(), chain);
+            }
+            assertThat(chain.getRequest()).isNotNull();
+            return request.getSession(false).getAttribute("last_request_time") instanceof Date;
         }
 
         @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsExportStatus"})
@@ -759,10 +838,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {
                 "/images/favicon.ico",
                 "/images/carlos-logo.png",
-                "/share/css/login-shell.css",
-                "/css/Roboto.css",
-                "/css/font/Roboto/Roboto-Regular.woff2",
-                "/css/font/Roboto/Roboto-Medium.woff2"
+                "/share/css/login-shell.css"
         })
         @DisplayName("should serve the sign-in frame's files to a session past the limit, without restarting its timer")
         void shouldServeSignInFrameAsset_whenSessionIsPastInactivityLimit(String assetPath)
@@ -800,10 +876,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/images/carlos-logo.png/providercontrol",
                 "/share/css/login-shell.css.map",
                 "/share/css/login-shell.css/x",
-                "/css/font/Roboto",
-                "/css/font/Roboto/",
-                "/css/font/RobotoMono/RobotoMono-Regular.woff2",
-                "/css/font/Roboto/../../../provider/providercontrol",
+                "/css/font/example.woff2",
+                "/webfonts/fa-solid-900.woff2",
                 "/provider/providercontrol"
         })
         @DisplayName("should still redirect anything else a session past the limit asks for")
@@ -827,6 +901,34 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 assertThat(chain.getRequest()).isNull();
                 assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(lastRequestDate);
             }
+        }
+
+        @Test
+        @DisplayName("should tell the heartbeat of a session past the limit that the sign-in is over")
+        void shouldAnswerNoLongerValid_whenSessionPastLimitSendsHeartbeat() throws Exception {
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + "/status/SessionHeartbeat");
+            request.setParameter("autoRefresh", "true");
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 61 * 60_000L);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+            }
+
+            assertThat(response.getRedirectedUrl()).as("a script follows a redirect without noticing").isNull();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentType()).startsWith("application/json");
+            assertThat(response.getContentAsString()).isEqualTo("{\"valid\":false,\"idle\":true}");
+            assertThat(response.getHeader("Cache-Control")).contains("no-store");
+            assertThat(chain.getRequest()).isNull();
+            assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(lastRequestDate);
         }
 
         @ParameterizedTest
@@ -868,9 +970,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/js/global.js",
                 "/css/fontawesome-all.min.css",
                 "/images/carlos-logo.png",
-                "/share/css/login-shell.css",
-                "/css/Roboto.css",
-                "/css/font/Roboto/Roboto-Medium.woff2"
+                "/share/css/login-shell.css"
         })
         @DisplayName("should not reset inactivity timer for public login assets")
         void shouldNotResetInactivityTimer_forPublicLoginAssets(String assetPath)
@@ -910,6 +1010,43 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should exempt the Schedule Workspace background refreshes but not its page or user reads")
+        void shouldExemptScheduleWorkspacePolls_fromInactivityTimer() {
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/poll", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/tabAlerts", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/events", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/move", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/pollEvil", CONTEXT_PATH)).isFalse();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/css/topnav.css", "/js/any/page.js", "/js/any/page.js.map", "/images/oscar_logo_small.png",
+                "/images/BILLED.GIF", "/images/x.jpg", "/images/x.jpeg", "/images/x.svg", "/favicon.ico", "/images/x.webp",
+                "/webfonts/fa-solid-900.woff2", "/webfonts/x.woff", "/webfonts/x.ttf", "/webfonts/x.eot",
+                "/css/topnav.css;jsessionid=abc", "/csrfguard", "/provider/ViewSchedulePageJs"})
+        @DisplayName("should exempt the files a page is drawn with from the inactivity timer")
+        void shouldExemptPageFiles_fromInactivityTimer(String path) {
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + path, CONTEXT_PATH)).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/css", "/tickler/gif", "/tickler/ticklerMain;x=.css", "/a.css/ticklerMain",
+                "/documentManager/letter.pdf", "/report/list.html", "/share/page.json", "/csrfguardEvil"})
+        @DisplayName("should count what only looks like a file of a page as user activity")
+        void shouldNotExemptOtherAddresses_fromInactivityTimer(String path) {
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + path, CONTEXT_PATH)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should still ask for a sign-in before a file that is not public is served")
+        void shouldRedirectAnonymousRequest_forAFileOffTheTimer() throws ServletException, IOException {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request("GET", CONTEXT_PATH + "/css/topnav.css"), response, new MockFilterChain());
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+        }
+
+        @Test
         @DisplayName("should count ordinary clinical routes as user activity")
         void shouldNotExemptClinicalRoutes_fromInactivityTimer() {
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/tickler/ticklerMain", CONTEXT_PATH)).isFalse();
@@ -919,22 +1056,16 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("should name only the sign-in frame's static files as frame assets")
-        void shouldRecognizeSignInFrameAssets_byExactFileOrFontDirectory() {
+        void shouldRecognizeSignInFrameAssets_byExactFile() {
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/login-shell.css", CONTEXT_PATH)).isTrue();
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/images/carlos-logo.png;jsessionid=abc", CONTEXT_PATH)).isTrue();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto/Roboto-Bold.woff2", CONTEXT_PATH)).isTrue();
-            assertThat(LoginFilter.isSignInFrameAsset("/css/Roboto.css", null)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset("/images/favicon.ico", null)).isTrue();
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/global.css", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/RobotoMono/x.woff2", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/webfonts/fa-solid-900.woff2", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/logoutPage", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isSignInFrameAsset(null, CONTEXT_PATH)).isFalse();
-            // Files match exactly: nothing below a file name, and not the font directory itself.
             assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/images/carlos-logo.png/providercontrol", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/Roboto.css/x", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto/", CONTEXT_PATH)).isFalse();
-            assertThat(LoginFilter.isSignInFrameAsset(
-                    CONTEXT_PATH + "/css/font/Roboto/../../../provider/providercontrol", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/login-shell.css/x", CONTEXT_PATH)).isFalse();
         }
 
         @Test
@@ -944,8 +1075,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             // already fetch, and fetching it must never restart the timer of the session being
             // logged out. Driven by the real list, so a new entry is checked too.
             assertThat(LoginFilter.SIGN_IN_FRAME_ASSETS).isNotEmpty();
-            for (String asset : LoginFilter.SIGN_IN_FRAME_ASSETS) {
-                String path = asset.endsWith("/") ? asset + "Roboto-Regular.woff2" : asset;
+            for (String path : LoginFilter.SIGN_IN_FRAME_ASSETS) {
                 assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + path, CONTEXT_PATH)).as(path).isTrue();
                 assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + path, CONTEXT_PATH)).as(path).isTrue();
 
@@ -1038,11 +1168,15 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should match css/bootstrap subpath with path separator")
-        void shouldMatchCssBootstrapSubpath_withPathSeparator() {
-            String[] exemptUrls = {"/css/bootstrap"};
+        @DisplayName("should require trailing slash on directory exemption to match subpaths")
+        void shouldRequireTrailingSlash_forDirectorySubpathMatch() {
+            String[] exactExempt = {"/css/bootstrap"};
             assertThat(filter.inListOfExemptions(
-                    CONTEXT_PATH + "/css/bootstrap/file.css", CONTEXT_PATH, exemptUrls)).isTrue();
+                    CONTEXT_PATH + "/css/bootstrap/file.css", CONTEXT_PATH, exactExempt)).isFalse();
+
+            String[] dirExempt = {"/css/bootstrap/"};
+            assertThat(filter.inListOfExemptions(
+                    CONTEXT_PATH + "/css/bootstrap/file.css", CONTEXT_PATH, dirExempt)).isTrue();
         }
 
         @Test
@@ -1596,20 +1730,25 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             filter.doFilter(req1, resp1, new MockFilterChain());
             assertThat(resp1.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
 
-            // 2) Session invalidated between hasAuthenticatedUser and loginStillLive
+            // 2) Session invalidated between hasAuthenticatedUser and checkLoginLiveness
             MockHttpServletRequest req2 = request("GET", CONTEXT_PATH + "/provider/providercontrol");
-            MockHttpSession throwingOnSecurityCode = new MockHttpSession() {
+            var throwingOnSecurityCode = new MockHttpSession() {
+                boolean securityCodeRead;
+
                 @Override
                 public Object getAttribute(String name) {
-                    if ("user".equals(name)) {
-                        return "999998";
+                    if (UserSessionManagerImpl.KEY_USER_SECURITY_CODE.equals(name)) {
+                        securityCodeRead = true;
+                        throw new IllegalStateException("session invalidated concurrently");
                     }
-                    throw new IllegalStateException("session invalidated concurrently");
+                    return super.getAttribute(name);
                 }
             };
+            throwingOnSecurityCode.setAttribute("user", "999998");
             req2.setSession(throwingOnSecurityCode);
             MockHttpServletResponse resp2 = new MockHttpServletResponse();
             filter.doFilter(req2, resp2, new MockFilterChain());
+            assertThat(throwingOnSecurityCode.securityCodeRead).isTrue();
             assertThat(resp2.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
 
             // 3) Session invalidated right after token auth stamps marker

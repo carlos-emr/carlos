@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportMergeLinkRowDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 2,
+    "lines": 50.0,
+    "instructions": 85.71428571428571,
+    "branches": 100.0,
+    "sourceBlob": "aa8fedc3a6a7e0affaedf58afff956e9ca53ce3d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

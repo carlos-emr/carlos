@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/cms/dto/CmsReply.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 93.75,
+    "sourceBlob": "9836fa85ddc81ed708aa184eaa225e4ad5b8126e"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

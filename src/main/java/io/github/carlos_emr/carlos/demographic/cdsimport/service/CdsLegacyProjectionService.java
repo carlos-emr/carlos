@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -23,10 +23,11 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,9 +67,8 @@ public class CdsLegacyProjectionService {
         if (categories==null || categories.isEmpty()) throw new IllegalArgumentException("Invalid feed projection context");
         if (records.hasAnySourceFields(categories)) throw soapFault(new CdsLegacyProjectionException());
     }
-    private static org.apache.cxf.binding.soap.SoapFault soapFault(CdsLegacyProjectionException unsupported) {
-        return new org.apache.cxf.binding.soap.SoapFault(unsupported.getMessage(),
-                org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT);
+    private static RuntimeException soapFault(CdsLegacyProjectionException unsupported) {
+        return io.github.carlos_emr.carlos.webserv.SoapServiceFaults.client(unsupported.getMessage());
     }
 
     /** A detailed native medication list names the protected source view when it contains additional original fields. */
@@ -86,9 +86,10 @@ public class CdsLegacyProjectionService {
         catch (CdsLegacyProjectionException unsupported) { throw restConflict(unsupported); }
     }
 
-    private static WebApplicationException restConflict(CdsLegacyProjectionException unsupported) {
-        return new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                .type(MediaType.TEXT_PLAIN_TYPE).entity(unsupported.getMessage())
-                .header("Cache-Control", "no-store").build());
+    private static RestHttpException restConflict(CdsLegacyProjectionException unsupported) {
+        return new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.TEXT_PLAIN)
+                .header("Cache-Control", "no-store")
+                .body(unsupported.getMessage()));
     }
 }

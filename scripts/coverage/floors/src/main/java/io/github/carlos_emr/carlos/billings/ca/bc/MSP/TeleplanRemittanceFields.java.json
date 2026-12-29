@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceFields.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "068bab9cdb0f63776cf0da67d23b01e6c319685d"
+    "sourceBlob": "19aa2b9e75415c464331a6d5b2005ffcae943298"
   },
-  "evidenceSha256": "438ec8c42ca930bfd4fbc9cdd473752ab60a7c15ad1926e98c6d99c04473e5b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

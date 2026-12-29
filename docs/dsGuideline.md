@@ -1,53 +1,47 @@
-# Decision Support Guideline XSD Schema
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (c) 2025. Magenta Health. All Rights Reserved.
 
-## Overview
-The `dsGuideline.xsd` file is an XML Schema Definition that validates the structure of decision support guidelines used by the CARLOS EMR system. These guidelines are used to provide clinical decision support based on various patient conditions.
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
 
-## Location History
-- **Originally**: `/src/main/resources/k2a/dsGuideline.xsd` - Was incorrectly placed in a K2A-specific directory
-- **Current**: `/src/main/resources/dsGuideline.xsd` - Moved to resources root as part of K2A removal (August 2025)
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
 
-## Purpose
-This schema is used by the `DSServiceMyDrugref` service to validate XML guideline documents retrieved from the MyDrugref service. The validation ensures that guideline XML documents conform to the expected structure before they are processed and stored in the system.
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
-## Schema Structure
-The schema defines a guideline structure with the following components:
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+-->
 
-### Condition Types
-- **age**: Age-based conditions for guidelines
-- **sex**: Gender-specific conditions
-- **dxcodes**: Diagnosis code conditions (ICD codes)
-- **drugs**: Drug/medication-related conditions
-- **notes**: Clinical note-based conditions
+# Decision Support Guideline XML
 
-### Consequence Types
-- **warning**: Clinical warnings to display
-- **strength**: Strength recommendations
-- **patientConsent**: Patient consent requirements
+[`DSGuidelineFactory.createGuidelineFromXml`](../src/main/java/io/github/carlos_emr/carlos/decisionSupport/model/DSGuidelineFactory.java)
+parses guideline XML directly. The retired MyDrugref service used a separate
+XML schema to check downloads. CARLOS no longer ships that schema.
 
-## Usage
-The schema is referenced in:
-- `org.oscarehr.decisionSupport.service.DSServiceMyDrugref.java` - Method `isValidGuidelineXml()`
+## Example
 
-## Example Guideline XML
 ```xml
-<guideline>
+<guideline title="Example">
     <conditions>
-        <condition type="age">
-            <value>65</value>
-            <operator>greater_than</operator>
-        </condition>
-        <condition type="drugs">
-            <value>warfarin</value>
-        </condition>
+        <condition type="dxcodes" any="icd9:250"/>
     </conditions>
-    <consequences>
-        <consequence type="warning">
-            <value>Monitor INR closely</value>
-        </consequence>
-    </consequences>
+    <consequence>
+        <warning strength="warning">Example message</warning>
+    </consequence>
 </guideline>
 ```
 
-## Note
-This schema is NOT specific to K2A integration. It's a general-purpose schema for decision support guidelines that happens to have been stored in the k2a directory historically. The schema is used for validating guidelines from MyDrugref and potentially other decision support sources.
+The `type` attribute selects a [condition module](../src/main/java/io/github/carlos_emr/carlos/decisionSupport/model/DSDemographicAccess.java).
+Operators such as `any`, `all` and `not` are attributes on the condition.
+The parser accepts `warning` and `recommendation` as warning strengths and
+defaults to `warning` when the attribute is absent.

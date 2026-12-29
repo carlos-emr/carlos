@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -36,7 +36,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version. *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -75,9 +75,9 @@
 
 <%
     ScheduleHolidayDao scheduleHolidayDao = SpringUtils.getBean(ScheduleHolidayDao.class);
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    String opDelete = bundle.getString("schedule.scheduleholidaysetting.btnDelete");
-    String opSave = bundle.getString("schedule.scheduleholidaysetting.btnSave");
+    // What the buttons send, the same in every language; only their labels are translated.
+    String opDelete = "Delete";
+    String opSave = "Save";
 %>
 
 <% //save or delete the holiday settings

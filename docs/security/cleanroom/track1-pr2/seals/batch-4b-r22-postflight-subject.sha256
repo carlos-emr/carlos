@@ -1,0 +1,8 @@
+# batch=batch-4b-r22
+# batchCommit=2ec2292de38e4a0ea3b00f77b261097972a6cadf
+# cleanBaseManifestSha256=d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd
+# cleanBaseSha=ba1e98959a7a7ff63904721d2eadc57b475400af
+3b88328e3dbda8a2f65b0f15bb42dc4f7fd2a78fabb5e5fc8d3aa2dab72b3e9a  scripts/eform-client-libraries.test.js
+2721caa286d474ed17ab942d0b222e63c822d6ebe1ccc9bb23bd34ba6249d73f  src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp
+74149b5cec9da043c13bf7d0155bfb8b767dae3c4dff33a1ae22201c8f8686b1  src/main/webapp/library/eforms/APCache.js
+454e4f78ce948c92245ee893ae7a28df676cfd5baecc154ee317a425eb107e96  src/main/webapp/library/eforms/printControl.js

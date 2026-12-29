@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d194454192bbb26caa72d9c44aa7388d7f9e6090",
+  "comparisonSha256": "83cc0f8892eb3fa420091398b0df176356dd03b24b817f993663e22356d6ee09",
+  "baselineCommit": "5e83e8cbeb00a14b2e449996d2b3d643fd618404",
+  "baselineSourceTree": "d194454192bbb26caa72d9c44aa7388d7f9e6090",
+  "baselineReportSha256": "99cbb5cce9c421d560e2e3b4d3a22739acd5a2baecee7cbbd1dda32d8f4b0cdf",
+  "baselineLane": "Refresh for #5482 (PR #7446) after a comment-only change to XmlCharacters.java (a rule-specific NOSONAR): the full Java 25 Maven Surefire H2 suite (61253 tests, 0 failures or errors, 619 skips all routed) and the eleven Task 8d classes, both with JaCoCo 0.8.16, merged with a focused Surefire run at the recorded HEAD of the XML tree tests (XmlTree*UnitTest, XmlCharacters*UnitTest, JdomRemovalPolicyUnitTest: 275 tests, 0 failures) recorded against the recompiled XmlCharacters class; every other class is byte-identical to the measured run. Each floor is the lower of the whole-file and changed-line (against the reviewed base) figure, truncated to 0.01. Higher existing thresholds are retained.",
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": {
+      "reason": "Package documentation only (Javadoc, no annotations): it has no executable Java bytecode. The rules it documents are exercised by the package's unit tests.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserSecurityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/JdomRemovalPolicyUnitTest.java"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": "d96508dac1d896d78ae1cd445a483e625698101c"
+  },
+  "refusalLineMappings": {},
+  "note": "JDOM2 removal (#5482, PR #7446): the CARLOS XML tree package and every source the port changes, measured on the PR revision",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlCharacters.java": {
+      "executableLines": 43,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f8dabc4c2d941183cedeed85139337e46455757f"
+    }
+  }
+}

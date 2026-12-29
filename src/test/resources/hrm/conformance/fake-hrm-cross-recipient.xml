@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GNU Affero General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU Affero General Public License
+  as published by the Free Software Foundation; version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program; if not, see <https://www.gnu.org/licenses/>.
+
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  CARLOS EMR Project — Synthetic FAKE-* OntarioMD HRM 1.1.2 conformance test fixture
+-->
+<OmdCds xmlns="cds" xmlns:cdsd="cds_dt">
+  <PatientRecord>
+    <Demographics>
+      <Names><cdsd:LegalName namePurpose="L"><cdsd:FirstName><cdsd:Part>FAKE-Alice</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType></cdsd:FirstName><cdsd:LastName><cdsd:Part>FAKE-Patient</cdsd:Part><cdsd:PartType>FAMC</cdsd:PartType></cdsd:LastName></cdsd:LegalName></Names>
+      <DateOfBirth><cdsd:FullDate>1980-04-15</cdsd:FullDate></DateOfBirth>
+      <HealthCard><cdsd:Number>9999990001</cdsd:Number><cdsd:Version>AA</cdsd:Version><cdsd:ProvinceCode>CA-ON</cdsd:ProvinceCode></HealthCard>
+      <Gender>F</Gender>
+      <UniqueVendorIdSequence>FAKE-0001</UniqueVendorIdSequence>
+      <Address addressType="R"><cdsd:Structured><cdsd:Line1>100 FAKE Street</cdsd:Line1><cdsd:City>FAKE-City</cdsd:City><cdsd:CountrySubdivisionCode>CA-ON</cdsd:CountrySubdivisionCode><cdsd:PostalZipCode><cdsd:PostalCode>K1A0B1</cdsd:PostalCode></cdsd:PostalZipCode></cdsd:Structured></Address>
+      <PhoneNumber phoneNumberType="R"><cdsd:phoneNumber>555-0100</cdsd:phoneNumber></PhoneNumber>
+      <PersonStatusCode>A</PersonStatusCode>
+    </Demographics>
+    <ReportsReceived>
+      <Media>Download</Media>
+      <Format>Text</Format>
+      <FileExtensionAndVersion>.txt</FileExtensionAndVersion>
+      <Content><cdsd:TextContent>FAKE-CLINICAL-REPORT-BODY</cdsd:TextContent></Content>
+      <Class>Medical Records Report</Class>
+      <SubClass>Discharge Summary</SubClass>
+      <EventDateTime><cdsd:DateTime>2026-12-01T09:30:00</cdsd:DateTime></EventDateTime>
+      <ReceivedDateTime><cdsd:DateTime>2026-12-01T10:00:00</cdsd:DateTime></ReceivedDateTime>
+      <AuthorPhysician><cdsd:FirstName>FAKE-Author</cdsd:FirstName><cdsd:LastName>FAKE-Clinician</cdsd:LastName></AuthorPhysician>
+      <SendingFacility>F001</SendingFacility>
+      <SendingFacilityReportNumber>FAKE-MR-1001</SendingFacilityReportNumber>
+      <OBRContent><AccompanyingSubClass>DS</AccompanyingSubClass><AccompanyingMnemonic>FAKE-DS</AccompanyingMnemonic><AccompanyingDescription>FAKE Discharge Summary Observation</AccompanyingDescription><ObservationDateTime><cdsd:FullDate>2026-12-01</cdsd:FullDate></ObservationDateTime></OBRContent>
+      <ResultStatus>S</ResultStatus>
+    </ReportsReceived>
+    <TransactionInformation>
+      <MessageUniqueID>FAKE-MSG-CROSS-1002</MessageUniqueID>
+      <DeliverToUserID>D654321</DeliverToUserID>
+      <Provider><cdsd:FirstName>FAKE-Second</cdsd:FirstName><cdsd:LastName>FAKE-RecipientTwo</cdsd:LastName></Provider>
+    </TransactionInformation>
+  </PatientRecord>
+</OmdCds>

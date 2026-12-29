@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceSamplePatient.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 51,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 95.65217391304348,
-    "sourceBlob": "94afdb7a633a62b409d1d9b246db5b9fe4a6edda"
+    "sourceBlob": "617d5fabd4190905f7b8a441dfc316e7f3d8f40b"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

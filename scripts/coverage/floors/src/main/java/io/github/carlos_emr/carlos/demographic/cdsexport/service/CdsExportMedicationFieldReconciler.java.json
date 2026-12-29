@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java",
   "kind": "floor",
   "floor": {
-    "branches": 71.4622641509434,
-    "instructions": 92.63502454991817,
-    "lines": 91.35802469135803,
-    "sourceBlob": "6db054a01cfdea348d686b0708decfd4210b50c1"
+    "executableLines": 486,
+    "lines": 91.36,
+    "instructions": 92.67,
+    "branches": 71.93,
+    "sourceBlob": "d55a6e82107f8dbb4034868cf042e12350a36b4d"
   },
-  "evidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

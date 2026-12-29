@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -223,7 +224,7 @@ public class WebappShutdownResourcesUnitTest {
         };
 
         try (MockedStatic<DbConnectionFilter> dbConnections = mockStatic(DbConnectionFilter.class);
-             MockedStatic<OscarTrackingBasicDataSource> tracking = mockStatic(OscarTrackingBasicDataSource.class);
+             MockedStatic<CarlosDataSource> tracking = mockStatic(CarlosDataSource.class);
              MockedStatic<LogAction> logAction = mockStatic(LogAction.class);
              MockedStatic<DroolsShutdownResources> droolsShutdown = mockStatic(DroolsShutdownResources.class);
              MockedStatic<QueueCache> queueCache = mockStatic(QueueCache.class)) {
@@ -236,7 +237,7 @@ public class WebappShutdownResourcesUnitTest {
             assertThat(report.results().stream().filter(result -> result.step()
                     == WebappShutdownResources.ShutdownStep.DB_THREAD_RESOURCES).findFirst().orElseThrow().successful()).isFalse();
             assertThat(report.failureCount()).isEqualTo(1);
-            tracking.verify(OscarTrackingBasicDataSource::clearTrackingState);
+            tracking.verify(CarlosDataSource::clearTrackingState);
             logAction.verify(LogAction::shutdownExecutorService);
             droolsShutdown.verify(DroolsShutdownResources::shutdownExecutors);
             queueCache.verify(QueueCache::shutdownSharedTimer);
@@ -247,7 +248,7 @@ public class WebappShutdownResourcesUnitTest {
     void shouldStopDatabaseProducers_beforeClosingTrackedConnections() {
         java.util.List<String> calls = new java.util.ArrayList<>();
         try (MockedStatic<DbConnectionFilter> db = mockStatic(DbConnectionFilter.class);
-             MockedStatic<OscarTrackingBasicDataSource> tracking = mockStatic(OscarTrackingBasicDataSource.class);
+             MockedStatic<CarlosDataSource> tracking = mockStatic(CarlosDataSource.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class);
              MockedStatic<DroolsShutdownResources> drools = mockStatic(DroolsShutdownResources.class);
              MockedStatic<QueueCache> queues = mockStatic(QueueCache.class)) {
@@ -255,7 +256,7 @@ public class WebappShutdownResourcesUnitTest {
             drools.when(DroolsShutdownResources::shutdownExecutors).thenAnswer(call -> { calls.add("drools"); return 0; });
             queues.when(QueueCache::shutdownSharedTimer).thenAnswer(call -> { calls.add("queue"); return null; });
             db.when(DbConnectionFilter::releaseAllThreadDbResources).thenAnswer(call -> { calls.add("db"); return null; });
-            tracking.when(OscarTrackingBasicDataSource::clearTrackingState).thenAnswer(call -> { calls.add("tracking"); return null; });
+            tracking.when(CarlosDataSource::clearTrackingState).thenAnswer(call -> { calls.add("tracking"); return null; });
 
             WebappShutdownResources.releaseForContext(new ClassLoader(null) { });
 

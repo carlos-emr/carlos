@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/DrugXmlContextResolver.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 4,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7ea1cd55a8d3e4c4f83f3a57e5c248636e7cd4d2"
+    "sourceBlob": "1ecf6f0574646b57254cc0a0ca723891769d1a58"
   },
-  "evidenceSha256": "a1d113c64461704087389d436dd22f593f920486b40459a1fb03e4fb7e693e48"
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
 }

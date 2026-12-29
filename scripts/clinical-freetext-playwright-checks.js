@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Browser regression check for clinical free text surviving the packaged WAF.
  *
@@ -256,7 +257,9 @@ const WORKFLOWS = [
     // ARGS:requestId. This URL carries no requestId and EctViewRequest2Action sets
     // no reqId attribute, so ConsultationFormRequest.jsp always renders the
     // new-request form — `Submit` is the branch that actually stores the prose.
-    overrides: () => ({ service: consultationServiceId, submission: 'Submit Consultation Request' }),
+    // The form saves once per rendering (issue #4225) and refuses other text under a used token (HTTP
+    // 409), so the replays carry none.
+    overrides: () => ({ service: consultationServiceId, submission: 'Submit Consultation Request', carlosFormSubmission: '' }),
     // A save names an active consultant or is refused with the form's error alert (#5073), and the
     // captured body has none: the clinician picks one after the page loads. The replay takes the first
     // consultant the page's own directory offers (see chooseConsultant()).

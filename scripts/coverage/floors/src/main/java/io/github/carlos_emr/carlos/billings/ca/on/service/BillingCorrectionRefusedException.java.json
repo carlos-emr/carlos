@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionRefusedException.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "01505c51f060834653540a2c603bed92510dd310"
+    "sourceBlob": "6d6c03ab6809da245cb676acce3a39b5d685e0cd"
   },
-  "evidenceSha256": "f77c02b64df386175e3b8536854bb4146897aea28f7736975b2f02baa8e8eb20"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

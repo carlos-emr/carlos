@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -61,6 +61,7 @@ import org.xml.sax.SAXException;
 
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class IHAPOIHandler implements MessageHandler {
@@ -153,6 +154,7 @@ public class IHAPOIHandler implements MessageHandler {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         is.transferTo(baos);
         byte[] bytes = baos.toByteArray();
+        // Good enough to tell XML from text. An XML file names its own character set.
         String hl7Body = new String(bytes, StandardCharsets.UTF_8).trim();
         Map<String, String> hl7BodyMap = null;
 
@@ -163,7 +165,7 @@ public class IHAPOIHandler implements MessageHandler {
                 bais.reset();
                 hl7BodyMap = parseXml(bais);
             } else {
-                hl7BodyMap = parseText(hl7Body);
+                hl7BodyMap = parseText(LabFileText.decode(bytes).trim());
             }
 
         }

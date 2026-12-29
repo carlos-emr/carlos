@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/dao/OneIdBrowserGrantDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 156,
+    "lines": 77.02702702702703,
+    "instructions": 82.5925925925926,
+    "branches": 47.22222222222222,
+    "sourceBlob": "9aa1dba87ac0fe08690a3ddbe0962bf87b81426c"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

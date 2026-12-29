@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneColumnForm.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.1830985915493,
-    "instructions": 96.15004935834156,
-    "branches": 84.52380952380952,
-    "sourceBlob": "3c4ad45151ecf21c8250ce8aba1b9be87e30e3ff"
+    "executableLines": 142,
+    "lines": 97.89,
+    "instructions": 97.14,
+    "branches": 85.71,
+    "sourceBlob": "32f8a1314d346357388a6900b4be0ef4d49a8fa4"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

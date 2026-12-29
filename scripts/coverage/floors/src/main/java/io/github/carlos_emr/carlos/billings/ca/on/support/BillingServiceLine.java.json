@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingServiceLine.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 100.0,
+    "instructions": 79.49,
+    "branches": 50.0,
+    "sourceBlob": "26a6a47798f1aa2b9b7b3660b20eca43ffaf3587"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

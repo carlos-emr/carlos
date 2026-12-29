@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -24,7 +25,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -42,7 +42,6 @@ import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess;
-import jakarta.ws.rs.HttpMethod;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -50,6 +49,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Tripwire for the JAX-RS {@code hasPrivilege} sweep of issue #2798.
@@ -212,14 +213,12 @@ class RestPrivilegeGuardContractUnitTest {
         assertThat(guardedMethods(EFormService.class)).contains("saveEForm", "updateEForm", "updateEFormJson");
     }
 
-    /** Names of the public methods carrying a JAX-RS request-method designator such as {@code @GET}. */
+    /** Names of the public methods carrying a Spring WebMVC request-mapping annotation such as {@code @GetMapping}. */
     private static Set<String> resourceMethodNames(Class<?> service) {
         Set<String> names = new TreeSet<>();
         for (Method method : service.getDeclaredMethods()) {
-            for (Annotation annotation : method.getAnnotations()) {
-                if (annotation.annotationType().isAnnotationPresent(HttpMethod.class)) {
-                    names.add(method.getName());
-                }
+            if (AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class)) {
+                names.add(method.getName());
             }
         }
         return names;

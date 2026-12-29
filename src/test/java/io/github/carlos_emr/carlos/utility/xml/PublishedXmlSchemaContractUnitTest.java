@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility.xml;
 
 import io.github.carlos_emr.carlos.model.LookupCodeValue;
@@ -160,7 +160,7 @@ class PublishedXmlSchemaContractUnitTest extends CarlosUnitTestBase {
         var binding = provider.equals("glassfish") ? context(drug.getClass())
                 : org.eclipse.persistence.jaxb.JAXBContextFactory.createContext(new Class<?>[]{drug.getClass()}, Map.of());
         StringWriter output = new StringWriter();
-        var writer = new LegacyDrugOrderWriter(org.apache.cxf.staxutils.StaxUtils.createXMLStreamWriter(output));
+        var writer = new LegacyDrugOrderWriter(javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output));
         binding.createMarshaller().marshal(new JAXBElement<>(new QName("value"),
                 io.github.carlos_emr.carlos.webserv.transfer_objects.DrugTransfer.class, drug), writer);
         writer.flush();

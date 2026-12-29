@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Starts Tomcat, checks the CARLOS app responds, stops Tomcat, and fails when
  * Tomcat reports CARLOS-owned shutdown leak warnings.

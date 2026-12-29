@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -155,6 +155,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 "writeScript.updateReRxDrug", "writeScript.saveCustomName", "writeScript.newCustomNote",
                 "writeScript.newCustomDrug", "writeScript.normalDrugSetCustom", "writeScript.createNewRx",
                 "writeScript.updateDrug", "writeScript.updateSpecialInstruction", "writeScript.updateProperty",
+                "writeScript.previewLegacyQuantity",
                 "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.represcribeMultiple",
                 "rePrescribe.saveReRxDrugIdToStash", "rePrescribe.repcbAllLongTerm",
                 "rePrescribe.saveDigitalSignature", "rePrescribe.reprint", "rePrescribe.reprint2",
@@ -704,7 +705,13 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("ltDrugId", "77");
         request.setParameter("isLongTerm", "true");
         request.setParameter("reRxDrugId", "55");
-        request.setParameter("action", "removeFromReRxDrugIdList");
+        // Use each real card request so the test reaches its patient-level check.
+        // An unrelated action would be refused as a stale form before dispatch.
+        if ("updateReRxDrug".equals(dispatch)) {
+            request.setParameter("action", "removeFromReRxDrugIdList");
+        } else if ("updateDrug".equals(dispatch)) {
+            request.setParameter("action", "parseInstructions");
+        }
         request.setParameter("customName", "custom");
         request.setParameter("name", "custom");
         request.setParameter("drugId", "5");

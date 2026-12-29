@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -178,8 +178,6 @@ public interface ProgramManager {
     void saveDefaultRoleAccess(DefaultRoleAccess dra);
 
     void deleteDefaultRoleAccess(String id);
-
-    DefaultRoleAccess findDefaultRoleAccess(long roleId, long accessTypeId);
 
     List<Program> getAllProgramsByRole(String providerNo, int roleId);
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -82,6 +82,35 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         allergy.setLastUpdateDate(new Date());
         allergyDao.persist(allergy);
         return allergy;
+    }
+
+    @Test
+    void shouldListSevereFirstAndArchivedLast_whenSeverityCodesAreMixed() {
+        Allergy inactive = createAllergy(DEMO_1, true);
+        inactive.setSeverityOfReaction("3");
+        for (String code : List.of("5", "4", "1", "2", "3")) {
+            createAllergy(DEMO_1, false).setSeverityOfReaction(code);
+        }
+        entityManager.flush();
+        assertThat(allergyDao.findActiveAllergies(DEMO_1)).extracting(Allergy::getSeverityOfReaction)
+                .containsExactly("3", "2", "1", "4", "5");
+        List<Allergy> all = allergyDao.findAllergies(DEMO_1);
+        assertThat(all).extracting(Allergy::getSeverityOfReaction).containsExactly("3", "2", "1", "4", "5", "3");
+        assertThat(all.getLast()).isEqualTo(inactive);
+    }
+
+    @Test
+    void shouldShowSevereAllergiesFirst_whenRecordsWereMerged() {
+        var archived = createAllergy(DEMO_1, true);
+        var mild = createAllergy(DEMO_1, false);
+        var severe = createAllergy(DEMO_2, false);
+        severe.setSeverityOfReaction("3");
+        MergedClinicHistoryFixture.link(entityManager, DEMO_1, DEMO_2);
+        entityManager.flush();
+        var merged = new AllergyMergedDemographicDaoImpl();
+        merged.entityManager = entityManager;
+        assertThat(merged.findAllergies(DEMO_1)).containsExactly(severe, mild, archived);
+        assertThat(merged.findActiveAllergies(DEMO_1)).containsExactly(severe, mild);
     }
 
     @Test

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -176,9 +176,9 @@ public class CdsImmunizationPersister {
                         .resolveTrustedPath(new java.io.File(preventionItems)).toPath())) {
             if (input == null) throw new IOException("Prevention configuration unavailable");
             // The clinic's whole configuration, of any size, as the export reads it: the secure
-            // builder refuses a DTD and external entities, so nothing in the file expands.
-            var document = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureSAXBuilder()
-                    .build(input);
+            // parser refuses a DTD and external entities, so nothing in the file expands.
+            var document = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureXmlTreeParser()
+                    .parse(input);
             var items = document.getRootElement().getChildren("item");
             var names = items.stream().map(item -> item.getAttributeValue("name"))
                     .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
@@ -208,7 +208,7 @@ public class CdsImmunizationPersister {
             if (!fallback) throw new IOException("Prevention fallback unavailable");
             preventionTypes.set(Map.copyOf(mapped));
             return preventionTypes.get();
-        } catch (IOException | org.jdom2.JDOMException invalid) {
+        } catch (IOException | org.xml.sax.SAXException invalid) {
             throw new CdsImportException("IMMUNIZATION_PREVENTION_CONFIG_UNAVAILABLE");
         }
     }

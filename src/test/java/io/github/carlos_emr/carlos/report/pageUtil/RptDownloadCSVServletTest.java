@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -52,6 +53,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
 import io.github.carlos_emr.carlos.report.data.RptReportCreator;
 import io.github.carlos_emr.carlos.report.data.RptReportFilter;
@@ -60,8 +62,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.support.ReportLoginCounter;
 import org.apache.logging.log4j.Level;
 
 /**
@@ -500,6 +504,67 @@ class RptDownloadCSVServletTest {
                 assertThat(call.sql()).endsWith("order by x.date_time, x.id"));
     }
 
+    @Test
+    void shouldUseOneDatabaseSession_forEveryQueryOfADemographicReport() throws Exception {
+        var request = branchRequest(CsvScenario.ALL_FILTERED);
+        var patient = new ConfiguredReportQuery.Row(Map.of("demographic_no", "41", "last_name", "FAKE",
+                "first_name", "First", "c_EDD", "2026-11-01", "extension_key", "FAKE key", "value", "FAKE value"), List.of());
+        List<String> queries = new ArrayList<>();
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        try (var source = new ReportLoginCounter()) {
+            configuredQueryMock.when(() -> ConfiguredReportQuery.identifiers(anyString(), any(Object[].class)))
+                    .thenAnswer(call -> {
+                        source.query();
+                        queries.add(call.getArgument(0));
+                        return List.of(41);
+                    });
+            configuredQueryMock.when(() -> ConfiguredReportQuery.read(anyString(), any(Object[].class)))
+                    .thenAnswer(call -> {
+                        source.query();
+                        queries.add(call.getArgument(0));
+                        return new ConfiguredReportQuery.Result(List.of(), List.of(patient));
+                    });
+            servlet().service(request, response);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(queries).hasSizeGreaterThan(2);
+            assertThat(source.logins()).isEqualTo(1);
+            assertThat(source.getReportMetrics().active()).isZero();
+        }
+    }
+
+    @Test
+    void shouldUseOneDatabaseSession_forTheStepsOfAFormReport() throws Exception {
+        var request = baseRequest();
+        request.setParameter("id", "7");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        try (var source = new ReportLoginCounter();
+             var _ = mockConstruction(RptReportItem.class, (report, context) ->
+                     when(report.getReportName(anyString())).thenReturn("report-7"));
+             var _ = mockConstruction(RptFormQuery.class, (query, context) ->
+                     when(query.getQueryStr(anyString(), any())).thenAnswer(call -> {
+                         source.query();
+                         return new ParameterizedSql("select 1", List.of());
+                     }));
+             var _ = mockConstruction(RptReportConfigData.class, (config, context) ->
+                     when(config.getAllFieldNameValue(anyString(), anyString())).thenReturn(new Vector[]{
+                             new Vector<>(List.of("field")), new Vector<>(List.of("caption"))}));
+             var _ = mockConstruction(RptReportCreator.class, (reader, context) ->
+                     when(reader.query(anyString(), any(Vector.class), any(Object[].class))).thenAnswer(call -> {
+                         source.query();
+                         Properties row = new Properties();
+                         row.setProperty("caption", "FAKE value");
+                         return new Vector<>(List.of(row));
+                     }))) {
+            servlet().service(request, response);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentAsString()).contains("caption", "FAKE value");
+            assertThat(source.logins()).isEqualTo(1);
+            assertThat(source.getReportMetrics().active()).isZero();
+        }
+    }
+
     private MockHttpServletRequest branchRequest(CsvScenario scenario) {
         MockHttpServletRequest request = baseRequest();
         request.getSession(true);
@@ -693,6 +758,37 @@ class RptDownloadCSVServletTest {
         assertThat(response.getContentAsString()).isEmpty();
         assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.configured.limitRows");
         assertThat(request.getAttribute("carlosReportLimitSetting")).isEqualTo("configured_report.max_rows");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse(boolean demographicReport) throws Exception {
+        MockHttpServletRequest request = baseRequest();
+        if (demographicReport) {
+            request.setParameter("demoReport", "true");
+            request.setParameter("last_name", "on");
+            addFilter(request, 1, "demographic.demographic_no=42", "unused", "");
+        } else {
+            request.setParameter("id", "7");
+        }
+        configuredQueryMock.when(() -> ConfiguredReportQuery.read(anyString(), any(Object[].class)))
+                .thenThrow(new ReportCapacityException());
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        try (var _ = mockConstruction(RptReportItem.class);
+             // A form report's first query checks its columns, and wraps what stopped it.
+             var _ = mockConstruction(RptFormQuery.class, (query, context) -> {
+                 when(query.checkedFilters(anyString(), any())).thenReturn(
+                         List.of(new RptFormQuery.CheckedFilter("demographic.demographic_no=42", "")));
+                 when(query.getQueryStr(anyString(), any())).thenThrow(
+                         new SecurityException("Unable to verify report column metadata", new ReportCapacityException()));
+             });
+             LogCapture log = LogCapture.forLogger(RptDownloadCSVServlet.class)) {
+            servlet().service(request, response);
+            assertThat(log.events()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentAsString()).isEmpty();
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
     }
 
     @Test

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -44,6 +44,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.zip.ZipOutputStream;
 
 import org.apache.logging.log4j.Logger;
@@ -57,6 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class zip {
 
     private static Logger logger = MiscUtils.getLogger();
+    private static final ConcurrentHashMap<Path, ReentrantLock> DIR_LOCKS = new ConcurrentHashMap<>();
 
     /**
      * default contructor
@@ -120,12 +123,11 @@ public class zip {
     }
 
     static boolean unzipXML(String dirName, String fName, long maxEntry, long maxTotal, int limit) {
-        boolean result = false;
         if (fName == null || fName.length() < 4 || !fName.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
             if (logger.isErrorEnabled()) {
                 logger.error("unzipXML rejected file without .zip extension; file name omitted from log.");
             }
-            return result;
+            return false;
         }
         File targetDir;
         File zipInputFile;
@@ -136,47 +138,44 @@ public class zip {
             zipInputFile = PathValidationUtils.validatePath(fName, targetDir);
         } catch (SecurityException e) {
             logger.error("unzipXML: invalid target directory or zip file path: {}", LogSafe.exceptionTrace(e));
-            return result;
+            return false;
         }
+        Path root = targetDir.toPath().toAbsolutePath().normalize();
+        ReentrantLock dirLock = DIR_LOCKS.computeIfAbsent(root, k -> new ReentrantLock());
+        dirLock.lock();
+        try {
+            if (!extractAndPublishEntries(zipInputFile, targetDir, root, maxEntry, maxTotal, limit)) {
+                return false;
+            }
+            archiveProcessedZip(zipInputFile, targetDir);
+            return true;
+        } finally {
+            dirLock.unlock();
+        }
+    }
+
+    private static boolean extractAndPublishEntries(
+            File zipInputFile, File targetDir, Path root, long maxEntry, long maxTotal, int limit) {
         Map<Path, Path> staged = new LinkedHashMap<>();
         var published = new ArrayList<Path>();
         try {
-            Path root = targetDir.toPath().toAbsolutePath().normalize();
-            try (var zip = new ImportZipInputStream(Files.newInputStream(zipInputFile.toPath()),
-                    maxEntry, maxTotal, limit)) {
-                ZipEntry entry;
-                while ((entry = zip.getNextEntry()) != null) {
-                    if (entry.isDirectory()) continue;
-                    String name = entry.getName();
-                    if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) name += ".xml";
-                    Path output;
-                    try {
-                        output = root.resolve(name.replace('\\', '/')).normalize();
-                        if (!output.startsWith(root)) {
-                            throw new SecurityException("ZIP entry outside the import directory");
-                        }
-                        // Check the original spelling and the canonical destination as well.
-                        PathValidationUtils.validateZipEntryPath(new ZipEntry(name), targetDir);
-                    } catch (SecurityException | IllegalArgumentException invalid) {
-                        logger.warn("Skipped an invalid ZIP entry");
-                        continue;
-                    }
-                    if (staged.containsKey(output) || Files.exists(output, LinkOption.NOFOLLOW_LINKS)) return false;
-                    Path temporary = Files.createTempFile(root, ".moh-", ".part");
-                    staged.put(output, temporary);
-                    try (var dest = new BufferedOutputStream(Files.newOutputStream(temporary))) {
-                        zip.transferTo(dest);
-                    }
-                }
+            if (!stageZipEntries(zipInputFile, targetDir, root, maxEntry, maxTotal, limit, staged)) {
+                return false;
             }
-            if (staged.isEmpty()) return false;
+            if (staged.isEmpty()) {
+                return false;
+            }
             for (var entry : staged.entrySet()) {
                 Path output = entry.getKey();
-                Files.createDirectories(output.getParent());
+                Path parent = output.getParent();
+                validateNoSymlinkAncestors(root, parent);
                 PathValidationUtils.validateZipEntryPath(new ZipEntry(root.relativize(output).toString()), targetDir);
+                Files.createDirectories(parent);
+                validateNoSymlinkAncestors(root, parent);
                 Files.move(entry.getValue(), output);
                 published.add(output);
             }
+            return true;
         } catch (IOException | SecurityException rejected) {
             published.forEach(zip::deleteExtracted);
             logger.error("ZIP extraction refused ({})", rejected.getClass().getSimpleName());
@@ -184,13 +183,84 @@ public class zip {
         } finally {
             staged.values().forEach(zip::deleteExtracted);
         }
+    }
 
+    private static boolean stageZipEntries(
+            File zipInputFile, File targetDir, Path root, long maxEntry, long maxTotal, int limit,
+            Map<Path, Path> staged) throws IOException {
+        try (var zis = new ImportZipInputStream(Files.newInputStream(zipInputFile.toPath()),
+                maxEntry, maxTotal, limit)) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                if (entry.isDirectory()) {
+                    continue;
+                }
+                Path output = resolveSafeEntryTarget(entry.getName(), targetDir, root);
+                if (output == null) {
+                    continue;
+                }
+                if (staged.containsKey(output) || Files.exists(output, LinkOption.NOFOLLOW_LINKS)) {
+                    return false;
+                }
+                Path temporary = Files.createTempFile(root, ".moh-", ".part");
+                staged.put(output, temporary);
+                try (var dest = new BufferedOutputStream(Files.newOutputStream(temporary))) {
+                    zis.transferTo(dest);
+                }
+            }
+        }
+        return true;
+    }
+
+    private static Path resolveSafeEntryTarget(String rawName, File targetDir, Path root) {
+        String name = rawName;
+        if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+            name += ".xml";
+        }
+        try {
+            Path output = root.resolve(name.replace('\\', '/')).normalize();
+            if (!output.startsWith(root)) {
+                throw new SecurityException("ZIP entry outside the import directory");
+            }
+            PathValidationUtils.validateZipEntryPath(new ZipEntry(name), targetDir);
+            return output;
+        } catch (SecurityException | IllegalArgumentException invalid) {
+            logger.warn("Skipped an invalid ZIP entry");
+            return null;
+        }
+    }
+
+    private static void validateNoSymlinkAncestors(Path root, Path targetDir) {
+        if (targetDir == null || !targetDir.startsWith(root)) {
+            throw new SecurityException("ZIP extraction parent outside target directory");
+        }
+        Path current = root;
+        if (Files.isSymbolicLink(current)) {
+            throw new SecurityException("ZIP extraction root must not be a symbolic link");
+        }
+        Path rel = root.relativize(targetDir);
+        for (Path segment : rel) {
+            if (segment.toString().isEmpty()) {
+                continue;
+            }
+            current = current.resolve(segment);
+            if (Files.exists(current, LinkOption.NOFOLLOW_LINKS)
+                    && (Files.isSymbolicLink(current) || !Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS))) {
+                throw new SecurityException("ZIP extraction ancestor is a symbolic link or non-directory");
+            }
+        }
+    }
+
+    private static void archiveProcessedZip(File zipInputFile, File targetDir) {
         // Archive only after closing the stream. Renaming while an open stream
         // holds the file open fails on Windows (file lock). A failed archive does not fail the unzip.
         try {
             File afile = PathValidationUtils.validateExistingPath(zipInputFile, targetDir);
             File dir = PathValidationUtils.resolveConfiguredDirectory(new File(targetDir, "unzip_archive").getPath(), "unzip archive directory");
-            if (!dir.exists()) dir.mkdirs();
+            if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+                logger.error("Zip archive directory could not be created");
+                return;
+            }
             boolean success = afile.renameTo(PathValidationUtils.validateGeneratedChildPath(afile.getName(), dir));
             if (!success) {
                 logger.error("Zip file was not archived"); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -198,8 +268,6 @@ public class zip {
         } catch (Exception e) {
             logger.error("unzipXML: failed to archive the zip file: {}", LogSafe.exceptionTrace(e)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
         }
-        result = true;
-        return result;
     }
 
     private static void deleteExtracted(Path path) {

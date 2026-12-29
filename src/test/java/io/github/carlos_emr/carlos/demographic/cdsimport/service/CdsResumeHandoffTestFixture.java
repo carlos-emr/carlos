@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * <p>This software is published under the GPL GNU General Public License. This program is free
- * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * <p>This software is published under the GNU Affero General Public License. This program is free
+ * software; you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * <p>You should have received a copy of the GNU General Public License along with this program; if
+ * <p>You should have received a copy of the GNU Affero General Public License along with this program; if
  * not, write to the Free Software Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
  *
@@ -25,7 +26,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDocumen
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsSnapshotDto;
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.nio.file.Path;
 import java.util.Properties;
 import java.util.UUID;
@@ -62,7 +63,7 @@ final class CdsResumeHandoffTestFixture {
                                 .CdsNativeBaselineTestKeys.keys();
                     }
                 };
-        var physical = new OscarTrackingBasicDataSource();
+        var physical = new CarlosDataSource();
         physical.setDriverClassName("org.mariadb.jdbc.Driver");
         physical.setUrl(url);
         physical.setUsername(jdbc.getProperty("jdbcUser"));
@@ -264,11 +265,28 @@ final class CdsResumeHandoffTestFixture {
         if (laterCancel) {
             ledger.control(id, actor, "CANCEL_REQUESTED", () -> ledger.cancelParticipating(id));
             long cancelledEpoch = ledger.status(id).ownerEpoch();
+            long phasesBefore =
+                    ownerEvents(id, "PREPARATION_OWNER_ACQUIRED", "PLANNING_OWNER_ACQUIRED");
+            long reportOwnersBefore = ownerEvents(id, "REPORT_OWNER_ACQUIRED");
             restarted.execute(id);
+            // The lost process left CARLOS closed and nothing was written, so the cancel is
+            // followed by a release attempt. It works under report owners, never a new phase.
             check(
                     ledger.status(id).cancelRequested()
-                            && ledger.status(id).ownerEpoch() == cancelledEpoch,
-                    "later cancellation wins without advancing the old phase epoch");
+                            && ownerEvents(
+                                            id,
+                                            "PREPARATION_OWNER_ACQUIRED",
+                                            "PLANNING_OWNER_ACQUIRED")
+                                    == phasesBefore,
+                    "later cancellation wins without a new preparation or planning phase");
+            long reportOwners = ownerEvents(id, "REPORT_OWNER_ACQUIRED") - reportOwnersBefore;
+            check(
+                    reportOwners > 0
+                            && ledger.status(id).ownerEpoch() == cancelledEpoch + reportOwners,
+                    "only the release and report owners advance the epoch after Cancel");
+            check(
+                    !"NOT_APPLICABLE".equals(ledger.summary(id).get("maintenanceReleaseState")),
+                    "the cancelled run that wrote nothing asked for clinical access to reopen");
             check(
                     plans.get() == 0 && ledger.pendingResumeEvent(id) == 0,
                     "default restart cannot create new planning consent after Cancel");
@@ -308,6 +326,18 @@ final class CdsResumeHandoffTestFixture {
                 "default restart creates no new operator consent and consumes the original intent"
                     + " exactly once");
         verifyNoInteractions(nativeRecords);
+    }
+
+    private static long ownerEvents(String run, String... types) {
+        long total = 0;
+        for (String type : types)
+            total +=
+                    sql.queryForObject(
+                            "SELECT COUNT(*) FROM cds_import_event WHERE run_id=? AND event_type=?",
+                            Long.class,
+                            run,
+                            type);
+        return total;
     }
 
     private static CdsImportExecutionService engine(

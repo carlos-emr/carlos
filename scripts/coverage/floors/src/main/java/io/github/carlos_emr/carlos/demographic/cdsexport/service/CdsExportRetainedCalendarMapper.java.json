@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedCalendarMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 96.0,
+    "instructions": 98.2905982905983,
+    "branches": 100.0,
+    "sourceBlob": "a589cd5d41125f5e0bfebefe9dbeb163b89f10b7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

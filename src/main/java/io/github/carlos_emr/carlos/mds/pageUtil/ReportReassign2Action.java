@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -152,11 +152,16 @@ public class ReportReassign2Action extends ActionSupport {
     @Override
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        boolean ajax = "yes".equals(request.getParameter("ajax"));
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
+            if (ajax) {
+                // The Inbox tells a missing right apart from an ended session by this JSON.
+                logger.warn("Lab forward refused: the user has no lab write access");
+                return refuse(true, HttpServletResponse.SC_FORBIDDEN);
+            }
             throw new SecurityException("missing required sec object (_lab)");
         }
 
-        boolean ajax = "yes".equals(request.getParameter("ajax"));
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             return refuse(ajax, HttpServletResponse.SC_METHOD_NOT_ALLOWED);

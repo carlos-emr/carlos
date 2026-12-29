@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartSigningKey.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 79.41176470588235,
+    "instructions": 70.78651685393258,
+    "branches": 100.0,
+    "sourceBlob": "f5c3327f57218604dfd5c63bfe2ecfebd3105bd1"
+  },
+  "evidenceSha256": "727eb3d634e84bb6f0e78a803d695b8c8c72ca25f3c2290738337c9156d9e09a"
+}

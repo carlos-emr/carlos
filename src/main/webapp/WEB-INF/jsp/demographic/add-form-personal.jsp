@@ -1,3 +1,35 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+--%>
 <%-- Modifications by CARLOS Contributors, 2026. --%>
 <%-- add-form-personal.jsp: Name, address, phone, demographics, HIN (from demographicaddarecordhtm.jsp lines 767-1877) --%>
 <%--
@@ -56,7 +88,6 @@
     String curDay = (String) request.getAttribute("curDay");
     String billingCentre = (String) request.getAttribute("billingCentre");
     String defaultCity = (String) request.getAttribute("defaultCity");
-    UserPropertyDAO userPropertyDAO = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     String HCType = (String) request.getAttribute("HCType");
     String defaultProvince = (String) request.getAttribute("defaultProvince");
     ProvinceNames pNames = (ProvinceNames) request.getAttribute("pNames");
@@ -76,7 +107,6 @@
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     int nStrShowLen = 20;
-    CarlosProperties props = oscarProps;
     java.util.Properties oscarVariables = oscarProps;
     java.util.Locale vLocale = request.getLocale();
     String searchMode = request.getParameter("search_mode");
@@ -304,7 +334,7 @@
 
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="provLbl">
-                                <label class="fw-bold col-form-label py-0">
+                                <label for="province" class="fw-bold col-form-label py-0">
                                     <% if (oscarProps.getProperty("demographicLabelProvince") == null) { %>
                                     <fmt:message key="demographic.demographicaddrecordhtm.formprovince"/>
                                     <% } else {
@@ -316,7 +346,8 @@
                                 <%
                                     if ("true".equals(CarlosProperties.getInstance().getProperty("iso3166.2.enabled", "false"))) {
                                 %>
-                                <select name="province" id="province" class="form-select"></select>
+                                <%-- registration.js fills this list and starts it on the laboratory's province. --%>
+                                <select name="province" id="province" class="form-select" data-lab-province="<carlos:encode value='<%= prefillProvince %>' context="htmlAttribute"/>"></select>
                                 <div class="mt-1">
                                     <label class="me-1"><fmt:message key="demographic.addFormPersonal.labelFilterByCountry"/></label>
                                     <select name="country" id="country" class="form-select d-inline-block w-auto"></select>
@@ -799,15 +830,8 @@
                             <div class="col-sm-2 text-end" id="genderLbl">
                                 <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formSex"/>:</label>
                             </div>
-                            <% // Determine if curUser has selected a default sex in preferences
-                                UserProperty sexProp = userPropertyDAO.getProp(curUser_no, UserProperty.DEFAULT_SEX);
-                                String sex = "";
-                                if (sexProp != null) {
-                                    sex = sexProp.getValue();
-                                } else {
-                                    // Access defaultsex system property
-                                    sex = props.getProperty("defaultsex", "");
-                                }
+                            <% // The user's preferred sex, else the clinic's (DemographicAdd2Action)
+                                String sex = (String) request.getAttribute("defaultSex");
                                 // Prefill sex overrides the user/system default
                                 if (!prefillSex.isEmpty()) sex = prefillSex;
                             %>

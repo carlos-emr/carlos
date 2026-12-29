@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -38,6 +38,9 @@ import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
@@ -57,6 +60,7 @@ import jakarta.persistence.TemporalType;
 import jakarta.persistence.Transient;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "demographicExt")
 public class DemographicExt extends AbstractModel<Integer> implements Serializable {
 
@@ -82,14 +86,26 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
     @Convert(converter = LegacyCharZeroOneBooleanConverter.class)
     private Boolean hidden = Boolean.FALSE;
 
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "hidden", length = 1, insertable = false, updatable = false)
+    private String recordedHidden = "0";
+
+    String hiddenForArchive() {
+        var converter = new LegacyCharZeroOneBooleanConverter();
+        return Boolean.TRUE.equals(converter.convertToEntityAttribute(recordedHidden)) == isHidden()
+                ? recordedHidden : converter.convertToDatabaseColumn(hidden);
+    }
+
     public enum DemographicProperty {
         PHU, EmploymentStatus, HasPrimaryCarePhysician,
         informedConsent, privacyConsent, usSigned, fNationCom, statusNum, area, ethnicity, fNationFamilyPosition, fNationFamilyNumber,
         cytolNum, wPhoneExt, hPhoneExt, demo_cell, phoneComment
     }
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "demographic_no", insertable = false, updatable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Demographic demographic;
 
     @PrePersist

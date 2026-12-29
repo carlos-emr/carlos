@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbPreferredTlsPlugin.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 69,
+    "lines": 92.7536231884058,
+    "instructions": 94.0,
+    "branches": 91.37931034482759,
+    "sourceBlob": "7207d0e028a81b11c45f44f7e82e0bbe08bc7804"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

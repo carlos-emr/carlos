@@ -3,31 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocumentCapacityResponse.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 33,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      152,
-      154,
-      155,
-      156,
-      157,
-      158,
-      159,
-      160,
-      161,
-      306,
-      307,
-      308,
-      309,
-      310
-    ],
-    "missedBranchLines": [
-      152,
-      160
-    ],
-    "executableLines": 25,
-    "sourceBlob": "096a052ac325cc578208b9c699526d9f9a3a10e0"
+    "sourceBlob": "9ae72a293025e642880d639bf73be555c5010c61"
   },
-  "evidenceSha256": "73590db5940e19897509a50ccc02ed454c5cd96bf16d1e46473f2ca4930b0c37"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

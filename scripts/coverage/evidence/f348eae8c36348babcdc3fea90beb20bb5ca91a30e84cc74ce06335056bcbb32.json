@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dbf71470d26648305e737ac11e63d3083364a66d",
+  "comparisonSha256": "e77dbff34622ffcf3b219d1db1cccce52191d43320093e9020f7f7c9859f0e92",
+  "baselineCommit": "03e1502d06dc6faaef556597505a4801dafb4512",
+  "baselineSourceTree": "dbf71470d26648305e737ac11e63d3083364a66d",
+  "baselineReportSha256": "9f659918fb4b88c340883ae83ebc00c9df9be1de4c9b67d4a5963af0822e7340",
+  "baselineLane": "java-all-ubuntu26.04",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatementRepository.java": {
+      "executableLines": 80,
+      "lines": 2.5,
+      "instructions": 2.47,
+      "branches": 0.0,
+      "sourceBlob": "cadc2904cb975f74d69549bf9dd680f3a1e5bf21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohFilesViewModelAssembler.java": {
+      "executableLines": 96,
+      "lines": 69.79,
+      "instructions": 77.6,
+      "branches": 58.62,
+      "sourceBlob": "86978e965d912fe1f619e244830a522a58d3f54e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnMohFileTransferService.java": {
+      "executableLines": 138,
+      "lines": 71.01,
+      "instructions": 70.21,
+      "branches": 75.0,
+      "sourceBlob": "6caca3d6551bcbd7eaa15f1d9a9e045f91ca7790"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohFiles2Action.java": {
+      "executableLines": 88,
+      "lines": 84.09,
+      "instructions": 87.16,
+      "branches": 77.94,
+      "sourceBlob": "f9334c638f955b4f6b713e5f0f455fb49bfeaf13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentDao.java": {
+      "executableLines": 113,
+      "lines": 71.68,
+      "instructions": 71.67,
+      "branches": 48.57,
+      "sourceBlob": "191eca73336fb8533d0f55cfca74d48aae64348a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentSubClass.java": {
+      "executableLines": 26,
+      "lines": 84.62,
+      "instructions": 87.1,
+      "branches": 100.0,
+      "sourceBlob": "eb1c862ae423c1f10fc2044bd8799c50abeb38fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/utils/FhirJsonCompatibility.java": {
+      "executableLines": 61,
+      "lines": 93.44,
+      "instructions": 96.36,
+      "branches": 88.1,
+      "sourceBlob": "e13db8fbefae8cb587c986802110a5582ab69af0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/zip.java": {
+      "executableLines": 100,
+      "lines": 61.0,
+      "instructions": 65.59,
+      "branches": 58.33,
+      "sourceBlob": "d1658dc63852fef7d5a7614631d3b51132bf8f52"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "refusalLineMappings": {},
+  "note": "release/2026.08 GPL-3.0-or-later relicensing: each source changed only in its licence comment line"
+}

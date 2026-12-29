@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -194,6 +194,7 @@ var CarlosAjax = (function () {
      *                  Use updater() for evalScripts, or call .update() in onSuccess callback.
      *   onSuccess:    function(transport) — called on 2xx
      *   onFailure:    function(transport) — called on non-2xx or network error
+     *   failureTimeoutMs: opt in to treating async timeout and abort as network failures
      *   onComplete:   function(transport) — always called last
      *
      * @param {string} url - Request URL
@@ -380,6 +381,11 @@ var CarlosAjax = (function () {
             }
         };
 
+        // Older callers may abort stale requests intentionally without invoking callbacks.
+        if (options.failureTimeoutMs > 0) {
+            xhr.timeout = options.failureTimeoutMs;
+            xhr.ontimeout = xhr.onabort = xhr.onerror;
+        }
         xhr.send(body);
         return xhr;
     }

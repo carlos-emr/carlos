@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/converter/EmailLogStatusConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 2,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6c0a1058ca1a6247c9865d83e1b403e6a122d993"
+  },
+  "evidenceSha256": "41181b479bd0e6a367233c0f58a81c9e247dff75fe67000f13265c2d5f511b7c"
+}

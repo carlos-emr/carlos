@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -114,7 +115,7 @@ class DemoSearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
         demo.setHin("9876543225");
         demo.setAddress("1 Main");
         demo.setCity("Hamilton");
-        demo.setProvince("ON");
+        demo.setProvince("CA-ON");
         demo.setPhone("555-555-5555");
         demo.setPhone2("");
         when(mockService.findUniquePatient(any(), any(), any(), any())).thenReturn(demo);
@@ -130,6 +131,7 @@ class DemoSearchEndYearStatement2ActionUnitTest extends CarlosUnitTestBase {
         PatientEndYearStatementSummary bean = (PatientEndYearStatementSummary) summary;
         assertThat(bean.getPatientNo()).isEqualTo("CHART1");
         assertThat(bean.getHin()).isEqualTo("9876543225");
+        assertThat(bean.getAddress()).isEqualTo("1 Main Hamilton ON");
     }
 
     @Test

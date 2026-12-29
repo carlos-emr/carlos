@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Run with node --test scripts/consultation-confirmation.browser.js and Playwright Chromium.
 // Exercises the shipped confirmation script on a synthetic origin without creating a consultation.
 'use strict';

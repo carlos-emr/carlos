@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -90,6 +90,18 @@ public class ISO36612 {
             MiscUtils.getLogger().warn("Warning", e);
         }
 
+    }
+
+    /**
+     * The province as it is written in a mailing address. The province lists of the patient's chart store the
+     * subdivision code, "CA-BC"; Canada Post reads the symbol "BC".
+     *
+     * @param province the stored province, or null
+     * @return the two-letter symbol for a stored Canadian code, and any other value unchanged
+     */
+    public static String forAddress(String province) {
+        String code = province == null ? "" : province.strip();
+        return code.matches("CA-[A-Z]{2}") ? code.substring(3) : province;
     }
 
     public String translateCodeToHumanReadableString(String code) {

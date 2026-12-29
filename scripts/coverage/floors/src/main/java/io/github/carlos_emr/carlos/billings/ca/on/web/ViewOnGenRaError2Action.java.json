@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewOnGenRaError2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 61.54,
+    "instructions": 62.79,
+    "branches": 50.0,
+    "sourceBlob": "20dab9c95acc0f343c577652a51bbfecf550e372"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

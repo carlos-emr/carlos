@@ -1,9 +1,14 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.support.ReportLoginCounter;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,6 +26,8 @@ import org.openpdf.text.Paragraph;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.PdfWriter;
 import org.openpdf.text.pdf.parser.PdfTextExtractor;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -156,6 +163,26 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldSayTheServerIsBusyAndKeepTheChecklist_whenEveryReportSessionIsInUse() throws Exception {
+        PrintReferralLabel2Action action = action();
+        ProfessionalSpecialist specialist = mock(ProfessionalSpecialist.class);
+        when(specialist.getId()).thenReturn(1);
+        List<ProfessionalSpecialist> selected = new ArrayList<>(List.of(specialist));
+        mockRequest.getSession().setAttribute("billingReferralAdminCheckList", selected);
+        mockRequest.setParameter("useCheckList", "true");
+        mockRequest.setParameter("revision", "0");
+        doThrow(new ReportCapacityException()).when(action).renderLabel(any(), eq("1"));
+        try (LogCapture logs = LogCapture.forLogger(PrintReferralLabel2Action.class)) {
+            assertThat(action.execute()).isEqualTo("none");
+            assertThat(logs.events()).isEmpty();
+        }
+        assertThat(mockResponse.getStatus()).isEqualTo(503);
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        assertThat(mockRequest.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
+        assertThat(mockRequest.getSession().getAttribute("billingReferralAdminCheckList")).isSameAs(selected);
+    }
+
+    @Test
     void shouldReturnErrorWithoutPdf_whenTemplateCannotCompile() throws Exception {
         PrintReferralLabel2Action action = action();
         mockRequest.setParameter("billingreferralNo", "1");
@@ -228,6 +255,67 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         try (PdfReader reader = new PdfReader(mockResponse.getContentAsByteArray())) {
             assertThat(reader.getNumberOfPages()).isEqualTo(PrintReferralLabel2Action.MAX_LABELS_PER_BATCH);
+        }
+    }
+
+    @Test
+    void shouldCloseConnectionBeforePdfExportAndBoundQueryTimeout_whenRenderingLabel() throws Exception {
+        String timeoutKey = net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
+        PrintReferralLabel2Action action = action();
+        var template = mock(net.sf.jasperreports.engine.JasperReport.class);
+        var connection = mock(java.sql.Connection.class);
+        var print = new net.sf.jasperreports.engine.JasperPrint();
+        print.addPage(new net.sf.jasperreports.engine.base.JRBasePrintPage());
+        when(template.getProperty(timeoutKey)).thenReturn(null, "15");
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
+             var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class);
+             var export = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperExportManager.class)) {
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
+            fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(eq(template), any(), eq(connection)))
+                    .thenReturn(print);
+            export.when(() -> net.sf.jasperreports.engine.JasperExportManager.exportReportToPdf(print))
+                    .thenAnswer(call -> {
+                        verify(connection, org.mockito.Mockito.atLeastOnce()).close();
+                        return pdf("Bounded label");
+                    });
+
+            byte[] first = action.renderLabel(template, "1");
+            assertThat(first).isNotEmpty();
+            verify(template).setProperty(timeoutKey, "30");
+
+            byte[] second = action.renderLabel(template, "2");
+            assertThat(second).isNotEmpty();
+            verify(template).setProperty(timeoutKey, "30");
+        }
+    }
+
+    /** Outside the test's own transaction, whose clinical connection would rule out report work on this thread. */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldLogInToTheDatabaseOnce_forAWholeBatch() throws Exception {
+        PrintReferralLabel2Action action = action();
+        mockRequest.setParameter("ids", "1,2,3");
+        var print = new JasperPrint();
+        print.addPage(new net.sf.jasperreports.engine.base.JRBasePrintPage());
+        byte[] label = pdf("Batch label");
+        try (var source = new ReportLoginCounter();
+             var jdbc = mockStatic(LegacyJdbcQuery.class);
+             var fill = mockStatic(JasperFillManager.class);
+             var export = mockStatic(JasperExportManager.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(anyLong()))
+                    .thenAnswer(call -> source.openReportConnection(call.getArgument(0)));
+            fill.when(() -> JasperFillManager.fillReport(any(JasperReport.class), any(), any(java.sql.Connection.class)))
+                    .thenReturn(print);
+            export.when(() -> JasperExportManager.exportReportToPdf(print)).thenReturn(label);
+
+            assertThat(action.execute()).isEqualTo("none");
+
+            fill.verify(() -> JasperFillManager.fillReport(any(JasperReport.class), any(), any(java.sql.Connection.class)), times(3));
+            assertThat(source.logins()).isEqualTo(1);
+            assertThat(source.getReportMetrics().active()).isZero();
+        }
+        try (PdfReader reader = new PdfReader(mockResponse.getContentAsByteArray())) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(3);
         }
     }
 

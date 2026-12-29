@@ -1,7 +1,7 @@
 /**
- * Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+ * Copyright (c) 2026 CARLOS Contributors.
  * Modifications by CARLOS Contributors, 2026.
- *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * CARLOS EMR - Encounter Page JavaScript
  *
  * Consolidates inline scripts from the legacy Index2.jsp encounter page.
@@ -143,7 +143,7 @@ function legacyChartUrl(url) {
     if (!encounterConfig.chartContext) return url;
     var target = new URL(url, document.baseURI || window.location.href);
     if (target.origin !== window.location.origin
-            || !/\/(?:encounter\/|rx\/|casemgmt\/|CaseManagement)/.test(target.pathname)) return url;
+            || !/\/(?:encounter\/|rx\/|carlosrx\/|casemgmt\/|CaseManagement)/.test(target.pathname)) return url;
     for (var name of ['demographicNo', 'demographic_no']) {
         if (target.searchParams.getAll(name).some(function (patient) {
             return Number(patient) !== Number(encounterConfig.demographicNo);

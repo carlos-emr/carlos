@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/Appender.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 92.31,
+    "instructions": 95.52,
+    "branches": 85.71,
+    "sourceBlob": "df0b321a93d912935fde2c295c0b6dcd39a9f52e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

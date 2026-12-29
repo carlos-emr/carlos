@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/LogReport2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3b0fe44059a5d68b5ee2ac3aeed88e642340f706"
+    "sourceBlob": "49addbf547c7aeba48da70f16b0497964c98f913"
   },
-  "evidenceSha256": "dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

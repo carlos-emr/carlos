@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/LabDisplaySettings2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 100.0,
+    "instructions": 99.44,
+    "branches": 92.11,
+    "sourceBlob": "e145ea436b352c6124e7a0253dc38ce68deaf870"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

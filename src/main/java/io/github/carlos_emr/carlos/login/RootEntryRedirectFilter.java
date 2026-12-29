@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -53,6 +53,7 @@ public class RootEntryRedirectFilter extends HttpFilter {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final String FORCE_PASSWORD_RESET_PATH = "/forcepasswordreset";
+    private static final String LOGOUT_PAGE_PATH = "/logoutPage";
     private static final String LOGIN_JSP = "/WEB-INF/jsp/login/index.jsp";
 
     @Override
@@ -78,6 +79,11 @@ public class RootEntryRedirectFilter extends HttpFilter {
 
         if (FORCE_PASSWORD_RESET_PATH.equals(path) && !isViewMethod(request.getMethod())) {
             rejectNonViewMethod(request, response, requestUri, "force password reset view");
+            return;
+        }
+
+        if (LOGOUT_PAGE_PATH.equals(path) && !isViewMethod(request.getMethod())) {
+            rejectNonViewMethod(request, response, requestUri, "logout page view");
             return;
         }
 

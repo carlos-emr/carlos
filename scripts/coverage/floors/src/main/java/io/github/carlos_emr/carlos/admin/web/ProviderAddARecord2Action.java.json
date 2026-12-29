@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 37,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c4a1ea3cd5cfa1d1d3bb344f13623e9c156e5480"
+    "sourceBlob": "a1da9ee0231e6254a38676b2981bde067ebb5115"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/service/PrintDocumentComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e6acba9d881d478d9f162bad0a3b4bb0d1e5b09c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

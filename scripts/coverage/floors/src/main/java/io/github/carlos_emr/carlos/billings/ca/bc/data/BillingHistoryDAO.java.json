@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingHistoryDAO.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 106,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 43,
-    "sourceBlob": "c94ca907dd31ec7c08b28c0964810b7897edc46c"
+    "sourceBlob": "539bab6c2579531b8cf247dc53f6ad67206ec321"
   },
-  "evidenceSha256": "53d835141e004476e19c5596dbafd04045afed8f8e5c6fb0b5ccc6eda508a59f"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

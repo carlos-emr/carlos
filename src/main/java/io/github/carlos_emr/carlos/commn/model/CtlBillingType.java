@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -62,5 +62,20 @@ public class CtlBillingType extends AbstractModel<String> {
         this.billType = billType;
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source CtlBillingType entity to copy, may be {@code null}
+     * @return CtlBillingType detached copy, or {@code null}
+     */
+    public static CtlBillingType copyOf(CtlBillingType source) {
+        if (source == null) {
+            return null;
+        }
+        CtlBillingType copy = new CtlBillingType();
+        copy.id = source.id;
+        copy.billType = source.billType;
+        return copy;
+    }
 
 }

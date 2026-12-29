@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -53,7 +54,8 @@ class CdsExportDemographicCaptureContractUnitTest {
         var captured = new java.util.HashSet<>(CdsExportDemographicRowDto.COLUMNS);
         captured.add("demographic_no");
         assertThat(actual.remove("program_id")).isTrue();
-        assertThat(captured).doesNotContain("program_id");
+        assertThat(actual.remove("fhir_hin")).isTrue();
+        assertThat(captured).contains("hin").doesNotContain("program_id", "fhir_hin");
         assertThat(captured).isEqualTo(actual);
     }
 
@@ -98,6 +100,15 @@ class CdsExportDemographicCaptureContractUnitTest {
         assertThatThrownBy(() -> validator.verify(
                 new io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto(
                         "demographic", "InnoDB", modified, java.util.List.of("demographic_no")), columns))
+                .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
+        var changedKey = new java.util.ArrayList<>(actual);
+        changedKey.replaceAll(column -> column.name().equals("fhir_hin")
+                ? new io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto.Column(
+                        "fhir_hin", "varchar(20)", "YES", "utf8mb4", "utf8mb4_bin", null)
+                : column);
+        assertThatThrownBy(() -> validator.verify(
+                new io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto(
+                        "demographic", "InnoDB", changedKey, java.util.List.of("demographic_no")), columns))
                 .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
         var keys = new java.util.ArrayList<String>();
         for (var key : schema.path("keys")) {

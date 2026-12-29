@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsAllergyPersister.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 89.66,
+    "instructions": 93.41317365269461,
+    "branches": 81.48148148148148,
+    "sourceBlob": "5fb4ceb10d82283f613cde9e2ebdb406e6b329f2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

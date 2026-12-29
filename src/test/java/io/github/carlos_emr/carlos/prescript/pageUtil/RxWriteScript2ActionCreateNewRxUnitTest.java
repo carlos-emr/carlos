@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -254,20 +256,111 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
     @DisplayName("should apply Mitte default quantity cleanly when staging a new prescription")
     void shouldApplyMitteDefaultQuantity_whenStagingNewRx(String typed, String amount, String unit, String durationUnit)
             throws Exception {
-        io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity(typed);
+        storeDefaultQuantity(request, "999998", typed);
         request.setParameter("text", "SYNTHETIC SINGLE");
 
-        try {
-            RxPrescriptionData.Prescription staged = stage(combination("CAPSULE",
-                    new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+        RxPrescriptionData.Prescription staged = stage(combination("CAPSULE",
+                new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
 
-            assertThat(staged.getDuration()).isEqualTo(amount);
-            assertThat(staged.getDurationUnit()).isEqualTo(durationUnit);
-            assertThat(staged.getQuantity()).isEqualTo(amount);
-            assertThat(staged.getUnitName()).isEqualTo(unit);
-        } finally {
-            io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity("20");
+        assertThat(staged.getDuration()).isEqualTo(amount);
+        assertThat(staged.getDurationUnit()).isEqualTo(durationUnit);
+        assertThat(staged.getQuantity()).isEqualTo(amount);
+        assertThat(staged.getUnitName()).isEqualTo(unit);
+    }
+
+    @ParameterizedTest(name = "stored \"{0}\" -> {1}")
+    @CsvSource(nullValues = "NO_ROW", value = {"NO_ROW, 30", "'', 30", "' ', 30", "45, 45"})
+    @DisplayName("should start new cards at the system default when the prescriber's default quantity is blank")
+    void shouldStartCardAtSystemDefault_whenStoredDefaultQuantityIsBlank(String stored, String expected) throws Exception {
+        storeDefaultQuantity(request, "999998", stored);
+        request.setParameter("text", "SYNTHETIC SINGLE");
+        request.setParameter("name", "FAKE CUSTOM DRUG");
+
+        assertThat(stage(monograph("SYNTHETIC SINGLE")).getQuantity()).as("catalogue drug").isEqualTo(expected);
+
+        request.setParameter("randomId", "4243");
+        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+        assertThat(bean.getStashItem(1).getCustomName()).isEqualTo("FAKE CUSTOM DRUG");
+        assertThat(bean.getStashItem(1).getQuantity()).as("custom drug").isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("should keep each prescriber's own default quantity when two cards are staged at the same moment")
+    void shouldKeepOwnDefaultQuantity_whenAnotherPrescriberStagesMeanwhile() throws Exception {
+        storeDefaultQuantity(request, "999998", "45");
+        request.setParameter("text", "SYNTHETIC SINGLE");
+
+        // The second prescriber, without a stored default, has a session and a chart of their own.
+        MockHttpServletRequest otherRequest = new MockHttpServletRequest();
+        otherRequest.setMethod("POST");
+        RxSessionBean otherBean = new RxSessionBean();
+        otherBean.setDemographicNo(DEMOGRAPHIC_NO + 1);
+        otherBean.setProviderNo("999997");
+        RxSessionBeanResolver.register(otherRequest.getSession(), otherBean);
+        otherRequest.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO + 1));
+        otherRequest.setParameter("randomId", "5151");
+        otherRequest.setParameter("name", "FAKE CUSTOM DRUG");
+        storeDefaultQuantity(otherRequest, "999997", null);
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(otherRequest);
+        RxWriteScript2Action other = new RxWriteScript2Action(mockSignatureStampService);
+
+        // The first card waits for DrugRef; the second one is staged completely in that gap.
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
+                (mock, context) -> when(mock.getDrug2(anyString())).thenAnswer(lookup -> {
+                    assertThat(other.newCustomDrug()).isEqualTo("newRx");
+                    return monograph("SYNTHETIC SINGLE");
+                }))) {
+            assertThat(action.createNewRx()).isEqualTo("newRx");
         }
+
+        assertThat(otherBean.getStashItem(0).getQuantity()).isEqualTo("30");
+        assertThat(bean.getStashItem(0).getQuantity()).isEqualTo("45");
+    }
+
+    @Test
+    @DisplayName("should mark the system fallback as a suggestion when the stored quantity is blank")
+    void shouldUseDefault30_whenStoredDefaultQuantityIsBlank() throws Exception {
+        storeDefaultQuantity(request, "999998", "   ");
+        request.setParameter("text", "SYNTHETIC SINGLE");
+
+        RxPrescriptionData.Prescription staged = stage(combination("TABLET",
+                new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+
+        assertThat(staged.getQuantity()).isEqualTo("30");
+        assertThat(staged.getDefaultQuantity()).isEqualTo("30");
+        assertThat(staged.isQuantitySuggested()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCalculateFromAZeroPreferenceOrAbsentPriorQuantity(boolean carried) throws Exception {
+        storeDefaultQuantity(request, "999998", "0");
+        request.setParameter("text", "SYNTHETIC SINGLE");
+        if (carried) {
+            Drug previous = new Drug();
+            previous.setSpecial("Take as directed");
+            previous.setExactMedicationDetails(null, null, null, null);
+            when(mockDrugDao.findByRegionBrandDemographicAndProvider("02017849", "SYNTHETIC PRODUCT",
+                    DEMOGRAPHIC_NO, "999998")).thenReturn(List.of(previous));
+        }
+        var staged = stage(combination("TABLET", new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+        assertThat(staged.getDispenseQuantityText()).isEmpty();
+
+        // The card parses its initial directions before the prescriber enters a course.
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("draftRevision", staged.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+        request.setParameter("calculationSequence", "1");
+        request.setParameter("instruction", staged.getSpecial());
+        assertThat(action.updateDrug()).isNull();
+        assertThat(staged.getRecordedQuantity()).isNull();
+
+        request.setParameter("calculationAck", "1");
+        request.setParameter("calculationSequence", "2");
+        request.setParameter("instruction", "Take 1 tab BID x 7 days");
+        assertThat(action.updateDrug()).isNull();
+        assertThat(staged.getDispenseQuantityText()).isEqualTo("14");
+        assertThat(staged.isQuantityTyped()).isFalse();
     }
 
     @Test
@@ -409,6 +502,83 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         assertThat(bean.getStashSize()).as("the stash keeps one copy").isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("should draw the card it adds when a re-prescribed copy of the same product is already staged")
+    void shouldDrawAddedCard_whenRenewalOfSameProductIsStaged() throws Exception {
+        String product = "CHILDREN'S BENADRYL ALLERGY LIQUID";
+        RxPrescriptionData.Prescription renewal = renewalOf(77);
+        renewal.setBrandName(product);
+        renewal.setGCN_SEQNO(DRUG_ID);
+        request.setParameter("text", product);
+
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
+                (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph(product)))) {
+            assertThat(action.createNewRx()).isEqualTo("newRx");
+        }
+
+        assertStagedAndDrawn(2);
+    }
+
+    @Test
+    @DisplayName("should draw the custom card it adds when a re-prescribed copy with the same name is already staged")
+    void shouldDrawAddedCustomCard_whenRenewalWithSameNameIsStaged() throws Exception {
+        renewalOf(77).setCustomName("FAKE compounded cream");
+        request.setParameter("name", "FAKE compounded cream");
+
+        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+
+        assertStagedAndDrawn(2);
+    }
+
+    @Test
+    @DisplayName("should say that a custom drug is already staged when its name is entered twice")
+    void shouldLeaveAlreadyStagedKey_whenCustomNameEnteredTwice() throws Exception {
+        request.setParameter("name", "FAKE compounded cream");
+        action.newCustomDrug();
+        assertStagedAndDrawn(1);
+
+        assertThat(action.newCustomDrug()).isEqualTo("newRx");
+
+        assertThat(bean.getStashSize()).isEqualTo(1);
+        assertThat((List<?>) request.getAttribute("listRxDrugs")).isEmpty();
+        assertThat(request.getAttribute(STAGE_ERROR_KEY)).isEqualTo("SearchDrug.msgStageAlreadyStaged");
+    }
+
+    @Test
+    @DisplayName("should stage nothing when the discontinued-before check fails")
+    void shouldStageNothing_whenDiscontinuedCheckThrows() throws Exception {
+        when(mockDrugDao.findByDemographicId(DEMOGRAPHIC_NO)).thenThrow(new IllegalStateException("FAKE lookup failure"));
+        request.setParameter("text", "SYNTHETIC SINGLE");
+
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
+                (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph("SYNTHETIC SINGLE")))) {
+            action.createNewRx();
+        }
+
+        // Save compares the page's cards with the draft: a card the page never drew would block it.
+        assertThat(request.getAttribute(STAGE_ERROR_KEY)).isEqualTo("SearchDrug.msgStageLoadFailed");
+        assertThat(bean.getStashSize()).isZero();
+    }
+
+    /** Stages a copy made to renew the saved drug {@code sourceDrugId}. */
+    private RxPrescriptionData.Prescription renewalOf(int sourceDrugId) {
+        RxPrescriptionData.Prescription renewal = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        renewal.setRandomId(11);
+        renewal.setDrugReferenceId(sourceDrugId);
+        bean.getStashList().add(renewal);
+        return renewal;
+    }
+
+    /** The draft holds {@code size} cards and the page draws exactly the last one, without a notice. */
+    private void assertStagedAndDrawn(int size) {
+        assertThat(bean.getStashSize()).isEqualTo(size);
+        @SuppressWarnings("unchecked")
+        List<RxPrescriptionData.Prescription> drawn =
+                (List<RxPrescriptionData.Prescription>) request.getAttribute("listRxDrugs");
+        assertThat(drawn).containsExactly(bean.getStashItem(size - 1));
+        assertThat(request.getAttribute(STAGE_ERROR_KEY)).isNull();
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
             "en    | That prescription is already staged.",
@@ -436,6 +606,16 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(languageTag),
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
         assertThat(bundle.getString(key)).isEqualTo(expected);
+    }
+
+    /** Signs the request's session in as {@code provider}, whose stored preference is {@code quantity}. */
+    private void storeDefaultQuantity(MockHttpServletRequest signedIn, String provider, String quantity) {
+        signedIn.getSession().setAttribute("user", provider);
+        if (quantity != null) {
+            UserProperty property = new UserProperty();
+            property.setValue(quantity);
+            when(mockUserPropertyDAO.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY)).thenReturn(property);
+        }
     }
 
     private RxPrescriptionData.Prescription stage(RxDrugData.DrugMonograph monograph) throws Exception {

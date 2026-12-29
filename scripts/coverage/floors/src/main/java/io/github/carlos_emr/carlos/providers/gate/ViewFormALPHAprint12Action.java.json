@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewFormALPHAprint12Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 3,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "3103aa15ad35913abd30b305730bf9314d1f7c8b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

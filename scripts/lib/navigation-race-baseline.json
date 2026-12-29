@@ -43,7 +43,6 @@
     "login-playwright-checks.js": 3,
     "logout-redirect-playwright-checks.js": 1,
     "logout-session-invalidation-playwright-checks.js": 1,
-    "messenger-inbox-actions-playwright-checks.js": 6,
     "multiple-session-playwright-checks.js": 1,
     "o19-migrated-smoke-playwright-checks.js": 2,
     "playwright-ui.js": 1,

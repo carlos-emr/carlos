@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -106,6 +106,25 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private DHIRSubmissionLogDao submissionDao;
+
+    @Test
+    void shouldIncludeOnlyActiveHistoriesWithImportProvenance_whenLoadingPatientsTogether() {
+        Prevention imported = createSimplePrevention(DEMO_1, false);
+        markImported(imported);
+        createSimplePrevention(DEMO_1, true);
+        Prevention second = createSimplePrevention(DEMO_2, false);
+        createSimplePrevention(30001, false);
+        entityManager.flush();
+        entityManager.clear();
+
+        var rows = preventionDao.findActiveByDemoIds(List.of(DEMO_1, DEMO_2));
+        entityManager.clear();
+        assertThat(rows.get(DEMO_1)).extracting(Prevention::getId).containsExactly(imported.getId());
+        assertThat(rows.get(DEMO_2)).extracting(Prevention::getId).containsExactly(second.getId());
+        assertThat(rows.get(DEMO_1)).singleElement()
+                .satisfies(row -> assertThat(row.getPreventionExts()).hasSize(1));
+        assertThat(preventionDao.findActiveByDemoIds(List.of())).isEmpty();
+    }
 
     @Test
     void shouldLockTheClinicalRecord_whenClaimingADhirSubmission() {
@@ -285,6 +304,14 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
     class FindActiveByDemoId {
 
         @Test
+        void shouldReturnNoHistoryWithoutQuerying_whenNoChartIsRequested() {
+            var mergedDao = new PreventionMergedDemographicDaoImpl();
+            assertThat(mergedDao.findActiveByDemoId(null)).isEmpty();
+            assertThat(mergedDao.hasUncertainPreventionDates(null)).isFalse();
+            assertThat(mergedDao.findActiveByDemoIds(List.of())).isEmpty();
+        }
+
+        @Test
         void shouldFollowOnlyActiveLinksOnce_whenMergedChartsAreNested() {
             var mergedDao = new PreventionMergedDemographicDaoImpl();
             mergedDao.entityManager = entityManager;
@@ -310,6 +337,13 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(mergedDao.findActiveByDemoId(DEMO_1)).extracting(Prevention::getId)
                     .containsExactly(older.getId(), newest.getId());
+            var histories = mergedDao.findActiveByDemoIds(List.of(DEMO_1, DEMO_2, 30001));
+            assertThat(histories).containsOnlyKeys(DEMO_1, DEMO_2, 30001);
+            assertThat(histories.get(30001)).isEmpty();
+            for (int head : List.of(DEMO_1, DEMO_2)) {
+                assertThat(histories.get(head)).extracting(Prevention::getId)
+                        .containsExactlyInAnyOrder(older.getId(), newest.getId());
+            }
             assertThat(mergedDao.hasUncertainPreventionDates(DEMO_1)).isFalse();
             markImported(newest);
             partialDateDao.persist(new PartialDate(4, newest.getId(), 7, "YYYY"));
@@ -338,9 +372,17 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
             assertThat(history).extracting(Prevention::getId)
                     .containsExactly(older.getId(), head.getId(), newer.getId());
             assertThat(history.getLast().getNextDate().getTime()).isEqualTo(followUp.getTime());
+            var scheduled = mergedDao.findActiveByDemoIds(List.of(DEMO_1, DEMO_2));
+            assertThat(scheduled.get(DEMO_1)).containsExactlyInAnyOrderElementsOf(history);
+            assertThat(scheduled.get(DEMO_2)).extracting(Prevention::getId)
+                    .containsExactlyInAnyOrder(older.getId(), newer.getId());
+            // Use the rule facts directly in the DAO fixture. The manager suite separately
+            // verifies display-name normalization and partial-date ordering.
             var patient = new io.github.carlos_emr.carlos.prevention.Prevention(
                     "F", java.sql.Date.valueOf(today.minusYears(60)));
-            for (var record : history) {
+            var records = scheduled.get(DEMO_1);
+            records.sort(java.util.Comparator.comparing(Prevention::getPreventionDate).thenComparing(Prevention::getId));
+            for (var record : records) {
                 patient.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
             }
             var session = DroolsHelper.loadFromUrl(getClass().getResource("/oscar/prevention/prevention.drl")).newKieSession();
@@ -357,6 +399,8 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
                     .setParameter("head", DEMO_1).setParameter("child", DEMO_2).executeUpdate();
             assertThat(mergedDao.findActiveByDemoId(DEMO_1)).extracting(Prevention::getId)
                     .containsExactly(head.getId());
+            assertThat(mergedDao.findActiveByDemoIds(List.of(DEMO_1)).get(DEMO_1))
+                    .extracting(Prevention::getId).containsExactly(head.getId());
         }
 
         @Test

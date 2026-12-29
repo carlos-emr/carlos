@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -422,7 +423,7 @@ async function main({ cancellation }) {
     const [amendResponse] = await Promise.all([
       page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/rx/addAllergy2'), { timeout: 30000 }),
       waitForListReload(page),
-      amendForm.locator('input[type="submit"][value="Add Allergy"]').click(),
+      amendForm.locator('input[type="submit"][value="Save Changes"]').click(),
     ]);
     assert(amendResponse.status() < 400, `addAllergy2 (amend) returned HTTP ${amendResponse.status()}`);
     await page.waitForURL(/\/rx\/showAllergy/, { timeout: 30000 });

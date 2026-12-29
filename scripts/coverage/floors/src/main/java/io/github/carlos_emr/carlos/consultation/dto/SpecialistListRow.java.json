@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/consultation/dto/SpecialistListRow.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 4,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e0d869de4cfadfe9c06cfc51e44e282d6f99f92a"
+    "sourceBlob": "ca0d401b49bcd08db7c5dece21a69e34e13858ff"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

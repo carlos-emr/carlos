@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
@@ -291,6 +291,8 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       await h.gotoApp(page, config.baseUrl, `/encounter/IncomingEncounter?${new URLSearchParams({ demographicNo: patients[0].id,
         providerNo: writer.providerNo, programId: program })}`);
       await waitForNavbars(page, 90000);
+      // The notes and their editor come on their own request, which can end after the side boxes have loaded.
+      await page.locator('#caseManagementEntryForm textarea').first().waitFor({ state: 'attached' });
       await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation);
       await page.evaluate(() => clearAutoSaveTimer());
       tokens.push(await page.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue());

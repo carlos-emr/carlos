@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -55,17 +55,6 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess;
 
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DefaultValue;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -116,8 +105,20 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.FaxConfigTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.LetterheadTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProfessionalSpecialistTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestAuditIdentifiers;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -130,9 +131,8 @@ import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
-@Path("/consults")
 @Component("consultationWebService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/consults", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class ConsultationWebService extends AbstractServiceImpl {
 
     Pattern namePtrn = Pattern.compile("sorting\\[(\\w+)\\]");
@@ -199,11 +199,11 @@ public class ConsultationWebService extends AbstractServiceImpl {
     /********************************
      * Consultation Request methods *
      ********************************/
-    @POST
-    @Path("/searchRequests")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
-    public AbstractSearchResponse<ConsultationRequestSearchResult> searchRequests(ObjectNode json) {
+    @PostMapping(value = "/searchRequests",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AbstractSearchResponse<ConsultationRequestSearchResult> searchRequests(
+            @RequestBody(required = false) ObjectNode json) {
         AbstractSearchResponse<ConsultationRequestSearchResult> rp = new AbstractSearchResponse<ConsultationRequestSearchResult>();
 
         LoggedInInfo actor = getLoggedInInfo();
@@ -217,19 +217,20 @@ public class ConsultationWebService extends AbstractServiceImpl {
         return rp;
     }
 
-    @GET
-    @Path("/getRequest")
-    @Produces(MediaType.APPLICATION_JSON)
-    public ConsultationRequestTo1 getRequest(@QueryParam("requestId") Integer requestId, @QueryParam("demographicId") Integer demographicId, @DefaultValue("false") @QueryParam("datesAsTimestamp") boolean datesAsTimestamp) {
+    @GetMapping(value = "/getRequest", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ConsultationRequestTo1 getRequest(
+            @RequestParam(value = "requestId", required = false) Integer requestId,
+            @RequestParam(value = "demographicId", required = false) Integer demographicId,
+            @RequestParam(value = "datesAsTimestamp", defaultValue = "false") boolean datesAsTimestamp) {
         ConsultationRequestTo1 request = new ConsultationRequestTo1();
 
         if (requestId == null) {
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).build());
+            throw new RestBadRequestException();
         }
         if (requestId > 0) {
             ConsultationRequest stored = consultationManager.getRequest(getLoggedInInfo(), requestId);
             if (stored == null) {
-                throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
+                throw new RestNotFoundException();
             }
             requirePatientConsultRead(stored.getDemographicId());
             request = requestConverter.getAsTransferObject(getLoggedInInfo(), stored);
@@ -237,6 +238,8 @@ public class ConsultationWebService extends AbstractServiceImpl {
         } else {
             requirePatientConsultRead(demographicId);
             request.setDemographicId(demographicId);
+            // Only a new request starts with the caller; a stored one keeps the provider who referred.
+            request.setProviderNo(getLoggedInInfo().getLoggedInProviderNo());
 
             RxInformation rx = new RxInformation();
             String info = rx.getAllergies(getLoggedInInfo(), demographicId.toString());
@@ -249,7 +252,6 @@ public class ConsultationWebService extends AbstractServiceImpl {
         request.setFaxList(getFaxList());
         request.setServiceList(serviceConverter.getAllAsTransferObjects(getLoggedInInfo(), consultationManager.getConsultationServices()));
         request.setSendToList(providerDao.getActiveTeams());
-        request.setProviderNo(getLoggedInInfo().getLoggedInProviderNo());
 
         if (datesAsTimestamp) {
             // Converts the dates to dates that appear as unix timestamps when returned
@@ -270,13 +272,14 @@ public class ConsultationWebService extends AbstractServiceImpl {
         return request;
     }
 
-    @GET
-    @Path("/getRequestAttachments")
-    @Produces(MediaType.APPLICATION_JSON)
-    public List<ConsultationAttachmentTo1> getRequestAttachments(@QueryParam("requestId") Integer requestId, @QueryParam("demographicId") Integer demographicIdInt, @QueryParam("attached") boolean attached) {
+    @GetMapping(value = "/getRequestAttachments", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<ConsultationAttachmentTo1> getRequestAttachments(
+            @RequestParam(value = "requestId", required = false) Integer requestId,
+            @RequestParam(value = "demographicId", required = false) Integer demographicIdInt,
+            @RequestParam(value = "attached", defaultValue = "false") boolean attached) {
         List<ConsultationAttachmentTo1> attachments = new ArrayList<ConsultationAttachmentTo1>();
         if (requestId == null) {
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).build());
+            throw new RestBadRequestException();
         }
         // Issue #3867: for a stored consultation the patient is the stored one, not the parameter,
         // and attached rows (looked up by consultation id alone) are listed only while they belong
@@ -285,7 +288,7 @@ public class ConsultationWebService extends AbstractServiceImpl {
         if (requestId != null && requestId > 0) {
             ConsultationRequest stored = consultationManager.getRequest(getLoggedInInfo(), requestId);
             if (stored == null) {
-                throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
+                throw new RestNotFoundException();
             }
             ownerDemographicNo = stored.getDemographicId();
         }
@@ -310,38 +313,37 @@ public class ConsultationWebService extends AbstractServiceImpl {
         return attachments;
     }
 
-    @POST
-    @Path("/createConsultation")
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response createConsultation(ConsultationRequestTo1 data) {
+    @PostMapping(value = "/createConsultation",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> createConsultation(@RequestBody(required = false) ConsultationRequestTo1 data) {
         try {
             return new TransactionTemplate(transactionManager)
                     .execute(status -> createConsultationInTransaction(data));
         } catch (SecurityException e) {
-            return Response.status(Response.Status.FORBIDDEN).entity("Consultation attachment access denied").build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Consultation attachment access denied");
         } catch (IllegalArgumentException e) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("Invalid consultation request or attachment selection; reload and try again").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid consultation request or attachment selection; reload and try again");
         }
     }
 
-    private Response createConsultationInTransaction(ConsultationRequestTo1 data) {
+    private ResponseEntity<?> createConsultationInTransaction(ConsultationRequestTo1 data) {
         if (data == null) throw new IllegalArgumentException("Consultation request is required");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
 
         if (data.getId() != null) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("Please use /updateConsultation service for existing consultations").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Please use /updateConsultation service for existing consultations");
         }
         if (data.getDemographicId() == null || data.getDemographicId() <= 0) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid demographicId");
         }
         requirePatientConsultWrite(loggedInInfo, data.getDemographicId(), SecurityInfoManager.WRITE);
         // Lock the patient before writing the parent or locking links, as in eForm revisions.
         if (demographicDao.findForUpdate(data.getDemographicId()) == null) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid demographicId");
         }
         if (data.getReferralDate() == null || data.getServiceId() == null || data.getUrgency() == null || data.getStatus() == null) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("required fields: \"referralDate\", \"serviceId\", \"urgency\", \"status\"").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("required fields: \"referralDate\", \"serviceId\", \"urgency\", \"status\"");
         }
 
         ConsultationRequest request = requestConverter.getAsDomainObject(loggedInInfo, data);
@@ -356,41 +358,40 @@ public class ConsultationWebService extends AbstractServiceImpl {
         //save attachments
         saveRequestAttachments(data);
 
-        return Response.ok().entity(data).build();
+        return ResponseEntity.ok(data);
     }
 
-    @POST
-    @Path("/updateConsultation")
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response updateConsultation(ConsultationRequestTo1 data) {
+    @PostMapping(value = "/updateConsultation",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> updateConsultation(@RequestBody(required = false) ConsultationRequestTo1 data) {
         try {
             return new TransactionTemplate(transactionManager)
                     .execute(status -> updateConsultationInTransaction(data));
         } catch (SecurityException e) {
-            return Response.status(Response.Status.FORBIDDEN).entity("Consultation attachment access denied").build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Consultation attachment access denied");
         } catch (IllegalArgumentException e) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("Invalid consultation request or attachment selection; reload and try again").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid consultation request or attachment selection; reload and try again");
         }
     }
 
-    private Response updateConsultationInTransaction(ConsultationRequestTo1 data) {
+    private ResponseEntity<?> updateConsultationInTransaction(ConsultationRequestTo1 data) {
         if (data == null) throw new IllegalArgumentException("Consultation request is required");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
 
         if (data.getId() == null) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("Please use /createConsultation service for new consultations").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Please use /createConsultation service for new consultations");
         }
         if (data.getDemographicId() == null || data.getDemographicId() <= 0) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid demographicId");
         }
         requirePatientConsultWrite(loggedInInfo, data.getDemographicId(), SecurityInfoManager.UPDATE);
         // Lock the patient before writing the parent or locking links, as in eForm revisions.
         if (demographicDao.findForUpdate(data.getDemographicId()) == null) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("Invalid demographicId").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid demographicId");
         }
         if (data.getReferralDate() == null || data.getServiceId() == null || data.getUrgency() == null || data.getStatus() == null) {
-            return Response.status(Response.Status.BAD_REQUEST).entity("required fields: \"referralDate\" \"serviceId\" \"urgency\" \"status\"").build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("required fields: \"referralDate\" \"serviceId\" \"urgency\" \"status\"");
         }
 
         ConsultationRequest request = requestConverter.getAsDomainObject(loggedInInfo, data, consultationManager.getRequest(loggedInInfo, data.getId()));
@@ -409,16 +410,15 @@ public class ConsultationWebService extends AbstractServiceImpl {
             data.setExtras(extraTs);
         }
 
-        return Response.ok().entity(data).build();
+        return ResponseEntity.ok(data);
     }
 
-    @POST
-    @Path("/saveRequest")
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response saveRequest(ConsultationRequestTo1 data) {
-        if (data == null) throw new jakarta.ws.rs.BadRequestException("Consultation request is required");
-        Response response = null;
+    @PostMapping(value = "/saveRequest",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> saveRequest(@RequestBody(required = false) ConsultationRequestTo1 data) {
+        if (data == null) throw new RestBadRequestException("Consultation request is required");
+        ResponseEntity<?> response = null;
 
         if (data.getId() == null) { //new consultation request
             response = createConsultation(data);
@@ -432,11 +432,11 @@ public class ConsultationWebService extends AbstractServiceImpl {
     /********************************
      * Consultation Response methods *
      ********************************/
-    @POST
-    @Path("/searchResponses")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
-    public AbstractSearchResponse<ConsultationResponseSearchResult> searchResponses(ObjectNode json) {
+    @PostMapping(value = "/searchResponses",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AbstractSearchResponse<ConsultationResponseSearchResult> searchResponses(
+            @RequestBody(required = false) ObjectNode json) {
         AbstractSearchResponse<ConsultationResponseSearchResult> rp = new AbstractSearchResponse<ConsultationResponseSearchResult>();
 
         LoggedInInfo actor = getLoggedInInfo();
@@ -450,26 +450,31 @@ public class ConsultationWebService extends AbstractServiceImpl {
         return rp;
     }
 
-    @GET
-    @Path("/getResponse")
-    @Produces(MediaType.APPLICATION_JSON)
-    public ConsultationResponseTo1 getResponse(@QueryParam("responseId") Integer responseId, @QueryParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/getResponse", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ConsultationResponseTo1 getResponse(
+            @RequestParam(value = "responseId", required = false) Integer responseId,
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
         ConsultationResponseTo1 response = new ConsultationResponseTo1();
 
         if (responseId == null) {
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).build());
+            throw new RestBadRequestException();
         }
         if (responseId > 0) {
             ConsultationResponse responseD = consultationManager.getResponse(getLoggedInInfo(), responseId);
             if (responseD == null) {
-                throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
+                throw new RestNotFoundException();
             }
             demographicNo = responseD.getDemographicNo();
             requirePatientConsultRead(demographicNo);
             response = responseConverter.getAsTransferObject(getLoggedInInfo(), responseD);
 
-            ProfessionalSpecialist referringDoctorD = consultationManager.getProfessionalSpecialist(responseD.getReferringDocId());
-            response.setReferringDoctor(specialistConverter.getAsTransferObject(getLoggedInInfo(), referringDoctorD));
+            // Older rows can name no referring doctor, or one that no longer exists.
+            Integer referringDocId = responseD.getReferringDocId();
+            ProfessionalSpecialist referringDoctorD = referringDocId == null
+                    ? null : consultationManager.getProfessionalSpecialist(referringDocId);
+            if (referringDoctorD != null) {
+                response.setReferringDoctor(specialistConverter.getAsTransferObject(getLoggedInInfo(), referringDoctorD));
+            }
 
             response.setAttachments(getResponseAttachments(responseId, demographicNo, ConsultationAttachmentTo1.ATTACHED));
         } else {
@@ -493,13 +498,14 @@ public class ConsultationWebService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/getResponseAttachments")
-    @Produces(MediaType.APPLICATION_JSON)
-    public List<ConsultationAttachmentTo1> getResponseAttachments(@QueryParam("responseId") Integer responseId, @QueryParam("demographicNo") Integer demographicNoInt, @QueryParam("attached") boolean attached) {
+    @GetMapping(value = "/getResponseAttachments", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<ConsultationAttachmentTo1> getResponseAttachments(
+            @RequestParam(value = "responseId", required = false) Integer responseId,
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNoInt,
+            @RequestParam(value = "attached", defaultValue = "false") boolean attached) {
         List<ConsultationAttachmentTo1> attachments = new ArrayList<ConsultationAttachmentTo1>();
         if (responseId == null) {
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).build());
+            throw new RestBadRequestException();
         }
         // Same rule as getRequestAttachments (issue #3867): the stored response's patient, and
         // attached rows only while they belong to that patient.
@@ -507,7 +513,7 @@ public class ConsultationWebService extends AbstractServiceImpl {
         if (responseId != null && responseId > 0) {
             ConsultationResponse stored = consultationManager.getResponse(getLoggedInInfo(), responseId);
             if (stored == null) {
-                throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).build());
+                throw new RestNotFoundException();
             }
             ownerDemographicNo = stored.getDemographicNo();
         }
@@ -532,18 +538,17 @@ public class ConsultationWebService extends AbstractServiceImpl {
         return attachments;
     }
 
-    @POST
-    @Path("/saveResponse")
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public ConsultationResponseTo1 saveResponse(ConsultationResponseTo1 data) {
+    @PostMapping(value = "/saveResponse",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ConsultationResponseTo1 saveResponse(@RequestBody(required = false) ConsultationResponseTo1 data) {
         try {
             return new TransactionTemplate(transactionManager)
                     .execute(status -> saveResponseInTransaction(data));
         } catch (SecurityException e) {
-            throw new jakarta.ws.rs.ForbiddenException("Consultation attachment access denied");
+            throw new RestForbiddenException("Consultation attachment access denied");
         } catch (IllegalArgumentException e) {
-            throw new jakarta.ws.rs.BadRequestException("Invalid consultation response or attachment selection; reload and try again");
+            throw new RestBadRequestException("Invalid consultation response or attachment selection; reload and try again");
         }
     }
 
@@ -566,6 +571,10 @@ public class ConsultationWebService extends AbstractServiceImpl {
         if (demographicDao.findForUpdate(patient) == null) {
             throw new IllegalArgumentException("Unknown consultation response patient");
         }
+        Integer referringDocId = data.getReferringDoctor() == null ? null : data.getReferringDoctor().getId();
+        if (referringDocId == null || consultationManager.getProfessionalSpecialist(referringDocId) == null) {
+            throw new IllegalArgumentException("Unknown referring doctor of the consultation response");
+        }
 
         ConsultationResponse response = stored == null
                 ? responseConverter.getAsDomainObject(loggedInInfo, data)
@@ -579,10 +588,9 @@ public class ConsultationWebService extends AbstractServiceImpl {
         return data;
     }
 
-    @GET
-    @Path("/getReferralPathwaysByService")
-    @Produces(MediaType.APPLICATION_JSON)
-    public ReferralResponse getReferralPathwaysByService(@QueryParam("serviceName") String serviceName) {
+    @GetMapping(value = "/getReferralPathwaysByService", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ReferralResponse getReferralPathwaysByService(
+            @RequestParam(value = "serviceName", required = false) String serviceName) {
         ReferralResponse response = new ReferralResponse();
 
         List<ProfessionalSpecialist> specs = consultationManager.findByService(getLoggedInInfo(), serviceName);
@@ -597,10 +605,9 @@ public class ConsultationWebService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/getProfessionalSpecialist")
-    @Produces(MediaType.APPLICATION_JSON)
-    public ProfessionalSpecialistTo1 getProfessionalSpecialist(@QueryParam("specId") Integer specId) {
+    @GetMapping(value = "/getProfessionalSpecialist", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ProfessionalSpecialistTo1 getProfessionalSpecialist(
+            @RequestParam(value = "specId", required = false) Integer specId) {
 
         ProfessionalSpecialist ps = consultationManager.getProfessionalSpecialist(specId);
         if (ps != null) {
@@ -621,11 +628,10 @@ public class ConsultationWebService extends AbstractServiceImpl {
      * @param data OtnEconsult the econsult payload including demographic number and file name
      * @return RestResponse with success confirmation or a generic error message
      */
-    @POST
-    @Path("/importEconsult")
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public RestResponse<String> importEconsult(OtnEconsult data) {
+    @PostMapping(value = "/importEconsult",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> importEconsult(@RequestBody(required = false) OtnEconsult data) {
         if (data == null || data.getDemographicNo() <= 0 || data.getContents() == null || data.getContents().length == 0) {
             return RestResponse.errorResponse("Invalid or missing econsult data.");
         }
@@ -634,11 +640,11 @@ public class ConsultationWebService extends AbstractServiceImpl {
                 actor, securityInfoManager, "_con", "w", data.getDemographicNo());
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
                 actor, securityInfoManager, "_newCasemgmt.documents", "w", data.getDemographicNo());
-        if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() != null) {
+        if (RestRequestContext.current() != null) {
             var request = getHttpServletRequest();
             if (request != null && Boolean.FALSE.equals(request.getAttribute(
                     io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.DOCUMENT_WRITE_GRANTED))) {
-                throw new jakarta.ws.rs.ForbiddenException("insufficient_scope");
+                throw new RestForbiddenException("insufficient_scope");
             }
         }
         try {
@@ -662,12 +668,12 @@ public class ConsultationWebService extends AbstractServiceImpl {
      * @param demographicNo Integer the patient whose queued batch is wanted
      * @param httpServletRequest HttpServletRequest unused; kept for the published resource signature
      * @param httpServletResponse HttpServletResponse unused; kept for the published resource signature
-     * @return Response 200 with the rendered attachments, 400, 403 or a generic 500
+     * @return ResponseEntity 200 with the rendered attachments, 400, 403 or a generic 500
      */
-    @GET
-    @Path("/getEReferAttachments")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response getEReferAttachments(@QueryParam("demographicNo") Integer demographicNo, @Context HttpServletRequest httpServletRequest, @Context HttpServletResponse httpServletResponse) {
+    @GetMapping(value = "/getEReferAttachments", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> getEReferAttachments(
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo,
+            HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) {
         return consumeEReferAttachments(demographicNo);
     }
 
@@ -676,23 +682,22 @@ public class ConsultationWebService extends AbstractServiceImpl {
      * transaction, so the same batch is never handed out twice.
      *
      * @param demographicNo Integer the patient whose queued batch is wanted
-     * @return Response 200 with the rendered attachments, 400, 403 or a generic 500
+     * @return ResponseEntity 200 with the rendered attachments, 400, 403 or a generic 500
      */
-    @POST
-    @Path("/getEReferAttachments")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response consumeEReferAttachments(@QueryParam("demographicNo") Integer demographicNo) {
-        if (demographicNo == null || demographicNo <= 0) return Response.status(Response.Status.BAD_REQUEST).build();
+    @PostMapping(value = "/getEReferAttachments", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> consumeEReferAttachments(
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
+        if (demographicNo == null || demographicNo <= 0) return ResponseEntity.badRequest().build();
         try {
             var attachments = consultationManager.consumeEReferAttachments(getLoggedInInfo(), demographicNo);
-            return Response.ok(attachments).header("Cache-Control", "private, no-store").build();
+            return ResponseEntity.ok().header("Cache-Control", "private, no-store").body(attachments);
         } catch (SecurityException denied) {
-            return Response.status(Response.Status.FORBIDDEN).build();
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         } catch (Exception failure) {
             MiscUtils.getLogger().error("Referral attachment consumption failed ({})",
                     failure.getClass().getSimpleName());
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity("Unable to generate referral attachments").build();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Unable to generate referral attachments");
         }
     }
 
@@ -1155,13 +1160,15 @@ public class ConsultationWebService extends AbstractServiceImpl {
 
     private void requirePatientConsultRead(Integer demographicNo) {
         if (demographicNo == null) {
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).build());
+            throw new RestBadRequestException();
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, demographicNo)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).build());
+            throw new RestForbiddenException();
         }
+        // The audit row must name this patient; the parameter of the call can be another one.
+        RestAuditIdentifiers.patientOpened(demographicNo);
     }
 
     private void markAttachmentSaveFailure(List<ConsultationAttachmentTo1> attachments,

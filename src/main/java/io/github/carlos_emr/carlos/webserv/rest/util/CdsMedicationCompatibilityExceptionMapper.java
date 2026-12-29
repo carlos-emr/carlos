@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,18 +22,17 @@
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.ExceptionMapper;
-import jakarta.ws.rs.ext.Provider;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /** A legacy medication representation must refuse unsupported meaning before returning data. */
-@Provider
 public final class CdsMedicationCompatibilityExceptionMapper
-        implements ExceptionMapper<CdsMedicationCompatibilityException> {
+        implements RestExceptionMapper<CdsMedicationCompatibilityException> {
     @Override
-    public Response toResponse(CdsMedicationCompatibilityException exception) {
-        return Response.status(Response.Status.CONFLICT).type(MediaType.TEXT_PLAIN_TYPE)
-                .entity(exception.getMessage()).build();
+    public ResponseEntity<String> toResponse(CdsMedicationCompatibilityException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(exception.getMessage());
     }
 }

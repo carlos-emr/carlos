@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/scratch/tld/ScratchTag.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 15,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 2,
-    "sourceBlob": "c885f60b99b0fee81e5b2ffa407a421896bf87f3"
+    "sourceBlob": "9d26af767c2b7a71311d2d2a537af569150bca0f"
   },
-  "evidenceSha256": "d477cd5c77ee5f53eeda08ab744a985cdb8e42c114b419b33b5c37af5fd746f5"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

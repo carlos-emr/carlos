@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapper.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.40718562874251,
+    "executableLines": 167,
+    "lines": 96.41,
     "instructions": 98.04511278195488,
-    "branches": 86.84210526315789,
-    "sourceBlob": "96cdd8a8472b21531dcd2997bc23563bafe82c4c"
+    "branches": 87.72,
+    "sourceBlob": "640551cbe10c988f7d2e278bff4a80bf08c0f05b"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

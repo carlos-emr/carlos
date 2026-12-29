@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -72,7 +72,7 @@
     }
 </style>
 
-<script src="${pageContext.request.contextPath}/js/spinner.js" integrity="sha384-moPo36Ex80QYkvRcfGkJ21fKtkd8KhROOpsJc6oWcpeNbqIs6SyYfD4Hlys5hB3y"></script>
+<script src="${pageContext.request.contextPath}/js/spinner.js" integrity="sha384-P2fU153MPJwocL1pnknSYL7V/kuCC6Jh3AZExCRGBt9eUaqNCKHPMs4BlZPjCeD8"></script>
 <div id="oscar-spinner-screen" class="oscar-spinner-screen"></div>
 <div id="oscar-spinner" class="oscar-spinner">
     <img id="img-oscar-spinner" src="<%=request.getContextPath() %>/images/spinner.jpg" alt="Loading"/>

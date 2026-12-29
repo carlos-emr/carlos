@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/export/PdfDownload.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 91.30434782608695,
+    "instructions": 78.44827586206897,
+    "branches": 50.0,
+    "sourceBlob": "35d650198512b994949d6206d8e18fea2ecba70b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

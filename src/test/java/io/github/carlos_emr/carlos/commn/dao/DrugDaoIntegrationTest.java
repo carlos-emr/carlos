@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -68,6 +68,9 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private DrugReasonDao drugReasonDao;
+
+    @Autowired
+    private PartialDateDao partialDateDao;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -249,6 +252,81 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         assertThat(drugDao.findByParameter("BN", "Synthetic", DEMO_NO, "")).isEmpty();
     }
 
+    @Test
+    void shouldSkipVoidedAndReplacedOrders_forInstructionExamplesAndAutomaticDoseReuse() {
+        String brand = "Synthetic directions";
+        String custom = "Custom directions";
+        String din = "12345678";
+        var valid = createDrug(DEMO_NO, brand, "X01", true);
+        valid.setArchivedReason(Drug.REPRESCRIBED);
+        valid.setCustomName(custom);
+        valid.setRegionalIdentifier(din);
+        valid.setSpecial("Take one tablet daily");
+        entityManager.persist(valid);
+
+        for (String reason : List.of(Drug.DELETED, "enteredInError", "cds:Nullified", Drug.PRESCRIBING_ERROR,
+                Drug.ARCHIVED_REASON_LT_ENABLED, Drug.ARCHIVED_REASON_LT_DISABLED, "Nullified")) {
+            boolean archived = !"Nullified".equals(reason);
+            var correction = createDrug(DEMO_NO, brand, "X01", archived);
+            if (archived) correction.setArchivedReason(reason);
+            else correction.setRxStatus("nUlLiFiEd");
+            correction.setCustomName(custom);
+            correction.setRegionalIdentifier(din);
+            correction.setSpecial("Incorrect directions " + reason);
+            entityManager.persist(correction);
+        }
+        entityManager.flush();
+
+        java.util.Map.of("BN", brand, "customName", custom, "regional_identifier", din).forEach((field, value) ->
+                assertThat(drugDao.findByParameter(field, value, DEMO_NO, PROVIDER_NO))
+                        .extracting(row -> row[0]).containsExactly(valid.getSpecial()));
+        assertThat(drugDao.findByRegionBrandDemographicAndProvider(din, brand, DEMO_NO, PROVIDER_NO))
+                .containsExactly(valid);
+        assertThat(drugDao.findByBrandNameDemographicAndProvider(brand, DEMO_NO, PROVIDER_NO)).isEqualTo(valid);
+        assertThat(drugDao.findByCustomNameDemographicIdAndProviderNo(custom, DEMO_NO, PROVIDER_NO)).isEqualTo(valid);
+
+        valid.setRxStatus("Nullified");
+        entityManager.flush();
+        assertThat(drugDao.findByParameter("BN", brand, DEMO_NO, PROVIDER_NO)).isEmpty();
+        assertThat(drugDao.findByRegionBrandDemographicAndProvider(din, brand, DEMO_NO, PROVIDER_NO)).isEmpty();
+        assertThat(drugDao.findByBrandNameDemographicAndProvider(brand, DEMO_NO, PROVIDER_NO)).isNull();
+        assertThat(drugDao.findByCustomNameDemographicIdAndProviderNo(custom, DEMO_NO, PROVIDER_NO)).isNull();
+    }
+
+
+    @Test
+    void shouldLoadOnlyThePatientsMedicationDateMarkers_inUpdateOrder() {
+        Drug own = createDrug(DEMO_NO, "Product", "ATC1", false);
+        Drug other = createDrug(DEMO_NO_2, "Product", "ATC1", false);
+        drugDao.persist(own);
+        drugDao.persist(other);
+        partialDateDao.persist(new PartialDate(PartialDate.DRUGS, own.getId(), PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY));
+        partialDateDao.persist(new PartialDate(PartialDate.DRUGS, other.getId(), PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY));
+        partialDateDao.persist(new PartialDate(PartialDate.ALLERGIES, own.getId(), PartialDate.ALLERGIES_STARTDATE, PartialDate.YEARONLY));
+        partialDateDao.persist(new PartialDate(PartialDate.DRUGS, own.getId(), PartialDate.DRUGS_STARTDATE, null));
+        entityManager.flush();
+        assertThat(partialDateDao.findMedicationDates(java.util.Set.of(DEMO_NO)))
+                .filteredOn(date -> date.getTableId().equals(own.getId()) || date.getTableId().equals(other.getId()))
+                .extracting(PartialDate::getFormat).containsExactly(PartialDate.YEARONLY, null);
+    }
+
+    @Test
+    void shouldKeepTheRenewalSourceVersion_whenOnlyCppVisibilityChanges() {
+        Drug source = createAndPersist(DEMO_NO, "Synthetic product", "", false);
+        entityManager.flush();
+        entityManager.clear();
+        Drug profile = drugDao.find(source.getId());
+        Long stagedVersion = profile.getRowVersion();
+        entityManager.detach(profile);
+        profile.setHideFromCpp(true);
+        drugDao.merge(profile);
+        entityManager.flush();
+        entityManager.clear();
+
+        Drug stored = drugDao.find(source.getId());
+        assertThat(stored.getHideFromCpp()).isTrue();
+        assertThat(stored.getRowVersion()).isEqualTo(stagedVersion);
+    }
 
     private Drug createDrug(int demoNo, String brandName, String atc, boolean archived) {
         Drug drug = new Drug();

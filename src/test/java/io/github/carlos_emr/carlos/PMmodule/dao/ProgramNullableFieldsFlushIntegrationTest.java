@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -68,6 +69,7 @@ class ProgramNullableFieldsFlushIntegrationTest extends CarlosTestBase {
 
     private Program newProgram() {
         var program = new Program(); program.setName("FAKE-Nullable-Program"); program.setType(Program.SERVICE_TYPE);
+        program.setFacilityId(1);
         program.setProgramStatus(Program.PROGRAM_STATUS_ACTIVE); program.setMaxAllowed(10);
         program.setAgeMin(1); program.setAgeMax(200); program.setExclusiveView("no");
         return program;
@@ -101,8 +103,14 @@ class ProgramNullableFieldsFlushIntegrationTest extends CarlosTestBase {
     }
 
     private Object[] storedValues(Integer id) {
-        return transaction().execute(status -> (Object[]) entityManager.createNativeQuery(
+        Object[] row = transaction().execute(status -> (Object[]) entityManager.createNativeQuery(
                 "SELECT "+RAW_COLUMNS+" FROM program WHERE id=:id").setParameter("id",id).getSingleResult());
+        // Flyway userDefined is INT(1), while the generated mapping returns Boolean.
+        if (row[4] instanceof Number flag) {
+            assertThat(flag.intValue()).isIn(0, 1);
+            row[4] = flag.intValue() == 1;
+        }
+        return row;
     }
 
     private void assertFriendlyDefaults(Program program) {

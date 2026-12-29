@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -505,7 +505,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
         assertThatThrownBy(() -> scheduleManager.updateAppointment(mockLoggedInInfo, 77, null, row -> {
             throw new AssertionError("Unauthorized edit callback ran");
-        })).isInstanceOf(jakarta.ws.rs.ForbiddenException.class)
+        })).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class)
                 .hasMessage("Patient record access denied");
 
         verifyNoInteractions(mockAppointmentArchiveDao);
@@ -1786,7 +1786,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             assertThatThrownBy(() ->
                 scheduleManager.listProviderAppointmentCounts(
                     mockLoggedInInfo, "not-a-date", "also-not-a-date"))
-                .isInstanceOf(jakarta.ws.rs.WebApplicationException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.class);
         }
     }
 

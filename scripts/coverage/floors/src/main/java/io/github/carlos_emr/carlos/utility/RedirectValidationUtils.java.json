@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/RedirectValidationUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 95.45,
+    "instructions": 97.22,
+    "branches": 90.0,
+    "sourceBlob": "6cd8bce98a3b2fcccce0285eed50f8acc0da778b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/TicklerTextSuggestConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 57.14,
+    "instructions": 57.14,
+    "branches": 100.0,
+    "sourceBlob": "f9da5942d66f6e07144578c3a617a7b4a09dc36b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

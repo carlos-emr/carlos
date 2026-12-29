@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
 # Fetch the pinned carlos-ctl release package (the .deb and its .sha256).
 #
 #   debian/fetch-carlos-ctl.sh <destdir> [tag]

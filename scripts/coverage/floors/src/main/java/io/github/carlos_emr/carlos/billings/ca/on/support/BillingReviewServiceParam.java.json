@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingReviewServiceParam.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 12,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b7a6b99b2968c122a1613fbfc0edb1d01546d733"
+    "sourceBlob": "0d8bc0fa62aed2473d953a4d7d596e7be07ed34e"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

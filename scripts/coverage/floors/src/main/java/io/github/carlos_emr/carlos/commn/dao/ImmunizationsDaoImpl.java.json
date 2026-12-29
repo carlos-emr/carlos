@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ImmunizationsDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 92.59,
+    "instructions": 93.4,
+    "branches": 75.0,
+    "sourceBlob": "542b6216093a38054868a0df9acfc1a9e3ebeeb4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -63,14 +63,21 @@ public class RaHeaderDaoImpl extends AbstractDaoImpl<RaHeader> implements RaHead
                 || !TransactionSynchronizationManager.isSynchronizationActive()) {
             throw RaImportLockException.unavailable("RA import locks require an active transaction.");
         }
-        var logical = entityManager.unwrap(SessionImplementor.class)
-                .getJdbcCoordinator().getLogicalConnection();
-        if (logical.getConnectionHandlingMode().getReleaseMode() != ConnectionReleaseMode.ON_CLOSE) {
-            throw RaImportLockException.unavailable("RA imports require a transaction that holds its JDBC connection.");
-        }
-        Connection connection = logical.getPhysicalConnection();
-        var locks = new RaImportPaymentDateLocks(connection, dataSource);
-        TransactionSynchronizationManager.registerSynchronization(locks);
+        var locks = TransactionSynchronizationManager.getSynchronizations().stream()
+                .filter(RaImportPaymentDateLocks.class::isInstance)
+                .map(RaImportPaymentDateLocks.class::cast)
+                .findFirst()
+                .orElseGet(() -> {
+                    var logical = entityManager.unwrap(SessionImplementor.class)
+                            .getJdbcCoordinator().getLogicalConnection();
+                    if (logical.getConnectionHandlingMode().getReleaseMode() != ConnectionReleaseMode.ON_CLOSE) {
+                        throw RaImportLockException.unavailable("RA imports require a transaction that holds its JDBC connection.");
+                    }
+                    Connection connection = logical.getPhysicalConnection();
+                    var owner = new RaImportPaymentDateLocks(connection, dataSource);
+                    TransactionSynchronizationManager.registerSynchronization(owner);
+                    return owner;
+                });
         locks.acquire(paymentDates);
     }
 

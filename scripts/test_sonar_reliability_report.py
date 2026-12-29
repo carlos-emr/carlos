@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Complete Sonar diagnostics must preserve security/reliability findings without leaking credentials."""
 import base64
 import contextlib

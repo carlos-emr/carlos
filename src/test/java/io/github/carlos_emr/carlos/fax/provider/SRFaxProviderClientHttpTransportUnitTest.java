@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -386,5 +387,34 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
                     assertThat(((FaxProviderException) e).isTransient()).isTrue();
                     assertThat(e.getMessage()).doesNotContain("rejected the account number");
                 });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {302, 307, 308})
+    @DisplayName("should refuse HTTP redirects without following Location header")
+    void shouldRefuseHttpRedirects_whenEndpointReturnsRedirect(int status) {
+        var redirectTargetHits = new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/redirect-target", exchange -> {
+            redirectTargetHits.incrementAndGet();
+            byte[] bytes = "{\"Status\":\"Success\",\"Result\":\"redirected\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.createContext("/redirect-source", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().set("Location",
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/redirect-target");
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        SRFaxProviderClient redirectClient = new SRFaxProviderClient(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/redirect-source");
+
+        assertThatThrownBy(() -> redirectClient.verifyConnection(config))
+                .isInstanceOf(FaxProviderException.class)
+                .satisfies(e -> assertThat(((FaxProviderException) e).getHttpStatus()).isEqualTo(status));
+        assertThat(redirectTargetHits.get()).isZero();
     }
 }

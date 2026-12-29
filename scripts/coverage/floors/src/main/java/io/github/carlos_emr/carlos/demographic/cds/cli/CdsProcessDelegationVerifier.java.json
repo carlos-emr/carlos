@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessDelegationVerifier.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 86,
+    "lines": 66.28,
+    "instructions": 62.56,
+    "branches": 50.0,
+    "sourceBlob": "a03537242ca63ea1c7b193c14b4c1712fa08fe5b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

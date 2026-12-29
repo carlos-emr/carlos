@@ -1,8 +1,8 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import jakarta.ws.rs.BadRequestException;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ class DemographicWriteProfileUnitTest {
                 List.of("legacy-null-identifiers", "preserve-hidden-identifiers"),
                 List.of("legacy-null-identifiers,preserve-hidden-identifiers"), java.util.Arrays.asList((String) null))) {
             assertThatThrownBy(() -> DemographicWriteProfile.parse(values))
-                    .isInstanceOf(BadRequestException.class).hasMessageNotContaining("FAKE-PRIVATE-CLIENT");
+                    .isInstanceOf(RestBadRequestException.class).hasMessageNotContaining("FAKE-PRIVATE-CLIENT");
         }
     }
 
@@ -49,26 +49,12 @@ class DemographicWriteProfileUnitTest {
     @Test
     void shouldRegisterProfileAcknowledgement_onBothApplicationRestServersOnly() throws Exception {
         int protectedServers = 0;
-        var factory = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureDocumentBuilderFactory();
-        factory.setNamespaceAware(true);
-        for (String resource : List.of("/spring_ws.xml", "/applicationContextREST.xml")) {
-            try (var input = getClass().getResourceAsStream(resource)) {
-                assertThat(input).isNotNull();
-                var document = factory.newDocumentBuilder().parse(input);
-                var servers = document.getElementsByTagNameNS("http://cxf.apache.org/jaxrs", "server");
-                for (int index = 0; index < servers.getLength(); index++) {
-                    var server = (org.w3c.dom.Element) servers.item(index);
-                    var beans = server.getElementsByTagNameNS("http://www.springframework.org/schema/beans", "bean");
-                    int filters = 0;
-                    for (int bean = 0; bean < beans.getLength(); bean++) {
-                        if (((org.w3c.dom.Element) beans.item(bean)).getAttribute("class")
-                                .equals(DemographicWriteProfileResponseFilter.class.getName())) filters++;
-                    }
-                    boolean application = List.of("/rs", "/services").contains(server.getAttribute("address"));
-                    assertThat(filters).as("%s server %s", resource, server.getAttribute("id")).isEqualTo(application ? 1 : 0);
-                    if (application) protectedServers++;
-                }
-            }
+        for (String id : List.of("jaxrServer", "restServices", "oauthEndpoints")) {
+            var filters = RestConfiguration.classes(id, "providers").stream()
+                    .filter(DemographicWriteProfileResponseFilter.class.getName()::equals).count();
+            boolean application = !"oauthEndpoints".equals(id);
+            assertThat(filters).as("server %s", id).isEqualTo(application ? 1 : 0);
+            if (application) protectedServers++;
         }
         assertThat(protectedServers).isEqualTo(2);
     }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/db/ArchiveDeletedRecords.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 100.0,
+    "instructions": 97.31,
+    "branches": 90.0,
+    "sourceBlob": "0b730acf7ded855697be28ad1733fbabb992d9ba"
+  },
+  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
+}

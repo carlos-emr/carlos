@@ -1,6 +1,7 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  */
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
@@ -123,9 +124,11 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldPreserveMethodRefusal_whenFaxUsesGetWithInvalidSatelliteInput() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/form/createcustomedpdf", "/carlosrx/createcustomedpdf"})
+    void shouldPreserveMethodRefusal_whenFaxUsesGetWithInvalidSatelliteInput(String uri) throws Exception {
         MockHttpServletRequest request = printRequest();
+        request.setRequestURI(uri);
         request.setParameter("__method", "oscarRxFax");
         request.setParameter("useSC", "true");
         MockHttpServletResponse response = new MockHttpServletResponse();

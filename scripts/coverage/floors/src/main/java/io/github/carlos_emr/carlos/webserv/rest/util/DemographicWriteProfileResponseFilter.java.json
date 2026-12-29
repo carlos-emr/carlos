@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/DemographicWriteProfileResponseFilter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7811cdc7b9d90a24702d1b95619499e4fcb50130"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

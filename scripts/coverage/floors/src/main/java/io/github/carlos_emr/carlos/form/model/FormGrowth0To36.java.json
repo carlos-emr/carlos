@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/FormGrowth0To36.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 70,
+    "lines": 97.14285714285714,
+    "instructions": 95.90163934426229,
+    "branches": 95.45454545454545,
+    "sourceBlob": "ee632ccab4f77828c525d472cf852c9a233f7d44"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

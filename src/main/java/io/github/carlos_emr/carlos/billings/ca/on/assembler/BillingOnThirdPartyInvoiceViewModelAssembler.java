@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -36,6 +35,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogo2Action;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -324,7 +324,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
                         .append(nullToEmpty(demo.getLastName())).append("\n")
                         .append(nullToEmpty(demo.getAddress())).append("\n")
                         .append(nullToEmpty(demo.getCity())).append(",")
-                        .append(nullToEmpty(demo.getProvince())).append("\n")
+                        .append(nullToEmpty(ISO36612.forAddress(demo.getProvince()))).append("\n")
                         .append(nullToEmpty(demo.getPostal())).append("\n\n")
                         .append("\n\n\n\n\n")
                         .append(LocaleUtils.getMessage(locale, "billing.billing3rdInv.chartNo"))
@@ -357,10 +357,6 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         return new BillToBlocks(billTo, remitTo);
     }
 
-    private static BigDecimal parseScale(String s) {
-        return parseScale(s, null);
-    }
-
     /**
      * Variant that records a malformed-amount via the supplied tracker so
      * the caller can render an "AMOUNT UNREADABLE — DO NOT REMIT" banner.
@@ -386,14 +382,6 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         void markUnreadable() { this.unreadable = true; }
         boolean isUnreadable() { return unreadable; }
     }
-
-    /**
-     * Today's date helper kept as a method so this assembler doesn't read
-     * {@code new Date()} at instantiation time — tests can sub via the
-     * package-private constructor without freezing the clock at a moment.
-     */
-    @SuppressWarnings("unused")
-    private static Date now() { return new Date(); }
 
     private static String nullToEmpty(String s) { return s == null ? "" : s; }
 }

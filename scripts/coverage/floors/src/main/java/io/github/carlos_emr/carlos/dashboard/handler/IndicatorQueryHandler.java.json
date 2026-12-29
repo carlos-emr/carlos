@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorQueryHandler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 159,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "41ae72439334da7007758d9db5223b6cd1a0c172"
+    "sourceBlob": "4b655892eb35fc8a1a461cd31601e440b92e0a0e"
   },
-  "evidenceSha256": "dda481cbd506d3960dad1cd59ccf965d6bb0e916f904d5edc207afb74bc0793a"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

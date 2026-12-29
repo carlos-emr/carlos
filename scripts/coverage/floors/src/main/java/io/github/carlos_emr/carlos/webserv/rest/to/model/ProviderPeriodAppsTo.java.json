@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/ProviderPeriodAppsTo.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 97.96,
+    "instructions": 84.08,
+    "branches": 100.0,
+    "sourceBlob": "4afe5ae385d86870fa6b044d934b26aab5e25e46"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AnnotateDocument2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 95.38,
+    "instructions": 92.92,
+    "branches": 85.0,
+    "sourceBlob": "943851706919182094211de0bcfdda906cbd0987"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

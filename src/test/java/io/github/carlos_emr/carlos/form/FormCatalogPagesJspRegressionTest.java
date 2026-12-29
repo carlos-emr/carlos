@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -79,22 +80,19 @@ class FormCatalogPagesJspRegressionTest {
         assertThat(missing).as("return links naming no page").isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"formConsultant.jsp", "formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp",
+            "formDischargeSummary.jsp", "formDischargeSummaryPrint.jsp"})
+    @DisplayName("should keep the session provider's leading zeros for clinical form lookups")
+    void shouldRetainProviderIdentifier_whenReadingSessionUser(String page) throws IOException {
+        assertThat(read(page)).contains("String provNo = (String) session.getAttribute(\"user\");")
+                .doesNotContain("Integer.parseInt(provNo)", "<%=provNo%>");
+    }
+
     @Test
     @DisplayName("should return CESD to its own page after Save")
     void shouldReturnToCesdPage_afterSave() throws IOException {
         assertThat(read("formCESD.jsp")).contains("String formLink = \"formCESD.jsp\"").doesNotContain("formCDSD");
-    }
-
-    @ParameterizedTest(name = "formrourke2006{0}.jsp")
-    @ValueSource(strings = {"p1", "p2", "p3", "p4"})
-    @DisplayName("should quote the stored page on every Rourke 2006 page")
-    void shouldQuoteLastVisitedPage_onEveryRourke2006Page(String page) throws IOException {
-        // value=p1/> posted "p1/", and the reopen included formrourke2006p1/.jsp (HTTP 500, issue #4595).
-        String source = read("formrourke2006" + page + ".jsp");
-        assertThat(source)
-                .contains("value=\"<carlos:encode value='<%= props.getProperty(\"c_lastVisited\", \"" + page
-                        + "\") %>' context=\"htmlAttribute\"/>\"")
-                .doesNotContainPattern("value=<%=\\s*props\\.getProperty\\(\"c_lastVisited\"");
     }
 
     @Test

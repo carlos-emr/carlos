@@ -3,30 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleTemplateCodeSetting2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 57,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      104,
-      105,
-      106,
-      109,
-      110,
-      129
-    ],
-    "missedBranchLines": [
-      81,
-      89,
-      90,
-      97,
-      108,
-      121,
-      128,
-      149,
-      162
-    ],
-    "executableLines": 50,
-    "sourceBlob": "4d7b9a47de6dad9b902e2b394f64a873962bf007"
+    "sourceBlob": "b0648c015aa4f99974b5a91c880b4a2b242c3390"
   },
-  "evidenceSha256": "fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

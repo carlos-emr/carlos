@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/IssueListBlockLoader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 26,
     "lines": 88.46153846153847,
-    "instructions": 84.05797101449275,
+    "instructions": 84.06,
     "branches": 80.0,
-    "sourceBlob": "f454bd51b07e13ffaf41afc676670fa57e877b4d"
+    "sourceBlob": "699bd6f8473efe351addf0fa33c817e58622b77d"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

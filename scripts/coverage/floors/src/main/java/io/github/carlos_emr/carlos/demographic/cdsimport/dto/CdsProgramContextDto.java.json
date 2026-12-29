@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsProgramContextDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 2,
+    "lines": 50.0,
+    "instructions": 88.24,
+    "branches": 100.0,
+    "sourceBlob": "6bd5d9ba2f9062dfbaacd9343a0b8da661873ee6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

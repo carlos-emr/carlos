@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/command/BillingCorrectionSubmitCommand.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 95.45,
+    "instructions": 94.17,
+    "branches": 62.5,
+    "sourceBlob": "5fbbbefb9a71ac3407f7285c55add60061acbe87"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,14 +31,15 @@
 
 package io.github.carlos_emr;
 
+import io.github.carlos_emr.carlos.login.EncryptedDataCountLoader;
 import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -48,12 +49,17 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.Charset;
+import java.nio.file.FileSystemException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.security.NoSuchAlgorithmException;
+import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Singleton class for managing OpenO EMR system properties and configuration.
@@ -88,6 +94,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class CarlosProperties extends Properties {
     private static final long serialVersionUID = -5965807410049845132L;
+    /** Must be initialized before the eager {@link #carlosProperties} singleton constructor logs. */
+    private static final Logger logger = LogManager.getLogger(CarlosProperties.class);
+    /** Accepts that data encrypted with a lost key stays unreadable; to be removed once a new key exists. */
+    public static final String ACKNOWLEDGE_KEY_LOSS = EncryptionUtils.SECRET_KEY_ENV_VAR + ".acknowledge_loss";
     /** The retired legacy-chart switch; the modern chart is mandatory (#4793). */
     private static final String ABANDON_OLD_CHART = "AbandonOldChart";
     @SuppressFBWarnings(value = "SE_TRANSIENT_FIELD_NOT_RESTORED",
@@ -169,7 +179,7 @@ public class CarlosProperties extends Properties {
      */
     public String getProperty(String key) {
         if (key == null || key.trim().isEmpty()) {
-            MiscUtils.getLogger().warn("Attempted to retrieve property with blank key.");
+            logger.warn("Attempted to retrieve property with blank key.");
             throw new IllegalArgumentException("Property key cannot be blank.");
         }
 
@@ -199,7 +209,7 @@ public class CarlosProperties extends Properties {
                     .append("' is missing or not configured. Using default value: '")
                     .append(getDefaultValue(key)).append("'.")
                     .toString();
-                MiscUtils.getLogger().warn(warning);
+                logger.warn(warning);
             }
             return getDefaultValue(key);
         }
@@ -214,7 +224,7 @@ public class CarlosProperties extends Properties {
                 .append("' (deprecated namespace). ")
                 .append("This value has been ignored. Using default value instead.")
                 .toString();
-            MiscUtils.getLogger().warn(warning);
+            logger.warn(warning);
             return getDefaultValue(key);
         }
 
@@ -253,7 +263,7 @@ public class CarlosProperties extends Properties {
 
     /* Do not use this constructor. Use getInstance instead */
     private CarlosProperties() {
-        MiscUtils.getLogger().debug("CARLOS PROPS CONSTRUCTOR");
+        logger.debug("CARLOS PROPS CONSTRUCTOR");
 
         try {
             readFromFile("/carlos.properties");
@@ -263,7 +273,9 @@ public class CarlosProperties extends Properties {
         String overrideProperties = System.getProperty("carlos_override_properties");
         if (overrideProperties != null) {
             try {
-                MiscUtils.getLogger().info("Applying override properties : {}", LogSafe.sanitize(overrideProperties));
+                if (logger.isInfoEnabled()) {
+                    logger.info("Applying override properties : {}", LogSafe.sanitize(overrideProperties));
+                }
                 readFromFile(overrideProperties);
             } catch (IOException | IllegalArgumentException e) {
                 // An explicitly selected source is mandatory. Falling back to the
@@ -296,8 +308,8 @@ public class CarlosProperties extends Properties {
         if (stored == null || activeMarkers.contains(stored.trim().toLowerCase(Locale.ROOT))) {
             return null;
         }
-        if (MiscUtils.getLogger().isWarnEnabled()) {
-            MiscUtils.getLogger().warn("AbandonOldChart={} in the loaded configuration is ignored: the modern chart is"
+        if (logger.isWarnEnabled()) {
+            logger.warn("AbandonOldChart={} in the loaded configuration is ignored: the modern chart is"
                     + " mandatory (#4793) and the legacy eChart editor is retired. Set AbandonOldChart=true in the"
                     + " external configuration and retain it on rollback.",
                     LogSafe.sanitize(stored));
@@ -310,7 +322,8 @@ public class CarlosProperties extends Properties {
      * File reads share the locking protocol used by first-key initialization.
      *
      * @param url String classpath resource or filesystem path
-     * @throws IOException if the configuration cannot be read
+     * @throws FileNotFoundException if there is no such file
+     * @throws IOException if the configuration is there but cannot be read
      */
     public void readFromFile(String url) throws IOException {
         synchronized (CONFIGURATION_FILE_LOCK) {
@@ -327,19 +340,23 @@ public class CarlosProperties extends Properties {
                 } catch (SecurityException e) {
                     throw new IOException("Unable to resolve carlos properties file", e);
                 }
-                // FileInputStream retains the FileNotFoundException contract used by Startup.
-                // Release the lock before closing either owner of the same file descriptor.
-                try (FileInputStream input = new FileInputStream(propertyFile);
-                     FileChannel channel = input.getChannel();
+                // FileInputStream would report a file it may not open as a missing one; FileChannel
+                // tells the two apart, and Startup must know. The lock is released before the channel.
+                try (FileChannel channel = FileChannel.open(propertyFile.toPath(), StandardOpenOption.READ);
                      FileLock _ = channel.lock(0, Long.MAX_VALUE, true)) {
-                    incoming.load(input);
+                    incoming.load(Channels.newInputStream(channel)); // NOSONAR java:S2095 - reads from the channel, which the try closes
+                } catch (FileSystemException e) {
+                    if (e instanceof NoSuchFileException || hasNoFolder(propertyFile)) {
+                        throw (FileNotFoundException) new FileNotFoundException(url).initCause(e);
+                    }
+                    throw e;
                 }
             }
             // A failed/malformed read must not partially replace the current key
             // or settings before its source can be recorded.
             String program = incoming.getProperty("program", "off").strip().toLowerCase(java.util.Locale.ROOT);
             if (!java.util.Set.of("off", "false", "no").contains(program)) {
-                MiscUtils.getLogger().warn("Programs is unavailable in this release and is a feature under development. "
+                logger.warn("Programs is unavailable in this release and is a feature under development. "
                         + "The configured program setting was ignored.");
             }
             incoming.setProperty("program", "off");
@@ -351,31 +368,37 @@ public class CarlosProperties extends Properties {
         }
     }
 
+    /** Whether the parent is something else than a folder, such as the home /dev/null of a service account. */
+    private static boolean hasNoFolder(File file) {
+        File parent = file.getParentFile();
+        return parent != null && parent.exists() && !parent.isDirectory();
+    }
+
     private static void warnAndStripRetiredLegacySettings(Properties incoming) {
         String caisi = incoming.getProperty("caisi", "off").strip().toLowerCase(java.util.Locale.ROOT);
         if (!caisi.isEmpty() && !java.util.Set.of("off", "false", "no").contains(caisi)) {
-            MiscUtils.getLogger().warn("Legacy 'caisi' setting is retired and has been ignored. "
+            logger.warn("Legacy 'caisi' setting is retired and has been ignored. "
                     + "Remove 'caisi' from your carlos.properties file.");
         }
         incoming.setProperty("caisi", "off");
 
         String rfq = incoming.getProperty("TORONTO_RFQ", "no").strip().toLowerCase(java.util.Locale.ROOT);
         if (!rfq.isEmpty() && !java.util.Set.of("off", "false", "no").contains(rfq)) {
-            MiscUtils.getLogger().warn("Legacy 'TORONTO_RFQ' setting is retired and has been ignored. "
+            logger.warn("Legacy 'TORONTO_RFQ' setting is retired and has been ignored. "
                     + "Remove 'TORONTO_RFQ' from your carlos.properties file.");
         }
         incoming.setProperty("TORONTO_RFQ", "no");
 
         String useProgLoc = incoming.getProperty("useProgramLocation", "false").strip().toLowerCase(java.util.Locale.ROOT);
         if (!useProgLoc.isEmpty() && !java.util.Set.of("off", "false", "no").contains(useProgLoc)) {
-            MiscUtils.getLogger().warn("Legacy 'useProgramLocation' setting is retired and has been ignored. "
+            logger.warn("Legacy 'useProgramLocation' setting is retired and has been ignored. "
                     + "Remove 'useProgramLocation' from your carlos.properties file.");
         }
         incoming.setProperty("useProgramLocation", "false");
 
         String filterOnFacility = incoming.getProperty("FILTER_ON_FACILITY", "false").strip().toLowerCase(java.util.Locale.ROOT);
         if (!filterOnFacility.isEmpty() && !java.util.Set.of("off", "false", "no").contains(filterOnFacility)) {
-            MiscUtils.getLogger().warn("Legacy 'FILTER_ON_FACILITY' setting is retired and has been ignored. "
+            logger.warn("Legacy 'FILTER_ON_FACILITY' setting is retired and has been ignored. "
                     + "Remove 'FILTER_ON_FACILITY' from your carlos.properties file.");
         }
         incoming.setProperty("FILTER_ON_FACILITY", "false");
@@ -396,7 +419,7 @@ public class CarlosProperties extends Properties {
                 }
             }
             if (hadCaisi) {
-                MiscUtils.getLogger().warn("Legacy 'Caisi' entry in 'ModuleNames' is retired and has been ignored. "
+                logger.warn("Legacy 'Caisi' entry in 'ModuleNames' is retired and has been ignored. "
                         + "Remove 'Caisi' from ModuleNames in your carlos.properties file.");
                 incoming.setProperty("ModuleNames", String.join(",", kept));
             }
@@ -407,10 +430,12 @@ public class CarlosProperties extends Properties {
      * Obtains a persisted encryption key from the loaded external configuration.
      * An exclusive file lock covers re-reading, generation, append and flush, so an
      * instance with an outdated blank-key snapshot adopts another instance's key.
+     * A key is generated only when the database holds nothing that a lost key encrypted.
      *
      * @return String the persisted key to install in the active configuration
      * @throws IOException if the loaded configuration cannot be updated
      * @throws NoSuchAlgorithmException if AES key generation is unavailable
+     * @throws IllegalStateException if a new key could leave stored data unreadable
      */
     public String getOrCreateEncryptionKey() throws IOException, NoSuchAlgorithmException {
         synchronized (CONFIGURATION_FILE_LOCK) {
@@ -434,6 +459,7 @@ public class CarlosProperties extends Properties {
                 persisted.load(reader);
                 String key = persisted.getProperty(keyName);
                 if (key == null || key.isBlank()) {
+                    requireNothingEncryptedWithALostKey();
                     key = EncryptionUtils.generateSecretKey();
                     // A trailing continuation may consume the first line terminator.
                     ByteBuffer entry = StandardCharsets.ISO_8859_1.encode("\n\n" + keyName + "=" + key + "\n");
@@ -450,6 +476,32 @@ public class CarlosProperties extends Properties {
                         + "if encrypted data already exists.", e);
             }
         }
+    }
+
+    private void requireNothingEncryptedWithALostKey() {
+        String found;
+        try {
+            found = EncryptedDataCountLoader.describe(this);
+            if (found.isEmpty()) {
+                return;
+            }
+            found = "the database holds data encrypted with the original key (" + found + ")";
+        } catch (SQLException e) {
+            // Only the codes: the text of a driver can repeat the connection settings.
+            found = "the database could not be asked whether it holds data encrypted with the original key (SQLState "
+                    + e.getSQLState() + ", error " + e.getErrorCode() + "); check that it runs and the db_* settings";
+        }
+        if (isPropertyActive(ACKNOWLEDGE_KEY_LOSS)) {
+            logger.warn("{} is set: a new {} is generated although {}. Data encrypted with the "
+                            + "original key stays unreadable. Remove the setting now.",
+                    ACKNOWLEDGE_KEY_LOSS, EncryptionUtils.SECRET_KEY_ENV_VAR, LogSafe.sanitize(found));
+            return;
+        }
+        throw new IllegalStateException(EncryptionUtils.SECRET_KEY_ENV_VAR + " is missing or blank in "
+                + loadedPropertiesFile + ", and " + found + ". A new key cannot read that data; refusing to start. "
+                + "Restore the original key in that file before restarting. Only if it is lost for good, set "
+                + ACKNOWLEDGE_KEY_LOSS + "=true there: CARLOS then generates a new key, and that data stays unreadable. "
+                + "See https://github.com/carlos-emr/carlos/blob/release/2026.08/docs/startup-encryption-key.md");
     }
 
     /**

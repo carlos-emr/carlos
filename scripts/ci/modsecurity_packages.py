@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Identify the Ubuntu ModSecurity backport shipped with a CARLOS release."""
 from pathlib import Path
 import re

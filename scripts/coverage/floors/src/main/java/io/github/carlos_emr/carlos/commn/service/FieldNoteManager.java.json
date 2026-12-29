@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/FieldNoteManager.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 173,
+    "lines": 43.35,
+    "instructions": 41.85,
+    "branches": 21.43,
+    "sourceBlob": "47c8350e7bc393c971738e3a02246c27a72e51cd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

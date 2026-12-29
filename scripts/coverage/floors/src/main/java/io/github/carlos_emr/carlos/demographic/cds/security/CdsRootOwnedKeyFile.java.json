@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/security/CdsRootOwnedKeyFile.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 83.33333333333333,
+    "instructions": 80.54,
+    "branches": 50.0,
+    "sourceBlob": "c6a8390c958fe70e1d73d1e6382b3cf42220c067"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

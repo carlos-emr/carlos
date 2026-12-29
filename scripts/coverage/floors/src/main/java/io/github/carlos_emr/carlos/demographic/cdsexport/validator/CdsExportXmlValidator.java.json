@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/validator/CdsExportXmlValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 290,
+    "lines": 85.17241379310344,
+    "instructions": 88.94,
+    "branches": 76.29310344827586,
+    "sourceBlob": "7410f9f63d3110e27db1aa6368efb093e9f22be5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

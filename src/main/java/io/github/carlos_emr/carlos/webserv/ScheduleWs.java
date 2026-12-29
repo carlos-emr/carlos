@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
@@ -57,8 +58,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.ScheduleSyncOutInterceptor"})
-@org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.ScheduleSyncOutInterceptor"})
 public class ScheduleWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String APPOINTMENT_OBJECT = "_appointment";
@@ -95,13 +94,7 @@ public class ScheduleWs extends AbstractWs {
      */
     @Deprecated
     public AppointmentTransfer[] getAppointmentsForPatient(Integer demographicId, int startIndex, int itemsToReturn) {
-        requirePrivilege(APPOINTMENT_OBJECT, "r");
-        if (demographicId == null || demographicId <= 0) {
-            return new AppointmentTransfer[0];
-        }
-        requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicId);
-        List<Appointment> appointments = scheduleManager.getAppointmentsForPatient(getLoggedInInfo(), demographicId, startIndex, itemsToReturn);
-        return (AppointmentTransfer.toTransfers(appointments, false));
+        return getAppointmentsForPatient2(demographicId, startIndex, itemsToReturn, false);
     }
 
     public AppointmentTransfer getAppointment2(Integer appointmentId, boolean useGMTTime) {
@@ -126,6 +119,8 @@ public class ScheduleWs extends AbstractWs {
             return new AppointmentTransfer[0];
         }
         requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicId);
+        if (startIndex < 0) throw SoapServiceFaults.server("First result cannot be negative");
+        if (itemsToReturn < 0) throw SoapServiceFaults.server("Max results cannot be negative");
         List<Appointment> appointments = scheduleManager.getAppointmentsForPatient(getLoggedInInfo(), demographicId, startIndex, itemsToReturn);
         return (AppointmentTransfer.toTransfers(appointments, useGMTTime));
     }
@@ -149,13 +144,13 @@ public class ScheduleWs extends AbstractWs {
     public Integer addAppointment(AppointmentTransfer appointmentTransfer) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
         if (appointmentTransfer == null) {
-            throw new IllegalArgumentException("Appointment is required");
+            throw SoapServiceFaults.server("Appointment is required");
         }
         if (appointmentTransfer.getDemographicNo() != 0) {
             requirePatientAccess(APPOINTMENT_OBJECT, "w", appointmentTransfer.getDemographicNo());
         }
         Appointment appointment = new Appointment();
-        appointmentTransfer.copyTo(appointment);
+        copyTo(appointmentTransfer, appointment);
         scheduleManager.addAppointment(getLoggedInInfo(), getLoggedInSecurity(), appointment);
         return (appointment.getId());
     }
@@ -163,15 +158,29 @@ public class ScheduleWs extends AbstractWs {
     public void updateAppointment(AppointmentTransfer appointmentTransfer) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
         if (appointmentTransfer == null || appointmentTransfer.getId() == null) {
-            throw new IllegalArgumentException("Appointment ID is required");
+            throw SoapServiceFaults.server("Appointment ID is required");
         }
         Calendar updateDateTime = appointmentTransfer.getUpdateDateTime();
         String expectedVersion = updateDateTime == null ? null : Long.toString(updateDateTime.getTimeInMillis());
         try {
             scheduleManager.updateAppointment(getLoggedInInfo(), appointmentTransfer.getId(), expectedVersion,
-                    ScheduleManager.AppointmentUpdateAction.UPDATE, appointmentTransfer::copyTo);
-        } catch (jakarta.ws.rs.ForbiddenException denied) {
+                    ScheduleManager.AppointmentUpdateAction.UPDATE, appointment -> copyTo(appointmentTransfer, appointment));
+        } catch (AppointmentUpdateException refusal) {
+            // These fixed reasons tell the caller when the appointment needs to be reloaded.
+            throw SoapServiceFaults.server(refusal.getMessage());
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             throw new SecurityException("missing required sec object (_appointment)");
+        }
+    }
+
+    /**
+     * The name is optional in a request, for a program may only block time. It is stored empty then, as the
+     * booking form stores it: readers of the schedule expect a name that is there.
+     */
+    private static void copyTo(AppointmentTransfer appointmentTransfer, Appointment appointment) {
+        appointmentTransfer.copyTo(appointment);
+        if (appointment.getName() == null) {
+            appointment.setName("");
         }
     }
 
@@ -251,7 +260,7 @@ public class ScheduleWs extends AbstractWs {
         try { return read.get(); }
         catch (RuntimeException failure) {
             logger.error("Schedule synchronization failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failure));
-            throw new org.apache.cxf.binding.soap.SoapFault("Schedule synchronization failed", org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
+            throw SoapServiceFaults.server("Schedule synchronization failed");
         }
     }
 

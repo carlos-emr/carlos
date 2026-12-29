@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level XML/model annotations have no executable Java bytecode; preserved through JAXB/ORM contract tests.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/utility/xml/JaxbImplementationCompatibilityUnitTest.java"
+    ]
+  },
+  "sourceBlob": "5a30eb1c5b0d90237a59933a8d1c79f06d82d847",
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

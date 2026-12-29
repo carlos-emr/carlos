@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -22,6 +23,8 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import org.apache.struts2.ActionContext;
@@ -72,6 +75,38 @@ class RxWriteScript2ActionStrutsBindingIntegrationTest extends CarlosWebTestBase
         // global checks.
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+    }
+
+    @Test
+    void shouldRefuseRetiredEditorPost_withoutSavingOrChangingTheMainDraft() throws Exception {
+        replaceSpringUtilsBean(RxSubmissionReceiptService.class, mock(RxSubmissionReceiptService.class));
+        RxSessionBean bean = RxSessionBeanResolver.activate(mockRequest, 1001, "999998");
+        var selected = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        selected.setRandomId(1);
+        selected.setBrandName("SYNTHETIC PRODUCT");
+        var other = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        other.setRandomId(2);
+        other.setBrandName("OTHER PRODUCT");
+        other.setSpecial("Take one capsule daily");
+        bean.getStashList().add(selected);
+        bean.getStashList().add(other);
+
+        BindingResult result = bindThroughStruts(Map.of(
+                "action", new String[]{"updateAndPrint"},
+                "demographicNo", new String[]{"1001"},
+                "randomId", new String[]{"1"},
+                "draftRevision", new String[]{selected.getDraftRevision()},
+                "draftRevision_1", new String[]{selected.getDraftRevision()},
+                "draftRevision_2", new String[]{other.getDraftRevision()},
+                "special", new String[]{"Changed directions"}));
+
+        assertThat(result.failure()).isNull();
+        assertThat(((RxWriteScript2Action) result.action()).getAction()).isEmpty();
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertThat(mockResponse.getContentAsString()).contains("NOT saved", "/rx/choosePatient?demographicNo=1001");
+        assertThat(bean.getStashList()).containsExactly(selected, other);
+        assertThat(selected.getSpecial()).isNotEqualTo("Changed directions");
+        assertThat(other.getSpecial()).isEqualTo("Take one capsule daily");
     }
 
     @Test

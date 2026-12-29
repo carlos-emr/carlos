@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -262,6 +262,15 @@ class BillingOnReviewViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
         assertThat(m.getDemoHeaderLine()).isEqualTo("DOB: 1985/06/15 HIN: 9876543225AB");
         assertThat(m.getDemoHeaderLine()).doesNotContain("&nbsp;");
+    }
+
+    @Test
+    void shouldOfferTheProvinceSymbol_inTheAddressToBill() {
+        Demographic patient = new Demographic();
+        patient.setCity("Toronto");
+        patient.setProvince("CA-ON");
+
+        assertThat(BillingOnReviewViewModelAssembler.buildPatientAddress(patient)).contains("\nToronto, ON\n");
     }
 
     @Test

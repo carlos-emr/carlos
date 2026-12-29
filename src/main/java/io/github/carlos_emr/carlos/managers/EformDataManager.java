@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -126,7 +126,21 @@ public interface EformDataManager {
 
     public ArrayList<HashMap<String, ? extends Object>> getHRMDocumentsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
 
+    /**
+     * Resolves each saved encounter form attachment in packet order.
+     * @throws IllegalStateException if the complete attachment list cannot be resolved
+     */
     public List<EctFormData.PatientForm> getFormsAttachedToEForm(LoggedInInfo loggedInInfo, String fdid, String demographicId);
+
+    /**
+     * Resolves every encounter form link for a PDF packet. A legacy lookup can omit
+     * unresolved links, so implementations must explicitly verify packet completeness.
+     * @throws PDFGenerationException if the implementation cannot verify every link
+     */
+    default List<EctFormData.PatientForm> resolveFormsForPdf(LoggedInInfo loggedInInfo, String fdid, String demographicId)
+            throws PDFGenerationException {
+        throw new PDFGenerationException("Cannot verify the complete list of attached encounter forms.");
+    }
 
     public void removeEFormData(LoggedInInfo loggedInInfo, int fdid, int expectedPatient);
 

@@ -1,0 +1,93 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "grip-example",
+  "url": "https://example.org/fhir/Questionnaire/grip-example",
+  "version": "1.0.0",
+  "name": "GripExample",
+  "title": "Three synthetic measurements for the dominant hand",
+  "status": "draft",
+  "experimental": true,
+  "subjectType": [
+    "Patient"
+  ],
+  "item": [
+    {
+      "linkId": "dominant-series",
+      "text": "Dominant hand series",
+      "type": "group",
+      "repeats": false,
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/questionnaire-item-control",
+                "code": "list"
+              }
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "linkId": "dom1",
+          "text": "First measurement",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "dom2",
+          "text": "Second measurement",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "dom3",
+          "text": "Third measurement",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "domAvg",
+          "text": "Arithmetic mean",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ],
+          "readOnly": true
+        }
+      ]
+    }
+  ]
+}

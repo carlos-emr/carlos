@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -50,6 +51,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 /**
@@ -125,11 +128,40 @@ class HRMPDFCreatorHtmlFailureUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** The viewer shows these as ordinary images, so they must print as well. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"png", "PNG", ".png", "..png", " png ", "png 1.2", ".PNG/1.2", "tiff", "TIF 6.0"})
+    void shouldPrintTheImage_howeverTheSenderWroteItsExtension(String extension) throws Exception {
+        var image = new java.awt.image.BufferedImage(12, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var bytes = new ByteArrayOutputStream();
+        String format = extension.toLowerCase(java.util.Locale.ROOT).contains("tif") ? "TIFF" : "PNG";
+        assertThat(javax.imageio.ImageIO.write(image, format, bytes)).isTrue();
+
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            creatorForReport(parser, output, extension, bytes.toByteArray()).printPdf();
+        }
+
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(output.toByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+            assertThat(pdf.getPage(0).getResources().getXObjectNames()).hasSize(1);
+        }
+    }
+
     @Test
     void shouldKeepOriginalAttachmentOutOfPrint_whenItIsRichText() {
         try (var parser = mockStatic(HRMReportParser.class)) {
             var creator = creatorForReport(parser, output, ".rtf", "{\\rtf1 A synthetic report}".getBytes(StandardCharsets.US_ASCII));
-            assertThatThrownBy(creator::printPdf).isInstanceOf(PDFGenerationException.class);
+            assertThatThrownBy(creator::printPdf).isInstanceOf(PDFGenerationException.class)
+                    .isInstanceOf(HrmAttachmentNotPrintableException.class);
+            assertThat(output.size()).isZero();
+        }
+    }
+
+    @Test
+    void shouldReportADamagedPdf_asAFailedPrint() {
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            var creator = creatorForReport(parser, output, ".pdf", "%PDF-1.4 FAKE cut off".getBytes(StandardCharsets.US_ASCII));
+            assertThatThrownBy(creator::printPdf).isExactlyInstanceOf(PDFGenerationException.class);
             assertThat(output.size()).isZero();
         }
     }

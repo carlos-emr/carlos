@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/DemographicWriteProfile.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 100.0,
+    "instructions": 97.91666666666667,
+    "branches": 91.66666666666667,
+    "sourceBlob": "8df22e082e66d6bd6ffc62ebec35568ddfa8864b"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

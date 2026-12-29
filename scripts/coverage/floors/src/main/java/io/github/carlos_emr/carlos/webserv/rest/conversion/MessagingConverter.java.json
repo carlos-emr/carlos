@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/MessagingConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 66.67,
+    "instructions": 71.82,
+    "branches": 30.0,
+    "sourceBlob": "f6530413c6e85942aa86ae47558cb41874480fc5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

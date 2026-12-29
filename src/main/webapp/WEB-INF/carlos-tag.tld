@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+-->
 <taglib xmlns="http://java.sun.com/xml/ns/javaee"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:schemaLocation="http://java.sun.com/xml/ns/javaee http://java.sun.com/xml/ns/javaee/web-jsptaglibrary_2_1.xsd"
@@ -20,6 +24,19 @@
     <short-name>carlos</short-name>
     <uri>carlos</uri>
 
+    <tag>
+        <description>Includes the viewer of one inbox item. An item that is refused, missing or broken throws and leaves
+            the rest of the page alone. Every attribute except page is sent to the viewer as a request parameter.</description>
+        <name>inboxItem</name>
+        <tag-class>io.github.carlos_emr.carlos.documentManager.inbox.InboxItemIncludeTag</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>page</name>
+            <required>true</required>
+            <rtexprvalue>false</rtexprvalue>
+        </attribute>
+        <dynamic-attributes>true</dynamic-attributes>
+    </tag>
     <tag>
         <description>Redisplay the authorized patient editor after a refused phone change.</description>
         <name>patientPhonePostback</name>
@@ -227,5 +244,11 @@
         <name>tableSortValue</name>
         <function-class>io.github.carlos_emr.carlos.utility.TableSortValues</function-class>
         <function-signature>java.lang.String value(java.lang.Object)</function-signature>
+    </function>
+    <function>
+        <description>Ten-character lowercase hex cache-busting token derived from BuildInfo (changes with every build).</description>
+        <name>assetVersion</name>
+        <function-class>io.github.carlos_emr.carlos.utility.BuildInfo</function-class>
+        <function-signature>java.lang.String assetVersion()</function-signature>
     </function>
 </taglib>

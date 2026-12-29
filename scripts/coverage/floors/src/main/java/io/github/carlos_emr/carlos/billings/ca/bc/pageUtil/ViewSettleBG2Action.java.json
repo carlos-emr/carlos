@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewSettleBG2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "7c713608cc3367ea8fe0cf0102da4557c0203dbb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

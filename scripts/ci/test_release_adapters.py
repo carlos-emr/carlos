@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 import importlib.util
 import json
 import os
@@ -433,10 +433,13 @@ class ScopeInventoryTest(unittest.TestCase):
 
     def test_changed_release_build_inputs_need_ownership_but_test_scripts_do_not(self):
         scope = module_from("release_scope_build_inputs", "release-scope-audit.py")
-        paths = ("scripts/build-demo-additive.sh", "scripts/check-demo-additive.sh",
+        paths = ("scripts/build/GenerateJdbcRows.java",
+                 "scripts/build-demo-additive.sh", "scripts/check-demo-additive.sh",
                  "scripts/schema-contract.py", "scripts/check-war-container-apis.py",
+                 "scripts/ci/check_service_war.py", "scripts/ci/wsdl/providers.py",
                  "scripts/test-o19-input-lifecycle.py", "scripts/migration/o19/generate_manifests.py",
                  "scripts/ci/check-release-base-image.sh",
+                 "scripts/ci/transaction_sbom.py", "third-party/tomcat-transaction/src/main/java/jakarta/transaction/Status.java",
                  ".github/workflows/deb-packages.yml", ".github/workflows/publish-release.yml")
         for path in paths:
             with self.subTest(path=path):

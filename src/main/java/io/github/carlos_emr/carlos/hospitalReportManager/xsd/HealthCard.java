@@ -1,25 +1,39 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
+import javax.xml.datatype.XMLGregorianCalendar;
 import jakarta.xml.bind.annotation.XmlAccessType;
 import jakarta.xml.bind.annotation.XmlAccessorType;
 import jakarta.xml.bind.annotation.XmlElement;
+import jakarta.xml.bind.annotation.XmlSchemaType;
 import jakarta.xml.bind.annotation.XmlType;
-import javax.xml.datatype.XMLGregorianCalendar;
 
-@XmlAccessorType(value=XmlAccessType.FIELD)
-@XmlType(name="healthCard", propOrder={})
+
+@XmlAccessorType(XmlAccessType.FIELD)
+@XmlType(name = "healthCard", propOrder = {
+
+/**
+ * A health card: its number, version code, expiry date and issuing province.
+ */
+})
 public class HealthCard {
-    @XmlElement(name="Number", required=true)
+
+    @XmlElement(name = "Number", required = true)
     protected String number;
-    @XmlElement(name="Version")
+    @XmlElement(name = "Version")
     protected String version;
-    @XmlElement(name="Expirydate")
+    @XmlElement(name = "Expirydate")
+    @XmlSchemaType(name = "date")
     protected XMLGregorianCalendar expirydate;
-    @XmlElement(name="ProvinceCode", required=true)
+    @XmlElement(name = "ProvinceCode", required = true)
     protected String provinceCode;
 
     public String getNumber() {
-        return this.number;
+        return number;
     }
 
     public void setNumber(String value) {
@@ -27,7 +41,7 @@ public class HealthCard {
     }
 
     public String getVersion() {
-        return this.version;
+        return version;
     }
 
     public void setVersion(String value) {
@@ -35,7 +49,7 @@ public class HealthCard {
     }
 
     public XMLGregorianCalendar getExpirydate() {
-        return this.expirydate;
+        return expirydate;
     }
 
     public void setExpirydate(XMLGregorianCalendar value) {
@@ -43,10 +57,11 @@ public class HealthCard {
     }
 
     public String getProvinceCode() {
-        return this.provinceCode;
+        return provinceCode;
     }
 
     public void setProvinceCode(String value) {
         this.provinceCode = value;
     }
+
 }

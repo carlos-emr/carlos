@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/drools/DroolsCompilationException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a0dc5ffdb0800c26a1dedd2973d8b8b71ef7b908"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

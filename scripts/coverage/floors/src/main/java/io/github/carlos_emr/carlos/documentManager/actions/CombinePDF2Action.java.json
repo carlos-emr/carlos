@@ -3,38 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/CombinePDF2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 70,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      91,
-      129,
-      130,
-      131,
-      132,
-      141,
-      144,
-      145,
-      147,
-      148,
-      149,
-      150,
-      155,
-      183,
-      184
-    ],
-    "missedBranchLines": [
-      90,
-      96,
-      127,
-      130,
-      145,
-      154,
-      175,
-      178
-    ],
-    "executableLines": 66,
-    "sourceBlob": "612abc650b1783adb6241292181031b645c72f21"
+    "sourceBlob": "44cf25e57238dcd126deba1770fde1b5114cf166"
   },
-  "evidenceSha256": "8a2a59c92238543665ffc25ca0cc6e826d2a325fa39b1ee42df41c211255134e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

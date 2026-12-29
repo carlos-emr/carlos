@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -255,7 +255,7 @@ public final class RxViewScript2Action extends ActionSupport {
             // The same persistence as updateSaveAllDrugs / updateAndPrint: it also archives the
             // re-prescribed sources, which this fallback used to leave active (#3908).
             RxWriteScript2Action writer = new RxWriteScript2Action();
-            if (!writer.validateRenderedStash(bean)) {
+            if (!writer.validateStashForDirectPersist(bean, true)) {
                 return NONE;
             }
             try {

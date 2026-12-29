@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CppTextLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 78.57142857142857,
+    "instructions": 76.14213197969544,
+    "branches": 85.0,
+    "sourceBlob": "a958d3aa3dd077c8be12b521272de42a728109ed"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/OOBAuthorizationResponse.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "dbaee0f2c25a069bb7a7e38ce6aadff496a51b83"
+  },
+  "evidenceSha256": "1a7153f6d57aa902fd7acf74baac1d47bbf3452c829b99016f1fffae443bf468"
+}

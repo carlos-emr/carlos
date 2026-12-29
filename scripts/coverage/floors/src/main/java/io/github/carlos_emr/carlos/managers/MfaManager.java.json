@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/MfaManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 6,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3f9bd2515f6ddb688626a8a4f5d41d0e5cabb542"
+    "sourceBlob": "879dd6f2fab8ea17a65def21270bd1cf31f9ca54"
   },
-  "evidenceSha256": "adee00149caabfd3348c440f927c659fb19272df51c83611d03d5e90a0bdafee"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

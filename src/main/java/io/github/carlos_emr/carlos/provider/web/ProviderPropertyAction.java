@@ -1,11 +1,13 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -31,6 +33,8 @@ import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -66,7 +70,10 @@ import jakarta.servlet.http.HttpServletRequest;
  * @see UserPropertyDAO
  * @since 2007-12-21 (original), enhanced 2026-02-14 for consolidated preferences
  */
-public class ProviderPropertyAction {
+public final class ProviderPropertyAction {
+
+    private ProviderPropertyAction() {
+    }
 
     /**
      * Request parameter that only the full Preferences form ({@code providerpreference.jsp}) posts.
@@ -77,6 +84,8 @@ public class ProviderPropertyAction {
      * form, so on any other post the checkbox-backed and list-backed preferences are left as stored.
      */
     public static final String FULL_FORM_PARAMETER = "fullPreferenceForm";
+
+    private static final String SHOWN_SUFFIX = "_shown";
 
     /** The ChartSpace layout choice the Preferences page was drawn with, posted beside the select. */
     static final String CHARTSPACE_LAYOUT_SHOWN = "chartspace_layout_shown";
@@ -174,8 +183,17 @@ public class ProviderPropertyAction {
 
         // Schedule preferences
         saveBoolean(request, propertyDAO, providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
+        // Schedule Workspace (#7452): radios saved only when changed here; an absent or malformed value
+        // leaves the stored one.
+        saveScheduleWorkspaceChoice(request, propertyDAO, providerNo);
+        if (changedHere(request, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER)) {
+            saveTrueFalseIfPresent(request, propertyDAO, providerNo, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG);
+        }
 
         // Prescription preferences (rx_page_size and rx_default_quantity can be cleared, so use saveAllowEmpty)
+        if (changedHere(request, RxPageResolver.PROPERTY, RxPageResolver.PROPERTY + SHOWN_SUFFIX)) {
+            saveTrueFalseIfPresent(request, propertyDAO, providerNo, RxPageResolver.PROPERTY);
+        }
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_PAGE_SIZE, FULL_FORM_ONLY_FIELD);
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.RX_SHOW_PATIENT_DOB, "rx_show_patient_dob");
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_DEFAULT_QUANTITY, "rx_default_quantity");
@@ -203,11 +221,11 @@ public class ProviderPropertyAction {
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.DISPLAY_DOCUMENT_AS, "display_document_as");
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.EDOC_BROWSER_IN_DOCUMENT_REPORT, "edoc_browser_in_document_report");
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.EDOC_BROWSER_IN_MASTER_FILE, "edoc_browser_in_master_file");
-        saveIfPresent(request, propertyDAO, providerNo, "encounterWindowWidth", "encounterWindowWidth");
-        saveIfPresent(request, propertyDAO, providerNo, "encounterWindowHeight", "encounterWindowHeight");
+        saveAllowEmpty(request, propertyDAO, providerNo, "encounterWindowWidth", "encounterWindowWidth");
+        saveAllowEmpty(request, propertyDAO, providerNo, "encounterWindowHeight", "encounterWindowHeight");
         saveCheckbox(request, propertyDAO, providerNo, "encounterWindowMaximize", "encounterWindowMaximize");
         saveScheduleNavigationMode(request, propertyDAO, providerNo);
-        saveIfPresent(request, propertyDAO, providerNo, "quickChartSize", "quickChartSize");
+        saveAllowEmpty(request, propertyDAO, providerNo, "quickChartSize", "quickChartSize");
 
         // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one).
         // This is the only writer of the Documents grouping preference: a blank or malformed value
@@ -368,6 +386,77 @@ public class ProviderPropertyAction {
         String value = request.getParameter(paramName);
         try {
             dao.saveProp(providerNo, propName, value != null ? "true" : "false");
+        } catch (PersistenceException e) {
+            MiscUtils.getLogger().error("Failed to save preference '{}' for provider {}", propName, providerNo, e);
+            throw e;  // Propagate to caller
+        }
+    }
+
+    /**
+     * Request parameter carrying the Schedule Workspace choice the page showed: the provider's own
+     * {@code "true"} or {@code "false"}, or {@link #CLINIC_DEFAULT_CHOICE}.
+     */
+    static final String SCHEDULE_WORKSPACE_SHOWN_PARAMETER = UserProperty.SCHEDULE_WORKSPACE_ENABLED + SHOWN_SUFFIX;
+
+    /** Request parameter carrying the risky-move confirmation the page showed. */
+    static final String SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER = UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG + SHOWN_SUFFIX;
+
+    /** The Schedule Workspace choice of a provider who follows the clinic. */
+    static final String CLINIC_DEFAULT_CHOICE = "clinicDefault";
+
+    /**
+     * Whether the value posted differs from the one the page was drawn with. Another Preferences page
+     * may have saved a newer choice since, which a save of something else must not undo. A page that
+     * does not say what it showed counts as changed.
+     */
+    private static boolean changedHere(HttpServletRequest request, String propName, String shownParameter) {
+        String chosen = request.getParameter(propName);
+        return chosen != null && !chosen.equals(request.getParameter(shownParameter));
+    }
+
+    /**
+     * Saves the "Open Schedule in Modern Calendar" choice (#7452) only when the provider changed it
+     * on this page. Choosing the clinic default clears the provider's own choice, so whatever the
+     * clinic decides later reaches them; an own Yes or No holds even while the clinic says the same.
+     * A page without this field, or a malformed value, leaves the stored choice as it is.
+     *
+     * @throws PersistenceException if the save fails
+     */
+    private static void saveScheduleWorkspaceChoice(HttpServletRequest request, UserPropertyDAO dao,
+                                                    String providerNo) throws PersistenceException {
+        String chosen = request.getParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED);
+        boolean clinicDefault = CLINIC_DEFAULT_CHOICE.equals(chosen);
+        if (!clinicDefault && !"true".equals(chosen) && !"false".equals(chosen)) {
+            return;
+        }
+        if (!changedHere(request, UserProperty.SCHEDULE_WORKSPACE_ENABLED, SCHEDULE_WORKSPACE_SHOWN_PARAMETER)) {
+            return;
+        }
+        saveOwnValue(dao, providerNo, UserProperty.SCHEDULE_WORKSPACE_ENABLED, clinicDefault ? "" : chosen);
+        // A new choice also ends an "Open legacy schedule" made earlier in this session.
+        request.getSession().removeAttribute(ScheduleViewRoute.LEGACY_CHOICE);
+    }
+
+    /**
+     * Saves a Yes/No radio pair that posts {@code "true"} or {@code "false"} under the property name.
+     * Unlike {@link #saveBoolean}, an absent or malformed value leaves the stored value as it is, so a
+     * page opened before the field existed never turns the setting off.
+     *
+     * @throws PersistenceException if the save fails
+     */
+    private static void saveTrueFalseIfPresent(HttpServletRequest request, UserPropertyDAO dao,
+                                               String providerNo, String propName) throws PersistenceException {
+        String value = request.getParameter(propName);
+        if (!"true".equals(value) && !"false".equals(value)) {
+            return;
+        }
+        saveOwnValue(dao, providerNo, propName, value);
+    }
+
+    private static void saveOwnValue(UserPropertyDAO dao, String providerNo, String propName, String value)
+            throws PersistenceException {
+        try {
+            dao.saveProp(providerNo, propName, value);
         } catch (PersistenceException e) {
             MiscUtils.getLogger().error("Failed to save preference '{}' for provider {}", propName, providerNo, e);
             throw e;  // Propagate to caller

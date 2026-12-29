@@ -1,9 +1,11 @@
 /**
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -45,6 +47,7 @@ import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
 import org.owasp.encoder.Encode;
@@ -82,6 +85,8 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -101,12 +106,6 @@ public class CaseManagementView2Action extends ActionSupport {
     private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
 
-    private static final Map<String, String> CPP_SECTION_PRIVILEGES = Map.of(
-            "omeds", "_newCasemgmt.otherMeds",
-            "riskfactors", "_newCasemgmt.riskFactors",
-            "famhistory", "_newCasemgmt.familyHistory",
-            "medhistory", "_newCasemgmt.medicalHistory");
-
     /** Valid tab names for whitelist validation (CWE-501). */
     private static final Set<String> VALID_TABS = Set.of(CaseManagementViewFormBean.tabs);
 
@@ -118,7 +117,6 @@ public class CaseManagementView2Action extends ActionSupport {
     private transient SecUserRoleDao secUserRoleDao;
     private transient GroupNoteDao groupNoteDao;
     private transient DemographicDao demographicDao;
-    private transient CaseManagementIssueNotesDao cmeIssueNotesDao;
     private transient BillingONCHeader1Dao billingONCHeader1Dao;
     private transient NoteService noteService;
     private transient TicklerManager ticklerManager;
@@ -137,7 +135,6 @@ public class CaseManagementView2Action extends ActionSupport {
                 SpringUtils.getBean(SecUserRoleDao.class),
                 SpringUtils.getBean(GroupNoteDao.class),
                 SpringUtils.getBean(DemographicDao.class),
-                SpringUtils.getBean(CaseManagementIssueNotesDao.class),
                 SpringUtils.getBean(BillingONCHeader1Dao.class),
                 SpringUtils.getBean(NoteService.class),
                 SpringUtils.getBean(TicklerManager.class),
@@ -149,23 +146,10 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     /**
-     * Constructs a {@code CaseManagementView2Action} with explicit collaborator dependencies.
-     *
-     * @param issueDao IssueDAO for clinical issue lookups
-     * @param caseManagementNoteDao CaseManagementNoteDAO for clinical note queries
-     * @param secUserRoleDao SecUserRoleDao for security role lookups
-     * @param groupNoteDao GroupNoteDao for group note persistence
-     * @param demographicDao DemographicDao for patient demographic lookups
-     * @param cmeIssueNotesDao CaseManagementIssueNotesDao for issue-note associations
-     * @param billingONCHeader1Dao BillingONCHeader1Dao for Ontario billing lookups
-     * @param noteService NoteService for note operations
-     * @param ticklerManager TicklerManager for tickler operations
-     * @param caseManagementMgr CaseManagementManager for case management operations
-     * @param clientImageMgr ClientImageManager for patient photo lookups
-     * @param programMgr ProgramManager for the program search options
-     * @param roleMgr RolesManager for role management
-     * @param securityInfoManager SecurityInfoManager for authorization checks
+     * @deprecated Retained for callers compiled before the note issue links were loaded with the chart.
+     * Use the constructor without the separate issue-note DAO.
      */
+    @Deprecated(since = "2026.08", forRemoval = false)
     @SuppressWarnings("java:S107")
     public CaseManagementView2Action(IssueDAO issueDao,
             CaseManagementNoteDAO caseManagementNoteDao,
@@ -181,12 +165,47 @@ public class CaseManagementView2Action extends ActionSupport {
             ProgramManager programMgr,
             RolesManager roleMgr,
             SecurityInfoManager securityInfoManager) {
+        this(issueDao, caseManagementNoteDao, secUserRoleDao, groupNoteDao, demographicDao,
+                billingONCHeader1Dao, noteService, ticklerManager, caseManagementMgr, clientImageMgr,
+                programMgr, roleMgr, securityInfoManager);
+    }
+
+    /**
+     * Constructs a {@code CaseManagementView2Action} with explicit collaborator dependencies.
+     *
+     * @param issueDao IssueDAO for clinical issue lookups
+     * @param caseManagementNoteDao CaseManagementNoteDAO for clinical note queries
+     * @param secUserRoleDao SecUserRoleDao for security role lookups
+     * @param groupNoteDao GroupNoteDao for group note persistence
+     * @param demographicDao DemographicDao for patient demographic lookups
+     * @param billingONCHeader1Dao BillingONCHeader1Dao for Ontario billing lookups
+     * @param noteService NoteService for note operations
+     * @param ticklerManager TicklerManager for tickler operations
+     * @param caseManagementMgr CaseManagementManager for case management operations
+     * @param clientImageMgr ClientImageManager for patient photo lookups
+     * @param programMgr ProgramManager for the program search options
+     * @param roleMgr RolesManager for role management
+     * @param securityInfoManager SecurityInfoManager for authorization checks
+     */
+    @SuppressWarnings("java:S107")
+    public CaseManagementView2Action(IssueDAO issueDao,
+            CaseManagementNoteDAO caseManagementNoteDao,
+            SecUserRoleDao secUserRoleDao,
+            GroupNoteDao groupNoteDao,
+            DemographicDao demographicDao,
+            BillingONCHeader1Dao billingONCHeader1Dao,
+            NoteService noteService,
+            TicklerManager ticklerManager,
+            CaseManagementManager caseManagementMgr,
+            ClientImageManager clientImageMgr,
+            ProgramManager programMgr,
+            RolesManager roleMgr,
+            SecurityInfoManager securityInfoManager) {
         this.issueDao = issueDao;
         this.caseManagementNoteDao = caseManagementNoteDao;
         this.secUserRoleDao = secUserRoleDao;
         this.groupNoteDao = groupNoteDao;
         this.demographicDao = demographicDao;
-        this.cmeIssueNotesDao = cmeIssueNotesDao;
         this.billingONCHeader1Dao = billingONCHeader1Dao;
         this.noteService = noteService;
         this.ticklerManager = ticklerManager;
@@ -231,7 +250,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // prevent a null pointer error: the legacy navigation.jsp lists the form registry from this
         // attribute. It holds no patient data. (The patient's message list is no longer kept in the
         // session: navigation.jsp loads it for the patient its own request names, issue #4673.)
-        request.getSession().setAttribute("casemgmt_newFormBeans", new ArrayList<Object>()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        request.getSession().setAttribute("casemgmt_newFormBeans", new ArrayList<Object>()); // NOSONAR javabugs:S2259 - getSession() never returns null
 
         String method = request.getParameter("method") != null ? request.getParameter("method") : (String) request.getAttribute("method");
 
@@ -255,6 +275,8 @@ public class CaseManagementView2Action extends ActionSupport {
             return viewNote();
         } else if ("listNotes".equals(method)) {
             return listNotes();
+        } else if ("listNotesBatch".equals(method)) {
+            return listNotesBatch();
         } else if ("search".equals(method)) {
             return search();
         } else if ("addToDx".equals(method)) {
@@ -420,9 +442,20 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("client in program {}", current - start);
         start = current;
 
-        request.setAttribute("casemgmt_demoName", getDemoName(demoNo));
-        request.setAttribute("casemgmt_demoAge", getDemoAge(demoNo));
-        request.setAttribute("casemgmt_demoDOB", getDemoDOB(demoNo));
+        if (demographicDao != null) {
+            Demographic demo = demographicDao.getClientByDemographicNo(Integer.valueOf(demoNo));
+            String demoName = demo == null ? ""
+                    : (StringUtils.defaultString(demo.getFirstName()) + " " + StringUtils.defaultString(demo.getLastName())).trim();
+            String demoAge = demo == null ? "" : demo.getAge();
+            String demoDob = demo == null ? "" : demo.getFormattedDob();
+            request.setAttribute("casemgmt_demoName", demoName);
+            request.setAttribute("casemgmt_demoAge", demoAge);
+            request.setAttribute("casemgmt_demoDOB", demoDob);
+        } else {
+            request.setAttribute("casemgmt_demoName", getDemoName(demoNo));
+            request.setAttribute("casemgmt_demoAge", getDemoAge(demoNo));
+            request.setAttribute("casemgmt_demoDOB", getDemoDOB(demoNo));
+        }
         request.setAttribute("demographicNo", demoNo);
 
         logger.debug("client Image?");
@@ -528,7 +561,7 @@ public class CaseManagementView2Action extends ActionSupport {
         }
 
         if (tab != null && tab.equalsIgnoreCase("Search")) {
-            request.setAttribute("roles", roleMgr.getRoles());
+            publishRoleChoices();
             request.setAttribute("program_domain", CarlosProperties.getInstance().isProgramsEnabled()
                     ? programMgr.getProgramDomain(getProviderNo(request)) : List.of());
         }
@@ -640,15 +673,14 @@ public class CaseManagementView2Action extends ActionSupport {
         Collection<CaseManagementNote> localNotes = caseManagementNoteDao.findNotesByDemographicAndIssueCode(demographicNo, checkedCodeList.toArray(new String[0]));
         // Password/unlock flows have been removed, so legacy locked notes remain visible.
 
-        // Only filter if we have a valid program ID
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            localNotes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), localNotes, programId);
-        }
+        localNotes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), localNotes, programId);
 
         caseManagementMgr.getEditors(localNotes);
 
+        Map<Long, List<CaseManagementIssue>> issuesByNoteId = loadTimelineIssues(localNotes);
         for (CaseManagementNote noteTemp : localNotes)
-            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp));
+            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp,
+                    issuesByNoteId.getOrDefault(noteTemp.getId(), Collections.emptyList())));
         logger.debug("FETCHED {} NOTES in time : {}", localNotes.size(), System.currentTimeMillis() - startTime);
 
         // deal with group notes
@@ -669,10 +701,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // apply if we are filtering on role
         logger.debug("Filter on Role");
         startTime = System.currentTimeMillis();
-        List<Secrole> roles = roleMgr.getRoles();
-        request.setAttribute("roles", roles);
-        String[] roleId = this.getFilter_roles();
-        notesToDisplay = applyRoleFilter(notesToDisplay, roleId);
+        publishRoleChoices();
+        notesToDisplay = applyRoleFilter(notesToDisplay, chosenRoles());
         logger.debug("Filter on Role {}", System.currentTimeMillis() - startTime);
 
         // filter providers
@@ -774,10 +804,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("Filter Notes");
 
         // filter notes based on role and program/providers mappings
-        // Only filter if we have a valid program ID
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            notes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), notes, programId);
-        }
+        notes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), notes, programId);
         logger.debug("FILTER NOTES {}", System.currentTimeMillis() - startTime);
 
         // apply providers filter
@@ -789,7 +816,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // apply if we are filtering on role
         logger.debug("Filter on Role");
         startTime = System.currentTimeMillis();
-        String[] roleId = this.getFilter_roles();
+        String[] roleId = chosenRoles();
         if (roleId != null && roleId.length > 0) notes = applyRoleFilter(notes, roleId);
         logger.debug("Filter on Role {}", System.currentTimeMillis() - startTime);
 
@@ -797,7 +824,11 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("Filter on issues");
         startTime = System.currentTimeMillis();
 
-        if (checkedIssues != null && checkedIssues.length > 0) notes = applyIssueFilter(notes, checkedIssues);
+        // Filter and render the same issue snapshot, keyed by full-width note IDs.
+        Map<Long, List<CaseManagementIssue>> issuesByNoteId = loadTimelineIssues(notes);
+        if (checkedIssues != null && checkedIssues.length > 0) {
+            notes = applyIssueFilter(notes, checkedIssues, issuesByNoteId);
+        }
         logger.debug("Filter on issue {}", System.currentTimeMillis() - startTime);
 
         // apply issue filter
@@ -808,7 +839,8 @@ public class CaseManagementView2Action extends ActionSupport {
 
         ArrayList<NoteDisplay> notesToDisplay = new ArrayList<NoteDisplay>();
         for (CaseManagementNote noteTemp : notes) {
-            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp));
+            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp,
+                    issuesByNoteId.getOrDefault(noteTemp.getId(), Collections.emptyList())));
         }
 
         if (request.getParameter("offset") == null || request.getParameter("offset").equalsIgnoreCase("0")) {
@@ -819,7 +851,7 @@ public class CaseManagementView2Action extends ActionSupport {
                     loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT, demoNo, null);
 
             // add forms to notes list as single line items
-            ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(demographicId);
+            ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(loggedInInfo, demographicId);
 
             for (HashMap<String, ? extends Object> eform : eForms) {
                 notesToDisplay.add(new NoteDisplayNonNote(eform));
@@ -871,8 +903,26 @@ public class CaseManagementView2Action extends ActionSupport {
         Set<Provider> providers = new HashSet<Provider>(caseManagementMgr.getAllEditors(demoNo));
         request.setAttribute("providers", providers);
 
-        List<Secrole> roles = roleMgr.getRoles();
-        request.setAttribute("roles", roles);
+        publishRoleChoices();
+    }
+
+    /**
+     * Notes are filtered by role only while programs are on. Without programs the note editor saves
+     * no role (role 0), so every choice of a role would hide the notes written since.
+     */
+    private static boolean filtersNotesByRole() {
+        return CarlosProperties.getInstance().isProgramsEnabled();
+    }
+
+    /** Hands the pages the roles to choose from; they offer no role filter without them. */
+    private void publishRoleChoices() {
+        if (filtersNotesByRole()) {
+            request.setAttribute("roles", roleMgr.getRoles());
+        }
+    }
+
+    private String[] chosenRoles() {
+        return filtersNotesByRole() ? this.getFilter_roles() : null;
     }
 
     private void fetchInvoices(ArrayList<NoteDisplay> notes, String demographicNo) {
@@ -881,6 +931,25 @@ public class CaseManagementView2Action extends ActionSupport {
         for (BillingONCHeader1 h1 : bills) {
             notes.add(new NoteDisplayNonNote(h1));
         }
+    }
+
+    private Map<Long, List<CaseManagementIssue>> loadTimelineIssues(Collection<CaseManagementNote> notes) {
+        if (notes == null || notes.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> noteIds = new ArrayList<>(notes.size());
+        for (CaseManagementNote note : notes) {
+            if (note != null && note.getId() != null) {
+                noteIds.add(note.getId());
+            }
+        }
+        if (noteIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        if (caseManagementNoteDao == null) {
+            caseManagementNoteDao = SpringUtils.getBean(CaseManagementNoteDAO.class);
+        }
+        return caseManagementNoteDao.getTimelineIssues(noteIds);
     }
 
     private List<CaseManagementNote> applyRoleFilter(List<CaseManagementNote> notes, String[] roleId) {
@@ -899,30 +968,20 @@ public class CaseManagementView2Action extends ActionSupport {
         return filteredNotes;
     }
 
-    private List<CaseManagementNote> applyIssueFilter(List<CaseManagementNote> notes, String[] issueId) {
+    private List<CaseManagementNote> applyIssueFilter(List<CaseManagementNote> notes, String[] issueIds,
+                                                       Map<Long, List<CaseManagementIssue>> issuesByNoteId) {
+        // Checkbox values arrive in form order, which need not be sorted by issue ID.
+        Set<String> selected = new HashSet<>(Arrays.asList(issueIds));
+        if (selected.contains("a")) return notes;
 
-        // if no filter return everything
-        if (Arrays.binarySearch(issueId, "a") >= 0) return notes;
-
-        boolean none = (Arrays.binarySearch(issueId, "n") >= 0) ? true : false;
-
-        List<CaseManagementNote> filteredNotes = new ArrayList<CaseManagementNote>();
-
-        for (Iterator<CaseManagementNote> iter = notes.listIterator(); iter.hasNext(); ) {
-            CaseManagementNote note = iter.next();
-            List<CaseManagementIssue> issues = cmeIssueNotesDao.getNoteIssues((Integer.valueOf(note.getId().toString())));
-            if (issues.size() == 0 && none) {
+        List<CaseManagementNote> filteredNotes = new ArrayList<>();
+        for (CaseManagementNote note : notes) {
+            List<CaseManagementIssue> linked = issuesByNoteId.getOrDefault(note.getId(), Collections.emptyList());
+            if (linked.isEmpty() ? selected.contains("n")
+                    : linked.stream().anyMatch(issue -> selected.contains(String.valueOf(issue.getId())))) {
                 filteredNotes.add(note);
-            } else {
-                for (CaseManagementIssue issue : issues) {
-                    if (Arrays.binarySearch(issueId, String.valueOf(issue.getId())) >= 0) {
-                        filteredNotes.add(note);
-                        break;
-                    }
-                }
             }
         }
-
         return filteredNotes;
     }
 
@@ -980,6 +1039,8 @@ public class CaseManagementView2Action extends ActionSupport {
         if (!isGroupNotesEnabled()) return;
 
         List<GroupNoteLink> noteLinks = groupNoteDao.findLinksByDemographic(demographicNo);
+        Set<Long> superseded = caseManagementNoteDao.getSupersededNoteIds(
+                noteLinks.stream().map(link -> Long.valueOf(link.getNoteId())).toList());
         for (GroupNoteLink noteLink : noteLinks) {
             try {
 
@@ -988,8 +1049,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
                 // filter on issues to display
                 // filter on role based access
-                String roleName = this.roleMgr.getRole(note.getReporter_caisi_role()).getRoleName();
-                if (hasRole(roles, roleName)) {
+                if (mayReadGroupNote(roles, note)) {
                     String originaldemo = groupNoteOwnerLocation(note.getDemographic_no());
                     if (originaldemo == null) continue;
 
@@ -1000,6 +1060,7 @@ public class CaseManagementView2Action extends ActionSupport {
                     NoteDisplayLocal disp = new NoteDisplayLocal(loggedInInfo, displayNote);
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
+                    disp.setNewerRevision(superseded.contains(note.getId()));
                     // The owner ID is already known; hydration can normalize legacy nullable fields.
                     disp.setLocation(originaldemo);
                     notesToDisplay.add(disp);
@@ -1105,8 +1166,7 @@ public class CaseManagementView2Action extends ActionSupport {
             if (!canExpandGroupNote(loggedInInfo, Integer.parseInt(patient), note)) {
                 throw new SecurityException("Note patient context mismatch");
             }
-        } else if (programId != null && !"0".equals(programId)
-                && caseManagementMgr.filterNotes(loggedInInfo, providerNo,
+        } else if (caseManagementMgr.filterNotes(loggedInInfo, providerNo,
                 List.of(note), programId).isEmpty()) {
             throw new SecurityException("Note access denied");
         }
@@ -1170,9 +1230,20 @@ public class CaseManagementView2Action extends ActionSupport {
             }
         }
         if (!linked) return false;
-        Secrole reporter = roleMgr.getRole(note.getReporter_caisi_role());
-        return reporter != null && reporter.getRoleName() != null
-                && hasRole(secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()), reporter.getRoleName());
+        return mayReadGroupNote(secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()), note);
+    }
+
+    /**
+     * With programs on, the reader needs an active assignment of the reporter's role. While programs are off a
+     * note carries no reporter role, so whoever may open the chart reads its group notes, as DefaultNoteService does.
+     */
+    private boolean mayReadGroupNote(List<SecUserRole> heldRoles, CaseManagementNote note) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return true;
+        String reporterRole = note.getReporter_caisi_role();
+        // 0 means that no role was recorded, and the lookup throws for it.
+        if (reporterRole == null || !reporterRole.matches("[1-9][0-9]{0,8}")) return false;
+        Secrole reporter = roleMgr.getRole(reporterRole);
+        return reporter != null && reporter.getRoleName() != null && hasRole(heldRoles, reporter.getRoleName());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1210,6 +1281,9 @@ public class CaseManagementView2Action extends ActionSupport {
             }
         }
 
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
         // set save url to be used by ajax editor
         String identUrl = request.getQueryString();
         request.setAttribute("identUrl", identUrl);
@@ -1262,19 +1336,10 @@ public class CaseManagementView2Action extends ActionSupport {
             programId = "0";
         }
 
-        // Only filter notes if we have a valid program ID
-        // When programId is "0", skip filtering to show all notes
-        if (!programId.equals("0")) {
-            notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
-        }
+        notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
         this.caseManagementMgr.getEditors(notes);
 
-        List<CaseManagementNoteExt> lcme = new ArrayList<CaseManagementNoteExt>();
-        for (Object obj : notes) {
-            CaseManagementNote cmn = (CaseManagementNote) obj;
-            lcme.addAll(caseManagementMgr.getExtByNote(cmn.getId()));
-        }
-        request.setAttribute("NoteExts", lcme);
+        request.setAttribute("NoteExts", noteExtensions(notes));
         request.setAttribute("Notes", notes);
 
         boolean isJsonRequest = request.getParameter("json") != null && request.getParameter("json").equalsIgnoreCase("true");
@@ -1316,6 +1381,224 @@ public class CaseManagementView2Action extends ActionSupport {
         return "listNotes";
     }
 
+    /**
+     * Loads and renders multiple CPP note panels in a single HTTP POST request while preserving
+     * per-quadrant authorization, collation checks, request-attribute isolation, and failure
+     * boundaries.
+     *
+     * <p>Each panel is authorized independently via {@link #canReadIssueCode(LoggedInInfo, String, String)}
+     * and rendered through {@code /WEB-INF/jsp/casemgmt/viewNotes.jsp} inside a scoped parameter
+     * overlay and buffered response wrapper so a single forbidden or failing quadrant never causes
+     * sibling quadrants to fail or receive another panel's attributes.
+     *
+     * @return String {@link #NONE} after writing a JSON payload with per-panel status and HTML
+     * @throws Exception if an unrecoverable servlet I/O error occurs while writing the response
+     * @since 2026-12-25
+     */
+    public String listNotesBatch() throws Exception {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        String demoNo = requestPatientOrBadRequest();
+        if (demoNo == null) {
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+
+        String providerNo;
+        try {
+            providerNo = getProviderNo(request);
+        } catch (IllegalArgumentException invalidProvider) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
+        String[] panelIds = request.getParameterValues("panelId");
+        String[] panelIssueCodes = request.getParameterValues("panelIssueCode");
+        String[] panelTitles = request.getParameterValues("panelTitle");
+        String[] panelHcs = request.getParameterValues("panelHc");
+
+        if (panelIds == null || panelIds.length == 0
+                || panelIds.length > CppBatchPanelSupport.MAX_BATCH_PANELS
+                || panelIssueCodes == null || panelIssueCodes.length != panelIds.length
+                || panelTitles == null || panelTitles.length != panelIds.length
+                || panelHcs == null || panelHcs.length != panelIds.length) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
+        for (int i = 0; i < panelIds.length; i++) {
+            if (!CppBatchPanelSupport.isValidPanelId(panelIds[i])
+                    || StringUtils.isBlank(panelIssueCodes[i])
+                    || !CppBatchPanelSupport.isValidPanelTitle(panelTitles[i])
+                    || !CppBatchPanelSupport.isValidPanelHc(panelHcs[i])) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+        }
+
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
+
+        String appointmentNo = request.getParameter("appointment_no");
+        String chartToken = ChartProgramContext.token(request);
+        String addUrl = request.getContextPath() + "/CaseManagementEntry?method=issueNoteSave"
+                + (chartToken == null ? "" : "&chartContext=" + chartToken)
+                + "&providerNo=" + providerNo + "&demographicNo=" + demoNo
+                + "&appointmentNo=" + appointmentNo + "&noteId=";
+        String programId = ChartProgramContext.resolve(request);
+        if (programId == null || programId.isEmpty()) {
+            programId = "0";
+        }
+
+        String[] scopedAttributes = {"identUrl", "addUrl", "cppIssue", "issueIds", "NoteExts", "Notes", "ctx"};
+        Map<String, Object> priorAttributes = new HashMap<>();
+        for (String attr : scopedAttributes) {
+            priorAttributes.put(attr, request.getAttribute(attr));
+        }
+
+        ObjectNode payload = objectMapper.createObjectNode();
+        ArrayNode panelsArray = payload.putArray("panels");
+
+        try {
+            for (int i = 0; i < panelIds.length; i++) {
+                String panelId = panelIds[i];
+                String issueCode = panelIssueCodes[i];
+                String title = panelTitles[i];
+                String hc = panelHcs[i];
+                ObjectNode panelNode = panelsArray.addObject();
+                panelNode.put("id", panelId);
+
+                try {
+                    clearBatchPanelAttributes();
+                    if (!canReadIssueCode(loggedInInfo, demoNo, issueCode)) {
+                        panelNode.put("status", HttpServletResponse.SC_FORBIDDEN);
+                        continue;
+                    }
+
+                    Set<String> checkedCodes = new HashSet<>();
+                    checkedCodes.add(issueCode);
+                    List<Issue> issues = caseManagementMgr.getIssueInfoByCode(providerNo, new String[]{issueCode});
+                    StringBuilder cppIssues = new StringBuilder();
+                    String[] issueIds = new String[issues.size()];
+                    boolean forbidden = false;
+                    int idx = 0;
+                    for (Issue issue : issues) {
+                        String resolvedCode = issue.getCode();
+                        if (checkedCodes.add(resolvedCode) && !canReadIssueCode(loggedInInfo, demoNo, resolvedCode)) {
+                            forbidden = true;
+                            break;
+                        }
+                        if (idx > 0) {
+                            cppIssues.append(";");
+                        }
+                        cppIssues.append(issue.getId()).append(";")
+                                .append(io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(resolvedCode)).append(";")
+                                .append(io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(issue.getDescription()));
+                        issueIds[idx] = String.valueOf(issue.getId());
+                        idx++;
+                    }
+                    if (forbidden) {
+                        panelNode.put("status", HttpServletResponse.SC_FORBIDDEN);
+                        continue;
+                    }
+
+                    Collection<CaseManagementNote> notes = caseManagementMgr.getActiveNotes(demoNo, issueIds);
+                    notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
+                    this.caseManagementMgr.getEditors(notes);
+
+                    String identUrl = CppBatchPanelSupport.buildIdentUrl(
+                            hc, chartToken, providerNo, demoNo, issueCode, title, panelId, appointmentNo);
+                    request.setAttribute("identUrl", identUrl);
+                    request.setAttribute("addUrl", addUrl);
+                    request.setAttribute("cppIssue", cppIssues.toString());
+                    request.setAttribute("issueIds", StringUtils.join(issueIds, ","));
+                    request.setAttribute("NoteExts", noteExtensions(notes));
+                    request.setAttribute("Notes", notes);
+
+                    Map<String, String> overrides = new LinkedHashMap<>();
+                    overrides.put("hc", hc);
+                    overrides.put("cmd", panelId);
+                    overrides.put("title", title);
+                    overrides.put("issue_code", issueCode);
+                    overrides.put("demographicNo", demoNo);
+                    if (appointmentNo != null) {
+                        overrides.put("appointment_no", appointmentNo);
+                    }
+
+                    RequestDispatcher dispatcher = request.getRequestDispatcher("/WEB-INF/jsp/casemgmt/viewNotes.jsp");
+                    if (dispatcher == null) {
+                        panelNode.put("status", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                        continue;
+                    }
+
+                    CppBatchPanelSupport.ScopedPanelRequestWrapper panelRequest =
+                            new CppBatchPanelSupport.ScopedPanelRequestWrapper(request, overrides, identUrl);
+                    CppBatchPanelSupport.BufferingPanelResponseWrapper panelResponse =
+                            new CppBatchPanelSupport.BufferingPanelResponseWrapper(response);
+                    dispatcher.include(panelRequest, panelResponse);
+
+                    if (panelResponse.isRedirected()
+                            || panelResponse.getCapturedStatus() == HttpServletResponse.SC_FORBIDDEN) {
+                        panelNode.put("status", HttpServletResponse.SC_FORBIDDEN);
+                    } else if (panelResponse.getCapturedStatus() >= HttpServletResponse.SC_BAD_REQUEST) {
+                        panelNode.put("status", panelResponse.getCapturedStatus());
+                    } else {
+                        panelNode.put("status", HttpServletResponse.SC_OK);
+                        panelNode.put("html", panelResponse.getCapturedContent());
+                    }
+                } catch (RuntimeException | ServletException | IOException e) {
+                    logger.error("Failed to render batched CPP panel {}", LogSafe.sanitize(panelId), e);
+                    panelNode.put("status", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                } finally {
+                    clearBatchPanelAttributes();
+                }
+            }
+        } finally {
+            for (String attr : scopedAttributes) {
+                Object previous = priorAttributes.get(attr);
+                if (previous == null) {
+                    request.removeAttribute(attr);
+                } else {
+                    request.setAttribute(attr, previous);
+                }
+            }
+        }
+
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        objectMapper.writer().without(com.fasterxml.jackson.core.JsonGenerator.Feature.AUTO_CLOSE_TARGET)
+                .writeValue(response.getWriter(), payload);
+        return NONE;
+    }
+
+    /**
+     * Reads the extensions fetched with the notes, for the single and the batched CPP panels alike.
+     * One {@code getExtByNote} call per note would bring back a query for every note in the panel.
+     */
+    private static List<CaseManagementNoteExt> noteExtensions(Collection<CaseManagementNote> notes) {
+        // Keep visible note order and the newest-first order of getExtByNote within each set.
+        List<CaseManagementNoteExt> extensions = new ArrayList<>();
+        Comparator<CaseManagementNoteExt> newestFirst = Comparator.comparing(CaseManagementNoteExt::getId).reversed();
+        for (CaseManagementNote note : notes) {
+            if (note != null && note.getId() != null && note.getExtend() != null) {
+                note.getExtend().stream().sorted(newestFirst).forEachOrdered(extensions::add);
+            }
+        }
+        return extensions;
+    }
+
+    private void clearBatchPanelAttributes() {
+        request.removeAttribute("identUrl");
+        request.removeAttribute("addUrl");
+        request.removeAttribute("cppIssue");
+        request.removeAttribute("issueIds");
+        request.removeAttribute("NoteExts");
+        request.removeAttribute("Notes");
+    }
+
     private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {
         return canReadIssueCode(securityInfoManager(), loggedInInfo, demoNo, code);
     }
@@ -1334,12 +1617,8 @@ public class CaseManagementView2Action extends ActionSupport {
      */
     public static boolean canReadIssueCode(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
                                            String demoNo, String code) {
-        String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(OscarRoleObjectPrivilege.asciiLowerCase(code));
-        boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-                securityInfoManager, loggedInInfo, "_casemgmt.notes", "_" + code,
-                SecurityInfoManager.READ, demoNo);
-        return issueAllowed && (sectionPrivilege == null
-                || securityInfoManager.hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
+        return io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess.canReadIssueCode(
+                securityInfoManager, loggedInInfo, demoNo, code);
     }
 
     private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
@@ -1378,25 +1657,27 @@ public class CaseManagementView2Action extends ActionSupport {
         if (demoNo == null) {
             return NONE;
         }
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
         CaseManagementSearchBean searchBean = new CaseManagementSearchBean(demoNo);
         searchBean.setSearchEncounterType(this.getSearchEncounterType());
         searchBean.setSearchEndDate(this.getSearchEndDate());
         searchBean.setSearchProgramId(this.getSearchProgramId());
         searchBean.setSearchProviderNo(this.getSearchProviderNo());
-        searchBean.setSearchRoleId(this.getSearchRoleId());
+        if (filtersNotesByRole()) {
+            searchBean.setSearchRoleId(this.getSearchRoleId());
+        }
         searchBean.setSearchStartDate(this.getSearchStartDate());
         searchBean.setSearchText(this.getSearchText());
         List<CaseManagementNote> results = caseManagementMgr.search(searchBean);
         // Password/unlock flows have been removed, so legacy locked notes remain visible.
         Collection<CaseManagementNote> filtered1 = results;
         
-        // Only filter if we have a valid program ID
-        List<CaseManagementNote> filteredResults;
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            filteredResults = caseManagementMgr.filterNotes(loggedInInfo, providerNo, filtered1, programId);
-        } else {
-            filteredResults = new ArrayList<CaseManagementNote>(filtered1);
-        }
+        List<CaseManagementNote> filteredResults =
+                caseManagementMgr.filterNotes(loggedInInfo, providerNo, filtered1, programId);
 
         List<CaseManagementNote> sortedResults = sortNotes_old(filteredResults, this.getNote_sort());
         request.setAttribute("search_results", sortedResults);
@@ -1696,6 +1977,9 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getRiskFactorsResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
         }
@@ -1704,6 +1988,9 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getOtherMedsResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
         }
@@ -1712,12 +1999,21 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getFamilyHistoryResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
             if (prefsBean.getFamilyHistoryTreatment().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Treatment:" + getNoteExt(noteId, "Treatment", noteExts));
             }
             if (prefsBean.getFamilyHistoryRelationship().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Relationship:" + getNoteExt(noteId, "Relationship", noteExts));
             }
         }

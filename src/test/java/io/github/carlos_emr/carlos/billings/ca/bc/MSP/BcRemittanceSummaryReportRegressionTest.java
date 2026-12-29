@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -114,5 +115,57 @@ class BcRemittanceSummaryReportRegressionTest {
         }
 
         assertThat(new TreeSet<>(subReports().keySet())).isEqualTo(declared);
+    }
+
+    @Test
+    @DisplayName("should enforce default 120s JDBC query timeout and preserve explicit overrides during Jasper fill")
+    void shouldApplyDefaultAndPreserveExplicitQueryTimeout_whenFillingRemittanceSummaryReport() throws Exception {
+        String defaultJrxml = """
+                <jasperReport name="remitDefaultTimeout" pageWidth="300" pageHeight="75" columnWidth="300" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+                  <query><![CDATA[SELECT 'ok' AS LABEL]]></query>
+                  <field name="LABEL" class="java.lang.String"/>
+                  <title height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{LABEL}</expression></element></title>
+                </jasperReport>
+                """;
+        String explicitJrxml = """
+                <jasperReport name="remitExplicitTimeout" pageWidth="300" pageHeight="75" columnWidth="300" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+                  <property name="net.sf.jasperreports.jdbc.query.timeout" value="42"/>
+                  <query><![CDATA[SELECT 'ok' AS LABEL]]></query>
+                  <field name="LABEL" class="java.lang.String"/>
+                  <title height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{LABEL}</expression></element></title>
+                </jasperReport>
+                """;
+        assertFilledTimeout(defaultJrxml, 120);
+        assertFilledTimeout(explicitJrxml, 42);
+    }
+
+    private static void assertFilledTimeout(String jrxml, int expectedSeconds) throws Exception {
+        var compiled = net.sf.jasperreports.engine.JasperCompileManager.compileReport(
+                new java.io.ByteArrayInputStream(jrxml.getBytes(StandardCharsets.UTF_8)));
+        CreateBillingReport2Action.withDefaultQueryTimeout(compiled);
+        var recordedTimeout = new java.util.concurrent.atomic.AtomicInteger(-1);
+        try (java.sql.Connection raw = java.sql.DriverManager.getConnection("jdbc:h2:mem:bcRemitTimeout_" + expectedSeconds)) {
+            java.sql.Connection spyConn = (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                    java.sql.Connection.class.getClassLoader(),
+                    new Class<?>[] {java.sql.Connection.class},
+                    (proxy, method, args) -> {
+                        Object res = method.invoke(raw, args);
+                        if (res instanceof java.sql.PreparedStatement ps) {
+                            return java.lang.reflect.Proxy.newProxyInstance(
+                                    java.sql.PreparedStatement.class.getClassLoader(),
+                                    new Class<?>[] {java.sql.PreparedStatement.class},
+                                    (p, m, a) -> {
+                                        if ("setQueryTimeout".equals(m.getName()) && a != null && a.length == 1) {
+                                            recordedTimeout.set((Integer) a[0]);
+                                        }
+                                        return m.invoke(ps, a);
+                                    });
+                        }
+                        return res;
+                    });
+            var print = net.sf.jasperreports.engine.JasperFillManager.fillReport(compiled, new HashMap<>(), spyConn);
+            assertThat(print.getPages()).isNotEmpty();
+        }
+        assertThat(recordedTimeout.get()).isEqualTo(expectedSeconds);
     }
 }

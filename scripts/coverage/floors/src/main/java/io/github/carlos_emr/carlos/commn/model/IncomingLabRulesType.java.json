@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/IncomingLabRulesType.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 60.0,
+    "instructions": 58.33,
+    "branches": 100.0,
+    "sourceBlob": "95d0994594462a3d4f343fa5427d975c5d7fe50b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

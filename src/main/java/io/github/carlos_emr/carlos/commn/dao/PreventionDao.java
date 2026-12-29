@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
@@ -55,11 +56,7 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
 
     List<Prevention> findByDemographicIdAfterDatetimeExclusive(Integer demographicId, Date dateTime);
 
-    List<Integer> findDemographicIdsAfterDatetime(Date dateTime);
-
     List<Prevention> findByProviderDemographicLastUpdateDate(String providerNo, Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn);
-
-    List<Prevention> findNotDeletedByDemographicIdAfterDatetime(Integer demographicId, Date dateTime);
 
     List<Integer> findNonDeletedIdsByDemographic(Integer demographicId);
 
@@ -71,13 +68,17 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
 
     List<Prevention> findActiveByDemoId(Integer demoId);
 
+    /**
+     * Active records and extensions keyed by each requested patient, including empty histories.
+     * The merged reader follows the same links as findActiveByDemoId without changing stored IDs.
+     */
+    Map<Integer, List<Prevention>> findActiveByDemoIds(List<Integer> demoIds);
+
     List<Prevention> findUniqueByDemographicId(Integer demographicId);
 
     /** True if this patient's non-deleted imported history has uncertain timing.
      * A null demographic returns false; population SQL never gates unrelated charts. */
     boolean hasUncertainPreventionDates(Integer demographicId);
-
-    List<Integer> findNewPreventionsSinceDemoKey(String keyName);
 
     /**
      * Returns lightweight prevention DTOs for a demographic, bypassing the EAGER

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AllergyDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 67,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "083e1f210e99989dddd706992f04533a4677429c"
+    "sourceBlob": "c92da41aa3792473b08463524799f5800330c41b"
   },
-  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+  "evidenceSha256": "a587cd94e6a08ef6af57df5afb375cd85b78b54260f4de6bd7dec6ffcd3551b7"
 }

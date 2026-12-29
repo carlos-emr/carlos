@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #4576 (app-findings-log.md finding 215): the Penicillin and Sulfa allergy shortcuts record a
  * drug CLASS, named by its ATC code, and a prescription in that class warns.
@@ -118,7 +118,7 @@ async function saveReaction(page, form, reaction) {
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && SAVE_PATH.test(new URL(r.url()).pathname), { timeout: 30000 }),
     waitForListReload(page),
-    form.locator('input[type="submit"][value="Add Allergy"]').click(),
+    form.locator('input[type="submit"]').click(),
   ]);
   h.assert(response.status() < 400, `Saving the allergy answered HTTP ${response.status()}`);
   await page.locator('#searchString').waitFor({ state: 'visible' });
@@ -266,7 +266,7 @@ async function workflow(s) {
           `${drug.term} left the class allergies ${unchecked.map(r => r.slice(marker.length + 1)).join(', ')} "not checked"`);
         h.assert(payload.checkComplete === true, `${drug.term}: the allergy check did not complete`);
         if (warned.length) {
-          const alert = page.locator("table[id^='alleg_tbl_']").first();
+          const alert = page.locator("[data-rx-allergy]").first();
           await alert.waitFor({ state: 'visible' });
           for (const reaction of warned) await alert.getByText(reaction, { exact: false }).waitFor({ state: 'visible' });
         }

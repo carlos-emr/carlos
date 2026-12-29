@@ -3,28 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUpload2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 117,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      98,
-      99,
-      100,
-      121,
-      122,
-      177
-    ],
-    "missedBranchLines": [
-      97,
-      98,
-      120,
-      139,
-      153,
-      176,
-      200
-    ],
-    "executableLines": 82,
-    "sourceBlob": "d08dc570cd527af4c7d8c8c40cfad9a5b764b9f4"
+    "sourceBlob": "5a60ecda687fc7e611355d43752c8a9c377ef350"
   },
-  "evidenceSha256": "22f67f734d1a9092fa93fb587a9b5015a56d67700f9ef8d3ea4e972e233ce22d"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

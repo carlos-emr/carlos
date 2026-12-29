@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -53,6 +53,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String formClass = "CESD";
     String formLink = "formCESD.jsp";
@@ -186,9 +187,9 @@
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
 
     <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -219,7 +220,7 @@
                                        cellpadding="0">
                                     <tr class="">
                                         <td colspan="6">Below is a list of the ways you might have
-                                            felt or behaved. Please tell me how often you often you have felt
+                                            felt or behaved. Please tell me how often you have felt
                                             this way during the past week.
                                         </td>
                                     </tr>
@@ -640,7 +641,7 @@
                                     <tr>
                                         <td valign="top" colspan="6">SCORE: <input type="text"
                                                                                    name="score"
-                                                                                   value="<%=props.getProperty("score", "")%>"/>
+                                                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("score", ""))%>"/>
                                         </td>
                                     </tr>
                                 </table>
@@ -672,9 +673,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right">Study ID: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>

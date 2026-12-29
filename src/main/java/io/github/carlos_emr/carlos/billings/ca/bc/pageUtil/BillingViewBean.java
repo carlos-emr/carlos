@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -593,13 +593,14 @@ public class BillingViewBean {
     }
 
     /**
-     * calculateSubtotal
+     * The amounts of the lines before tax. Not price times quantity: older and imported lines can have an amount
+     * but no quantity.
      */
     public double calculateSubtotal() {
         double ret = 0.0;
         for (Iterator<BillingItem> iter = this.billitem.iterator(); iter.hasNext(); ) {
             BillingItem billingItem = iter.next();
-            ret += billingItem.price * billingItem.units;
+            ret += billingItem.lineTotal - billingItem.gstTotal;
         }
         return ret;
     }

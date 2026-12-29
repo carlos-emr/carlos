@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -245,6 +246,12 @@ public final class RxStash2Action extends ActionSupport {
             // A delayed duplicate close must never remove a newer draft that reused the numeric key.
             if (keys == null || keys.length != 1 || card == null || revisions == null || revisions.length != 1
                     || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0])) {
+                return staleStash();
+            }
+            // A clinical edit in another workspace window advances the sequence without
+            // replacing the draft. Do not let the older window discard the edited card.
+            if (CarlosRxFilter.isWorkspace(request)
+                    && !Integer.toString(card.getCalculationSequence()).equals(request.getParameter("calculationAck"))) {
                 return staleStash();
             }
             int sourceDrugId = card.getDrugReferenceId();

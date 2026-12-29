@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Two patients' charts in one login keep their own chart working state (issue #4673).
  *
@@ -492,7 +492,7 @@ async function filterHandoff(s, charts, A, B, notes) {
       chartA.waitForResponse(candidate => candidate.request().method() === 'POST'
         && new URL(candidate.url()).pathname.endsWith('/CaseManagementEntry')
         && new URLSearchParams(candidate.request().postData() || '').get('ajaxview') === 'ajaxView', { timeout: TIMEOUT }),
-      chartA.locator('#filter input[type="button"][value="Hide"]').click(),
+      chartA.locator('#filter input[type="button"][data-note-action="hideFilter"]').click(),
     ]);
     h.assert(applied.status() === 200, 'Applying the issue filter in A\'s chart failed');
     const deadline = Date.now() + TIMEOUT;

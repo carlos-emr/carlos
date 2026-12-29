@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentSearchDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 0,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "141beaf488f32feb6bd1ad9ca8e3d40ae7c7fee1"
+    "sourceBlob": "4fd31176c06270d05743ea13bf219b5cb33cb207"
   },
-  "evidenceSha256": "98d4170310f5f6a4000b3f84be63dd4fa342291d87c8393c3cdb397b347bfc7e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

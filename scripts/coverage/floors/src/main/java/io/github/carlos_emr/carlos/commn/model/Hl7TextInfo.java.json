@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextInfo.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 60,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f5179c6577b14e11e7aeafc68dbf517556c4ae10"
+    "sourceBlob": "092d481aa272862b7c5b12555afbdfa45f38039f"
   },
-  "evidenceSha256": "f197956e3371f7b8fd02cf3cd3225743137f8885773e13a4531d7e36840cc711"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

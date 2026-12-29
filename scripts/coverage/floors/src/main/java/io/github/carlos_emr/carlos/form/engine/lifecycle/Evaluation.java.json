@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/Evaluation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.96969696969697,
+    "instructions": 97.45222929936305,
+    "branches": 89.91596638655462,
+    "missedLines": [
+      231,
+      232,
+      233
+    ],
+    "missedBranchLines": [
+      153,
+      229,
+      231,
+      232,
+      233,
+      260
+    ],
+    "executableLines": 99,
+    "sourceBlob": "2e06ccf6d20f0cda9ee783e41bde90c803459269"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

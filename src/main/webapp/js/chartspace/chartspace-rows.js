@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,7 +22,7 @@
 
 /*
  * ChartSpace list blocks (#4349): Documents, Labs, Ticklers, Measurements,
- * Consultations, Forms, eForms and the history boxes all answer the same row JSON (RowBlockDto),
+ * Consultations, eConsults, Forms, eForms and the history boxes all answer the same row JSON (RowBlockDto),
  * so one renderer serves them. Each turns the JSON of
  * encounter/chartspace/block?id=<id> into a view model and renders it; never
  * throws and never rejects: anything unexpected becomes the ERROR state.
@@ -42,7 +42,7 @@
     ? require('./chartspace-tip.js').tipText
     : function () { return root.ChartSpace.tip.tipText.apply(null, arguments); };
 
-  var LIST_BLOCKS = ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms',
+  var LIST_BLOCKS = ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'econsults', 'forms', 'eforms',
     // The history boxes (CppNoteBlockLoader): one note per row, read-only, no link.
     'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors',
     'familyDoctor', 'messenger', 'hrm', 'diseaseRegistry', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam'];
@@ -60,6 +60,8 @@
     OVERDUE: 'tag',
     HIGH_PRIORITY: 'tag',
     NO_REPORT: 'tag',
+    REPORT_UNKNOWN: 'tag',
+    UNAVAILABLE: 'tag',
     UNREAD: 'hidden'
   };
 

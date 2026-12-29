@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * HRM provider confidentiality statements were retired in 2026.08.0-alpha14 (the entity, DAO,
  * admin page, route and navigation links are gone). HRM2Action keeps the two old method names

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportDemographicNoteProjectionDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 85.71428571428571,
+    "instructions": 97.26027397260275,
+    "branches": 80.76923076923077,
+    "sourceBlob": "9959e509789dcf02d3f925cf0e10ae4d902b068f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

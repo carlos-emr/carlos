@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -39,6 +39,12 @@ import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 @Table(name = "providerExt")
 public class ProviderExt extends AbstractModel<String> {
 
+    /**
+     * Capacity of the signature column, in characters. Outside strict SQL mode the database drops
+     * the end of a longer signature without an error, so callers must refuse it.
+     */
+    public static final int SIGNATURE_MAX_LENGTH = 255;
+
     @Id
     @Column(name = "provider_no")
     private String providerNo;
@@ -59,6 +65,11 @@ public class ProviderExt extends AbstractModel<String> {
 
     public void setSignature(String signature) {
         this.signature = signature;
+    }
+
+    /** Whether the column can hold the whole signature. */
+    public static boolean signatureFits(String signature) {
+        return signature == null || signature.codePointCount(0, signature.length()) <= SIGNATURE_MAX_LENGTH;
     }
 
     public String getId() {

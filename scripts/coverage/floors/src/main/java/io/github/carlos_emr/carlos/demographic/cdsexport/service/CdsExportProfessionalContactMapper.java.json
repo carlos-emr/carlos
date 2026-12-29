@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportProfessionalContactMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 240,
+    "lines": 95.83333333333333,
+    "instructions": 96.513353115727,
+    "branches": 77.84,
+    "sourceBlob": "abc0ead55d6ebaacb1f9a18703e2993037213e09"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

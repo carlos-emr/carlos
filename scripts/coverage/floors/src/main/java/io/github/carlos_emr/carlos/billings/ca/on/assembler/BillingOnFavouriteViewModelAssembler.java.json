@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFavouriteViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "4d07fb9ddf8dfbf4a0a775eae08da0b817d11803"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

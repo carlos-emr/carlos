@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxDestination.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 53,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "644c0d850414e0b114e950445e7223e9922c622d"
+    "sourceBlob": "68e62767541f8016a23b493f3f067481345014b5"
   },
-  "evidenceSha256": "1dee05c92b59d9206482d1ec004775e90dbd3ed0a26a99ae2fa2f64244a1545b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

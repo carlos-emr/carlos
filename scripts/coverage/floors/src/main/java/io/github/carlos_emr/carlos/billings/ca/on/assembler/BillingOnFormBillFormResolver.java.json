@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormBillFormResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 98.04,
+    "instructions": 98.52,
+    "branches": 76.79,
+    "sourceBlob": "f13cf18aaa7b4f979891334a27033886dc4581e1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

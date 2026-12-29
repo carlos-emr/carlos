@@ -3,24 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/SearchConfig.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 415,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      672,
-      679
-    ],
-    "missedBranchLines": [
-      638,
-      642,
-      657,
-      659,
-      671,
-      674,
-      678
-    ],
-    "executableLines": 57,
-    "sourceBlob": "ceecea173ee2c4de4b7468a31a7fc8505e025125"
+    "sourceBlob": "2f2a9122fa50fc4dac5fe81ca0edc5957d1b6b3c"
   },
-  "evidenceSha256": "e6aed229f55d727be9965ee74114f11f9c76f6d73c0b716ac3f0ef64c337fc32"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

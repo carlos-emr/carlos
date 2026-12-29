@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.utility;
@@ -37,6 +37,28 @@ class LoggedInInfoSessionLookupUnitTest {
         assertThatNullPointerException()
                 .isThrownBy(() -> LoggedInInfo.getLoggedInInfoFromSession((HttpServletRequest) null))
                 .withMessage("request");
+    }
+
+    @Test
+    @DisplayName("should name the missing request when looking up a web service principal")
+    void shouldRejectMissingRequest_whenLookingUpRequestAttribute() {
+        assertThatNullPointerException()
+                .isThrownBy(() -> LoggedInInfo.getLoggedInInfoFromRequest(null))
+                .withMessage("request");
+    }
+
+    @Test
+    @DisplayName("should use the existing request attribute key without creating a session")
+    void shouldReadRequestPrincipal_withoutCreatingSession() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        LoggedInInfo principal = new LoggedInInfo();
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+
+        LoggedInInfo.setLoggedInInfoIntoRequest(request, principal);
+
+        assertThat(request.getAttribute(principal.getLoggedInInfoKey())).isSameAs(principal);
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isSameAs(principal);
+        assertThat(request.getSession(false)).isNull();
     }
 
     @Test

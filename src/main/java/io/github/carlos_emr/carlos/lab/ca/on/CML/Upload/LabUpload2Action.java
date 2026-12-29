@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import io.github.carlos_emr.carlos.lab.ca.on.CML.ABCDParser;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -196,7 +197,7 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
      */
     private static void storeLab(File localFile) throws Exception {
         ABCDParser abc = new ABCDParser();
-        try (BufferedReader in = new BufferedReader(new FileReader(localFile))) {
+        try (BufferedReader in = new BufferedReader(new StringReader(LabFileText.read(localFile)))) {
             abc.parse(in);
         }
         saveParsedLab(abc);

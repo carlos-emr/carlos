@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/gate/BaseLoginPageView2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 17,
     "lines": 100.0,
-    "sourceBlob": "f49ce3627ecd48ce6e71ecc5da5b91ac544f9c39",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "41a5ab7f9dbeaf82552d7393a3186a71ccf4bbd3"
   },
-  "evidenceSha256": "38eb99f25e3de69d1c9f22aa5112a62de59398b66b3dd301ac9139cd476a59ed"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

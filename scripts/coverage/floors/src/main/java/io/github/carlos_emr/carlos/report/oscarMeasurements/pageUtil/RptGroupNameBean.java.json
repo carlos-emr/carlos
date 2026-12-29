@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptGroupNameBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "af113d79892b4646a56868453e16195b8ab03a90"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -46,10 +46,31 @@ public interface EncounterFormDao extends AbstractDao<EncounterForm> {
 
     HistoryRow findNewestPatientHistory(String table, String demographicNo);
 
+    /**
+     * Returns the single form row resolved by the {@code formId=latest} shortcut
+     * ({@code ORDER BY formEdited IS NULL, formEdited DESC, ID DESC LIMIT 1}),
+     * excluding the legacy XML {@code form} table.
+     *
+     * @param table         String registered physical encounter form table name
+     * @param demographicNo String patient demographic number
+     * @return HistoryRow latest edited row or {@code null} when the patient has none
+     * @throws UnknownEncounterFormTableException if the table is invalid or unregistered
+     * @throws IllegalArgumentException if the table is the legacy XML {@code form} table
+     */
+    HistoryRow findShortcutLatestPatientHistory(String table, String demographicNo);
+
     String findLatestPatientFormId(String table, String demographicNo, String legacyFormName, boolean byEdited);
 
     /** Raw column values retain SQL NULL and whitespace for uneditable form history. */
     Map<String, String> findPatientRecord(String table, int id, int demographicNo);
+
+    /** Built-in direct routes, eligible only for the clinical XML import path. Never changes chart menus. */
+    java.util.Set<String> DIRECT_XML_TABLES = java.util.Set.of(
+            "formCounseling", "formInvoice", "formRhImmuneGlobulin", "formSelfAssessment");
+
+    /** Validate the physical schema and compare a candidate with a row at the same patient and edit time. */
+    boolean matchesImportedRow(String table, String demographicNo, String edited, Map<String, String> values,
+                               boolean explicitNulls, long expectedEpoch);
 
     boolean importedRowExists(String table, String demographicNo, String edited);
 

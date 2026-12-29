@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -29,13 +29,10 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +40,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.core.io.ClassPathResource;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.dashboard.display.beans.GraphPlot;
@@ -56,7 +54,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * <p>Tests query building from XML template parameters and ranges, and
  * the creation of graph plot data from query result maps.
- * Uses the diabetes_hba1c_in_range_test.xml template resource.
  *
  * <p>Migrated from legacy JUnit 4 IndicatorQueryHandlerTest.
  *
@@ -67,22 +64,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 @DisplayName("IndicatorQueryHandler unit tests")
 class IndicatorQueryHandlerUnitTest {
 
-    private static final String EXPECTED_QUERY = "SELECT COUNT(fin.patient) AS \"DM Patients\", IF ( COUNT(fin.patient) > 0, "
-            + "ROUND( SUM( CASE WHEN fin.a1c > 2 THEN 1 ELSE 0 END ) * 100 / COUNT(fin.patient) , 1 ), 0) AS \"HbA1c (%)\", "
-            + "IF ( COUNT(fin.patient) > 0, ROUND( SUM( CASE WHEN fin.a1c > 0 THEN 1 ELSE 0 END )  * 100 / "
-            + "COUNT(fin.patient) , 1 ), 0) AS \"HbA1c 2x (%)\" FROM ( SELECT d.demographic_no AS patient, "
-            + "A1C.a1cnumber AS a1c, A1C9.a1c9number AS a1c9 FROM demographic d INNER JOIN dxresearch dxr "
-            + "ON ( d.demographic_no = dxr.demographic_no) LEFT JOIN ( SELECT COUNT(*) AS a1cnumber, demographicNo "
-            + "FROM measurements WHERE type LIKE \"A1C\" AND ( DATE(dateObserved) BETWEEN DATE('12-12-2012') AND now() ) "
-            + "AND demographicNo > 0 AND providerNo LIKE '' GROUP BY demographicNo HAVING COUNT(demographicNo) > -1 ) "
-            + "A1C ON (d.demographic_no = A1C.demographicNo) LEFT JOIN ( SELECT COUNT(*) AS 'a1c9number', demographicNo "
-            + "FROM measurements WHERE type LIKE \"A1C\" AND demographicNo > 0 GROUP BY demographicNo "
-            + "HAVING COUNT(demographicNo) > -1 ) A1C9 ON (d.demographic_no = A1C9.demographicNo) "
-            + "WHERE d.patient_status LIKE \"%AC%\" AND dxr.coding_system LIKE \"icd9\" AND dxr.dxresearch_code "
-            + "LIKE \"250\" AND dxr.status NOT LIKE \"%D%\" AND d.demographic_no > 0 AND d.last_name LIKE 'test' AND "
-            + "( 30 <= ROUND( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,\"-\",d.month_of_birth,\"-\",d.date_of_birth) ), "
-            + "DATE( now() ) ) / 365.25 ) ) AND 75 >= ROUND( ABS( DATEDIFF( "
-            + "DATE( CONCAT(d.year_of_birth,\"-\",d.month_of_birth,\"-\",d.date_of_birth) ), DATE( now() ) ) / 365.25 ) ) ) ) fin;";
+    private static final String EXPECTED_QUERY = "SELECT SUM(units > 8) AS surplus, SUM(units > 0) AS stocked "
+            + "FROM (SELECT * FROM test_kites WHERE received >= DATE('2026-05-01') AND carrier LIKE '') AS shipment "
+            + "WHERE model = \"007\" AND colour LIKE '%blue%' AND span BETWEEN 12 AND 48;";
+
+    private static final String EXPECTED_BOUND_QUERY = "SELECT SUM(units > ?) AS surplus, SUM(units > ?) AS stocked "
+            + "FROM (SELECT * FROM test_kites WHERE received >= DATE(?) AND carrier LIKE ?) AS shipment "
+            + "WHERE model = ? AND colour LIKE '%blue%' AND span BETWEEN ? AND ?;";
 
     private static List<Parameter> parameters;
     private static List<RangeInterface> ranges;
@@ -105,15 +93,10 @@ class IndicatorQueryHandlerUnitTest {
                 .thenReturn(Mockito.mock(DashboardManager.class));
         springUtilsMock.when(() -> SpringUtils.getBean(DemographicExtDao.class))
                 .thenReturn(Mockito.mock(DemographicExtDao.class));
-        URL url = Thread.currentThread().getContextClassLoader()
-                .getResource("indicatorXMLTemplates/diabetes_hba1c_in_range_test.xml");
-        byte[] byteArray;
-        try (InputStream is = url.openStream()) {
-            byteArray = IOUtils.toByteArray(is);
-        }
+        var fixture = new ClassPathResource("dashboard/synthetic-query.xml");
 
         // Parse the template via IndicatorTemplateHandler
-        IndicatorTemplateHandler indicatorTemplateHandler = new IndicatorTemplateHandler(byteArray);
+        IndicatorTemplateHandler indicatorTemplateHandler = new IndicatorTemplateHandler(fixture.getContentAsByteArray());
         IndicatorTemplateXML indicatorTemplateXML = indicatorTemplateHandler.getIndicatorTemplateXML();
         String queryString = indicatorTemplateXML.getIndicatorQuery();
 
@@ -127,7 +110,7 @@ class IndicatorQueryHandlerUnitTest {
         altQueryString = indicatorQueryHandler.addParameters(parameters, altQueryString);
         altQueryString = indicatorQueryHandler.addRanges(ranges, altQueryString);
 
-        // Also set query via the handler's own setQuery (which calls buildQuery internally)
+        // Compare manual substitution with the JDBC query built by setQuery.
         indicatorQueryHandler.setParameters(parameters);
         indicatorQueryHandler.setRanges(ranges);
         indicatorQueryHandler.setQuery(queryString);
@@ -149,6 +132,8 @@ class IndicatorQueryHandlerUnitTest {
     @DisplayName("should return parameters matching those set from template")
     void shouldReturnParameters_matchingThoseSetFromTemplate() {
         assertThat(indicatorQueryHandler.getParameters()).isEqualTo(parameters);
+        assertThat(parameters).extracting(Parameter::getId)
+                .containsExactly("provider", "since", "model", "target", "empty");
     }
 
     @Test
@@ -157,15 +142,10 @@ class IndicatorQueryHandlerUnitTest {
         AbstractQueryHandler.BoundQuery bound = indicatorQueryHandler.getBoundQuery();
         assertThat(bound).isNotNull();
         assertThat(indicatorQueryHandler.getQuery()).isEqualTo(bound.sql());
-        assertThat(bound.sql()).isEqualTo(EXPECTED_QUERY
-                .replace("fin.a1c > 2", "fin.a1c > ?")
-                .replace("fin.a1c > 0", "fin.a1c > ?")
-                .replace("DATE('12-12-2012')", "DATE(?)")
-                .replace("providerNo LIKE ''", "providerNo LIKE ?")
-                .replace("LIKE \"250\"", "LIKE ?")
-                .replace("30 <=", "? <=")
-                .replace("75 >=", "? >="));
-        assertThat(bound.parameters()).containsExactly(2L, 0L, "12-12-2012", "", "250", 30L, 75L);
+        assertThat(bound.sql()).isEqualTo(EXPECTED_BOUND_QUERY);
+        assertThat(bound.validationSql()).isEqualTo(EXPECTED_BOUND_QUERY);
+        assertThat(bound.inlinedExpressions()).isEmpty();
+        assertThat(bound.parameters()).containsExactly(8L, 0L, "2026-05-01", "", "007", 12L, 48L);
     }
 
     @Test

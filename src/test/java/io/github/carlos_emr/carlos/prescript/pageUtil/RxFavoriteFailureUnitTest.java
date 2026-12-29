@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -132,8 +132,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) -> {
             when(mock.getFavorite(42)).thenReturn(favorite);
             when(mock.newPrescription("999998", 1, favorite)).thenReturn(prescription);
-        }); var util = mockStatic(RxUtil.class)) {
-            util.when(() -> RxUtil.isRxUniqueInStash(bean, prescription)).thenReturn(true);
+        }); var _ = mockStatic(RxUtil.class)) {
             assertThat(useFavorite(true, "42")).isEqualTo("useFav2");
             assertThat(response.getStatus()).isEqualTo(200);
             verify(prescription).setRandomId(99L);
@@ -195,7 +194,6 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             when(mock.getFavorite(42)).thenReturn(favorite);
             when(mock.newPrescription("999998", 1, favorite)).thenReturn(prescription);
         }); var util = mockStatic(RxUtil.class)) {
-            util.when(() -> RxUtil.isRxUniqueInStash(bean, prescription)).thenReturn(true);
             util.when(() -> RxUtil.trimSpecial(prescription)).thenReturn("Synthetic instructions");
             assertThat(useFavorite(ajax, "42")).isEqualTo(ajax ? "useFav2" : "success");
             assertThat(response.getStatus()).isEqualTo(200);

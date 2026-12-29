@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -44,10 +44,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestUtil;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -235,25 +232,20 @@ public final class ClinicLogoUtility {
     // FindSecBugs CRLF_INJECTION_LOGS: logoFile is resolved via PathValidationUtils.resolveTrustedPath from server-configured properties (clinicLetterheadLogo / faxLogoInConsultation / DOCUMENT_DIR + DB-stored document filename); no request-controlled string reaches this log.
     @SuppressFBWarnings(value = "CRLF_INJECTION_LOGS", justification = "logoFile path is derived from server config properties and a server-stored document filename, not from request input; no attacker-controlled CR/LF.")
     private static void addImage(PdfPTable pdfPTable, File logoFile, float width, float height) {
-        try (FileInputStream fileInputStream = new FileInputStream(logoFile)) {
-            PdfPCell cell = new PdfPCell();
-            byte[] faxLogImage = fileInputStream.readAllBytes();
-            Image image = Image.getInstance(faxLogImage);
+        try {
+            byte[] imageBytes = Files.readAllBytes(logoFile.toPath());
+            Image image = Image.getInstance(imageBytes);
             image.scaleToFit(width, height);
-            image.setBorder(0);
-            cell.addElement(image);
-            cell.setPadding(-11);
-            cell.setBorder(0);
+            image.setBorder(Image.NO_BORDER);
+
+            PdfPCell cell = new PdfPCell();
+            cell.setImage(image);
+            cell.setBorder(PdfPCell.NO_BORDER);
+            cell.setPadding(-11f);
             cell.setFixedHeight(HEADER_HEIGHT);
             pdfPTable.addCell(cell);
-        } catch (FileNotFoundException e) {
-            logger.error("Failed to locate file at: {}", LogSafe.exceptionTrace(e));
-        } catch (BadElementException e) {
-            logger.error("Unexpected error.", e);
-        } catch (MalformedURLException e) {
-            logger.error("This image location is malformed: {}", LogSafe.exceptionTrace(e));
-        } catch (IOException e) {
-            logger.error("Unexpected error.", e);
+        } catch (IOException | BadElementException e) {
+            logger.warn("Skipping clinic logo: unable to read or decode configured logo image");
         }
     }
 }

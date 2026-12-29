@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,6 +31,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -44,6 +45,7 @@ import java.util.Map;
  */
 public class PasswordHashHelper {
 
+    private static final int MAX_BCRYPT_PASSWORD_BYTES = 72;
     private static final PasswordEncoder PASSWORD_ENCODER = PasswordHashHelper.getDelegatingPasswordEncoder();
 
     /**
@@ -107,6 +109,16 @@ public class PasswordHashHelper {
     }
 
     /**
+     * Checks the encoder's byte limit independently of the clinic's password complexity rules.
+     *
+     * @param rawPassword non-null password to check
+     * @return true if its UTF-8 encoding exceeds BCrypt's input limit
+     */
+    public static boolean exceedsBcryptLimit(CharSequence rawPassword) {
+        return rawPassword.toString().getBytes(StandardCharsets.UTF_8).length > MAX_BCRYPT_PASSWORD_BYTES;
+    }
+
+    /**
      * Checks if a raw password matches an encoded password using the configured {@code PASSWORD_ENCODER}.
      *
      * @param rawPassword     The raw password to check. Cannot be null.
@@ -120,6 +132,9 @@ public class PasswordHashHelper {
         }
         if (encodedPassword == null) {
             throw new IllegalArgumentException("encodedPassword must not be null");
+        }
+        if (encodedPassword.startsWith("{bcrypt}") && exceedsBcryptLimit(rawPassword)) {
+            return false;
         }
         return PASSWORD_ENCODER.matches(rawPassword, encodedPassword);
     }

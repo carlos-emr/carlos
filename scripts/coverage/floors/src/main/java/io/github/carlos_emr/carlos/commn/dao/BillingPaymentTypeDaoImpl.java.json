@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingPaymentTypeDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 98,
+    "lines": 60.204081632653065,
+    "instructions": 55.903614457831324,
+    "branches": 64.70588235294117,
+    "sourceBlob": "1e4c80de932905784898a3897e4dad1374b0beb7"
+  },
+  "evidenceSha256": "5b8130d106f7e0df2272c19367b04f05bb15b34ededbaa308f90e44b9ce19242"
+}

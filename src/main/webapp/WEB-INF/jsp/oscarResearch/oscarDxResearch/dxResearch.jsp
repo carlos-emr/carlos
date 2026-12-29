@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -62,6 +62,7 @@
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -118,10 +119,6 @@
         <title><fmt:message key="oscarResearch.oscarDxResearch.dxResearch.title"/></title>
 
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <script type="text/javascript"
-                src="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script type="text/javascript"
-                src="${pageContext.servletContext.contextPath}/library/oscar-modal-dialog.js"></script>
         <link rel="stylesheet" type="text/css" href="${pageContext.servletContext.contextPath}/oscarResearch/oscarDxResearch/dxResearch.css">
 
         <script type="text/javascript">
@@ -192,7 +189,7 @@
             function processKey(e) {
                 if (e == null) {
                     e = window.event;
-                } else if (e.keyCode == 13) {
+                } else if (e.keyCode == 13 && e.target.tagName !== 'BUTTON') {
                     ResearchScriptAttach();
                 }
             }
@@ -374,6 +371,8 @@
                                         <%} %>
                                     </tr>
                                     <c:forEach var="diagnotics" items="${allDiagnostics.dxResearchBeanVector}" varStatus="ctr">
+                                        <%-- end_date is the time of the last change; the list shows its day. --%>
+                                        <c:set var="lastChanged" value="${fn:substring(diagnotics.end_date, 0, 10)}"/>
                                         <c:choose>
                                             <c:when test="${diagnotics.status == 'A'}">
                                                 <tr>
@@ -390,7 +389,7 @@
                                                                    value="${carlos:forHtmlAttribute(diagnotics.start_date)}" style="display:none"/>
                                                         </a>
                                                     </td>
-                                                    <td class="notResolved">${carlos:forHtml(empty diagnotics.end_date ? '' : diagnotics.end_date)}</td>
+                                                    <td class="notResolved">${carlos:forHtml(lastChanged)}</td>
                                                     <c:if test="${not disable}">
                                                         <td class="notResolved">
                                                             <a href="#" onclick="submitDxAction('C','','${diagnotics.dxResearchNo}','${demographicNo}','${providerNo}'); return false;">
@@ -408,10 +407,11 @@
                                             </c:when>
                                             <c:when test="${diagnotics.status == 'C'}">
                                                 <tr>
+                                                    <td>${carlos:forHtml(diagnotics.type)}</td>
                                                     <td>${carlos:forHtml(diagnotics.dxSearchCode)}</td>
                                                     <td>${carlos:forHtml(diagnotics.description)}</td>
                                                     <td>${carlos:forHtml(diagnotics.start_date)}</td>
-                                                    <td>${carlos:forHtml(diagnotics.end_date)}</td>
+                                                    <td>${carlos:forHtml(lastChanged)}</td>
                                                     <c:if test="${not disable}">
                                                         <td>
                                                             <fmt:message key="oscarResearch.oscarDxResearch.dxResearch.btnResolve"/> |

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -149,6 +149,37 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("compose");
         assertThat(request.getAttribute("isEmailError")).isNull();
         assertThat(document.getFilePath()).as("the preview and the send read the temp copy").isEqualTo(copy.toString());
+    }
+
+    @Test
+    @DisplayName("should propose a new password when the logged email told how to work out the old one")
+    void shouldProposeANewPassword_whenTheOldClueGivesItAway() throws Exception {
+        prepareResend(true);
+        when(emailLog.getEmailAttachments()).thenReturn(List.of());
+        when(emailLog.getIsEncrypted()).thenReturn(true);
+        when(emailLog.getPassword()).thenReturn("198003041234567890");
+        when(emailLog.getPasswordClue()).thenReturn("To protect your privacy, the PDF attachments in this email have "
+                + "been encrypted with a 18 digit password - your date of birth in the format YYYYMMDD followed by "
+                + "the 10 digits of your health insurance number.");
+
+        assertThat(resend(new ArrayList<>(), new boolean[1])).isEqualTo("compose");
+
+        assertThat(request.getAttribute("emailPDFPassword")).isNotEqualTo("198003041234567890");
+        assertThat((String) request.getAttribute("emailPDFPasswordClue")).isNotBlank().doesNotContain("birth", "18", "YYYYMMDD");
+    }
+
+    @Test
+    @DisplayName("should keep the password and clue staff chose when a sent email is opened again")
+    void shouldKeepThePassword_whenStaffChoseIt() throws Exception {
+        prepareResend(true);
+        when(emailLog.getEmailAttachments()).thenReturn(List.of());
+        when(emailLog.getPassword()).thenReturn("FAKE-own password");
+        when(emailLog.getPasswordClue()).thenReturn("FAKE-own clue");
+
+        assertThat(resend(new ArrayList<>(), new boolean[1])).isEqualTo("compose");
+
+        assertThat(request.getAttribute("emailPDFPassword")).isEqualTo("FAKE-own password");
+        assertThat(request.getAttribute("emailPDFPasswordClue")).isEqualTo("FAKE-own clue");
     }
 
     private void assertGenericMessageAndQuietLog(String result, List<String> log, boolean anyThrowableLogged,

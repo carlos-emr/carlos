@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.log;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -41,6 +42,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -56,6 +58,7 @@ public class LogAction {
     private static volatile OscarLogDao oscarLogDao;
     private static ExecutorService executorService = createExecutorService();
     private static final int EXECUTOR_SHUTDOWN_TIMEOUT_SECONDS = 5;
+    private static final int MAX_AUDIT_BATCH_SIZE = 500;
 
     private static ExecutorService createExecutorService() {
         // Bounded pool at normal priority (was Executors.newCachedThreadPool at Thread.MAX_PRIORITY,
@@ -278,7 +281,11 @@ public class LogAction {
 
     private static OscarLog buildEntry(String providerNo, String action, String content, String contentId,
             String ip, String demographicNo, String data) {
-        OscarLog entry = new OscarLog();
+        return buildEntry(new OscarLog(), providerNo, action, content, contentId, ip, demographicNo, data);
+    }
+
+    private static OscarLog buildEntry(OscarLog entry, String providerNo, String action, String content, String contentId,
+            String ip, String demographicNo, String data) {
         entry.setProviderNo(providerNo);
         entry.setAction(action);
         entry.setContent(content);
@@ -300,6 +307,14 @@ public class LogAction {
     public static void addLogStrict(String providerNo, String action, String content, String contentId,
             String ip, String demographicNo, String data) {
         getOscarLogDao().persist(buildEntry(providerNo, action, content, contentId, ip, demographicNo, data));
+    }
+
+    /** Persists a queued event in the caller's transaction with the original occurrence time. */
+    public static void addLogStrict(String providerNo, String action, String content, String contentId,
+            String ip, String demographicNo, String data, java.time.Instant occurred, Integer securityId) {
+        var entry = buildEntry(new OscarLog(occurred), providerNo, action, content, contentId, ip, demographicNo, data);
+        entry.setSecurityId(securityId);
+        getOscarLogDao().persist(entry);
     }
 
     /**
@@ -336,12 +351,145 @@ public class LogAction {
                 getOscarLogDao().persist(oscarLog);
             }
         } catch (Exception e) {
-            logger.error("Error in logger.", e);
-            // Not the entry itself: OscarLog.toString() is reflective and prints data, which carries the
-            // audited note text (e.g. CaseManagementNote.getAuditString()), and demographic_no. Nor its
-            // content or contentId: callers pass free text and patient identifiers in those slots.
-            logger.error("Audit entry not persisted: action={}", LogSafe.sanitize(oscarLog.getAction()));
+            logEntryFailure(oscarLog, e);
         }
+    }
+
+    private static void logEntryFailure(OscarLog entry, Exception failure) {
+        // The entry and database error messages can both carry note text and patient identifiers.
+        logger.error("Audit entry not persisted: action={} {}", entry == null ? null : LogSafe.sanitize(entry.getAction()),
+                LogSafe.exceptionTrace(failure));
+    }
+
+    /**
+     * Best-effort synchronous batch variant of
+     * {@link #addLogSynchronous(LoggedInInfo, String, String)} for page/list audit loops.
+     *
+     * <p>Search callers can request arbitrarily large pages. Build and persist entries in
+     * bounded batches, each in a {@code REQUIRES_NEW} transaction for read-only callers.
+     * As with {@link #addLogsSynchronous(List)},
+     * audit entries for a write transaction commit or roll back with that transaction.</p>
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated user
+     * @param action String the audited action name
+     * @param dataList List&lt;String&gt; per-row audit data payloads
+     * @since 2026-12-25
+     */
+    public static void addLogsSynchronous(LoggedInInfo loggedInInfo, String action, List<String> dataList) {
+        if (dataList == null || dataList.isEmpty()) {
+            return;
+        }
+        if (dataList.size() == 1) {
+            addLogSynchronous(loggedInInfo, action, dataList.get(0));
+            return;
+        }
+        List<OscarLog> entries = new java.util.ArrayList<>(Math.min(dataList.size(), MAX_AUDIT_BATCH_SIZE));
+        for (String data : dataList) {
+            entries.add(buildSimpleEntry(loggedInInfo, action, data));
+            if (entries.size() == MAX_AUDIT_BATCH_SIZE) {
+                addLogsSynchronous(entries);
+                entries = new java.util.ArrayList<>();
+            }
+        }
+        addLogsSynchronous(entries);
+    }
+
+    /**
+     * Best-effort synchronous batch variant of {@link #addLogSynchronous(OscarLog)}.
+     *
+     * <p>Uses a single {@code REQUIRES_NEW} transaction when the caller's transaction is read-only
+     * (preserving #6995 safety while avoiding N connection checkouts and commit fsyncs). A batch
+     * that owns its transaction retries failed inserts one row at a time only when commit has
+     * not been attempted. A batch that participates
+     * in a clinical write must never commit those rows independently of the caller.</p>
+     *
+     * @param oscarLogs List&lt;OscarLog&gt; the audit entries to persist
+     * @since 2026-12-25
+     */
+    public static void addLogsSynchronous(List<OscarLog> oscarLogs) {
+        if (oscarLogs == null || oscarLogs.isEmpty()) {
+            return;
+        }
+        if (oscarLogs.stream().anyMatch(Objects::isNull)) {
+            var valid = oscarLogs.stream().filter(Objects::nonNull).toList();
+            logger.error("Skipped {} null audit entries", oscarLogs.size() - valid.size());
+            if (valid.isEmpty()) {
+                return;
+            }
+            oscarLogs = valid;
+        }
+        if (oscarLogs.size() == 1) {
+            addLogSynchronous(oscarLogs.get(0));
+            return;
+        }
+        boolean readOnly = TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+        boolean joinsWrite = !readOnly && TransactionSynchronizationManager.isActualTransactionActive();
+        try {
+            persistAuditBatch(oscarLogs, readOnly, joinsWrite);
+        } catch (Exception e) {
+            if (joinsWrite) {
+                // The failed insert can mark the caller rollback-only. Retrying in a new transaction
+                // would record clinical changes even when the entire save rolls back.
+                logger.error("Batch audit log persist failed in caller's transaction ({} entries) {}",
+                        oscarLogs.size(), LogSafe.exceptionTrace(e));
+                return;
+            }
+            if (!(e instanceof OscarLogDao.BatchInsertException)) {
+                // A lost commit acknowledgement or an afterCommit failure can leave durable rows.
+                logger.error("Audit batch outcome unknown ({} entries), skipping replay to avoid duplicates {}",
+                        oscarLogs.size(), LogSafe.exceptionTrace(e));
+                return;
+            }
+            logger.error("Batch audit log persist failed ({} entries), falling back to per-row persistence {}",
+                    oscarLogs.size(), LogSafe.exceptionTrace(e));
+            for (OscarLog entry : oscarLogs) {
+                addLogSynchronousInNewTransaction(copyAsTransient(entry));
+            }
+        }
+    }
+
+    private static void persistAuditBatch(List<OscarLog> entries, boolean readOnly, boolean joinsWrite) {
+        OscarLogDao dao = getOscarLogDao();
+        try {
+            insertBatch(dao, entries, readOnly);
+        } catch (CannotCreateTransactionException failure) {
+            // Bound the cost of a temporarily exhausted pool to one retry. A nested
+            // operation after commit can also fail to start, but IDENTITY inserts
+            // would already have assigned IDs in that case.
+            if (joinsWrite || entries.stream().anyMatch(entry -> entry.getId() != null)) {
+                throw failure;
+            }
+            logger.warn("Could not start audit transaction for {} entries, retrying once {}",
+                    entries.size(), LogSafe.exceptionTrace(failure));
+            insertBatch(dao, entries, readOnly);
+        }
+    }
+
+    private static void insertBatch(OscarLogDao dao, List<OscarLog> entries, boolean readOnly) {
+        if (readOnly) {
+            dao.persistBatchInNewTransaction(entries);
+        } else {
+            dao.persistBatch(entries);
+        }
+    }
+
+    /**
+     * Clones an {@link OscarLog} without its generated {@code id} so entries that received an
+     * {@code IDENTITY} key before a rolled-back batch failure can be persisted individually.
+     */
+    private static OscarLog copyAsTransient(OscarLog source) {
+        OscarLog copy = source.getCreated() != null
+                ? new OscarLog(source.getCreated().toInstant())
+                : new OscarLog();
+        copy.setProviderNo(source.getProviderNo());
+        copy.setAction(source.getAction());
+        copy.setContent(source.getContent());
+        copy.setContentId(source.getContentId());
+        copy.setIp(source.getIp());
+        copy.setDemographicId(source.getDemographicId());
+        copy.setData(source.getData());
+        copy.setSecurityId(source.getSecurityId());
+        return copy;
     }
 
 
@@ -358,9 +506,7 @@ public class LogAction {
         try {
             getOscarLogDao().persistInNewTransaction(oscarLog);
         } catch (Exception e) {
-            logger.error("Error in logger.", e);
-            // Only the action, for the reasons given in addLogSynchronous(OscarLog).
-            logger.error("Audit entry not persisted: action={}", LogSafe.sanitize(oscarLog.getAction()));
+            logEntryFailure(oscarLog, e);
         }
     }
 

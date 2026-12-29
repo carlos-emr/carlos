@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/AppointmentStatusConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 57.14,
+    "instructions": 57.14,
+    "branches": 100.0,
+    "sourceBlob": "1f69f80e84b7641ef4d112bb6f5468a34a3f022d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

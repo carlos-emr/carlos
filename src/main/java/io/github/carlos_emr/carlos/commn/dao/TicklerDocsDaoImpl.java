@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -105,6 +105,21 @@ public class TicklerDocsDaoImpl extends AbstractDaoImpl<TicklerDocs> implements 
         query.setParameter("documentNo", documentNo);
         query.setParameter("docType", docType);
         return query.getResultList();
+    }
+
+    @Override
+    public boolean hasAutomaticFollowUpForUpdate(int ticklerId, int fdid) {
+        // The reverse lookup may already have loaded the link. Check its current state in SQL
+        // because a locking query can return the same managed instance with its earlier values.
+        return !entityManager.createQuery(
+                        "select x from TicklerDocs x where x.ticklerId = :ticklerId and x.documentNo = :fdid"
+                                + " and x.docType = :docType and x.deleted is null and x.eformFollowUp = true",
+                        TicklerDocs.class)
+                .setParameter("ticklerId", ticklerId)
+                .setParameter("fdid", fdid)
+                .setParameter("docType", TicklerDocs.DOCTYPE_EFORM)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList().isEmpty();
     }
 
     @Override

@@ -1,3 +1,29 @@
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (c) 2025. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+-->
+
 # CARLOS EMR Password System
 
 ## Overview
@@ -163,8 +189,10 @@ done
      opaque server-side credential-cache token, and the password update POST consumes that token
      only after old-password, confirmation, complexity, and CSRF validation pass.
    - Browser JavaScript provides immediate feedback, but direct POSTs are still validated
-     server-side against `password_min_length`, `password_min_groups`, group character sets, and
-     `IGNORE_PASSWORD_REQUIREMENTS`.
+     server-side against `password_min_length`, `password_min_groups`, group character sets,
+     `IGNORE_PASSWORD_REQUIREMENTS` and `password.pastPasswordsToNotUse`.
+   - Every change of a stored password (by the user, at a forced reset, by an administrator) keeps
+     the replaced login row in `SecurityArchive`, which is the history that rule reads.
 
 3. **A provider's own password change**:
    - Both Preferences entry points apply the same `PasswordPolicy` on the server before anything
@@ -187,6 +215,9 @@ Password policies can be configured in `carlos.properties`:
 ```properties
 # Password-history policy uses the legacy password.* namespace.
 # Previous passwords to check (prevent reuse); shipped default is 0.
+# Applied when users choose their own password: on both Preferences pages and at a forced reset,
+# the ONE ID sign-in's forced reset included. Not applied to a password an administrator sets.
+# A blank, negative or malformed value reads as 0 (rule off), with a warning in the log.
 password.pastPasswordsToNotUse=0
 
 # Forced-reset routing and complexity use legacy underscore-separated keys.

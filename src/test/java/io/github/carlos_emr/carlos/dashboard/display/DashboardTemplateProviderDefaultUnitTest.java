@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.dashboard.display;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -29,6 +30,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -180,14 +182,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         var manager = prepareSharedDrilldown(SELECTED, true);
         var response = new MockHttpServletResponse();
         ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-        var template = mock(IndicatorTemplate.class);
-        when(template.getId()).thenReturn(19);
-        try (var fixture = getClass().getResourceAsStream("/indicatorXMLTemplates/influenza_test.xml")) {
-            assertNotNull(fixture);
-            when(template.getTemplate()).thenReturn(new String(fixture.readAllBytes(), StandardCharsets.UTF_8)
-                    .replace("</heading>", "<shared>true</shared><sharedMetricSetName>FAKE-shared</sharedMetricSetName></heading>"));
-        }
-        doReturn(List.of(template)).when(manager).getIndicatorLibrary(actor, true);
+        doReturn(List.of(sharedTemplate())).when(manager).getIndicatorLibrary(actor, true);
         doThrow(new RuntimeException("Dashboard query exceeded its configured_report.max_rows limit",
                 new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.ROWS, 10_000)))
                 .when(manager).getDrilldownData(actor, 19, SELECTED, "null");
@@ -199,6 +194,15 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         assertNull(request.getAttribute("drilldown"));
     }
 
+    private static IndicatorTemplate sharedTemplate() throws IOException {
+        var template = new IndicatorTemplate();
+        template.setId(19);
+        template.setShared(true);
+        template.setTemplate(new ClassPathResource("dashboard/synthetic-shared.xml")
+                .getContentAsString(StandardCharsets.UTF_8));
+        return template;
+    }
+
     private DashboardManagerImpl prepareSharedDrilldown(String provider, boolean exists) {
         var manager = spy(new DashboardManagerImpl());
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
@@ -207,7 +211,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         when(providerDao.providerExists(provider)).thenReturn(exists);
         registerMock(ProviderDao.class, providerDao);
         request.setParameter("method", "getDrilldownBySharedMetricSetName");
-        request.setParameter("sharedMetricSetName", "FAKE-shared");
+        request.setParameter("sharedMetricSetName", "Synthetic Metric Set");
         if (provider != null) request.setParameter("providerNo", provider);
         ActionContext.of().withServletRequest(request).bind();
         return manager;
@@ -218,15 +222,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         String selectedProvider = SELECTED;
         var manager = prepareSharedDrilldown(selectedProvider, true);
         request.setParameter("dashboardProviderNo", OTHER_PROVIDER);
-        var template = mock(IndicatorTemplate.class);
-        when(template.getId()).thenReturn(19);
-        try (var fixture = getClass().getResourceAsStream("/indicatorXMLTemplates/influenza_test.xml")) {
-            assertNotNull(fixture);
-            String xml = new String(fixture.readAllBytes(), StandardCharsets.UTF_8).replace("</heading>",
-                    "<shared>true</shared><sharedMetricSetName>FAKE-shared</sharedMetricSetName></heading>");
-            when(template.getTemplate()).thenReturn(xml);
-        }
-        doReturn(List.of(template)).when(manager).getIndicatorLibrary(actor, true);
+        doReturn(List.of(sharedTemplate())).when(manager).getIndicatorLibrary(actor, true);
         doReturn(new DrilldownBean()).when(manager).getDrilldownData(actor, 19, selectedProvider, "null");
         String csv = "Patient Id\n123\n";
         doReturn(csv).when(manager).exportDrilldownQueryResultsToCSV(actor, selectedProvider, 19);

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedImmunizationDefaults.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 83.33333333333333,
+    "instructions": 86.3013698630137,
+    "branches": 68.75,
+    "sourceBlob": "0a36113bdabfd19ae7ceff1f7cb6da2c6de4cf41"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

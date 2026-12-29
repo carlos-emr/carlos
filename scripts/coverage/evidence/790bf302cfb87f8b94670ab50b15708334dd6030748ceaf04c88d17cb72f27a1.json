@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d671908d68bbc36cc0c01b5fa3f313c0fb722744",
+  "comparisonSha256": "f2106f7b47894c6b518f936d7718cf4dbc65be318a7b5db332ba495edbf2bd8f",
+  "baselineCommit": "71cadaf0ac46b7fa17dcd3ef70dc02f870d92550",
+  "baselineSourceTree": "d671908d68bbc36cc0c01b5fa3f313c0fb722744",
+  "baselineReportSha256": "55eea76af04a7d0f648a178449be37354412563f045844035c1ae6c581f3f1de",
+  "baselineLane": "JDK 25 focused Rx, consultation, summary and PDF suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationClinicalData2Action.java": {
+      "executableLines": 188,
+      "lines": 2.6595744680851063,
+      "instructions": 4.2723631508678235,
+      "branches": 3.3333333333333335,
+      "sourceBlob": "cbf7c0500682db445bad34484f546acc10b667e3"
+    }
+  }
+}

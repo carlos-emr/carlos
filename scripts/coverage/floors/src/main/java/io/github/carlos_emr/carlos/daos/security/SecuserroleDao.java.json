@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/daos/security/SecuserroleDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 0,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "965afa3f45501dbfc6ede6085792d9dcd0717dc4"
+    "sourceBlob": "2dfd1ccb2e78e731daa3eb980d7086a03dce38e0"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

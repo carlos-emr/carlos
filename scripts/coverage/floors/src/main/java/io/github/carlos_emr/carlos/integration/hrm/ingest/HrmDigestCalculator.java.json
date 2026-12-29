@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmDigestCalculator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 84.84848484848484,
+    "instructions": 86.80555555555556,
+    "branches": 50.0,
+    "sourceBlob": "b01c00416ad30a8f32c7279129ce197cc68cb06f"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

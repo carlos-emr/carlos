@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewKeygenUpdateMatchingProfessionalSpecialist2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b6e105a00989616e13eec6b5502a22f4e1c5b7d8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

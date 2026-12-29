@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -25,7 +26,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
+import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
@@ -50,15 +53,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
-import org.jdom2.Element;
-import org.jdom2.filter.Filters;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,6 +72,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
@@ -83,6 +89,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -143,6 +150,55 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldColourTheWorstBloodPressures_onTheShippedCdmIndicatorsFlowsheet() throws Exception {
+        createAndRegisterMock(DemographicCustDao.class);
+        var sheet = parse(readShippedFlowsheet("diabetesQueensFlowsheet.xml"));
+
+        assertThat(sheet.getIndicatorColour(indicationFor(sheet, "135/75"))).as("135/75").isEqualTo("#800517");
+        assertThat(sheet.getIndicatorColour(indicationFor(sheet, "165/100"))).as("165/100").isEqualTo("#E00000");
+        assertThat(indicationFor(sheet, "125/75")).as("125/75").isNull();
+    }
+
+    @Test
+    void shouldMarkTheWorstBloodPressures_onAStoredCopyWithoutTheirColour() {
+        createAndRegisterMock(DemographicCustDao.class);
+        var copy = parseStored("<flowsheet name='copied'><indicator key='HIGH' colour='#800517'/>"
+                + "<item measurement_type='BP' ds_rules='diab-BP.drl'/></flowsheet>");
+
+        assertThat(copy.getIndicatorColour(indicationFor(copy, "165/100"))).isEqualTo("#800517");
+        assertThat(copy.getIndicatorColour("LOW")).as("a strength of another kind").isNull();
+        assertThat(copy.getIndicatorColour(null)).isNull();
+    }
+
+    /** A strength without a colour leaves the value unmarked, as if it were in range. */
+    @ParameterizedTest
+    @MethodSource("shippedFlowsheets")
+    void shouldDeclareAColour_forEveryStrengthTheRulesOfAShippedFlowsheetSet(String file) throws Exception {
+        XmlElement root = XmlUtils.createSecureXmlTreeParser()
+                .parse(new StringReader(readShippedFlowsheet(file))).getRootElement();
+        List<String> declared = root.getChildren("indicator").stream()
+                .map(indicator -> indicator.getAttributeValue("key")).toList();
+
+        for (XmlElement item : root.getDescendants("item", XmlNamespace.NONE)) {
+            List<String> strengths = new ArrayList<>();
+            item.getDescendants("rule", XmlNamespace.NONE)
+                    .forEach(rule -> strengths.add(rule.getAttributeValue("indicationColor")));
+            String rulesFile = item.getAttributeValue("ds_rules");
+            if (StringUtils.isNotBlank(rulesFile)) {
+                Matcher set = Pattern.compile("setIndicationColor\\(\"([^\"]+)\"\\)")
+                        .matcher(readShippedFlowsheet("decisionSupport/" + rulesFile));
+                int before = strengths.size();
+                while (set.find()) {
+                    strengths.add(set.group(1));
+                }
+                assertThat(strengths).as("strengths set by %s", rulesFile).hasSizeGreaterThan(before);
+            }
+            assertThat(declared).as("%s of %s", item.getAttributeValue("measurement_type"), file)
+                    .containsAll(strengths);
+        }
+    }
+
     private static String indicationFor(MeasurementFlowSheet sheet, String value) {
         var measurement = new EctMeasurementsDataBean();
         measurement.setDemo("1001");
@@ -157,7 +213,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     void shouldWriteRulesFileName_whenExportingFlowsheet() {
         MeasurementFlowSheet base = parse(diabetesDefinition());
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
 
         assertThat(exported.getAttributeValue("ds_rules")).isEqualTo("diab.drl");
     }
@@ -262,10 +318,10 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                 + "<condition type='monthrange' param='' value='-1'/></recommendation></rules></item>"
                 + "</flowsheet>");
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
         MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
-        Element flu = exported.getChildren("item").stream()
+        XmlElement flu = exported.getChildren("item").stream()
                 .filter(e -> "Flu".equals(e.getAttributeValue("prevention_type"))).findFirst().orElseThrow();
         assertThat(flu.getChild("rules")).as("the prevention item's rules are exported").isNotNull();
         assertThat(copy.getMessages(new MeasurementInfo("1")).getWarnings())
@@ -307,7 +363,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         MeasurementFlowSheet base = parse("<flowsheet name='issue4433' display_name='No rules'>"
                 + "<item measurement_type='WT' display_name='Weight'/></flowsheet>");
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
 
         assertThat(exported.getAttribute("ds_rules")).isNull();
         assertThat(configuration.makeNewFlowsheet(base).getDsRulesFileName()).isNull();
@@ -334,7 +390,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                 + "<item measurement_type='INR' display_name='INR'/></flowsheet>");
         assertThat(base.getTopHTMLStream()).as("fixture: inr.html ships on the classpath").isNotEmpty();
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
         MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
         assertThat(exported.getAttributeValue("top_HTML")).isEqualTo("inr.html");
@@ -349,7 +405,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     void shouldKeepDefaultFlags_whenFlowsheetSetsNone() throws Exception {
         MeasurementFlowSheet base = parse(diabetesDefinition());
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
         MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
         assertThat(exported.getAttribute("is_universal")).isNull();
@@ -525,8 +581,8 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         MeasurementFlowSheet flowsheet = parse("<flowsheet name='issue5187'" + rulesAttribute + ">"
                 + "<item measurement_type='WT' display_name='Weight'/></flowsheet>");
         MeasurementInfo messages = new MeasurementInfo("1");
-        messages.getWarnings().add("Existing warning");
-        messages.getRecommendations().add("Existing recommendation");
+        messages.addWarning("WT", "Existing warning");
+        messages.addRecommendation("WT", "Existing recommendation");
 
         assertThat(flowsheet.getMessages(messages)).isSameAs(messages);
         assertThat(configuration.makeNewFlowsheet(flowsheet).getMessages(messages)).isSameAs(messages);
@@ -631,6 +687,25 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should mark by an update's own targets, and by the item's rules file again after an update without any")
+    void shouldMarkByTheRulesFile_unlessTheLastUpdateHasTargets() throws Exception {
+        createAndRegisterMock(DemographicCustDao.class);
+        MeasurementFlowSheet base = parse("<flowsheet name='marks'><item measurement_type='BP' ds_rules='diab-BP.drl'/></flowsheet>");
+        MeasurementTemplateFlowSheetConfig spied = spy(configuration);
+        doReturn(base).when(spied).getFlowSheet("marks");
+        var withTarget = change(FlowSheetCustomization.UPDATE, "BP", "<item measurement_type='BP'><ruleset>"
+                + "<rule indicationColor='LOW'><condition type='getNumberFromSplit' value='&gt;160/'/></rule></ruleset></item>");
+        var withoutTarget = change(FlowSheetCustomization.UPDATE, "BP", "<item measurement_type='BP'><ruleset/></item>");
+
+        assertThat(indicationFor(base, "165/100")).isEqualTo("HIGH 1");
+        assertThat(indicationFor(spied.getFlowSheet("marks", List.of(withTarget)), "165/100")).isEqualTo("LOW");
+        MeasurementFlowSheet updatedAgain = spied.getFlowSheet("marks", List.of(withTarget, withoutTarget));
+        assertThat(indicationFor(updatedAgain, "165/100")).isEqualTo("HIGH 1");
+        assertThat(indicationFor(configuration.makeNewFlowsheet(updatedAgain), "165/100"))
+                .as("a copy of the updated flowsheet").isEqualTo("HIGH 1");
+    }
+
+    @Test
     void shouldKeepValidRecommendations_whenOneStoredCustomizationRuleIsInvalid() throws Exception {
         MeasurementFlowSheet base = parse("<flowsheet name='customized'><item measurement_type='WT'/></flowsheet>");
         MeasurementTemplateFlowSheetConfig spied = spy(configuration);
@@ -694,15 +769,16 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         // its rules counted every customized patient as up to date.
         MeasurementFlowSheet base = parse(diabetesDefinition());
         MeasurementTemplateFlowSheetConfig spied = spy(configuration);
-        spied.flowsheets = new Hashtable<>();
+        spied.addFlowsheet(base);
         doReturn(base).when(spied).getFlowSheet("issue4433");
         doReturn(new ArrayList<>(List.of("issue4433"))).when(spied).getFlowsheetsFromDxCodes(any());
         FlowSheetCustomizationDao customizations = mock(FlowSheetCustomizationDao.class);
         when(customizations.getFlowSheetCustomizations("issue4433", "999998", 1))
                 .thenReturn(List.of(change(FlowSheetCustomization.DELETE, "BP")));
         registerMock(FlowSheetCustomizationDao.class, customizations);
-        MeasurementTemplateFlowSheetConfig previousInstance = MeasurementTemplateFlowSheetConfig.measurementTemplateFlowSheetConfig;
-        MeasurementTemplateFlowSheetConfig.measurementTemplateFlowSheetConfig = spied;
+        registerMock(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class));
+        MeasurementTemplateFlowSheetConfig previousInstance = MeasurementTemplateFlowSheetConfig.INSTANCE.get();
+        MeasurementTemplateFlowSheetConfig.INSTANCE.set(spied);
 
         try (var _ = mockConstruction(dxResearchBeanHandler.class);
                 var _ = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
@@ -712,7 +788,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                     .as("diab.drl warns about the missing A1C, so the flowsheet is not up to date")
                     .isFalse();
         } finally {
-            MeasurementTemplateFlowSheetConfig.measurementTemplateFlowSheetConfig = previousInstance;
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previousInstance);
         }
     }
 
@@ -721,10 +797,10 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should export every rule a shipped flowsheet declares, so its customized copies keep them")
     void shouldExportEveryDeclaredRule_forShippedFlowsheet(String resource) throws Exception {
         String xml = readShippedFlowsheet(resource);
-        Element declared = XmlUtils.createSecureSAXBuilder().build(new StringReader(xml)).getRootElement();
+        XmlElement declared = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(xml)).getRootElement();
         MeasurementFlowSheet base = parse(xml);
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
 
         assertThat(exported.getAttributeValue("ds_rules"))
                 .isEqualTo(StringUtils.trimToNull(declared.getAttributeValue("ds_rules")));
@@ -746,6 +822,58 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseUpload_beforeImportingMeasurementsWhenRuleIsInvalid() {
         assertThat(configuration.validateFlowsheet(invalidRecommendation())).isNull();
         assertThat(importMeasurementTypes.constructed()).isEmpty();
+    }
+
+    @Test
+    void shouldRetainFileWarnings_whenStoredRecommendationsFailBeforeCustomization() throws Exception {
+        String xml = diabetesDefinition().replace("</flowsheet>", """
+                <item measurement_type="WT" display_name="Weight">
+                    <rules><recommendation strength="warning" message="Record weight">
+                        <condition type="monthrange" value="invalid range"/>
+                    </recommendation></rules>
+                </item></flowsheet>""");
+        MeasurementFlowSheet base = parseStored(xml);
+        assertThat(base.itemRulesLoaded()).isFalse();
+        MeasurementTemplateFlowSheetConfig spied = spy(configuration);
+        doReturn(base).when(spied).getFlowSheet("issue4433");
+
+        MeasurementFlowSheet customized = spied.getFlowSheet("issue4433", List.of(
+                change(FlowSheetCustomization.UPDATE, "WAIS", customWarning("WAIS", "Custom waist warning"))));
+
+        MeasurementInfo messages = customized.getMessages(new MeasurementInfo("1"));
+        assertThat(messages.getWarnings()).contains("Custom waist warning");
+        assertThat(messages.hasWarning("A1C")).isTrue();
+        assertThat(customized.itemRulesLoaded()).isFalse();
+    }
+
+    @Test
+    void shouldLoadOtherDefinitions_whenStoredSheetsLackDisplayNamesOrContent() {
+        FlowsheetDao dao = createAndRegisterMock(FlowsheetDao.class);
+        createAndRegisterMock(FlowSheetUserCreatedDao.class);
+        var unnamed = new Flowsheet();
+        unnamed.setName("Test");
+        unnamed.setContent("<flowsheet name='Test'/>");
+        unnamed.setEnabled(true);
+        assertThat(configuration.validateFlowsheet(unnamed.getContent())).isNotNull();
+        var missing = new Flowsheet();
+        missing.setName("Missing");
+        missing.setEnabled(true);
+        var malformed = new Flowsheet();
+        malformed.setName("Malformed");
+        malformed.setContent("<flowsheet/>");
+        malformed.setEnabled(true);
+        var valid = new Flowsheet();
+        valid.setName("Valid");
+        valid.setContent("<flowsheet name='Valid' display_name='Valid sheet'/>");
+        valid.setEnabled(true);
+        when(dao.findAll()).thenReturn(List.of(unnamed, missing, malformed, valid));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getDisplayName("Test")).isEqualTo("Test");
+        assertThat(configuration.getFlowSheet("Test").getDisplayName()).isEqualTo("Test");
+        assertThat(configuration.getDisplayName("Valid")).isEqualTo("Valid sheet");
+        assertThat(configuration.getFlowsheetSettings()).containsOnlyKeys("Test", "Valid");
     }
 
     @Test
@@ -789,12 +917,12 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     void shouldRoundTripClinicianText_whenRecommendationRunsInDrools() throws Exception {
         String measurement = "Clinic$\\A1C";
         String message = "Patient's A1C \"high\" — recheck (≥ 9%)\r\n\tPath: C:\\results. Last: $NUMMONTHS.";
-        Element item = new Element("item").setAttribute("measurement_type", measurement);
-        item.addContent(new Element("rules").addContent(new Element("recommendation")
+        XmlElement item = new XmlElement("item").setAttribute("measurement_type", measurement);
+        item.addContent(new XmlElement("rules").addContent(new XmlElement("recommendation")
                 .setAttribute("strength", "warning").setAttribute("message", message)
-                .addContent(new Element("condition").setAttribute("type", "monthrange").setAttribute("value", "-1"))));
-        Element root = new Element("flowsheet").setAttribute("name", "synthetic").addContent(item);
-        MeasurementFlowSheet flowsheet = parse(new org.jdom2.output.XMLOutputter().outputString(root));
+                .addContent(new XmlElement("condition").setAttribute("type", "monthrange").setAttribute("value", "-1"))));
+        XmlElement root = new XmlElement("flowsheet").setAttribute("name", "synthetic").addContent(item);
+        MeasurementFlowSheet flowsheet = parse(root.toXml(XmlFormat.raw()));
 
         assertThat(flowsheet.getMessages(new MeasurementInfo("1")).getWarnings())
                 .containsExactly(message.replace("$NUMMONTHS", "-1"));
@@ -861,6 +989,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     }
 
     private MeasurementFlowSheet parseStored(String xml) {
+        createAndRegisterMock(FlowsheetDao.class); // no record: the flowsheet is switched on
         var dao = createAndRegisterMock(FlowSheetUserCreatedDao.class);
         var stored = mock(FlowSheetUserCreated.class);
         when(stored.getId()).thenReturn(42);
@@ -897,20 +1026,20 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
      * the DRL they compile to. Compiling fills in a blank {@code param}, so the export spells some
      * conditions differently from the shipped file; comparing the DRL compares what actually runs.
      */
-    private static Map<String, List<String>> itemRules(Element flowsheet) {
+    private static Map<String, List<String>> itemRules(XmlElement flowsheet) {
         Map<String, List<String>> rules = new HashMap<>();
-        for (Element item : flowsheet.getDescendants(Filters.element("item"))) {
+        for (XmlElement item : flowsheet.getDescendants("item", XmlNamespace.NONE)) {
             String type = item.getAttributeValue("measurement_type", item.getAttributeValue("prevention_type"));
             List<String> itemRules = new ArrayList<>();
-            Element recommendations = item.getChild("rules");
+            XmlElement recommendations = item.getChild("rules");
             if (recommendations != null) {
-                for (Element recommendation : recommendations.getChildren("recommendation")) {
+                for (XmlElement recommendation : recommendations.getChildren("recommendation")) {
                     itemRules.add(new Recommendation(recommendation, "rule", type).getRuleBaseElement());
                 }
             }
-            Element colours = item.getChild("ruleset");
+            XmlElement colours = item.getChild("ruleset");
             if (colours != null) {
-                for (Element colour : colours.getChildren("rule")) {
+                for (XmlElement colour : colours.getChildren("rule")) {
                     itemRules.add(new TargetColour(colour).getRuleBaseElement("rule"));
                 }
             }
@@ -963,5 +1092,123 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(carlosProperties);
         return properties;
+    }
+
+    @Test
+    @DisplayName("should skip measurement-type import and rule recompilation when cloning a flowsheet")
+    void shouldSkipImportAndRuleRecompilation_whenCopyingFlowsheet() throws Exception {
+        MeasurementFlowSheet base = parse("<flowsheet name='cloneperf'>"
+                + "<item measurement_type='A1C' display_name='A1C'>"
+                + "<rules><recommendation strength='warning' message='cloneperf A1C warning'>"
+                + "<condition type='monthrange' param='' value='-1'/></recommendation></rules>"
+                + "<ruleset><rule indicationColor='HIGH'>"
+                + "<condition type='getDataAsDouble' value='&gt;= 7'/></rule></ruleset>"
+                + "</item></flowsheet>");
+        int importsBeforeCopy = importMeasurementTypes.constructed().size();
+        int handlerLookupsBeforeCopy = measurementTypeLookups.constructed().size();
+
+        try (var ruleCreators = mockConstruction(RuleBaseCreator.class);
+                MockedStatic<DroolsHelper> drools = mockStatic(DroolsHelper.class, Mockito.CALLS_REAL_METHODS)) {
+            MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
+
+            assertThat(importMeasurementTypes.constructed()).hasSize(importsBeforeCopy);
+            assertThat(measurementTypeLookups.constructed()).hasSize(handlerLookupsBeforeCopy);
+            assertThat(ruleCreators.constructed()).isEmpty();
+            drools.verifyNoInteractions();
+            assertThat(copy.ruleBase).isSameAs(base.ruleBase);
+            assertThat(copy.getFlowSheetItem("A1C").getRuleBase())
+                    .isNotNull()
+                    .isSameAs(base.getFlowSheetItem("A1C").getRuleBase());
+            assertThat(copy.getMessages(new MeasurementInfo("1")).getWarnings())
+                    .containsExactly("cloneperf A1C warning");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,true", "true,false"})
+    void shouldUseFirstMatchingSettings_whenDatabaseCollationMatchesOtherSpellings(
+            boolean firstEnabled, boolean exactDuplicate, @TempDir Path directory) throws Exception {
+        Path file = Files.writeString(directory.resolve("alias.xml"), "<flowsheet name='DM' display_name='Diabetes'/>");
+        configuration.setFlowSheets(List.of(file.toFile()));
+        var settings = mock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class);
+        var first = spy(new Flowsheet());
+        when(first.getId()).thenReturn(1);
+        first.setName("dm ");
+        first.setExternal(true);
+        first.setEnabled(firstEnabled);
+        var exact = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
+        exact.setName("DM");
+        exact.setExternal(true);
+        exact.setEnabled(!firstEnabled);
+        when(settings.findAll()).thenReturn(exactDuplicate ? List.of(first, exact) : List.of(first));
+        when(settings.findSettingIds(List.of("DM"))).thenReturn(Map.of("DM", 1));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class, settings);
+        registerMock(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowsheetSettings()).containsEntry("DM", first);
+        assertThat(configuration.getFileMap()).containsEntry("DM", file.toFile());
+    }
+
+    @Test
+    @DisplayName("should preload flowsheet settings once via findAll and swap snapshot atomically on reload")
+    void shouldPreloadFlowsheetSettingsOnceAndSwapAtomically_whenReloadingFlowsheets(@TempDir Path tempDir) throws Exception {
+        Path xmlFile = tempDir.resolve("atomic-test.xml");
+        Files.writeString(xmlFile, "<flowsheet name='atomicfs' display_name='Atomic FS' dxcode_triggers='icd9:250'>"
+                + "<item measurement_type='WT' display_name='Weight'/></flowsheet>", StandardCharsets.UTF_8);
+        configuration.setFlowSheets(List.of(xmlFile.toFile()));
+
+        io.github.carlos_emr.carlos.commn.dao.FlowsheetDao flowsheetDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class);
+        FlowSheetUserCreatedDao userCreatedDao = mock(FlowSheetUserCreatedDao.class);
+        io.github.carlos_emr.carlos.commn.model.Flowsheet externalSettings =
+                new io.github.carlos_emr.carlos.commn.model.Flowsheet();
+        externalSettings.setName("atomicfs");
+        externalSettings.setExternal(true);
+        externalSettings.setEnabled(true);
+        when(flowsheetDao.findAll()).thenReturn(List.of(externalSettings));
+        when(userCreatedDao.getAllUserCreatedFlowSheets()).thenReturn(List.of());
+        registerMock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class, flowsheetDao);
+        registerMock(FlowSheetUserCreatedDao.class, userCreatedDao);
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("atomicfs")).isNotNull();
+        assertThat(configuration.getDisplayName("atomicfs")).isEqualTo("Atomic FS");
+        assertThat(configuration.getFlowsheetSettings()).containsEntry("atomicfs", externalSettings);
+        assertThat(configuration.getFlowSheet("atomicfs").isTriggeredBy(List.of("icd9:250"))).isTrue();
+        assertThat(configuration.getFlowSheet("atomicfs").isTriggeredBy(List.of("icd9:999"))).isFalse();
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:250"))).containsExactly("atomicfs");
+        verify(flowsheetDao, times(1)).findAll();
+        verify(flowsheetDao, never()).findByName(anyString());
+
+        // While reloadFlowsheets is mid-flight on the JUnit thread (which owns Mockito's
+        // thread-local SpringUtils mock), verify a concurrent reader thread still observes the
+        // complete previous snapshot before the replacement snapshot is published.
+        java.util.concurrent.atomic.AtomicReference<Throwable> readerFailure = new java.util.concurrent.atomic.AtomicReference<>();
+        when(flowsheetDao.findAll()).thenAnswer(invocation -> {
+            Thread readerThread = new Thread(() -> {
+                try {
+                    assertThat(configuration.getFlowSheet("atomicfs")).isNotNull();
+                    assertThat(configuration.getDisplayName("atomicfs")).isEqualTo("Atomic FS");
+                    assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:250")))
+                            .containsExactly("atomicfs");
+                } catch (Throwable t) {
+                    readerFailure.set(t);
+                }
+            });
+            readerThread.start();
+            readerThread.join(5000);
+            assertThat(readerThread.isAlive()).isFalse();
+            return List.of(externalSettings);
+        });
+
+        configuration.reloadFlowsheets();
+        if (readerFailure.get() != null) {
+            throw new AssertionError("Concurrent reader observed incomplete state during reloadFlowsheets",
+                    readerFailure.get());
+        }
+        assertThat(configuration.getFlowSheet("atomicfs")).isNotNull();
     }
 }

@@ -3,22 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 140,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      287,
-      304
-    ],
-    "missedBranchLines": [
-      286,
-      298,
-      299,
-      302,
-      303
-    ],
-    "executableLines": 129,
-    "sourceBlob": "0f1653dc601d1c28af1b66d72934278480e92af5"
+    "sourceBlob": "304ec5ff02bae63208300e4ce1db463a782ea16d"
   },
-  "evidenceSha256": "02ca60f1d9b959898202ff44fac372f60955869f7cdbe55000cfd75dd5c2bb06"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

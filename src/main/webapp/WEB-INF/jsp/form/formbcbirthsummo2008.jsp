@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.        
     This program is free software; you can redistribute it and/or               
     modify it under the terms of the GNU General Public License                 
-    as published by the Free Software Foundation; either version 2              
+    as published by the Free Software Foundation; either version 3              
     of the License, or (at your option) any later version.                      
                                                                                 
     This program is distributed in the hope that it will be useful,             
@@ -102,7 +102,7 @@
 * This software is published under the GPL GNU General Public License.
 * This program is free software; you can redistribute it and/or
 * modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
+* as published by the Free Software Foundation; either version 3
 * of the License, or (at your option) any later version. *
 * This program is distributed in the hope that it will be useful,
 * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -126,6 +126,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <title><fmt:message key='form.bcbirthsummo.title'/></title>
         <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/bcArStyle.css">
         <!-- calendar stylesheet -->
@@ -682,7 +683,7 @@
                     <table width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
                             <td width="55%"><fmt:message key='form.bcbirthsummo.date'/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                                      id="pg1_formDate_cal"> <%=bSync ? ("<b><a href=# onClick='syncDemo(); return false;'><font color='red'><fmt:message key='form.bcbirthsummo.synchronize'/></font></a></b>") : "" %>
+                                                      id="pg1_formDate_cal"> <% if (bSync) { %><b><a href=# onClick='syncDemo(); return false;'><font color='red'><fmt:message key='form.bcbirthsummo.synchronize'/></font></a></b><% } %>
                                 <br>
                                 <input type="text" name="pg1_formDate" id="pg1_formDate"
                                        style="width: 100%" size="10" maxlength="10"
@@ -728,7 +729,7 @@
                                        maxlength="20" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phn", "")) %>"
                                        @oscar.formDB/></td>
                             <td><span class="small9"> <a href=#
-                                                         onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid'); return false;">PHYSICIAN
+                                                         onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">PHYSICIAN
 					/ MIDWIFE NAME</a></span><br>
                                 <input type="text" name="c_phyMid" style="width: 100%" size="30"
                                        maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phyMid", "")) %>"

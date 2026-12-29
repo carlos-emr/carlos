@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/MailboxCheckpoint.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 31,
+    "lines": 96.7741935483871,
+    "instructions": 99.3103448275862,
+    "branches": 90.0,
+    "sourceBlob": "c6701260de4faf089b0a8c459c6615141506dd49"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

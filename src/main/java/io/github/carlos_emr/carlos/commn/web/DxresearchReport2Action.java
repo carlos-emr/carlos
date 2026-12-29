@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -82,7 +82,6 @@ public class DxresearchReport2Action extends ActionSupport {
     /** Request attribute holding the opaque export draft token for {@code oscarReportDxReg.jsp}. */
     public static final String EXPORT_TOKEN_ATTRIBUTE = "dxExportToken";
     private final static String SUCCESS = "success";
-    private final static String EDIT_DESC = "editdesc";
     /** The {@code method} value that writes a code description; POST only. */
     static final String EDIT_DESC_METHOD = "editDesc";
     private DxresearchDAO dxresearchdao = SpringUtils.getBean(DxresearchDAO.class);
@@ -120,8 +119,8 @@ public class DxresearchReport2Action extends ActionSupport {
      */
     static final String REPORT_QUICK_LISTS = "dxReportQuickLists";
 
-    /** Group name after {@link #GROUP_PREFIX}: alphanumeric/underscore, 1-20 characters (generous upper bound). */
-    private static final Pattern GROUP_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]{1,20}$");
+    /** Request attribute set when the chosen group has no providers, so that no search was made. */
+    static final String UNKNOWN_GROUP = "dxReportUnknownGroup";
 
     /** Diagnostic code: alphanumeric with dots, 1-10 characters (e.g. ICD-9 "250.0"). Intentionally permissive — DAO lookup rejects unknown codes. */
     private static final Pattern CODE_PATTERN = Pattern.compile("^[a-zA-Z0-9.]{1,10}$");
@@ -129,10 +128,11 @@ public class DxresearchReport2Action extends ActionSupport {
     /**
      * Validates the {@code provider_no} request parameter and returns the resolved
      * list of provider numbers. Provider numbers are alphanumeric (1-6 chars) or
-     * {@code *} (all providers), optionally prefixed with {@link #GROUP_PREFIX}
-     * for group expansion.
+     * {@code *} (all providers). A value with {@link #GROUP_PREFIX} names a provider group. Group
+     * names are free text (the group pages store any), so the name is looked up, not checked.
      *
-     * @return list of provider numbers, or {@code null} if the parameter is missing or invalid
+     * @return list of provider numbers, empty when no such group has providers, or {@code null} if the
+     *         parameter is missing or invalid
      */
     private List<String> getValidatedProviderNoList() {
         String providerNo = request.getParameter("provider_no");
@@ -142,11 +142,10 @@ public class DxresearchReport2Action extends ActionSupport {
 
         List<String> providerNoList = new ArrayList<>();
         if (providerNo.startsWith(GROUP_PREFIX)) {
-            String groupName = providerNo.substring(GROUP_PREFIX.length());
-            if (!GROUP_NAME_PATTERN.matcher(groupName).matches()) {
-                return null;
+            List<String> groupDoctors = mygroupdao.getGroupDoctors(providerNo.substring(GROUP_PREFIX.length()));
+            if (groupDoctors != null) {
+                providerNoList.addAll(groupDoctors);
             }
-            providerNoList = mygroupdao.getGroupDoctors(groupName);
         } else {
             if (!PROVIDER_NO_PATTERN.matcher(providerNo).matches()) {
                 return null;
@@ -170,11 +169,7 @@ public class DxresearchReport2Action extends ActionSupport {
         }
 
         if (providerNo.startsWith(GROUP_PREFIX)) {
-            String groupName = providerNo.substring(GROUP_PREFIX.length());
-            if (!GROUP_NAME_PATTERN.matcher(groupName).matches()) {
-                return null;
-            }
-            return groupName;
+            return providerNo.substring(GROUP_PREFIX.length());
         } else {
             if (!PROVIDER_NO_PATTERN.matcher(providerNo).matches()) {
                 return null;
@@ -282,6 +277,13 @@ public class DxresearchReport2Action extends ActionSupport {
         }
     }
 
+    /** Shows no results and says why; the DAO would refuse an empty provider list. */
+    private String unknownGroup(String statusValue) {
+        request.setAttribute(UNKNOWN_GROUP, Boolean.TRUE);
+        publishCohortResults(null, statusValue);
+        return SUCCESS;
+    }
+
     private String currentProviderNo() {
         return Optional.ofNullable(LoggedInInfo.getLoggedInInfoFromSession(request))
                 .map(LoggedInInfo::getLoggedInProviderNo)
@@ -293,6 +295,9 @@ public class DxresearchReport2Action extends ActionSupport {
         List<String> providerNoList = getValidatedProviderNoList();
         if (providerNoList == null) {
             return ERROR;
+        }
+        if (providerNoList.isEmpty()) {
+            return unknownGroup("patientRegistedAll");
         }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
@@ -365,6 +370,9 @@ public class DxresearchReport2Action extends ActionSupport {
         if (providerNoList == null) {
             return ERROR;
         }
+        if (providerNoList.isEmpty()) {
+            return unknownGroup("patientRegistedDistincted");
+        }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedDistincted(codeSearch, providerNoList);
@@ -377,6 +385,9 @@ public class DxresearchReport2Action extends ActionSupport {
         List<String> providerNoList = getValidatedProviderNoList();
         if (providerNoList == null) {
             return ERROR;
+        }
+        if (providerNoList.isEmpty()) {
+            return unknownGroup("patientRegistedDeleted");
         }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
@@ -391,6 +402,9 @@ public class DxresearchReport2Action extends ActionSupport {
         if (providerNoList == null) {
             return ERROR;
         }
+        if (providerNoList.isEmpty()) {
+            return unknownGroup("patientRegistedActive");
+        }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedActive(codeSearch, providerNoList);
@@ -403,6 +417,9 @@ public class DxresearchReport2Action extends ActionSupport {
         List<String> providerNoList = getValidatedProviderNoList();
         if (providerNoList == null) {
             return ERROR;
+        }
+        if (providerNoList.isEmpty()) {
+            return unknownGroup("patientRegistedResolve");
         }
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
@@ -487,14 +504,14 @@ public class DxresearchReport2Action extends ActionSupport {
 
     public String clearSearchCode() {
 
-        List existcodeSearch = null;
-
-        if (request.getSession().getAttribute("codeSearch") != null && ((List) (request.getSession().getAttribute("codeSearch"))).size() > 0) {
-            existcodeSearch = (List) (request.getSession().getAttribute("codeSearch"));
-            existcodeSearch.clear();
+        List<?> codes = (List<?>) request.getSession().getAttribute("codeSearch");
+        if (codes != null && !codes.isEmpty()) {
+            codes.clear();
+        } else {
+            codes = null;
         }
 
-        request.getSession().setAttribute("codeSearch", existcodeSearch); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
+        request.getSession().setAttribute("codeSearch", codes); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
 
         return SUCCESS;
     }

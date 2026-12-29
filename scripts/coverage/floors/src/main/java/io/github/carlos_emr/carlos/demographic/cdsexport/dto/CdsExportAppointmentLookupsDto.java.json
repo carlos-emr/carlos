@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportAppointmentLookupsDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 84.62,
+    "instructions": 89.86,
+    "branches": 50.0,
+    "sourceBlob": "4bad5daf9949cd86e035384eccd209f01d60f700"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/config/DaoCacheSupport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 91,
+    "lines": 86.81318681318682,
+    "instructions": 92.13973799126637,
+    "branches": 75.64102564102564,
+    "sourceBlob": "bf749630cf4ee0a19c03cf68dd801da2b29e1d0d"
+  },
+  "evidenceSha256": "5b8130d106f7e0df2272c19367b04f05bb15b34ededbaa308f90e44b9ce19242"
+}

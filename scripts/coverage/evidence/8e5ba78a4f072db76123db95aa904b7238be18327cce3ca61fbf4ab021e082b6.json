@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5dfa3aad6566c4638639b9d08413d5edf17482c1",
+  "comparisonSha256": "05a0804d4d661c122488e4137df59b5158850be28c08e6ab50ff473bfc0be8cd",
+  "baselineCommit": "30a4dfc04c2d366659425489830aed0e1807ab46",
+  "baselineSourceTree": "5dfa3aad6566c4638639b9d08413d5edf17482c1",
+  "baselineReportSha256": "888c32f4f564ae40f456aefba393b165c25effe4945006a7e17b4d555eb2e74d",
+  "baselineLane": "Local JaCoCo run at 30a4dfc04c (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS card issuer evidence across separate charts and issuerless corrections, lab history, display, review and measurement filing followed by mvn jacoco:report. Focused run for #7555 across 14 test classes. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 880,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.olis.OlisPostMergeReviewFixesUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisMeasurementFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolverIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirAndHl7ParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPolledPageParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPublishedHl7ReplyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisHl7SearchUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChainUnitTest"
+  ],
+  "baselineTestReportsSha256": "a559a0ca61825e225911ab5768ae6b128a972aa38193035381c0fc51b153b62a",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisInboxIngestionService.java": {
+      "lines": 92.2365988909427,
+      "instructions": 93.9816388983339,
+      "branches": 82.3671497584541,
+      "sourceBlob": "1b0078bb0b50a6a4282b3f9080aa76ee3f0a174d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisPatientIdentity.java": {
+      "lines": 100.0,
+      "instructions": 98.6,
+      "branches": 87.03703703703704,
+      "sourceBlob": "7e2a55fc77fff3e40125228f80590ef444116e7c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisNormalizedReport.java": {
+      "lines": 95.34883720930233,
+      "instructions": 92.89297658862876,
+      "branches": 82.49027237354086,
+      "sourceBlob": "f21e3b217a1199ec33b69b6e841f10b337e58186"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 81.62729658792651,
+      "instructions": 77.7492511767223,
+      "branches": 67.14285714285714,
+      "sourceBlob": "2213444583d6d8a0a7584067d44563ea1f408ad1"
+    }
+  }
+}

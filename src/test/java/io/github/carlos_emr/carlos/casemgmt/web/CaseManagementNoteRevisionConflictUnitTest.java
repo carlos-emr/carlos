@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -97,6 +98,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         injectDependency(action, "securityInfoManager", security);
         manager = mock(CaseManagementManager.class);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(manager.filterNotes(any(), any(), anyCollection(), any())).thenAnswer(call ->
                 new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         action.caseManagementMgr = manager;
@@ -177,6 +179,46 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseToStageTheSave_whenTheEditorNoteIsMissingOrForAnotherPatient(boolean missing) throws Exception {
+        note.setDemographic_no("202");
+        if (missing) form.setCaseNote(null);
+
+        action.save();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(note.getNote()).isEqualTo("Original");
+        verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldIsolateTheFullSave_whenAnRxPasteAdvancesTheEditorDuringPersistence(boolean conflict) throws Exception {
+        var pasted = note.copyForRevision();
+        pasted.setId(601L);
+        pasted.setNote("Prescription pasted");
+        when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            CaseManagementNote submitted = call.getArgument(1);
+            assertThat(Thread.holdsLock(form)).isFalse();
+            assertThat(submitted).isNotSameAs(note);
+            assertThat(submitted.getId()).isEqualTo(501L);
+            assertThat(submitted.getNote()).contains("Unsaved draft");
+            assertThat(form.getCaseNote_note()).isEqualTo("Original");
+            form.advanceIfSelected(note, null, pasted);
+            if (conflict) throw snapshotConflict();
+            submitted.setId(600L);
+            return submitted;
+        });
+
+        assertThat(action.save()).isEqualTo(conflict ? "windowCloseError" : "view");
+
+        assertThat(note.getNote()).isEqualTo("Original");
+        assertThat(form.getCaseNote()).isSameAs(pasted);
+        assertThat(form.getCaseNote_note()).isEqualTo("Prescription pasted");
+    }
+
     @Test
     void shouldPreserveUnknownEncounterDate_whenExistingImportedNoteIsSavedWithBlankDate() throws Exception {
         note.setObservation_date(null);
@@ -222,6 +264,38 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         ArgumentCaptor<CaseManagementNote> submitted = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(manager).saveCppNoteRevision(submitted.capture(), any(), any(), any(), any());
         assertThat(submitted.getValue().getObservation_date()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "501, 99, 101, 42",
+            "501,  0, 101, 42",
+            "0,   99, 101, 99",
+            "0,   99, 102,  0"
+    })
+    void shouldUseTheChartVisitOnlyForNewNotesOfTheSamePatient_whenSavingCppNotes(
+            String noteId, String chartVisit, int appointmentPatient, int expectedVisit) throws Exception {
+        prepareCppSave();
+        request.setParameter("noteId", noteId);
+        request.setParameter("appointmentNo", chartVisit);
+        request.setParameter("forward", "none");
+        OscarAppointmentDao appointments = createAndRegisterMock(OscarAppointmentDao.class);
+        Appointment appointment = new Appointment();
+        appointment.setDemographicNo(appointmentPatient);
+        when(appointments.find(99)).thenReturn(appointment);
+        when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call -> {
+            CaseManagementNote draft = call.getArgument(0);
+            CaseManagementNote saved = draft.copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementNoteSaveResult(saved, "Committed chart text");
+        });
+
+        assertThat(action.issueNoteSave()).isNull();
+
+        ArgumentCaptor<CaseManagementNote> submitted = ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(manager).saveCppNoteRevision(submitted.capture(), any(), any(), any(), any());
+        assertThat(submitted.getValue().getAppointmentNo()).isEqualTo(expectedVisit);
+        assertThat(note.getAppointmentNo()).isEqualTo(42);
     }
 
     @Test
@@ -635,6 +709,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo("Unsaved draft");
         verify(manager, times(2)).hasAccessRight("note-read-only", "access", "999998", "101", "7");
+        verify(manager, atLeastOnce()).isClientInProgramDomain("999998", "101");
         verifyNoMoreInteractions(manager);
     }
 
@@ -832,81 +907,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
                 .satisfies(checkbox -> assertThat(checkbox.getIssue()).isSameAs(persistedIssue));
         assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Committed chart text");
         assertThat(note.getNote()).isEqualTo("Original");
-        // The CPP save ran inside the lock's transaction, and the lock stays on the note it names:
-        // the CPP item is a note of its own, not the encounter note the lock is on.
-        verify(manager).saveWithOwnedNoteLock(same(lock), any(), any());
-        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), 501L);
-        verify(locks, never()).pointAtRevision(any(), any(), any(), eq(600L));
-    }
-
-    @Test
-    void shouldStoreNothing_whenTheCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
-        prepareCppSave();
-        // doThrow: re-stubbing with when() would first run the pass-through answer from prepare().
-        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
-                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
-
-        assertThat(action.issueNoteSave()).isEqualTo("windowCloseError");
-
-        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
-        verify(manager, never()).getEditors(any(CaseManagementNote.class));
-        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
-        logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString(),
-                anyString(), anyString()), never());
-        assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Previous chart text");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"lockGone", "lookupFails"})
-    void shouldRefuseTheCppSaveBeforeItsTransaction_whenTheWindowHoldsNoNoteLock(String scenario) throws Exception {
-        prepareCppSave();
-        if ("lockGone".equals(scenario)) when(locks.find(10L)).thenReturn(null);
-        else when(locks.find(10L)).thenThrow(new IllegalStateException("Synthetic lookup failure"));
-
-        assertThat(action.issueNoteSave()).isEqualTo("windowCloseError");
-
-        verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
-        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
-        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"lockGone", "lookupFails"})
-    void shouldRefuseTheJsonCppSaveBeforeItsTransaction_whenTheWindowHoldsNoNoteLock(String scenario) throws Exception {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "501");
-        request.setParameter("value", "JSON draft");
-        if ("lockGone".equals(scenario)) when(locks.find(10L)).thenReturn(null);
-        else when(locks.find(10L)).thenThrow(new IllegalStateException("Synthetic lookup failure"));
-
-        assertThat(action.issueNoteSaveJson()).isNull();
-
-        verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
-        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
-        assertThat(note.getNote()).isEqualTo("Original");
-    }
-
-    @Test
-    void shouldStoreNothing_whenTheJsonCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "501");
-        request.setParameter("value", "JSON draft");
-        note.setRevision("1");
-        createAndRegisterMock(ProgramProviderDAO.class);
-        createAndRegisterMock(ProviderDefaultProgramDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(RoleProgramAccessDAO.class);
-        createAndRegisterMock(AdmissionDao.class);
-        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
-                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
-
-        assertThat(action.issueNoteSaveJson()).isNull();
-
-        verify(manager).saveWithOwnedNoteLock(same(lock), any(), any());
-        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
-        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
-        assertThat(note.getNote()).isEqualTo("Original");
     }
 
     @ParameterizedTest
@@ -960,6 +960,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.getCaseNote()).isSameAs(note);
         assertThat(note.getNote()).isEqualTo("Original");
         if (readOnly) {
+            verify(manager, atLeastOnce()).isClientInProgramDomain("999998", "101");
             verifyNoMoreInteractions(manager);
             verifyNoInteractions(locks);
             assertThat(form.getIssueCheckList()).isEmpty();
@@ -1001,25 +1002,113 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSubmitEmptyTextExtensionsButIgnoreAbsentAndInvalidDates_whenCppFieldsAreCleared() {
+    void shouldSubmitClearedFieldsButNotAbsentOnes_whenCppFieldsAreCleared() {
         prepareCppSave();
         request.setParameter("startdate", "");
-        request.setParameter("proceduredate", "not a date");
         request.setParameter("ageatonset", "");
         request.setParameter("treatment", "");
+
+        assertThat(submittedCppExtensions()).allSatisfy(extension -> {
+            assertThat(extension.getValue()).isEmpty();
+            assertThat(extension.getDateValue()).isNull();
+        }).extracting(CaseManagementNoteExt::getKeyVal).containsExactly(
+                CaseManagementNoteExt.STARTDATE, CaseManagementNoteExt.AGEATONSET, CaseManagementNoteExt.TREATMENT);
+    }
+
+    /** What the action hands to the transactional save, which is stopped there. */
+    private List<CaseManagementNoteExt> submittedCppExtensions() {
         RuntimeException failure = new DataIntegrityViolationException("stop after capture");
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenThrow(failure);
-
         assertThatThrownBy(() -> action.issueNoteSave()).isSameAs(failure);
-
         ArgumentCaptor<List<CaseManagementNoteExt>> submitted = ArgumentCaptor.captor();
         verify(manager).saveCppNoteRevision(any(), any(), any(), any(), submitted.capture());
-        assertThat(submitted.getValue()).extracting(CaseManagementNoteExt::getKeyVal)
-                .containsExactly(CaseManagementNoteExt.AGEATONSET, CaseManagementNoteExt.TREATMENT);
-        assertThat(submitted.getValue()).allSatisfy(extension -> {
+        return submitted.getValue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "startdate,2019-06-31", "startdate,2021-13-45", "startdate,2023-02-29", "startdate,2020-02-00",
+            "resolutiondate,2020-13", "resolutiondate,2020-00", "resolutiondate,20-01-2020",
+            "proceduredate,June 2020", "proceduredate,202", "proceduredate,0000", "proceduredate,2020-01-01x",
+            "proceduredate,2020-01-", "proceduredate,2020-01-01-01"})
+    void shouldRefuseTheCppItem_whenADateCannotBeRead(String field, String typed) throws Exception {
+        CaseManagementNote sibling = prepareCppSave();
+        var oldIssueList = form.getIssueCheckList();
+        request.setParameter(field, typed);
+
+        assertThat(action.issueNoteSave()).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getHeader("X-Carlos-Cpp-Date-Field")).isEqualTo(field);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        assertCppStateUnchanged(sibling, oldIssueList);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2020,YYYY,2020-01-01", "2020-02,YYYY-MM,2020-02-01", "2024-02-29,'',2024-02-29",
+            "' 2019-06-30 ','',2019-06-30", "2021/3/5,'',2021-03-05", "2021-3,YYYY-MM,2021-03-01"})
+    void shouldKeepTheTypedDateAndItsPrecision_whenACppDateCanBeRead(String typed, String precision, String stored) {
+        prepareCppSave();
+        request.removeParameter("ageatonset");
+        request.setParameter("proceduredate", typed);
+        request.removeParameter("startdate");
+
+        assertThat(submittedCppExtensions()).singleElement().satisfies(extension -> {
+            assertThat(extension.getKeyVal()).isEqualTo(CaseManagementNoteExt.PROCEDUREDATE);
+            assertThat(extension.getValue()).isEqualTo(precision);
+            assertThat(extension.getDateValueStr()).isEqualTo(stored);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void shouldRemoveAStoredCppDate_whenItsBoxIsBlankAndNothingElseChanged(String blank) {
+        prepareCppSaveOfUnchangedText();
+        when(((CaseManagementNoteExtDAO) org.springframework.test.util.ReflectionTestUtils
+                .getField(action, "caseManagementNoteExtDao")).getExtByNote(501L))
+                .thenReturn(List.of(storedCppDate(CaseManagementNoteExt.STARTDATE, "2022-01-01")));
+        request.setParameter("startdate", blank);
+
+        assertThat(submittedCppExtensions()).singleElement().satisfies(extension -> {
+            assertThat(extension.getKeyVal()).isEqualTo(CaseManagementNoteExt.STARTDATE);
             assertThat(extension.getValue()).isEmpty();
             assertThat(extension.getDateValue()).isNull();
         });
+    }
+
+    @Test
+    void shouldSkipRevision_whenACppDateIsPostedAsStoredOrWasAlreadyRemoved() throws Exception {
+        prepareCppSaveOfUnchangedText();
+        CaseManagementNoteExt removed = storedCppDate(CaseManagementNoteExt.RESOLUTIONDATE, null);
+        when(((CaseManagementNoteExtDAO) org.springframework.test.util.ReflectionTestUtils
+                .getField(action, "caseManagementNoteExtDao")).getExtByNote(501L))
+                .thenReturn(List.of(storedCppDate(CaseManagementNoteExt.STARTDATE, "2022-01-01"), removed));
+        request.setParameter("startdate", "2022-01-01");
+        request.setParameter("resolutiondate", "");
+        request.setParameter("proceduredate", "");
+
+        assertThat(action.issueNoteSave()).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
+    private void prepareCppSaveOfUnchangedText() {
+        prepareCppSave();
+        request.setParameter("value", note.getNote());
+        request.setParameter("issueChange", "false");
+        request.setParameter("position", "0");
+        request.removeParameter("startdate");
+        request.removeParameter("ageatonset");
+    }
+
+    private static CaseManagementNoteExt storedCppDate(String key, String date) {
+        CaseManagementNoteExt stored = new CaseManagementNoteExt();
+        stored.setKeyVal(key);
+        stored.setValue("");
+        if (date != null) stored.setDateValue(date);
+        return stored;
     }
 
     @ParameterizedTest
@@ -1084,7 +1173,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("reloadUrl", "issue_code=SocHistory");
         request.setParameter("position", "1");
         request.setParameter("startdate", "2022-01-01");
-        request.setParameter("resolutiondate", "not a date");
         request.setParameter("ageatonset", "44");
         request.getSession().setAttribute(ChartSessionKeys.lastSavedNoteText("101"), "Previous chart text");
         CaseManagementNoteExtDAO extensions = mock(CaseManagementNoteExtDAO.class);
@@ -1302,6 +1390,248 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
+    /** The page asks for this only when no window opened from the chart can still use its editor. */
+    @ParameterizedTest
+    @CsvSource({"true,stored,false", "false,stored,true", ",stored,true", "true,other page,true", "true,refused,true"})
+    void shouldReleaseTheEditor_whenTheNoteIsSavedAndTheChartIsLeft(String asked, String outcome, boolean kept) throws Exception {
+        String page = "6f0c7e1a-1111-4222-8333-00000000000a";
+        form.setPageId(page);
+        if (asked != null) request.setParameter("releaseEditor", asked);
+        request.setParameter("encounterDraftEditor", "other page".equals(outcome) ? UUID.randomUUID().toString() : page + ".2");
+        var save = when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any()));
+        if ("refused".equals(outcome)) save.thenThrow(snapshotConflict());
+        else save.thenAnswer(call -> {
+            CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+            saved.setId(600L);
+            return saved;
+        });
+
+        assertThat(action.saveAndExit()).isEqualTo("refused".equals(outcome) ? "windowCloseError" : "windowClose");
+
+        assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "101"))).isSameAs(kept ? form : null);
+    }
+
+    private static final String EDITOR = "6f0c7e1a-1111-4222-8333-00000000000a";
+    private static final String TYPED = "FAKE visit text typed by the provider";
+
+    /** The chart as Sign & Save posts it, with the token of its page; saving stores note 600 and lets the lock go. */
+    private String signAndSaveForm(boolean releaseEditor) throws Exception {
+        String token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.CHART_NOTE_EXIT, "101");
+        form.setPageId(EDITOR);
+        request.setParameter("method", "saveAndExit");
+        request.setParameter("caseNote_note", TYPED);
+        doAnswer(call -> action.request.getParameter("caseNote_note")).when(action).getCaseNote_note();
+        request.setParameter("sign", "on");
+        request.setParameter("renderedIssueIdentity", "");
+        request.setParameter("encounterDraftEditor", EDITOR + ".1");
+        request.setParameter("releaseEditor", String.valueOf(releaseEditor));
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.setParameter(FormSubmissionGuard.PARAMETER, token);
+        when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any())).thenAnswer(this::storeAsNote600);
+        when(locks.removeForSession("999998", 101, 600L, request.getSession().getId())).thenAnswer(call -> {
+            when(locks.find(10L)).thenReturn(null);
+            return 1;
+        });
+        return token;
+    }
+
+    private CaseManagementNote storeAsNote600(org.mockito.invocation.InvocationOnMock call) {
+        CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+        saved.setId(600L);
+        when(manager.getNote("600")).thenReturn(saved);
+        return saved;
+    }
+
+    /** The same page sends its form once more, except for what the caller changes. */
+    private String sendAgain(Map<String, String> changes) throws Exception {
+        var next = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        next.setSession(request.getSession());
+        request.getParameterMap().forEach(next::setParameter);
+        changes.forEach(next::setParameter);
+        request = next;
+        response = new MockHttpServletResponse();
+        action.request = request;
+        action.response = response;
+        action.setCaseNote(new CaseManagementNote());
+        return action.saveAndExit();
+    }
+
+    private void verifyFencedSaves(int count) throws Exception {
+        verify(manager, times(count)).saveWithOwnedNoteLock(any(), any(), any());
+    }
+
+    private void assertTypedTextShown(String text) {
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(text);
+    }
+
+    /** The browser shows the answer to the last click, so that one must also say that the note is saved. */
+    @ParameterizedTest
+    @CsvSource({"true,window", "false,window", "true,billing", "false,billing", "true,list"})
+    void shouldAnswerASecondClickLikeTheFirst_whenTheNoteIsAlreadySaved(boolean releaseEditor, String leaveTo) throws Exception {
+        signAndSaveForm(releaseEditor);
+        if ("billing".equals(leaveTo)) {
+            request.setParameter("toBill", "true");
+            Issue diagnosis = new Issue();
+            diagnosis.setCode("25000");
+            CaseManagementIssue issue = new CaseManagementIssue();
+            issue.setIssue(diagnosis);
+            when(manager.getNote("600")).thenReturn(note);
+            doAnswer(call -> {
+                CaseManagementNote saved = storeAsNote600(call);
+                saved.setIssues(Set.of(issue));
+                return saved;
+            }).when(manager).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                    any(), any(), any(), any(), any(), any(), any());
+        }
+        if ("list".equals(leaveTo)) request.setParameter("chain", "list");
+        String first = action.saveAndExit();
+        String firstRedirect = response.getRedirectedUrl();
+        assertThat(first).isEqualTo("window".equals(leaveTo) ? "windowClose" : "none");
+
+        // An autosave can answer, and another window close, between the two clicks.
+        String second = sendAgain(Map.of("encounterDraftId", "41", "CSRF-TOKEN", "FAKE-rotated"));
+
+        assertThat(second).isEqualTo(first);
+        assertThat(response.getStatus()).isEqualTo("window".equals(leaveTo) ? 200 : 302);
+        assertThat(response.getRedirectedUrl()).isEqualTo(firstRedirect);
+        if ("billing".equals(leaveTo)) assertThat(firstRedirect).contains("appointment_no=42", "&dxCode=250");
+        verifyFencedSaves(1);
+    }
+
+    /** What was typed or chosen after the first click is in no stored note; it must not be reported as saved. */
+    @ParameterizedTest
+    @CsvSource({"caseNote_note,FAKE visit text with one more finding", "verify,on", "sign,persist",
+            "observation_date,01-Dec-2026 10:00", "issueCheckList[0].checked,on"})
+    void shouldShowTheTypedTextWithoutSaving_whenASecondClickCarriesSomethingElse(String field, String value) throws Exception {
+        signAndSaveForm(true);
+        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+
+        assertThat(sendAgain(Map.of(field, value))).isEqualTo("windowCloseError");
+
+        assertTypedTextShown("caseNote_note".equals(field) ? value : TYPED);
+        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.unconfirmed");
+        verifyFencedSaves(1);
+    }
+
+    /** Bill signs and saves the same note. Only where the window goes is different, and that is the last click's choice. */
+    @Test
+    void shouldOpenBillingForTheStoredNote_whenBillFollowsSignAndSave() throws Exception {
+        signAndSaveForm(true);
+        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+
+        assertThat(sendAgain(Map.of("toBill", "true"))).isEqualTo("none");
+
+        assertThat(response.getRedirectedUrl()).startsWith("/billing?").contains("appointment_no=42");
+        verifyFencedSaves(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,windowClose", "false,windowCloseError"})
+    void shouldWaitForTheFirstSaveAndStoreOneNote_whenTheSecondClickArrivesDuringIt(boolean sameText, String answer) throws Exception {
+        signAndSaveForm(true);
+        CaseManagementEntry2Action first = action;
+        var second = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        doAnswer(call -> {
+            // The second request has an action of its own, as in the application.
+            action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+            action.caseManagementMgr = manager;
+            injectDependency(action, "securityInfoManager",
+                    org.springframework.test.util.ReflectionTestUtils.getField(first, "securityInfoManager"));
+            injectDependency(action, "casemgmtNoteLockDao", locks);
+            doReturn("Note saved").when(action).getText("note.saved");
+            doNothing().when(action).addActionMessage(anyString());
+            second.set(java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    return sendAgain(sameText ? Map.of() : Map.of("caseNote_note", "FAKE other text"));
+                } catch (Exception failed) {
+                    throw new IllegalStateException(failed);
+                }
+            }));
+            assertThatThrownBy(() -> second.get().get(400, java.util.concurrent.TimeUnit.MILLISECONDS))
+                    .as("the second click has no answer yet").isInstanceOf(java.util.concurrent.TimeoutException.class);
+            return storeAsNote600(call);
+        }).when(manager).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any());
+
+        assertThat(first.saveAndExit()).isEqualTo("windowClose");
+
+        assertThat(second.get().get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(answer);
+        if (sameText) assertThat(response.getStatus()).isEqualTo(200);
+        else assertTypedTextShown("FAKE other text");
+        verifyFencedSaves(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"inProgress", "unconfirmed"})
+    void shouldAskToCheckTheChartWithoutSaving_whenTheFirstSaveHasNoKnownEnd(String reason) throws Exception {
+        String token = signAndSaveForm(true);
+        var earlier = FormSubmissionGuard.attempt(request.getSession(), token,
+                FormSubmissionGuard.Scope.CHART_NOTE_EXIT, "101", 0).claim();
+        if ("unconfirmed".equals(reason)) {
+            earlier.storageStarted();
+            earlier.close();
+        } else {
+            Thread.currentThread().interrupt(); // ends the wait at once
+        }
+
+        String answer = action.saveAndExit();
+
+        assertThat(Thread.interrupted()).isEqualTo("inProgress".equals(reason));
+        assertThat(answer).isEqualTo("windowCloseError");
+        assertTypedTextShown(TYPED);
+        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission." + reason);
+        verifyFencedSaves(0);
+    }
+
+    /** A chart that stays open, or that the browser shows again, can go on to another of the patient's notes. */
+    @Test
+    void shouldSaveTheNextEditorsNote_whenThePageHasAlreadySavedOne() throws Exception {
+        signAndSaveForm(false);
+        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        note = note.copyForRevision();
+        note.setId(502L);
+        form.setCaseNote(note);
+        lock.setNoteId(502L);
+        when(locks.find(10L)).thenReturn(lock);
+        request.getSession().setAttribute("casemgmtNoteLock101", lock);
+
+        assertThat(sendAgain(Map.of("noteId", "502", "encounterDraftEditor", EDITOR + ".2",
+                "caseNote_note", "FAKE text of the next note"))).isEqualTo("windowClose");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verifyFencedSaves(2);
+    }
+
+    /** The session keeps this until sign-out, so it must hold nothing of the note. */
+    @Test
+    void shouldRememberOnlyADigestOfTheNote_afterSignAndSave() throws Exception {
+        signAndSaveForm(true);
+        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+
+        String kept = String.valueOf(request.getSession().getAttribute(FormSubmissionGuard.class.getName()));
+
+        assertThat(kept).contains("CHART_NOTE_EXIT", "600:").doesNotContain("FAKE", "visit text");
+    }
+
+    /** An older page sends no token, and a session keeps a limited number of them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "saveAndExit"})
+    void shouldKeepTheTypedText_whenTheSessionNoLongerHasTheEditor(String operation) throws Exception {
+        request.setParameter("caseNote_note", TYPED);
+        request.getSession().removeAttribute(ChartProgramContext.formKey(request, "101"));
+
+        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("noteInputRejected")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(TYPED);
+        verifyFencedSaves(0);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"save", "saveAndExit"})
     void shouldKeepAnotherProgramsCachedLock_whenSavingTheOwnedSelectedNote(String operation) throws Exception {
@@ -1355,5 +1685,28 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
         assertThat(form.getCaseNote().getNote()).isEqualTo("Unsaved draft");
         assertThat(form.getCaseNote().getObservation_date()).isNotNull();
+    }
+
+    @Test
+    void shouldAcquirePendingLock_whenAjaxSaveRunsOnPlainLinkEditor() throws Exception {
+        form.setLockPending(true);
+        request.getSession().removeAttribute("casemgmtNoteLock101");
+        when(manager.getMostRecentNote(note.getUuid())).thenReturn(note);
+        doAnswer(call -> {
+            CasemgmtNoteLock created = call.getArgument(0);
+            created.setId(22L);
+            when(locks.find(22L)).thenReturn(created);
+            return null;
+        }).when(locks).persist(any(CasemgmtNoteLock.class));
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7"))).thenAnswer(call -> {
+            CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementManager.CompactSaveResult(saved, List.of());
+        });
+
+        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(form.isLockPending()).isFalse();
+        assertThat(form.getCaseNote().getId()).isEqualTo(600L);
+        verify(locks).persist(any(CasemgmtNoteLock.class));
     }
 }

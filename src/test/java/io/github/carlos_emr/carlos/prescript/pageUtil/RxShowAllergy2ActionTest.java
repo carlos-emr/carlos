@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -12,10 +12,13 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -83,6 +86,9 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
     @Mock
     private SystemPreferencesDao mockSystemPreferencesDao;
 
+    @Mock
+    private DemographicMergeResolver merges;
+
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private RxShowAllergy2Action action;
@@ -95,6 +101,9 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(AllergyDao.class, mockAllergyDao);
+        when(merges.findHead(2)).thenReturn(2);
+        registerMock(DemographicMergeResolver.class, merges);
+        registerMock(DemographicDao.class, mock(DemographicDao.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         registerMock(SystemPreferencesDao.class, mockSystemPreferencesDao);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("r"), isNull()))
@@ -128,6 +137,26 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         if (mocks != null) {
             mocks.close();
         }
+    }
+
+    @Test
+    @DisplayName("should return an allergy reorder to the submitting module for the same patient")
+    void shouldStayInCarlosRx_afterReorder() throws Exception {
+        mockRequest.setMethod("POST");
+        mockRequest.setServletPath("/carlosrx/allergies");
+        mockRequest.setParameter("method", "reorder");
+        mockRequest.setParameter("demographicNo", "123");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("u"), isNull()))
+                .thenReturn(true);
+        try (var resolver = mockStatic(io.github.carlos_emr.carlos.carlosrx.RxPageResolver.class)) {
+            resolver.when(() -> io.github.carlos_emr.carlos.carlosrx.RxPageResolver.enabled(mockLoggedInInfo))
+                    .thenReturn(true);
+            var chain = new org.springframework.mock.web.MockFilterChain();
+            new io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter().doFilter(mockRequest, mockResponse, chain);
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
+            assertThat(new RxShowAllergy2Action().execute()).isEqualTo(ActionSupport.NONE);
+        }
+        assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlosrx/allergies?demographicNo=123");
     }
 
     @Test
@@ -199,8 +228,122 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo("failure");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    @DisplayName("should keep the open chart's reaction when linked access is denied or the primary changes")
+    void shouldRetainKnownReaction_whenLinkedReviewFails(boolean denied) throws Exception {
+        if (denied) {
+            when(merges.getTail(2)).thenReturn(new java.util.ArrayList<>(List.of("3")));
+            when(merges.findHead(3)).thenReturn(2);
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_allergy", "r", 3)).thenReturn(false);
+        } else {
+            when(merges.findHead(2)).thenReturn(2, 3);
+        }
+        Allergy known = allergy("PENICILLINS", "3");
+        known.setReaction("Anaphylaxis");
+
+        JsonNode json = check(new Allergy[]{known}, new Allergy[0], List.of(), false, false);
+
+        assertThat(json.path("checkFailed").asBoolean()).isTrue();
+        assertThat(json.path("checkComplete").asBoolean()).isFalse();
+        assertThat(json.path("results")).isEmpty();
+        assertThat(json.path("unchecked")).hasSize(1);
+        JsonNode detail = json.path("unchecked").get(0);
+        assertThat(detail.path("DESCRIPTION").asText()).isEqualTo("PENICILLINS");
+        assertThat(detail.path("reaction").asText()).isEqualTo("Anaphylaxis");
+        assertThat(detail.path("severity").asText()).isEqualTo("Severe");
+        verify(mockAllergyDao, never()).findActiveAllergies(3);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldKeepLinkedReactionsUnchecked_whenAnotherChartIsDenied(boolean deniedFirst) throws Exception {
+        when(merges.getTail(2)).thenReturn(new java.util.ArrayList<>(deniedFirst ? List.of("4", "3") : List.of("3", "4")));
+        when(merges.findHead(3)).thenReturn(2);
+        when(merges.findHead(4)).thenReturn(2);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_allergy", "r", 4)).thenReturn(false);
+        Allergy known = allergy("PENICILLINS", "3");
+        known.setDemographicNo(3);
+        known.setReaction("Anaphylaxis");
+        when(mockAllergyDao.findActiveAllergies(3)).thenReturn(List.of(known));
+
+        JsonNode result = check(new Allergy[0], new Allergy[0], List.of(), false, false);
+
+        assertThat(result.path("checkFailed").asBoolean()).isTrue();
+        assertThat(result.path("checkComplete").asBoolean()).isFalse();
+        assertThat(result.path("results")).isEmpty();
+        assertThat(result.path("unchecked")).hasSize(1);
+        JsonNode detail = result.path("unchecked").get(0);
+        assertThat(detail.path("DESCRIPTION").asText()).isEqualTo("PENICILLINS");
+        assertThat(detail.path("reaction").asText()).isEqualTo("Anaphylaxis");
+        assertThat(detail.path("severity").asText()).isEqualTo("Severe");
+        verify(mockAllergyDao, never()).findActiveAllergies(4);
+    }
+
+    @Test
+    void shouldRetainOnlyUnresolvedDrugs_whenTheCheckFails() throws Exception {
+        Allergy nkda = allergy("No Known Drug Allergies", "4");
+        nkda.setTypeCode(0);
+        Allergy pollen = allergy("POLLEN", "1");
+        pollen.setNonDrug(true);
+        pollen.setTypeCode(0);
+        Allergy drug = allergy("CUSTOM", "3");
+        JsonNode result = check(new Allergy[]{nkda, pollen, drug}, new Allergy[0], List.of(), false, true);
+        assertThat(result.path("checkFailed").asBoolean()).isTrue();
+        assertThat(result.path("unchecked")).hasSize(1);
+        assertThat(result.path("unchecked").get(0).path("DESCRIPTION").asText()).isEqualTo("CUSTOM");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"true", "false", "no", "TRUE", "typo"})
+    void shouldDisableOnlyOnExplicitTrue_whenReadingAllergySetting(String value) throws Exception {
+        warningSetting = value;
+        Allergy[] match = {allergy("PENICILLINS", "3")};
+        JsonNode result = check(match, match, List.of(), false, false);
+        assertThat(result.path("results")).hasSize("true".equals(value) ? 0 : 1);
+        assertThat(result.path("disabled").asBoolean()).isEqualTo("true".equals(value));
+        assertThat(result.path("checkComplete").asBoolean()).isEqualTo(!"true".equals(value));
+    }
+
+    private String warningSetting = "false";
+
+    @Test
+    void shouldKeepOnlyLocalReactions_whenMergeLookupFails() {
+        when(merges.findHead(2)).thenThrow(new IllegalStateException("lookup unavailable"));
+        Allergy known = allergy("PENICILLINS", "3");
+        Allergy nkda = allergy("NKDA", "1");
+        nkda.setTypeCode(0);
+        Allergy other = allergy("LATEX", "1");
+        other.setDemographicNo(3);
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 2, new Allergy[]{known, nkda, other});
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.records()).containsExactly(known);
+    }
+
+    @Test
+    void shouldRejectStrictReview_whenLinkedMembershipCannotBeVerified() {
+        when(merges.getTail(2)).thenReturn(new java.util.ArrayList<>(List.of("3")));
+        when(merges.findHead(3)).thenThrow(new IllegalStateException("lookup unavailable"));
+        assertThatThrownBy(() -> CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 2, new Allergy[0]))
+                .isInstanceOf(IllegalStateException.class).hasMessage("lookup unavailable");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldMarkIncomplete_whenTheLinkedGroupChangesDuringRead(boolean detached) {
+        when(merges.findHead(2)).thenReturn(3);
+        when(merges.findHead(3)).thenReturn(3);
+        when(merges.getTail(3)).thenReturn(new java.util.ArrayList<>(List.of("2")))
+                .thenReturn(new java.util.ArrayList<>(detached ? List.of() : List.of("2", "4")));
+        Allergy known = allergy("PENICILLINS", "3");
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 2, new Allergy[]{known});
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.records()).containsExactly(known);
+    }
+
     private Allergy allergy(String name, String severity) {
         Allergy allergy = new Allergy();
+        allergy.setDemographicNo(2);
         allergy.setId(name.hashCode());
         allergy.setDescription(name);
         allergy.setReaction("test reaction");
@@ -229,7 +372,19 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         Allergy noReaction = allergy("none", "5");
         JsonNode json = check(new Allergy[]{mild, severe, noReaction, unresolved}, new Allergy[]{mild, severe, noReaction}, List.of(unresolved), true, false);
         assertThat(json.path("results")).hasSize(1);
+        assertThat(json.path("additionalMatches").asInt()).isEqualTo(2);
         assertThat(json.path("results").get(0).path("DESCRIPTION").asText()).isEqualTo("severe");
+        assertThat(json.path("additionalMatches").asInt()).isEqualTo(2);
+        assertThat(json.path("unchecked")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("should omit the additional count when there are no confirmed matches")
+    void shouldOmitAdditionalMatches_whenOnlyAnUnresolvedAllergenRemains() throws Exception {
+        Allergy unresolved = allergy("unresolved", null);
+        JsonNode json = check(new Allergy[]{unresolved}, new Allergy[0], List.of(unresolved), true, false);
+        assertThat(json.path("results")).isEmpty();
+        assertThat(json.has("additionalMatches")).isFalse();
         assertThat(json.path("unchecked")).hasSize(1);
     }
 
@@ -242,10 +397,11 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         assertThat(json.path("unchecked")).hasSize(1);
     }
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     @DisplayName("should identify a complete negative check when every allergy was compared")
-    void shouldIdentifyCompleteNegativeCheck_whenNoAllergiesMatch() throws Exception {
-        JsonNode json = check(new Allergy[]{allergy("unrelated", "1")}, new Allergy[0], List.of(), false, false);
+    void shouldIdentifyCompleteNegativeCheck_whenNoAllergiesMatch(boolean highestOnly) throws Exception {
+        JsonNode json = check(new Allergy[]{allergy("unrelated", "1")}, new Allergy[0], List.of(), highestOnly, false);
         assertThat(json.path("checkComplete").asBoolean()).isTrue();
         assertThat(json.path("results")).isEmpty();
         assertThat(json.path("unchecked")).isEmpty();
@@ -294,7 +450,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         when(patient.getActiveAllergies()).thenReturn(allergies);
         when(mockSystemPreferencesDao.isReadBooleanPreference(any())).thenReturn(highestOnly);
         CarlosProperties properties = mock(CarlosProperties.class);
-        when(properties.getProperty("rx.disable_allergy_warnings", "false")).thenReturn("false");
+        when(properties.getProperty("rx.disable_allergy_warnings", "false")).thenReturn(warningSetting);
         try (MockedStatic<CarlosProperties> propertyMock = mockStatic(CarlosProperties.class);
              MockedStatic<RxPatientData> patients = mockStatic(RxPatientData.class);
              var _ = mockConstruction(RxDrugData.class, (mock, context) -> {

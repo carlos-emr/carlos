@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -53,6 +54,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String formClass = "HomeFalls";
     String formLink = "formhomefalls.jsp";
@@ -76,7 +78,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="form.homeFalls.title"/></title>
+        <title><fmt:message key="form.homeFalls.stable.title"/></title>
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
     </head>
@@ -107,7 +109,7 @@
             }
         }
 
-        function bTackoPage2() {
+        function backToPage2() {
             document.getElementById('page1').style.display = 'none';
             document.getElementById('page2').style.display = 'block';
             document.getElementById('page3').style.display = 'none';
@@ -117,7 +119,6 @@
 
         function goToPage3() {
             var checkboxes = new Array(15, 17, 18, 20, 21, 22, 23, 24, 25, 27);
-            var numericFields = new Array(57, 58, 59, 60);
             if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(15, 27, 5, 0) == true) {
                 document.getElementById('page1').style.display = 'none';
                 document.getElementById('page2').style.display = 'none';
@@ -193,9 +194,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -229,7 +230,7 @@
                                                 <tr>
                                                     <td valign="top" width="15%"><font
                                                             style="font-weight: bold"><fmt:message key="form.homeFalls.definitionLabel"/></font></td>
-                                                    <td valign="top" width="85%"><fmt:message key="form.homeFalls.definitionText"/></td>
+                                                    <td valign="top" width="85%"><fmt:message key="${param.formId gt 0 ? 'form.homeFalls.unmarked.definitionText' : 'form.homeFalls.stable.definitionText'}"/></td>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -464,8 +465,8 @@
                                         <td width="75%"></td>
                                     </tr>
                                     <tr>
-                                        <th class="question" width="5%">9.</th>
-                                        <th class="question" colspan="3"><fmt:message key="form.homeFalls.q9"/>
+                                        <th scope="col" class="question" width="5%">9.</th>
+                                        <th scope="col" class="question" colspan="3"><fmt:message key="${param.formId gt 0 ? 'form.homeFalls.unmarked.q9' : 'form.homeFalls.stable.q9'}"/>
                                         </th>
                                     </tr>
                                     <tr>
@@ -1026,9 +1027,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right"><fmt:message key="form.homeFalls.studyId"/>: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right"><fmt:message key="form.homeFalls.studyId"/>: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>

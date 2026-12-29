@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """verify_sql_semantics.py — settle the ETL SQL behaviours that only a real
 engine can answer.

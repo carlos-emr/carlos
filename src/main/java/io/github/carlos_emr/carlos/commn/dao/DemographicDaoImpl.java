@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
@@ -6,7 +8,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -66,6 +68,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.demographic.data.DobSearchPattern;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
+import io.github.carlos_emr.carlos.demographic.data.DemographicIdentitySearch;
 import io.github.carlos_emr.carlos.demographic.data.DemographicListSearch;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
 import io.github.carlos_emr.carlos.commn.dao.projection.DemographicName;
@@ -244,7 +247,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         };
         java.util.List<String> parameters = new java.util.ArrayList<>();
         String where;
-        if ("search_phone".equals(mode)) {
+        if (SEARCH_PHONE.equals(mode)) {
             String digits = phoneSearchDigits(keyword);
             if (digits.isEmpty()) return java.util.List.of();
             // The lab picker has always searched the home phone by prefix. Keep that mode
@@ -255,7 +258,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             parameters.add(digits + "%");
             parameters.add("1" + digits + "%");
             parameters.add("011" + digits + "%");
-        } else if ("search_dob".equals(mode)) {
+        } else if (SEARCH_DOB.equals(mode)) {
             where = "year_of_birth LIKE ?1 AND month_of_birth LIKE ?2 AND date_of_birth LIKE ?3";
             parameters.add(io.github.carlos_emr.MyDateFormat.getYearFromStandardDate(keyword) + "%");
             String month = io.github.carlos_emr.MyDateFormat.getMonthFromStandardDate(keyword) + "%";
@@ -309,7 +312,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     private static final int MAX_SELECT_SIZE = DemographicDao.MAX_SEARCH_RESULT_SIZE;
     private static final String FLU_DEMOGRAPHIC_NO = "demographic_no";
     private static final String FLU_PATIENT_NAME = "patient_name";
-    private static final String FLU_PHONE = "phone";
     private static final String FLU_ROSTER_STATUS = "roster_status";
     private static final String FLU_PATIENT_STATUS = "patient_status";
     // Deliberately not "date_of_birth": that is a real column on demographic
@@ -320,9 +322,12 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     private static final String FLU_DATE_OF_BIRTH = "dob_formatted";
     private static final String FLU_AGE = "age";
 
-    private static final String PARAM_FIRST_NAME_LIKE = "fnLike";
-    private static final String PARAM_LAST_NAME_LIKE = "lnLike";
-    private static final String PARAM_DAY_OF_BIRTH = "dayob";
+    private static final String SEARCH_PHONE = "search_phone";
+    private static final String SEARCH_DOB = "search_dob";
+    private static final String FIELD_LAST_NAME = "lastName";
+    private static final String FIELD_PHONE = "phone";
+    private static final String PHONE_PATH = "d." + FIELD_PHONE;
+    private static final String PARAM_MONTH = "month";
     private static final String PARAM_KEYWORD = "keyword";
     private static final String PARAM_ADDRESS = "address";
     private static final String PARAM_CHART_NO = "chartNo";
@@ -669,6 +674,20 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     @Override
+    public boolean isLastNameStartingWith(Integer demographicNo, String lastNameStart) {
+        if (demographicNo == null || lastNameStart == null) {
+            return false;
+        }
+        // The same comparison as searchDemographicByNameAndStatus: the database's LIKE and collation.
+        Long matches = entityManager().createQuery("select count(d) from Demographic d"
+                        + " where d.demographicNo = :demographicNo and d.lastName like :lastName", Long.class)
+                .setParameter("demographicNo", demographicNo)
+                .setParameter("lastName", lastNameStart.trim() + "%")
+                .getSingleResult();
+        return matches != null && matches > 0;
+    }
+
+    @Override
     public List<Demographic> searchDemographicByNameAndNotStatus(String searchStr, List<String> statuses, int limit,
                                                                  int offset, String providerNo, boolean outOfDomain) {
         return searchDemographicByNameAndStatus(searchStr, statuses, limit, offset, null, providerNo, outOfDomain,
@@ -755,7 +774,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             q.setFirstResult(offset);
             q.setMaxResults(limit);
 
-            q.setParameter("lastName", name[0].trim() + "%");
+            q.setParameter(FIELD_LAST_NAME, name[0].trim() + "%");
             if (hasFirstName) {
                 q.setParameter("firstName", name[1].trim() + "%");
             }
@@ -810,30 +829,89 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return query.setFirstResult(search.offset()).setMaxResults(search.limit() + 1).getResultList();
     }
 
+    @Override
+    // The fragments contain fixed identifiers and parameter names; all patient values are bound.
+    @SuppressWarnings("java:S2077")
+    public List<Integer> findNumbersByIdentity(DemographicIdentitySearch search) {
+        if (search.asksNothing() || (search.among() != null && search.among().isEmpty())) {
+            return List.of();
+        }
+        Map<String, Object> parameters = new HashMap<>();
+        String queryString = "SELECT d.demographicNo FROM Demographic d WHERE 1=1"
+                + nameBeginnings("d.lastName", FIELD_LAST_NAME, search.lastNames(), parameters)
+                + nameBeginnings("d.firstName", "firstName", search.firstNames(), parameters)
+                + birthDateAlternatives(search.birthDates(), parameters);
+        if (search.among() == null) {
+            queryString += EXCLUDE_MERGED_JPQL;
+        } else {
+            queryString += " AND d.demographicNo IN (:among)";
+            parameters.put("among", search.among());
+        }
+        queryString += " ORDER BY d.lastName, d.firstName, d.demographicNo";
+        var query = entityManager().createQuery(queryString, Integer.class);
+        parameters.forEach(query::setParameter);
+        return query.getResultList();
+    }
+
+    private static String nameBeginnings(
+            String column, String parameter, List<String> beginnings, Map<String, Object> parameters) {
+        List<String> alternatives = new ArrayList<>();
+        for (String beginning : beginnings) {
+            String name = parameter + parameters.size();
+            parameters.put(name, escapeLike(beginning) + "%");
+            alternatives.add(column + " LIKE :" + name + " ESCAPE '!'");
+        }
+        return alternatives.isEmpty() ? "" : " AND (" + String.join(" OR ", alternatives) + ")";
+    }
+
+    private static String birthDateAlternatives(
+            List<DemographicIdentitySearch.BirthDate> birthDates, Map<String, Object> parameters) {
+        List<String> alternatives = new ArrayList<>();
+        for (DemographicIdentitySearch.BirthDate date : birthDates) {
+            String year = "year" + parameters.size();
+            parameters.put(year, "%04d".formatted(date.year()));
+            alternatives.add("(d.yearOfBirth = :" + year
+                    + twoDigits("d.monthOfBirth", PARAM_MONTH, date.month(), parameters)
+                    + twoDigits("d.dateOfBirth", "day", date.day(), parameters) + ")");
+        }
+        return alternatives.isEmpty() ? "" : " AND (" + String.join(" OR ", alternatives) + ")";
+    }
+
+    /** Some charts hold a month or a day without the leading zero. */
+    private static String twoDigits(
+            String column, String parameter, Integer number, Map<String, Object> parameters) {
+        if (number == null) {
+            return "";
+        }
+        String name = parameter + parameters.size();
+        parameters.put(name, List.of(String.valueOf(number), "%02d".formatted(number)));
+        return " AND " + column + " IN (:" + name + ")";
+    }
+
     private static String patientListPredicate(DemographicListSearch search, java.util.Map<String, Object> parameters) {
         String keyword = search.keyword().trim();
         return switch (search.mode()) {
             case "search_name" -> {
                 String[] names = keyword.split(",", 2);
-                parameters.put("lastName", escapeLike(names[0].trim()) + "%");
+                parameters.put(FIELD_LAST_NAME, escapeLike(names[0].trim()) + "%");
                 if (names.length == 2 && !names[1].trim().isEmpty()) {
                     parameters.put("firstName", escapeLike(names[1].trim()) + "%");
                     yield "d.lastName LIKE :lastName ESCAPE '!' AND (d.firstName LIKE :firstName ESCAPE '!' OR d.alias LIKE :firstName ESCAPE '!')";
                 }
                 yield "d.lastName LIKE :lastName ESCAPE '!'";
             }
-            case "search_dob" -> {
+            case SEARCH_DOB -> {
                 var dob = DobSearchPattern.parse(keyword);
                 if (dob.isEmpty()) yield null;
                 parameters.put("year", dob.get().year());
-                parameters.put("month", dob.get().month());
+                parameters.put(PARAM_MONTH, dob.get().month());
                 parameters.put("day", dob.get().day());
                 yield "d.yearOfBirth LIKE :year AND d.monthOfBirth LIKE :month AND d.dateOfBirth LIKE :day";
             }
-            case "search_phone" -> {
+            case SEARCH_PHONE -> {
                 String digits = phoneSearchDigits(keyword);
                 if (digits.isEmpty()) yield null;
-                parameters.put("phone", "%" + digits + "%");
+                parameters.put(FIELD_PHONE, "%" + digits + "%");
                 yield "(cast(function('regexp_replace', d.phone, '[^0-9]', '') as String) LIKE :phone OR cast(function('regexp_replace', d.phone2, '[^0-9]', '') as String) LIKE :phone OR EXISTS"
                         + " (SELECT e.id FROM DemographicExt e WHERE e.demographicNo=d.demographicNo"
                         + " AND e.key='demo_cell' AND cast(function('regexp_replace', e.value, '[^0-9]', '') as String) LIKE :phone AND (d.patientStatus IS NULL OR d.patientStatus<>'MERGED')))";
@@ -900,25 +978,25 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return switch (search.mode()) {
             case "search_name" -> {
                 String[] names = keyword.split(",", 2);
-                parameters.put("lastName", escapeLike(names[0].trim()) + "%");
+                parameters.put(FIELD_LAST_NAME, escapeLike(names[0].trim()) + "%");
                 if (names.length == 2 && !names[1].trim().isEmpty()) {
                     parameters.put("firstName", escapeLike(names[1].trim()) + "%");
                     yield "d.lastName LIKE :lastName ESCAPE '!' AND (d.firstName LIKE :firstName ESCAPE '!' OR d.alias LIKE :firstName ESCAPE '!')";
                 }
                 yield "d.lastName LIKE :lastName ESCAPE '!'";
             }
-            case "search_dob" -> {
+            case SEARCH_DOB -> {
                 var dob = DobSearchPattern.parse(keyword);
                 if (dob.isEmpty()) yield null;
                 parameters.put("year", dob.get().year());
-                parameters.put("month", dob.get().month());
+                parameters.put(PARAM_MONTH, dob.get().month());
                 parameters.put("day", dob.get().day());
                 yield "d.yearOfBirth LIKE :year AND d.monthOfBirth LIKE :month AND d.dateOfBirth LIKE :day";
             }
-            case "search_phone" -> {
+            case SEARCH_PHONE -> {
                 String digits = phoneSearchDigits(keyword);
                 if (digits.isEmpty()) yield null;
-                parameters.put("phone", "%" + digits + "%");
+                parameters.put(FIELD_PHONE, "%" + digits + "%");
                 // One query avoids duplicate patients and page overflow when both phone and cell match.
                 yield "(cast(function('regexp_replace', d.phone, '[^0-9]', '') as String) LIKE :phone OR cast(function('regexp_replace', d.phone2, '[^0-9]', '') as String) LIKE :phone OR EXISTS "
                         + "(SELECT e.id FROM DemographicExt e WHERE e.demographicNo=d.demographicNo "
@@ -968,7 +1046,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             q.setFirstResult(offset);
             q.setMaxResults(limit);
 
-            q.setParameter("lastName", name[0].trim() + "%");
+            q.setParameter(FIELD_LAST_NAME, name[0].trim() + "%");
             if (name.length == 2) {
                 q.setParameter("firstName", name[1].trim() + "%");
             }
@@ -987,13 +1065,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     @Override
-    public List<Demographic> searchDemographicByDOBWithMerged(String dobStr, int limit, int offset, String providerNo,
-                                                              boolean outOfDomain) {
-        return searchDemographicByDOBAndStatus(dobStr, null, limit, offset, null, providerNo, outOfDomain, false,
-            false);
-    }
-
-    @Override
     public List<Demographic> getByHinAndGenderAndDobAndLastName(String hin, String gender, String dob,
                                                                 String lastName) {
 
@@ -1008,7 +1079,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             q.setParameter("dateOfBirth", params[2].trim() + "%");
             q.setParameter("monthOfBirth", params[1].trim() + "%");
             q.setParameter("yearOfBirth", params[0].trim() + "%");
-            q.setParameter("lastName", lastName.toUpperCase());
+            q.setParameter(FIELD_LAST_NAME, lastName.toUpperCase());
             list = q.getResultList();
 
         return list;
@@ -1239,7 +1310,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             q.setFirstResult(offset);
             q.setMaxResults(limit);
 
-            q.setParameter("phone", "%" + digits + "%");
+            q.setParameter(FIELD_PHONE, "%" + digits + "%");
 
             if (statuses != null) {
                 q.setParameter("statuses", statuses);
@@ -1261,7 +1332,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
 
         String digits = phoneSearchDigits(phoneStr);
         if (digits.isEmpty()) return list;
-        String queryString = "From Demographic d where " + PhoneSearchPredicate.digits("d.phone")
+        String queryString = "From Demographic d where " + PhoneSearchPredicate.digits(PHONE_PATH)
                 + " like :phone and d.headRecord is not null ";
         if (providerNo != null && !outOfDomain) {
             queryString += " AND d.id IN (" + PROGRAM_DOMAIN_RESTRICTION + ") ";
@@ -1271,7 +1342,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             q.setFirstResult(offset);
             q.setMaxResults(limit);
 
-            q.setParameter("phone", "%" + digits + "%");
+            q.setParameter(FIELD_PHONE, "%" + digits + "%");
 
             if (providerNo != null && !outOfDomain) {
                 q.setParameter("providerNo", providerNo);
@@ -1512,7 +1583,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         String phoneDigits = phoneSearchDigits(phone);
         if (phone != null) {
             if (phoneDigits.isEmpty()) return List.of();
-            sqlParameters.append(" and (").append(PhoneSearchPredicate.digits("d.phone"))
+            sqlParameters.append(" and (").append(PhoneSearchPredicate.digits(PHONE_PATH))
                     .append(" like :phone or ").append(PhoneSearchPredicate.digits("d.phone2")).append(" like :phone)");
         }
         if (email != null)
@@ -1539,7 +1610,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             if (firstName != null)
                 query.setParameter("firstName", "%" + firstName + "%");
             if (lastName != null)
-                query.setParameter("lastName", "%" + lastName + "%");
+                query.setParameter(FIELD_LAST_NAME, "%" + lastName + "%");
             if (gender != null)
                 query.setParameter("gender", gender.name());
 
@@ -1554,7 +1625,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             if (province != null)
                 query.setParameter("province", province);
             if (phone != null)
-                query.setParameter("phone", "%" + phoneDigits + "%");
+                query.setParameter(FIELD_PHONE, "%" + phoneDigits + "%");
             if (email != null)
                 query.setParameter("email", "%" + email + "%");
             if (alias != null)
@@ -1713,13 +1784,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                                                                    int limit, int offset, String orderBy, String providerNo, boolean outOfDomain) {
         return searchDemographicByExtKeyAndValueLikeAndStatus(key, value, null, limit, offset, orderBy, providerNo,
             outOfDomain, false);
-    }
-
-    @Override
-    public List<Demographic> searchDemographicByExtKeyAndValueLikeWithMerged(DemographicExt.DemographicProperty key,
-                                                                             String value, int limit, int offset, String orderBy, String providerNo, boolean outOfDomain) {
-        return searchDemographicByExtKeyAndValueLikeAndStatus(key, value, null, limit, offset, orderBy, providerNo,
-            outOfDomain, false, false);
     }
 
     @Override
@@ -2118,7 +2182,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             orderByField = "de.roster_status";
         } else if ("patient_status".equals(orderBy)) {
             orderByField = "de.patient_status";
-        } else if ("phone".equals(orderBy)) {
+        } else if (FIELD_PHONE.equals(orderBy)) {
             orderByField = "de.phone";
         }
 
@@ -2146,8 +2210,8 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             orderByField = "d.rosterStatus";
         } else if (orderBy.equals("patient_status")) {
             orderByField = "d.patientStatus";
-        } else if (orderBy.equals("phone")) {
-            orderByField = "d.phone";
+        } else if (orderBy.equals(FIELD_PHONE)) {
+            orderByField = PHONE_PATH;
         }
         return orderByField;
     }
@@ -2392,7 +2456,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         List<String> criteria = new ArrayList<>();
         Map<String, String> params = new HashMap<>();
         for (var entry : Map.of("firstName", StringUtils.trimToEmpty(firstName),
-                "lastName", StringUtils.trimToEmpty(lastName), "email", StringUtils.trimToEmpty(email)).entrySet()) {
+                FIELD_LAST_NAME, StringUtils.trimToEmpty(lastName), "email", StringUtils.trimToEmpty(email)).entrySet()) {
             if (!entry.getValue().isEmpty()) {
                 criteria.add("d." + entry.getKey() + " = :" + entry.getKey());
                 params.put(entry.getKey(), entry.getValue());
@@ -2400,7 +2464,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         }
         // Narrow candidates in SQL. Recheck the complete base and extension below so a
         // suffix or neighbouring patient's extension cannot be taken as part of the base.
-        for (var entry : Map.of("phone", home, "phone2", work).entrySet()) {
+        for (var entry : Map.of(FIELD_PHONE, home, "phone2", work).entrySet()) {
             if (!entry.getValue().digits().isEmpty()) {
                 criteria.add(PhoneSearchPredicate.digits("d." + entry.getKey()) + " like :" + entry.getKey());
                 params.put(entry.getKey(), "%" + entry.getValue().digits() + "%");
@@ -2411,13 +2475,21 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 Demographic.class);
         params.forEach(query::setParameter);
         for (Demographic candidate : query.getResultList()) {
-            if (!home.digits().isEmpty() && !home.matches(candidate.phoneAsNumber().stored(),
-                    () -> latestExtension(candidate, "hPhoneExt"))) continue;
-            if (!work.digits().isEmpty() && !work.matches(candidate.phone2AsNumber().stored(),
-                    () -> latestExtension(candidate, "wPhoneExt"))) continue;
-            return candidate;
+            if (matchesPhoneSearch(candidate, home, work)) {
+                return candidate;
+            }
         }
         return null;
+    }
+
+    private boolean matchesPhoneSearch(Demographic candidate, PhoneNumberParser.SearchTerm home,
+                                       PhoneNumberParser.SearchTerm work) {
+        if (!home.digits().isEmpty() && !home.matches(candidate.phoneAsNumber().stored(),
+                () -> latestExtension(candidate, "hPhoneExt"))) {
+            return false;
+        }
+        return work.digits().isEmpty() || work.matches(candidate.phone2AsNumber().stored(),
+                () -> latestExtension(candidate, "wPhoneExt"));
     }
 
     private String latestExtension(Demographic patient, String key) {
@@ -2434,6 +2506,38 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         List<Demographic> rs = (List<Demographic>) JpqlQueryHelper.find(entityManager(), queryStr, hin);
 
         return rs;
+    }
+
+    @Override
+    public List<Demographic> searchByNormalizedHealthCard(String hin) {
+        if (hin == null || hin.isBlank()) {
+            return List.of();
+        }
+        // Match the identifier projected by the FHIR Patient mapper, including legacy formatted cards.
+        return entityManager().createQuery("""
+                FROM Demographic d
+                WHERE d.fhirHin = :hin
+                ORDER BY d.demographicNo
+                """, Demographic.class)
+                .setParameter("hin", hin.toUpperCase(java.util.Locale.ROOT))
+                .getResultList();
+    }
+
+    @Override
+    public List<Demographic> findOntarioHealthCardCandidates(String digits) {
+        if (digits == null || !digits.matches("[0-9]{10}")) {
+            return List.of();
+        }
+        // The generated key removes separators. A prefix range also finds the optional
+        // two-letter version. The referral service validates the original HIN on each candidate.
+        return entityManager().createQuery("""
+                FROM Demographic d
+                WHERE d.fhirHin LIKE :prefix ESCAPE '!'
+                  AND upper(trim(d.hcType)) IN ('ON', 'CA-ON', 'ONTARIO')
+                ORDER BY d.demographicNo
+                """, Demographic.class)
+                .setParameter("prefix", digits + "%")
+                .getResultList();
     }
 
     @SuppressWarnings("unchecked")
@@ -2556,7 +2660,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
 
     /** Allowlisted HQL field names for {@link #findByField}. */
     private static final java.util.Map<String, String> FIND_BY_FIELDS = java.util.Map.of(
-        "DemographicNo", PARAM_DEMOGRAPHIC_NO, "LastName", "lastName", "FirstName", "firstName",
+        "DemographicNo", PARAM_DEMOGRAPHIC_NO, "LastName", FIELD_LAST_NAME, "FirstName", "firstName",
         "ChartNo", PARAM_CHART_NO, "Sex", "sex", "YearOfBirth", "yearOfBirth", "PatientStatus", "patientStatus"
     );
 
@@ -2566,14 +2670,14 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         boolean isFieldValueEmpty = fieldValue == null || fieldValue.equals("");
 
         // The legacy picker sends display names; HQL requires the actual case-sensitive properties.
-        String property = fieldName == null ? "lastName" : FIND_BY_FIELDS.getOrDefault(fieldName, "lastName");
+        String property = fieldName == null ? FIELD_LAST_NAME : FIND_BY_FIELDS.getOrDefault(fieldName, FIELD_LAST_NAME);
         boolean byNumber = PARAM_DEMOGRAPHIC_NO.equals(property);
         String sql = "FROM Demographic d";
         if (!isFieldValueEmpty) {
             sql += " WHERE d." + property + (byNumber ? " = :fieldValue" : " LIKE :fieldValue");
         }
         if (orderBy != null && !orderBy.isEmpty()) {
-            sql += " ORDER BY d." + FIND_BY_FIELDS.getOrDefault(orderBy, "lastName");
+            sql += " ORDER BY d." + FIND_BY_FIELDS.getOrDefault(orderBy, FIELD_LAST_NAME);
         }
 
         EntityManager s = entityManager();
@@ -2609,7 +2713,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     public List<FluReportDemographicRow> findDemographicsForFluReport(String providerNo) {
         String sql = "select demographic_no as " + FLU_DEMOGRAPHIC_NO
             + ", CONCAT(last_name,',',first_name) as " + FLU_PATIENT_NAME
-            + ", phone as " + FLU_PHONE
+            + ", phone as " + FIELD_PHONE
             + ", roster_status as " + FLU_ROSTER_STATUS
             + ", patient_status as " + FLU_PATIENT_STATUS + ", "
             + "DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth), '-',(date_of_birth)),'%Y-%m-%d') as "
@@ -2667,7 +2771,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return new FluReportDemographicRow(
             Objects.toString(row.get(FLU_DEMOGRAPHIC_NO), null),
             Objects.toString(row.get(FLU_PATIENT_NAME), null),
-            io.github.carlos_emr.carlos.phone.PhoneColumn.shown(Objects.toString(row.get(FLU_PHONE), null)),
+            io.github.carlos_emr.carlos.phone.PhoneColumn.shown(Objects.toString(row.get(FIELD_PHONE), null)),
             Objects.toString(row.get(FLU_ROSTER_STATUS), null),
             Objects.toString(row.get(FLU_PATIENT_STATUS), null),
             Objects.toString(row.get(FLU_DATE_OF_BIRTH), null),
@@ -2852,16 +2956,19 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
 
         String demographicQuery = generateDemographicSearchQuery(loggedInInfo, searchRequest, params, "count(*)");
 
-        MiscUtils.getLogger().debug("demographicQuery: {}", LogSafe.sanitize(demographicQuery, 1000));
+        if (log.isDebugEnabled()) {
+            log.debug("demographicQuery: {}", LogSafe.sanitize(demographicQuery, 1000));
+        }
 
         EntityManager session = entityManager();
-            Query sqlQuery = session.createNativeQuery(demographicQuery); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- generateDemographicSearchQuery builds SQL from enum-selected column/order fragments plus a server-owned inactive_statuses config list; all request values flow through bound params (setParameter below)
-            for (String key : params.keySet()) {
-                sqlQuery.setParameter(key, params.get(key));
-                MiscUtils.getLogger().debug("query param: {}=[REDACTED]", LogSafe.sanitize(key));
+        Query sqlQuery = session.createNativeQuery(demographicQuery); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- generateDemographicSearchQuery builds SQL from enum-selected column/order fragments plus a server-owned inactive_statuses config list; all request values flow through bound params (setParameter below)
+        for (String key : params.keySet()) {
+            sqlQuery.setParameter(key, params.get(key));
+            if (log.isDebugEnabled()) {
+                log.debug("query param: {}=[REDACTED]", LogSafe.sanitize(key));
             }
-            Integer result = ((Number) sqlQuery.getSingleResult()).intValue();
-            return result;
+        }
+        return ((Number) sqlQuery.getSingleResult()).intValue();
     }
 
     @Override
@@ -2933,7 +3040,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             Optional<DobSearchPattern> dob = DobSearchPattern.parse(searchRequest.getKeyword());
             // Null bindings deliberately produce no matches for invalid/missing input.
             params.put("year", dob.map(DobSearchPattern::year).orElse(null));
-            params.put("month", dob.map(DobSearchPattern::month).orElse(null));
+            params.put(PARAM_MONTH, dob.map(DobSearchPattern::month).orElse(null));
             params.put(PARAM_KEYWORD, dob.map(DobSearchPattern::day).orElse(null));
         }
         if (searchRequest.getMode() == SEARCHMODE.ChartNo) {
@@ -2943,20 +3050,23 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             fieldname = "d.hin";
         }
 
+        String lastNamePredicate = "";
         if (searchRequest.getMode() == SEARCHMODE.Name) {
             if (searchRequest.getKeyword().indexOf(",") == -1) {
-                fieldname = "lower(d.last_name)";
+                fieldname = "d.last_name";
             } else if (searchRequest.getKeyword().indexOf(",") == (searchRequest.getKeyword().length() - 1)) {
-                fieldname = "lower(d.last_name)";
+                fieldname = "d.last_name";
                 params.put(PARAM_KEYWORD,
                     searchRequest.getKeyword().substring(0, searchRequest.getKeyword().length() - 1).trim());
             } else if (searchRequest.getKeyword().indexOf(",") == 0) {
-                fieldname = "lower(d.first_name)";
+                fieldname = "d.first_name";
                 params.put(PARAM_KEYWORD, searchRequest.getKeyword().substring(1).trim());
             } else {
-                params.put("extraKeyword", searchRequest.getKeyword().split(",")[0].trim());
-                params.put(PARAM_KEYWORD, searchRequest.getKeyword().split(",")[1].trim());
-                fieldname = "lower(d.last_name) " + regularexp + " :extraKeyword" + " and lower(d.first_name) ";
+                String[] names = searchRequest.getKeyword().split(",", 3);
+                params.put("extraKeyword", names[0].trim());
+                params.put(PARAM_KEYWORD, names[1].trim());
+                lastNamePredicate = keywordPredicate("d.last_name", regularexp, "extraKeyword", params) + " and ";
+                fieldname = "d.first_name";
             }
         }
 
@@ -3007,7 +3117,40 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         orderBy = "count(*)".equals(select) ? "" : " ORDER BY " + orderBy + ",d.demographic_no asc";
         return "select " + select
             + " from demographic d left join provider p on d.provider_no = p.provider_no left join demographic_merged dm on d.demographic_no = dm.demographic_no where "
-            + fieldname + " " + regularexp + " :keyword " + ptstatusexp + domainRestriction + orderBy;
+            + lastNamePredicate + keywordPredicate(fieldname, regularexp, PARAM_KEYWORD, params)
+            + ptstatusexp + domainRestriction + orderBy;
+    }
+
+    /**
+     * Use LIKE for the index range only. MariaDB's accent-insensitive collations can
+     * match É for E in LIKE, so REGEXP must still decide which rows qualify.
+     */
+    private static String keywordPredicate(String field, String operator, String parameter, Map<String, Object> params) {
+        String predicate = field + " " + operator + " :" + parameter;
+        if ("regexp".equals(operator) && params.get(parameter) instanceof String pattern && isAnchoredLiteralRegex(pattern)) {
+            String prefix = parameter + "Prefix";
+            params.put(prefix, pattern.substring(1) + "%");
+            return field + " like :" + prefix + " and " + predicate;
+        }
+        return predicate;
+    }
+
+    static boolean isAnchoredLiteralRegex(String pattern) {
+        if (pattern == null || pattern.length() < 2 || pattern.charAt(0) != '^') {
+            return false;
+        }
+        for (int i = 1; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            switch (c) {
+                case '.', '*', '+', '?', '[', ']', '(', ')', '{', '}', '|', '\\', '$', '^', '%', '_' -> {
+                    return false;
+                }
+                default -> {
+                    // literal character
+                }
+            }
+        }
+        return true;
     }
 
     @Override
@@ -3017,13 +3160,17 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         if (demographicIds.size() > MAX_SELECT_SIZE)
             throw (new IllegalArgumentException("please chunk your requests to max : " + MAX_SELECT_SIZE));
 
-        String q = "FROM Demographic d WHERE d.demographicNo in (:ids)";
+        // Both associations are eager. Without fetch joins Hibernate reads merged records
+        // once per patient and providers separately. Keep charts with no matching provider.
+        String q = """
+                select d from Demographic d
+                left join fetch d.provider
+                left join fetch d.subRecord
+                where d.demographicNo in (:ids)
+                """;
         @SuppressWarnings("unchecked")
-        Map<String, Object> namedParams = new HashMap<>();
-        namedParams.put("ids", demographicIds);
-        List<Demographic> results = (List<Demographic>) JpqlQueryHelper.find(entityManager(), q, namedParams);
-        return (results);
-
+        List<Demographic> results = (List<Demographic>) JpqlQueryHelper.find(entityManager(), q, Map.of("ids", demographicIds));
+        return results;
     }
 
 
@@ -3056,57 +3203,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     @Override
-    public List<Demographic> findByLastNameAndDob(String lastName, Calendar dateOfBirth) {
-        return findByAttributes(null, null, lastName, null, dateOfBirth, null, null, null, null, null, 0, 99);
-    }
-
-    @Override
-    public List<Demographic> findByFirstAndLastName(String name, String start, String end) {
-        String[] nameArray = name.split(",");
-        String firstName = name + "%";
-        String lastName = name + "%";
-        int startIndex = Integer.parseInt(start);
-
-        if (nameArray.length > 1) {
-            firstName = nameArray[1].trim() + "%";
-            lastName = nameArray[0].trim() + "%";
-        }
-
-        return findByAttributes(
-            null,
-            firstName,
-            lastName,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            startIndex,
-            Integer.parseInt(end) - startIndex);
-    }
-
-    @Override
-    public List<Demographic> findByDob(Calendar dateOfBirth, String start, int numToReturn) {
-        int startIndex = Integer.parseInt(start);
-        return findByAttributes(
-            null,
-            null,
-            null,
-            null,
-            dateOfBirth,
-            null,
-            null,
-            null,
-            null,
-            null,
-            startIndex,
-            numToReturn,
-            true);
-    }
-
-    @Override
     public List<Demographic> findByPhone(String phone, String start, int numToReturn) {
         int startIndex = Integer.parseInt(start);
         return findByAttributes(
@@ -3118,25 +3214,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             null,
             null,
             phone,
-            null,
-            null,
-            startIndex,
-            numToReturn,
-            true);
-    }
-
-    @Override
-    public List<Demographic> findByHin(String hin, String start, int numToReturn) {
-        int startIndex = Integer.parseInt(start);
-        return findByAttributes(
-            hin,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
             null,
             null,
             startIndex,
@@ -3205,7 +3282,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         baseQuery = baseQuery.concat(" ORDER BY d.lastName ASC, d.firstName ASC");
 
         jakarta.persistence.TypedQuery<DemographicListItemDTO> query = entityManager().createQuery(baseQuery, DemographicListItemDTO.class);
-        query.setParameter("lastName", name[0].trim() + "%");
+        query.setParameter(FIELD_LAST_NAME, name[0].trim() + "%");
         if (hasFirstName) {
             query.setParameter("firstName", name[1].trim() + "%");
         }

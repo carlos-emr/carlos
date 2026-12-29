@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/MDSLabHL7Generator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 100.0,
+    "instructions": 99.63235294117646,
+    "branches": 75.0,
+    "sourceBlob": "900d9652d74a1d019ce26e0a2d077aa3510a075d"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

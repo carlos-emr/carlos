@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxResponseStream.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 100.0,
+    "instructions": 98.81,
+    "branches": 93.75,
+    "sourceBlob": "ceedf96cebf748bdafbf7aebbac936466721d03c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

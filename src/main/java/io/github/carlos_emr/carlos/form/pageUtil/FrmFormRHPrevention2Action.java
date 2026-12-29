@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
@@ -129,13 +131,9 @@ public class FrmFormRHPrevention2Action extends ActionSupport {
         try {
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
-            Integer formId = transaction.execute(status -> {
-                try {
-                    return saveInTransaction(patient, info.getLoggedInProviderNo());
-                } catch (SQLException failure) {
-                    throw new IllegalStateException("Unable to save RH form", failure);
-                }
-            });
+            // What the chart shows after the patient's row was locked, not what it showed when the rights were read.
+            transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+            Integer formId = transaction.execute(status -> saveRevision(info, patient));
             request.setAttribute("demographic_no", patient);
             request.setAttribute("savedRhFormId", String.valueOf(formId));
             LogAction.addLog(info.getLoggedInProviderNo(), LogConst.ADD, "RhImmuneGlobulin",
@@ -143,13 +141,26 @@ public class FrmFormRHPrevention2Action extends ActionSupport {
             LogAction.addLog(info.getLoggedInProviderNo(), LogConst.UPDATE, "WF_RH",
                     (String) request.getAttribute("savedRhState"), request.getRemoteAddr());
             return SUCCESS;
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (IllegalArgumentException invalid) {
             RhFormRequestGuard.rejectInvalidWorkflow(response);
+            return NONE;
+        } catch (StaleFormRevisionException stale) {
+            LegacyFormRefusal.reject(request, response, stale);
             return NONE;
         } catch (RuntimeException failure) {
             MiscUtils.getLogger().error("RH form save failed", failure);
             RhFormRequestGuard.rejectSaveFailure(response);
             return NONE;
+        }
+    }
+
+    private int saveRevision(LoggedInInfo info, String patient) {
+        try {
+            return saveInTransaction(patient, info.getLoggedInProviderNo());
+        } catch (SQLException failure) {
+            throw new IllegalStateException("Unable to save RH form", failure);
         }
     }
 

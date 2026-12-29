@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "59f59a0128978130163021fe284ad7213aa386bd",
+  "comparisonSha256": "7fbb3ab957a070d0159d1954bbd8e4f51dd62731b20c27c173bea1c417fd5edf",
+  "baselineCommit": "9ec20bfc3c5920876aae6005b97bc97e9f683c24",
+  "baselineSourceTree": "59f59a0128978130163021fe284ad7213aa386bd",
+  "baselineReportSha256": "c7e72b370f6eb29afe6a78f179797c50c70d720bef71de03134fde92858bad0a",
+  "baselineLane": "PR #7562, OpenJDK 25, JaCoCo 0.8.16, 2083 passing focused SMART, FHIR, eReferral, chart, administration, prescription and export tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralRequestDao.java": {
+      "executableLines": 103,
+      "lines": 63.10679611650485,
+      "instructions": 67.94354838709677,
+      "branches": 50.0,
+      "sourceBlob": "70d7d58951aed7a9c2cbd217e4ad31839374ca7a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralWorkflowService.java": {
+      "executableLines": 52,
+      "lines": 98.07692307692308,
+      "instructions": 99.22178988326849,
+      "branches": 81.81818181818181,
+      "sourceBlob": "8b291043b201aadc1bbdd0d32defe0dfac9cb239"
+    }
+  }
+}

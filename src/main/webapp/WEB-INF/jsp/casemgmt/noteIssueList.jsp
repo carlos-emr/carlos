@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -43,6 +43,7 @@
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteCopies" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteObservationDate" %>
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -161,6 +162,9 @@
             io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
     pageContext.setAttribute("clinicGroupNotesEnabled", clinicGroupNotesEnabled);
     String programId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
+    // The other charts that hold this note: saving it asks whether to replace their version.
+    pageContext.setAttribute("groupNoteCharts", clinicGroupNotesEnabled && frm != null
+            ? GroupNoteCopies.chartsToAskAbout(loggedInInfo73557, frm.getCaseNote(), programId) : 0);
     Program currentProgram = null;
     if (programId != null) {
         ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
@@ -249,7 +253,7 @@
 
 
 
-<div id="noteIssues" data-saved-note-id="${carlos:forHtmlAttribute(ajaxsave)}">
+<div id="noteIssues" data-saved-note-id="${carlos:forHtmlAttribute(ajaxsave)}" data-group-note-charts="${groupNoteCharts}">
     <input type="hidden" name="renderedIssueIdentity" value=""/>
     <c:forEach var="renderedIssue" items="${caseManagementEntryForm.issueCheckList}">
         <input type="hidden" name="renderedIssueIdentity"

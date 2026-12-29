@@ -1,4 +1,7 @@
 /**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ *
  * faxRecipientAutocomplete.js
  *
  * Provides a vanilla-JS autocomplete for fax recipient name/fax fields backed by the

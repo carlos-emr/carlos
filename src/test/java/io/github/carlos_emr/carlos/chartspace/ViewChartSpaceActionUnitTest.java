@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -22,6 +23,10 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
@@ -46,6 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -96,8 +102,10 @@ class ViewChartSpaceActionUnitTest {
         demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(fakePatient());
         layoutService = mock(ChartSpaceLayoutService.class);
+        // The versions come with the layout they were read with (one snapshot), never looked up apart.
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
-                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true, false,
+                new ChartSpaceLayoutService.Versions("p-version", "c-version")));
         headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
         when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of(
                 "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
@@ -131,6 +139,25 @@ class ViewChartSpaceActionUnitTest {
         assertThat(page().chart().demographicNo()).isEqualTo(2);
         assertThat(page().sample()).isNull();
 
+    }
+
+    @Test
+    void shouldApplySavedRxChoiceOnNextChartOpen_withoutChangingThePatient() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        var dao = mock(UserPropertyDAO.class);
+        var preference = new UserProperty();
+        when(dao.getProp("999998", RxPageResolver.PROPERTY)).thenReturn(preference);
+
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+            for (boolean saved : new boolean[] {false, true, false}) {
+                preference.setValue(Boolean.toString(saved));
+                assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+                assertThat(request.getAttribute("csCarlosRx")).isEqualTo(saved);
+                assertThat(page().chart().demographicNo()).isEqualTo(2);
+            }
+        }
     }
 
     @Test
@@ -209,6 +236,8 @@ class ViewChartSpaceActionUnitTest {
         assertThat(page().chart().canAddPhoto()).as("no _edoc w for the patient in this test").isEqualTo(false);
         assertThat(page().layout().presets()).containsExactly(ChartSpacePreset.values());
         assertThat(page().layout().source()).isEqualTo("PROVIDER");
+        assertThat(page().layout().version()).as("the saves' basedOn").isEqualTo("p-version");
+        assertThat(page().layout().clinicVersion()).isEqualTo("c-version");
         assertThat(page().layout().customised()).isEqualTo(true);
     }
 
@@ -421,7 +450,8 @@ class ViewChartSpaceActionUnitTest {
         assertThat(boxes.path("Rx").asText()).isEqualTo("medications");
         assertThat(boxes.path("tickler").asText()).isEqualTo("ticklers");
         assertThat(boxes.path("measurements").asText()).isEqualTo("measurements");
-        assertThat(boxes.size()).isEqualTo(18);
+        assertThat(boxes.path("eConsult").asText()).isEqualTo("econsults");
+        assertThat(boxes.size()).isEqualTo(19);
     }
 
     @Test

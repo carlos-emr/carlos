@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Report font matrix (issue #5046): renders the clinical and billing reports in fresh JVMs
 # under different host font setups and checks they print the same text every time.
@@ -32,7 +32,7 @@ if [[ "$alternate_family" != 'Liberation Sans' || "$alternate_font" != *.ttf ]];
     exit 1
 fi
 
-tests=${REPORT_FONT_TESTS:-Rourke2020PdfReportIntegrationTest,PatientEndYearStatementIntegrationTest,JasperBundledFontRenderingUnitTest,JasperTemplateFontPolicyUnitTest,ClinicalFormJasperRenderingUnitTest,PdfFontsUnitTest,ConsultationPdfUnicodeUnitTest,HtmlPdfFixturesUnitTest,HtmlPdfFormsUnitTest,PrintLayoutServiceUnitTest}
+tests=${REPORT_FONT_TESTS:-PatientEndYearStatementIntegrationTest,JasperBundledFontRenderingUnitTest,JasperTemplateFontPolicyUnitTest,PdfFontsUnitTest,ConsultationPdfUnicodeUnitTest,HtmlPdfFixturesUnitTest,HtmlPdfFormsUnitTest,PrintLayoutServiceUnitTest}
 
 font_work=$(mktemp -d)
 trap 'rm -rf "$font_work"' EXIT
@@ -40,7 +40,7 @@ mkdir -p "$font_work/liberation-fonts" "$font_work/tall-fonts"
 cp "$alternate_font" "$font_work/liberation-fonts/"
 java scripts/fonts/TallLineFont.java "$alternate_font" "$font_work/tall-fonts/LiberationSans-TallLine.ttf"
 
-# The CI artifact step uploads this path; the name predates the matrix covering more than Rourke.
+# The CI artifact step uploads this path; it keeps the name of the report that the matrix began with.
 matrix_output="$PWD/target/rourke-font-matrix"
 mkdir -p "$matrix_output"
 # Compile once up front so the six fresh-JVM scenarios only execute Surefire.

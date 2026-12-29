@@ -118,8 +118,9 @@ inspections finds `preventions` as a table: `SqlTableReferences` scans MariaDB t
 positions (after `FROM`, `JOIN` or a comma of a `FROM` list) under MariaDB's lexical rules
 for quoting, qualified names and comments. It checks the statements produced by executable
 comment version gates across supported MariaDB versions. JSqlParser inspects the statement
-structurally. JSqlParser alone cannot parse either shipped influenza
-dashboard query, in which MariaDB resolves `preventions` (#6344). Columns, aliases, literals
+structurally. JSqlParser 5.4 accepts the nested date calls in older influenza templates
+(#6344), but it can still miss executable comments or reject MariaDB expressions such
+as `COUNT(*) MOD 2`. Columns, aliases, literals
 and look-alike tables such as `preventionsExt` are not the table. SQL that names no
 prevention table keeps its original SQL execution boundary; a parser failure logs a debug
 diagnostic without the query text and refuses nothing.
@@ -142,7 +143,10 @@ remain persistence interfaces and require a precision reader at any new clinical
 
 The edit/save web flow must recognize `prevention_date_info` and use a blank editable
 value for `UNKNOWN`, preserving the unknown date on save. It must not submit literal
-`Unknown` as a date. Existing partial lexemes remain `YYYY` / `YYYY-MM`. Complete browser,
+`Unknown` as a date. Existing partial lexemes remain `YYYY` / `YYYY-MM`. The edit form's date
+box takes full dates only. For a `YYYY` or `YYYY-MM` record it shows the recorded date beside
+the box and starts the comments with a note that the exact day is unknown, so the typed day is
+not read as exact; the user can remove the note when the day is known. Complete browser,
 print, form and integration execution evidence, native projection queries on ON/BC, and
 the coordinated deployment barrier remain release gates.
 

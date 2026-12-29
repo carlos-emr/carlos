@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -21,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.common;
 
-import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
@@ -106,6 +107,45 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
         assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
     }
 
+    /**
+     * The packaged web firewall reads every chart address. Random letters now and then spell a file name
+     * or a command it refuses (".nsr", "mSDB"), and that chart then answers 403. Hexadecimal digits cannot.
+     */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"1, 0", "101, 11", "2147483647, 2147483647", "101, none"})
+    void shouldIssueOnlyHexadecimalCharacters_forTheWebFirewall(String patient, String program) {
+        MockHttpSession session = new MockHttpSession();
+        MockHttpServletRequest entered = chart(session, patient);
+        ChartProgramContext.remember(entered, program);
+        String token = ChartProgramContext.token(entered);
+
+        assertThat(token).startsWith(patient + "_" + (program == null ? "" : program) + "_")
+                .matches("[0-9]+_[0-9]*_[0-9a-f]{32}_[0-9a-f]{64}").hasSizeLessThanOrEqualTo(128);
+        assertThat(ChartProgramContext.resolve(reload(session, patient, token))).isEqualTo(program);
+    }
+
+    @Test
+    void shouldKeepTheChartOpen_whenItsTokenHasTheFormerForm() throws Exception {
+        assertThat(ChartProgramContext.resolve(chartFixture("101:11:AAAAAAAAAAAAAAAAAAAA-_"))).isEqualTo("11");
+    }
+
+    @Test
+    void shouldRefuseEveryChangedCharacter_ofAnIssuedToken() {
+        MockHttpSession session = new MockHttpSession();
+        MockHttpServletRequest entered = chart(session, "101");
+        ChartProgramContext.remember(entered, "11");
+        String token = ChartProgramContext.token(entered);
+
+        for (int at = 0; at < token.length(); at++) {
+            for (char other : new char[]{'0', '1', 'a', 'A', '_', '.'}) {
+                if (token.charAt(at) == other) continue;
+                String changed = token.substring(0, at) + other + token.substring(at + 1);
+                assertThatThrownBy(() -> ChartProgramContext.resolve(reload(session, "101", changed)))
+                        .as("character %d as %s", at, other).isInstanceOf(SecurityException.class);
+            }
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"101", "101:0:", "101:0:short", "101:0:nonce:extra", "invalid:0", "101:invalid"})
     void shouldRefuseMalformedWindowDataEvenFromAnOlderIssuer(String payload) throws Exception {
@@ -165,14 +205,13 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"101:22", "202:11"})
+    @ValueSource(strings = {"101_22", "202_11"})
     void shouldPreserveTheExistingWindowAndLegacyProgram_whenTheSignedPayloadIsReplaced(String payload) {
         MockHttpSession session = new MockHttpSession();
         MockHttpServletRequest initial = chart(session, "101");
         ChartProgramContext.remember(initial, "11");
         String token = ChartProgramContext.token(initial);
-        String forged = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(payload.getBytes(StandardCharsets.US_ASCII)) + token.substring(token.indexOf('.'));
+        String forged = payload + token.substring("101_11".length());
         MockHttpServletRequest attempt = reload(session, "101", forged);
 
         assertThatThrownBy(() -> ChartProgramContext.remember(attempt, "33")).isInstanceOf(SecurityException.class);
@@ -390,30 +429,6 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
         assertThat(ChartProgramContext.token(request)).isNull();
         assertThat(ChartProgramContext.resolve(request)).isNull();
         verify(programs, never()).getProgram("nurse");
-    }
-
-    @Test
-    void shouldSweepOnlyIdleEmptyWindows_whenCloseNotificationsAreLost() {
-        var session = new MockHttpSession();
-        var keys = new ArrayList<String>();
-        for (int i = 0; i < 4; i++) {
-            var window = chart(session, "101");
-            ChartProgramContext.remember(window, "11");
-            String key = ChartProgramContext.formKey(window, "101");
-            var form = new CaseManagementEntryFormBean();
-            if (i == 1) form.setCaseNote_note("Unsubmitted note");
-            if (i == 2) form.trackDraft(27);
-            if (i == 3) form.setRestoredDraftPending(true);
-            session.setAttribute(key, form);
-            ChartEditorForms.opened(window, "101");
-            keys.add(key);
-        }
-        var editors = (ChartEditorForms) session.getAttribute(ChartEditorForms.class.getName());
-        editors.retireIdle(session, System.currentTimeMillis());
-        assertThat(session.getAttribute(keys.getFirst())).isNotNull();
-        editors.retireIdle(session, System.currentTimeMillis() + java.time.Duration.ofHours(1).toMillis());
-        assertThat(session.getAttribute(keys.getFirst())).isNull();
-        for (String key : keys.subList(1, 4)) assertThat(session.getAttribute(key)).isNotNull();
     }
 
     @Test

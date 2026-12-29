@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.data;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -58,6 +59,23 @@ public class DemographicMergeResolver {
      */
     public Integer findHead(int demographicNo) {
         return resolveHead(demographicNo, true);
+    }
+
+    /**
+     * Lists every chart of one patient: the one asked for, the primary chart and all that lead to it.
+     *
+     * @param demographicNo int any of the patient's charts
+     * @return Set of chart numbers; only the given one when its merge leads to no unique primary chart
+     */
+    public Set<Integer> chartsOf(int demographicNo) {
+        Set<Integer> charts = new LinkedHashSet<>();
+        charts.add(demographicNo);
+        Integer head = findHead(demographicNo);
+        if (head != null) {
+            charts.add(head);
+            getTail(head).stream().map(Integer::valueOf).filter(chart -> head.equals(findHead(chart))).forEach(charts::add);
+        }
+        return charts;
     }
 
     // Preserve the original last-row behaviour for callers of DemographicMerged.

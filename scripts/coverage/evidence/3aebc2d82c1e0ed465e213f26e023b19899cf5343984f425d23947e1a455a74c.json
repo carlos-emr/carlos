@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6a7575a57becb613c20865d49278c8f506e74dee",
+  "comparisonSha256": "51cfa9b733c71bfcd2437167015a564d4f81615c3f4e84416837af649325f44d",
+  "baselineCommit": "4318d598bf7e1ac7376ef1cffdb293dc705cb70f",
+  "baselineSourceTree": "6a7575a57becb613c20865d49278c8f506e74dee",
+  "baselineReportSha256": "a811bcbde2547b5c0869a4f33956b1133bc6e717ffd7d6eaa796f45b253205f6",
+  "baselineLane": "JDK 25 focused JDBC, H2, CDS, report and MariaDB 11.8.8 tests (730 unit and H2, 133 live MariaDB) with JaCoCo 0.8.16. Existing higher release floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 769,
+      "lines": 97.13914174252275,
+      "instructions": 97.2875226039783,
+      "branches": 91.16279069767442,
+      "sourceBlob": "af2369f9f6db92dc10a1a54bd099541a6042c13c"
+    }
+  }
+}

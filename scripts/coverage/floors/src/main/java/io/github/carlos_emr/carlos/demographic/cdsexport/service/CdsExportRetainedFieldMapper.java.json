@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedFieldMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 53,
+    "lines": 94.34,
+    "instructions": 96.02,
+    "branches": 69.23076923076923,
+    "sourceBlob": "2a64cd8461ec703bfba33716f308b2e8f163968f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

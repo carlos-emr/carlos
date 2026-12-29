@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -31,7 +31,9 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="billing.bc.fee.invalidPrice" var="invalidPriceMessage"/>
 
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -58,23 +60,15 @@
         <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
         <script type="text/javascript">
 
-            function isNumeric(strString) {
-                var validNums = "0123456789.";
-                var strChar;
-                var retval = true;
-
-                for (i = 0; i < strString.length && retval == true; i++) {
-                    strChar = strString.charAt(i);
-                    if (validNums.indexOf(strChar) == -1) {
-                        retval = false;
-                    }
-                }
-                return retval;
+            // The server refuses the same prices (BillingCodeData.isPrice).
+            function isPrice(text) {
+                var price = text.trim();
+                return price.length <= 8 && /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(price);
             }
 
             function checkUnits() {
-                if (!isNumeric(document.BillingAddCodeForm.value.value)) {
-                    alert("Price has to be a numeric value");
+                if (!isPrice(document.BillingAddCodeForm.value.value)) {
+                    alert('<carlos:encode value="${invalidPriceMessage}" context="javaScript"/>');
                     document.BillingAddCodeForm.value.focus();
                     return false;
                 }

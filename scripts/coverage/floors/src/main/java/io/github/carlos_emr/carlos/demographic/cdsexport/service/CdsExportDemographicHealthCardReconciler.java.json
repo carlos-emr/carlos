@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicHealthCardReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 153,
+    "lines": 93.93939393939394,
+    "instructions": 95.03424657534246,
+    "branches": 83.33333333333333,
+    "sourceBlob": "2e7deccfd235f7e14624f37ba674fb7fb04d3f29"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

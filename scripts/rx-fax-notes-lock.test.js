@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -329,6 +329,7 @@ function faxResultFixture({ submitThrows = false, notesReject = false, notesGate
     if (result === 'inaccessible') throw new Error('response inaccessible');
     if (id === 'preview2Form') return result === 'preview' ? form : null;
     if (id === 'fax-success') return result === 'success' ? {} : null;
+    if (id === 'fax-failure' && result === 'voided') return {dataset: {stalePreview: 'true'}};
     if (id === 'fax-failure') return result === 'failure' ? {} : null;
     return null;
   };
@@ -655,7 +656,14 @@ test('local insertion acknowledges success even if layout fails; missing editor 
     adjustCaseNote: () => { throw new Error('SensitiveFixturePatient layout'); }, setCaretPosition: () => {},
   });
   vm.runInContext(source, context);
-  assert.equal(context.pasteToEncounterNote('rx text'), true);
+  for (const hold of ['noteSignPreflightPending', 'measurementDraftPending']) {
+    context[hold] = true;
+    assert.equal(context.pasteToEncounterNote('rx text', null, null, null, true), false);
+    context[hold] = false;
+    assert.equal(context.releaseHeldNoteInsertions(), 0);
+    assert.equal(editor.value, '');
+  }
+  assert.equal(context.pasteToEncounterNote('rx text', null, null, null, true), true);
   assert.equal(editor.value, '\nrx text');
   assert(messages.every(message => typeof message === 'string'));
   assert.doesNotMatch(messages.join(' '), /SensitiveFixturePatient/);
@@ -715,4 +723,14 @@ test('a note conflict blocks Print until an acknowledged retry and never resends
   };
   context.addNotes(); await context.pendingNotesSave;
   assert.equal(context.notesConflict, false);
+});
+
+test('a stale preview keeps the refusal visible and disables fax retries', async () => {
+  const fixture = faxResultFixture();
+  await new Promise((resolve) => setImmediate(resolve));
+  fixture.load('voided');
+  assert.equal(fixture.context.faxPreviewReloading, false);
+  assert.equal(fixture.context.faxSubmissionPending, false);
+  assert.equal(fixture.elements.faxButton.disabled, true);
+  assert.equal(fixture.elements.faxPreviewChanged.hidden, false);
 });

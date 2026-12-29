@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -117,6 +117,18 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
     public List<EFormData> findByFdids(List<Integer> ids);
 
     public boolean isLatestShowLatestFormOnlyPatientForm(Integer fdid);
+
+    /**
+     * Returns the set of latest current {@code fdid} values (one per template {@code fid},
+     * ordered by {@link #CHART_ORDER}) for all {@code showLatestFormOnly} eForms of the given
+     * patient, using a metadata-only projection that avoids loading {@code formData} HTML CLOBs.
+     * Like the chart's own list ({@link #findByDemographicIdCurrent(Integer, Boolean)}), it leaves out
+     * patient-independent copies: a newer one must not hide the copy the chart does list.
+     *
+     * @param demographicId Integer patient demographic number
+     * @return Set of latest winning {@code fdid} values
+     */
+    java.util.Set<Integer> findLatestShowLatestFormOnlyIds(Integer demographicId);
 
     public List<EFormData> getFormsSameFidSamePatient(Integer fdid);
 

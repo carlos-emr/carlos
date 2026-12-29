@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingReviewLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 141,
+    "lines": 60.99,
+    "instructions": 68.77,
+    "branches": 60.0,
+    "sourceBlob": "13edb09ca1cd58fb776108d9cee90430e88fd8b5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

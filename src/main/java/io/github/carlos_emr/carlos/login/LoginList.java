@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -42,6 +42,7 @@ import java.util.Hashtable;
 public final class LoginList extends Hashtable {
     // Preserve compatibility with previously serialized login lists.
     private static final long serialVersionUID = -1220126847940764003L;
+    static final int MAX_ENTRIES = 10_000;
     private static final LoginList INSTANCE = new LoginList();
 
     private LoginList() {

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
@@ -65,11 +65,9 @@ class MsgAttachmentRefusalIntegrationTest {
         for (String file : List.of("WEB-INF/carlos-tag.tld", ERROR_PAGE.substring(1))) {
             copy(source.resolve(file), web.resolve(file));
         }
-        for (Class<?> type : List.of(jakarta.servlet.jsp.jstl.core.Config.class,
-                org.apache.taglibs.standard.tag.rt.fmt.SetBundleTag.class)) {
-            Path jar = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
-            copy(jar, web.resolve("WEB-INF/lib").resolve(jar.getFileName()));
-        }
+        Path jstl = Path.of(jakarta.servlet.jsp.jstl.core.Config.class.getProtectionDomain()
+                .getCodeSource().getLocation().toURI());
+        copy(jstl, web.resolve("WEB-INF/lib").resolve(jstl.getFileName()));
         tomcat = new Tomcat();
         tomcat.setBaseDir(directory.resolve("tomcat").toString());
         tomcat.setPort(0);

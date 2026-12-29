@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,10 +31,6 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.Date;
-import java.util.List;
-
-import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import org.springframework.stereotype.Repository;
@@ -77,19 +73,6 @@ public class MeasurementsDeletedDaoImpl extends AbstractDaoImpl<MeasurementsDele
 
     public MeasurementsDeletedDaoImpl() {
         super(MeasurementsDeleted.class);
-    }
-
-    @Override
-    public List<MeasurementsDeleted> findDeletedAfterDatetime(Date dateTime) {
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.dateDeleted>?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, dateTime);
-
-        @SuppressWarnings("unchecked")
-        List<MeasurementsDeleted> results = query.getResultList();
-
-        return (results);
     }
 
 }

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Issue #3901: printing an eForm that dirty detection reports as unedited used to skip the save
 // silently. These tests pin the print/save decision in eform_floating_toolbar.js.
@@ -176,6 +176,20 @@ test('every locale bundle defines the print-save prompt key', () => {
   const en = fs.readFileSync(path.join(resources, 'oscarResources_en.properties'), 'utf8');
   assert.ok(en.includes(`eform.floatingToolbar.printSaveUneditedConfirm=${FALLBACK}\n`),
     'JS English fallback must match the en bundle');
+});
+
+test('the text about an invalid field that is not displayed is published in every language', () => {
+  const jspf = fs.readFileSync(jspfPath, 'utf8');
+  assert.match(jspf, /<fmt:message key="eform\.floatingToolbar\.invalidFieldHidden" var="invalidFieldHidden"\/>/);
+  assert.match(jspf, /data-invalid-field-hidden="\$\{carlos:forHtmlAttribute\(invalidFieldHidden\)\}"/);
+  const texts = ['en', 'es', 'fr', 'pl', 'pt_BR'].map((locale) => {
+    const bundle = fs.readFileSync(path.join(__dirname, `../src/main/resources/oscarResources_${locale}.properties`), 'utf8');
+    const [, text] = bundle.match(/^eform\.floatingToolbar\.invalidFieldHidden=(.+)$/m) || [];
+    assert.ok(text && text.includes('{0}') && text.includes('{1}'), `${locale}: the field and the reason`);
+    return text;
+  });
+  assert.equal(new Set(texts).size, 5, 'translated');
+  assert.ok(source.includes(`|| '${texts[0]}'`), 'JS English fallback must match the en bundle');
 });
 
 test('remoteSaveOnly refuses the manager preview and saves a patient form', () => {

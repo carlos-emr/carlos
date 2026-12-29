@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
@@ -39,8 +40,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * packaged Tomcat connector's.
  *
  * <p>nginx reuses pooled connections to Tomcat for up to its upstream {@code keepalive_timeout}
- * (60s by default); Tomcat closes an idle keep-alive connection at {@code connectionTimeout}
- * (20s in the packaged server.xml). Between the two, the pool hands out a connection Tomcat
+ * (60s by default); Tomcat closes an idle keep-alive connection at {@code keepAliveTimeout}
+ * (20s in the packaged server.xml), or at {@code connectionTimeout} when that is not set.
+ * Between nginx's limit and Tomcat's, the pool hands out a connection Tomcat
  * is closing and the request fails with "upstream prematurely closed connection" (502), and
  * nginx does not retry a POST. On a packaged Ubuntu 26.04 install the chart print reproduced
  * this on the first POST after a 20s pause (#3623). The fix is nginx closing first; this test

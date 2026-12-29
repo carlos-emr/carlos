@@ -1,11 +1,11 @@
 <%--
 
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -42,6 +42,7 @@
 
 <%-- Updated by Eugene Petruhin on 11 dec 2008 while fixing #2356548 & #2393547 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@page import="java.nio.charset.StandardCharsets" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <% long loadPage = System.currentTimeMillis(); %>
@@ -296,7 +297,7 @@
 
                     <tr>
                         <td><a href="javascript:void(0)"
-                               onClick="popupPage('<%=bsurl%>/rx/choosePatient?providerNo=<%=bean.providerNo%>&demographicNo=<%=bean.demographicNo%><%= navigationChartContext == null ? "" : "&chartContext=" + SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(navigationChartContext)) %>');return false;">Prescriptions</a>
+                               onClick="popupPage('<%= SafeEncode.forJavaScriptAttribute(bsurl + RxPageResolver.prescribe(loggedInInfo)) %>?providerNo=<%=bean.providerNo%>&demographicNo=<%=bean.demographicNo%><%= navigationChartContext == null ? "" : "&chartContext=" + SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(navigationChartContext)) %>');return false;">Prescriptions</a>
                         </td>
                     </tr>
 
@@ -536,7 +537,19 @@
                             <a href="javascript:void(0)"
                                onClick="popupPage('<%=bsurl%>/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=<%=bean.demographicNo%>&template=<%=flowsheet%>','flowsheet')"><%=MeasurementTemplateFlowSheetConfig.getInstance().getDisplayName(flowsheet)%>
                             </a>
-                            <%}%>
+                            <%}
+                                // Flowsheets made for this patient or this provider only. One that opens
+                                // under a link of this page needs none of its own.
+                                List<String> offered = new ArrayList<String>(flowsheets);
+                                offered.addAll(MeasurementTemplateFlowSheetConfig.getInstance().getUniveralFlowsheets());
+                                for (MeasurementFlowSheet scoped : MeasurementTemplateFlowSheetConfig.getInstance().getScopedFlowsheets(
+                                        loggedInInfo.getLoggedInProviderNo(), Integer.valueOf(chartPatientNo), offered)) {
+                                    if (scoped.isTriggeredBy(dxCodes)) {
+                            %>
+                            <a href="javascript:void(0)"
+                               onClick="popupPage('<carlos:encode value='<%= bsurl %>' context="javaScriptAttribute"/>/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context="uriComponent"/>&template=<carlos:encode value='<%= scoped.getName() %>' context="uriComponent"/>','flowsheet')"><carlos:encode value='<%= scoped.getDisplayName() %>' context="html"/>
+                            </a>
+                            <%}}%>
 
                             <select name="measurementGroupSelect" class="ControlSelect"
                                     onchange="javascript:popUpMeasurements(500,1000,this,this.options[this.selectedIndex].value)">

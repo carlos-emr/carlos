@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -86,6 +86,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
     @BeforeEach
     void prepareFullSave() throws Exception {
         manager = mock(CaseManagementManager.class);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         locks = mock(CasemgmtNoteLockDao.class);
         OwnedNoteLockSaves.runWhileHeld(manager, locks);
         // These are resolved by field initializers before Struts can inject the action.
@@ -121,6 +122,9 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         note.setId(501L);
         note.setDemographic_no("101");
         note.setProgram_no("7");
+        when(manager.getNote("501")).thenReturn(note);
+        when(manager.filterNotes(mockLoggedInInfo, "999998", java.util.List.of(note), "7"))
+                .thenReturn(java.util.List.of(note));
         note.setNote("Original FAKE note");
         note.setHistory("Original history");
         note.setHourOfEncounterTime(5);

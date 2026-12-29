@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -29,13 +29,10 @@
 
 package io.github.carlos_emr.carlos.lab.tld;
 
-import java.util.List;
-
 import jakarta.servlet.jsp.JspException;
 import jakarta.servlet.jsp.tagext.TagSupport;
 
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -45,16 +42,11 @@ public class UnclaimedLabTag extends TagSupport {
 
     private static final long serialVersionUID = 1L;
 
-    public UnclaimedLabTag() {
-        numNewLabs = 0;
-    }
-
     public int doStartTag() throws JspException {
         ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-        List<ProviderLabRoutingModel> rs = dao.findByProviderNo("0", "N");
-        numNewLabs = rs.size();
+        boolean hasUnclaimed = dao.existsByProviderNoAndStatus(ProviderLabRoutingDao.UNCLAIMED_PROVIDER, "N");
 
-        if (numNewLabs > 0) {
+        if (hasUnclaimed) {
             return EVAL_BODY_INCLUDE;
         } else {
 
@@ -65,6 +57,4 @@ public class UnclaimedLabTag extends TagSupport {
     public int doEndTag() throws JspException {
         return EVAL_PAGE;
     }
-
-    private int numNewLabs;
 }

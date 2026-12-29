@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/QuickList.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 88.24,
+    "instructions": 90.24,
+    "branches": 100.0,
+    "sourceBlob": "8a1b83cc7f26ccc2cabca08c4b0fb5d9b1579497"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

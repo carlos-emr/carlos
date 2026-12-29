@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -10,7 +10,7 @@ import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.model.ProviderSettings;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,8 +34,8 @@ class ProviderConsultationPreferenceUnitTest extends CarlosUnitTestBase {
         var settings = new ProviderSettings();
         settings.setConsultationTimePeriodWarning("6 months");
         assertThatThrownBy(() -> service.saveProviderSettings(settings, "999998"))
-                .isInstanceOfSatisfying(WebApplicationException.class,
-                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(400));
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(400));
         verifyNoInteractions(manager);
     }
 
@@ -59,8 +59,8 @@ class ProviderConsultationPreferenceUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "providerManager", manager);
 
         assertThatThrownBy(() -> service.saveProviderSettings(null, "999998"))
-                .isInstanceOfSatisfying(WebApplicationException.class,
-                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(400));
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(400));
 
         verifyNoInteractions(manager);
     }
@@ -136,10 +136,39 @@ class ProviderConsultationPreferenceUnitTest extends CarlosUnitTestBase {
         link.setUrl("data:text/plain,invalid");
         settings.getAppointmentScreenQuickLinks().add(link);
         assertThatThrownBy(() -> service.saveProviderSettings(settings, "999998"))
-                .isInstanceOfSatisfying(WebApplicationException.class,
-                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(400));
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(400));
         verifyNoInteractions(manager);
         assertThatThrownBy(() -> manager.updateProviderSettings(user, "999998", settings))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRefuseTextLongerThanItsColumn_beforeEitherSettingsPathUpdatesPreferences() {
+        var service = mock(ProviderService.class, CALLS_REAL_METHODS);
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        doReturn(user).when(service).getLoggedInInfo();
+        // The uninitialized DAO fields would fail if mutable settings were loaded first.
+        var manager = mock(ProviderManager2.class, CALLS_REAL_METHODS);
+        injectDependency(service, "providerManager", manager);
+        var longLink = new ProviderSettings();
+        longLink.getAppointmentScreenQuickLinks().add(new io.github.carlos_emr.carlos.managers.model.QuickLink(
+                "Clinic", "https://example.invalid/" + "a".repeat(232)));
+        var longSignature = new ProviderSettings();
+        longSignature.setSignature("s".repeat(256));
+        var longDxCode = new ProviderSettings();
+        longDxCode.setDefaultDxCode("05320");
+
+        for (var settings : List.of(longLink, longSignature, longDxCode)) {
+            settings.setConsultationTimePeriodWarning("6");
+            assertThatThrownBy(() -> service.saveProviderSettings(settings, "999998"))
+                    .isInstanceOfSatisfying(RestHttpException.class,
+                            error -> assertThat(error.getStatus()).isEqualTo(400));
+            verifyNoInteractions(manager);
+            assertThatThrownBy(() -> manager.updateProviderSettings(user, "999998", settings))
+                    .isInstanceOf(IllegalArgumentException.class);
+            clearInvocations(manager);
+        }
     }
 }

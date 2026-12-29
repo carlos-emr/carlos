@@ -287,6 +287,7 @@ NOTICE
         kept_or_empty "${STATE}/CarlosDocument" "patient documents"
         kept_or_empty "${STATE}/heapdumps" "JVM heap dumps — treat as PHI"
         kept_or_empty /var/log/carlos-emr "access and WAF audit logs"
+        kept_or_empty "${CONF_DIR}/oneid-keystores" "the ONE ID private keystores"
         cat >&2 <<'NOTICE'
   kept: /var/backups/carlos-emr              (backups and the restic repository)
   kept: /etc/carlos-emr/carlos.properties    (holds encryption.util.secret.key —

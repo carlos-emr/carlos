@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/SufficientContiguousTimeFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ca6a194ace6c76d2bf9ae91072973364a9e5d0e3"
+    "sourceBlob": "ddcd618be69e08e85ddefc996c4de0865dc40a82"
   },
-  "evidenceSha256": "96dc0f87e9236417a43663764873e30b85fa54fc007596925a43cffa5a5adeec"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

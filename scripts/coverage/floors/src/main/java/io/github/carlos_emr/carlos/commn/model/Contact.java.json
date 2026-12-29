@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 87,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "802897c5282d9b15e992379c6aaafa5687df6aa6"
+    "sourceBlob": "95a8cb4f2a5a15e627ba4ce19652685f8c11ca3d"
   },
-  "evidenceSha256": "c7310843f7f429f5af5a6845204909ded00c103aab6f514f674faca70d07cb6c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

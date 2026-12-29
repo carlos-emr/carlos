@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportCohortManifestDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 71.43,
+    "instructions": 90.28,
+    "branches": 61.54,
+    "sourceBlob": "a2f70f1c1d4719da74368f065f68ecef77883407"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

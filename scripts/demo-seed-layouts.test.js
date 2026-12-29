@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -179,6 +179,54 @@ test('forward native and generated columns never change legacy drug/document/ext
     for (const row of rows.values()) assert.deepEqual(Object.keys(row), columns);
     assert.ok(!columns.includes('dashboard_single_value_key'));
     assert.ok(!columns.some(column => column.startsWith('cds_')));
+  }
+});
+
+
+// An INSERT without a column list supplies every visible column, in order. A migration that adds a visible
+// column to such a table stops the whole demo load, and INSERT IGNORE does not forgive it.
+function positionalInserts(sql) {
+  const counts = new Map();
+  for (const header of sql.matchAll(/^INSERT(?: IGNORE)? INTO `?(\w+)`?\s+VALUES\s*/gm)) {
+    let quote = '', depth = 0, fields = 0;
+    for (let i = header.index + header[0].length; i < sql.length; i++) {
+      const ch = sql[i];
+      if (quote) {
+        if (ch === '\\') i++;
+        else if (ch === quote) quote = '';
+      } else if (ch === "'" || ch === '"') quote = ch;
+      else if (ch === '(') { if (depth++ === 0) fields = 1; }
+      else if (ch === ',' && depth === 1) fields++;
+      else if (ch === ')') {
+        if (--depth === 0) counts.set(header[1], (counts.get(header[1]) || new Set()).add(fields));
+      } else if (ch === ';' && depth === 0) break;
+    }
+  }
+  return counts;
+}
+
+test('positional demo inserts supply exactly the visible columns of the migrated tables', () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-demo-positional-'));
+  try {
+    for (const province of ['on', 'bc']) {
+      const contract = JSON.parse(fs.readFileSync(path.join(root, `database/mysql/schema-contract/${province}.json`), 'utf8'));
+      const visible = new Map();
+      for (const [table, , , , , extra] of contract.schema.columns) {
+        if (!/\bINVISIBLE\b/.test(extra)) visible.set(table, (visible.get(table) || 0) + 1);
+      }
+      const artifact = path.join(temporary, `${province}.sql`);
+      execFileSync('bash', ['scripts/build-demo-additive.sh', input, province, artifact], {cwd: root, stdio: 'pipe'});
+      const loads = {package: artifact, ...(province === 'on' ? {devcontainer: input} : {})};
+      for (const [name, file] of Object.entries(loads)) {
+        const counts = positionalInserts(fs.readFileSync(file, 'utf8'));
+        assert.ok(counts.has('HRMDocument') && counts.size > 20, 'the reader must find the positional inserts');
+        const wrong = [...counts].filter(([table, fields]) => fields.size !== 1 || !fields.has(visible.get(table)))
+          .map(([table, fields]) => `${table}: ${[...fields]} values for ${visible.get(table)} visible columns`);
+        assert.deepEqual(wrong, [], `${province} ${name} load`);
+      }
+    }
+  } finally {
+    fs.rmSync(temporary, {recursive: true, force: true});
   }
 });
 

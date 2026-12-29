@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -39,6 +39,7 @@
     - LoginResourceBean.supportText: Support contact descriptive text or HTML (optional)
     - carlosReportLimitKey / carlosReportLimitValue / carlosReportLimitSetting: request attributes set by
       ReportLimitNotice when a configured report was stopped by a limit (optional)
+    - carlosReportBusy: request flag set by ReportBusyNotice when others were using every report session (optional)
     - carlosMessengerAttachmentUnavailable: request flag set by Messenger when a selection has gone stale (optional)
   @since 2026-03
 --%>
@@ -56,10 +57,16 @@
 %>
 <%-- Struts exception mappings dispatch this JSP as a normal result, leaving the
      response at 200 with no servlet error status. Preserve an
-     existing HTTP error status, but normalize a successful response to 500. --%>
+     existing HTTP error status, but normalize a successful response to 500.
+     A report JSP that failed only because others were using every report session
+     is a 503, and ReportBusyNotice logs it as one warning. --%>
 <%
+    boolean _reportBusy = io.github.carlos_emr.carlos.report.data.ReportBusyNotice.publish(request, exception);
     int _responseStatus = response.getStatus();
-    if (_responseStatus < 400) {
+    if (_reportBusy) {
+        _responseStatus = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+        response.setStatus(_responseStatus);
+    } else if (_responseStatus < 400) {
         _responseStatus = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
         response.setStatus(_responseStatus);
     }
@@ -69,7 +76,7 @@
      generic "CARLOS Error" page with nothing in catalina.out. The logic
      lives in ErrorPageLogger so it can be unit-tested without a JSP
      container; this scriptlet is a 1-line dispatcher. --%>
-<% io.github.carlos_emr.carlos.utility.ErrorPageLogger.logIfPresent(exception, request); %>
+<% if (!_reportBusy) io.github.carlos_emr.carlos.utility.ErrorPageLogger.logIfPresent(exception, request); %>
 <!-- only true can access exception object -->
 <%--
   DISPLAY_ERROR — developer mode block.
@@ -231,6 +238,16 @@
         <c:if test="${not empty carlosReportLimitKey}">
             <p id="report-limit" class="alert alert-warning" role="alert"><fmt:message key="${carlosReportLimitKey}"><fmt:param value="${carlosReportLimitValue}"/></fmt:message><c:if test="${not empty carlosReportLimitSetting}"> <fmt:message key="report.limit.administratorCanRaise"><fmt:param value="${carlosReportLimitSetting}"/></fmt:message></c:if></p>
         </c:if>
+        <%-- Published by ReportBusyNotice: nothing is wrong with the report, the user can try again. --%>
+        <c:if test="${_responseStatus eq 503 and requestScope.carlosReportBusy eq true}">
+            <p id="report-busy" class="alert alert-warning" role="alert"><fmt:message key="report.busy"/></p>
+        </c:if>
+        <c:if test="${_responseStatus eq 503 and requestScope.nativeFormArchiveTimeMismatch eq true}">
+            <p id="native-form-time" class="alert alert-warning" role="alert"><fmt:message key="error.nativeForm.archiveTimeMismatch"/></p>
+        </c:if>
+        <c:if test="${_responseStatus eq 503 and requestScope.nativeFormStorageUnavailable eq true}">
+            <p id="native-form-storage" class="alert alert-warning" role="alert"><fmt:message key="error.nativeForm.storageUnavailable"/></p>
+        </c:if>
         <%-- Published by RefusalNotice for a 4xx refusal: a resource-bundle key the application
              chose, never request text, so nothing the user or an attacker sent is echoed (#5897). --%>
         <c:if test="${not empty carlosRefusalKey and _responseStatus >= 400 and _responseStatus < 500}">
@@ -295,14 +312,14 @@
 							or not empty LoginResourceBean.supportText }">
         <div id="support">
             <div class="support_details">
-                <a target="_blank" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}" id="supportImageLink">
+                <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}" id="supportImageLink">
                     <img width="150px" src="${carlos:forUri(pageContext.request.contextPath)}/loginResource/supportLogo.png"
                          alt="${carlos:forHtmlAttribute(LoginResourceBean.supportName)}"
                          onerror="this.style.display='none'; document.getElementById('supportImageLink').style.display='none';">
                 </a>
                 <c:if test="${ not empty LoginResourceBean.supportName }">
                     <div id="support_name">
-                        <a target="_blank" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}">
+                        <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}">
                             ${carlos:forHtml(LoginResourceBean.supportName)}
                         </a>
                     </div>

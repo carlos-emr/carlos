@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -79,7 +79,7 @@
 
                 int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
                 int formId = Integer.parseInt(request.getParameter("formId"));
-                int provNo = Integer.parseInt((String) session.getAttribute("user"));
+                String provNo = (String) session.getAttribute("user");
                 FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
                 java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request),demoNo, formId);
                 if ( formId ==0 ){
@@ -304,9 +304,9 @@
                     <input type="submit" value="<fmt:message key='global.btnPrint'/>"
                            onclick="javascript:return onPrint();"/></td>
                 <td align="right">Referral &nbsp;|&nbsp; <a
-                        href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Assessment</a>
+                        href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Assessment</a>
                     &nbsp;|&nbsp; <a
-                            href="<%= request.getContextPath() %>/form/formmhoutcome?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Outcome</a>
+                            href="<%= request.getContextPath() %>/form/formmhoutcome?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Outcome</a>
                 </td>
             </tr>
         </table>
@@ -525,9 +525,9 @@
                                                                           value="<fmt:message key='global.btnPrint'/>"
                                                                           onclick="javascript:return onPrint();"/></td>
                 <td align="right">Referral &nbsp;|&nbsp; <a
-                        href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Assessment</a>
+                        href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Assessment</a>
                     &nbsp;|&nbsp; <a
-                            href="<%= request.getContextPath() %>/form/formmhoutcome?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Outcome</a>
+                            href="<%= request.getContextPath() %>/form/formmhoutcome?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Outcome</a>
                 </td>
             </tr>
         </table>

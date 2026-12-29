@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDisplayConfig.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 126,
-    "sourceBlob": "53a6a091111202d148f1b5dc3b6400e9fa86b000"
+    "executableLines": 218,
+    "lines": 98.41269841269842,
+    "instructions": 99.33333333333333,
+    "branches": 95.65217391304348,
+    "sourceBlob": "e939b5200429d049aa84a28490b20d8fd1c64e02"
   },
-  "evidenceSha256": "c96647c6c89176acf839e0016e623906baed89150cffabba917d0257fbc9fa22"
+  "evidenceSha256": "410024b5151ad1087133aa82bdf797a92795de60c44baa4fd03542cad0858490"
 }

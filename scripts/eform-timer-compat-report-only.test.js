@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 /*
  * The eForm timer shim's Content-Security-Policy listener, run from the shipped source.
@@ -33,7 +33,18 @@ function installShim() {
     addEventListener(type, handler) { (listeners[type] = listeners[type] || []).push(handler); },
     removeEventListener() {},
     getElementById(id) { return body.children.find(node => node.id === id) || null; },
-    createElement() { return { style: {}, setAttribute() {} }; },
+    createElement() {
+      const children = [];
+      let text = '';
+      return {
+        style: {},
+        setAttribute() {},
+        addEventListener() {},
+        appendChild(child) { children.push(child); return child; },
+        get textContent() { return text + children.map(child => child.textContent).join(''); },
+        set textContent(value) { text = value; },
+      };
+    },
   };
   const dispatched = [];
   const window = {

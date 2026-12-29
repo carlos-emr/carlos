@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdBackchannelLogout2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 67,
+    "lines": 97.01492537313433,
+    "instructions": 95.88477366255144,
+    "branches": 97.29729729729729,
+    "sourceBlob": "e8989d81c8971df8872e7a7dbc3cc7a88739220d"
+  },
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+}

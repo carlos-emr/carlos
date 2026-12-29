@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -40,6 +40,7 @@
 
 <%@ page import="io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.eform.*, java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -181,15 +182,15 @@
             ArrayList images = EFormUtil.listImages();
             request.setAttribute("images", images);
             for (int i = 0; i < images.size(); i++) {
-                String fileURL = request.getContextPath() + "/eform/displayImage?imagefile=" + images.get(i);
-                //String fileURL="/OscarDocument/" + project_home + "/eform/images/"+images.get(i);
+                // An imported eForm package may bring any file name, markup included.
                 String curimage = (String) images.get(i);
+                String fileURL = request.getContextPath() + "/eform/displayImage?imagefile=" + SafeEncode.forUriComponent(curimage);
         %>
 
         <tr>
-            <td title="<%=curimage%>">
+            <td title="<carlos:encode value='<%= curimage %>' context="htmlAttribute"/>">
                 <a href="#" class="viewImage"
-                   onclick="showImage('<%=fileURL%>', '<%="image" + i%>'); return false;"><%=curimage%>
+                   onclick="showImage('<carlos:encode value='<%= fileURL %>' context="javaScriptAttribute"/>', '<%="image" + i%>'); return false;"><carlos:encode value='<%= curimage %>'/>
                 </a>
             </td>
 

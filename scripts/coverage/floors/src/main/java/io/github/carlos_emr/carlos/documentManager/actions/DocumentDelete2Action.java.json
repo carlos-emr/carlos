@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentDelete2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 55,
     "lines": 80.0,
-    "instructions": 80.95238095238095,
+    "instructions": 82.41,
     "branches": 100.0,
-    "sourceBlob": "cb5c10f885333512a43fb97c68f13ea068f208fa"
+    "sourceBlob": "3aa78684b877b778dc79b7285e3fd2f18b31b3ab"
   },
-  "evidenceSha256": "4af3515372e1f6db7aeae9c428326087af12b13867d827d5d311c0faa741ecbc"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

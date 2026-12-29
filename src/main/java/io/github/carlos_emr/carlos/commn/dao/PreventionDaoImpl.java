@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,12 +30,18 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.google.common.collect.Lists;
 
 import jakarta.persistence.Query;
 
-import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
@@ -127,22 +133,6 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
         return (results);
     }
 
-    /*
-     * for integrator
-     */
-    @Override
-    public List<Integer> findDemographicIdsAfterDatetime(Date dateTime) {
-        String sqlCommand = "select x.demographicId from " + modelClass.getSimpleName() + " x where x.lastUpdateDate > ?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, dateTime);
-
-        @SuppressWarnings("unchecked")
-        List<Integer> results = query.getResultList();
-
-        return (results);
-    }
-
     @Override
     public List<Prevention> findByProviderDemographicLastUpdateDate(String providerNo, Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn) {
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.demographicId=?1 and x.providerNo=?2 and x.lastUpdateDate>?3 order by x.lastUpdateDate";
@@ -155,20 +145,6 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
 
         @SuppressWarnings("unchecked")
         List<Prevention> results = query.getResultList();
-        return (results);
-    }
-
-    @Override
-    public List<Prevention> findNotDeletedByDemographicIdAfterDatetime(Integer demographicId, Date dateTime) {
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where demographicId=?1 and lastUpdateDate> ?2";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, dateTime);
-
-        @SuppressWarnings("unchecked")
-        List<Prevention> results = query.getResultList();
-
         return (results);
     }
 
@@ -245,6 +221,34 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
         return query.getResultList();
     }
 
+    protected static final int HISTORY_BATCH_SIZE = 500;
+
+    /** Each chart contributes to its own history. The merged DAO also includes linked charts. */
+    protected Map<Integer, Set<Integer>> historyOwners(List<Integer> heads) {
+        Map<Integer, Set<Integer>> owners = new LinkedHashMap<>();
+        for (Integer head : heads) owners.put(head, new HashSet<>(Set.of(head)));
+        return owners;
+    }
+
+    @Override
+    public Map<Integer, List<Prevention>> findActiveByDemoIds(List<Integer> demoIds) {
+        Map<Integer, List<Prevention>> histories = new LinkedHashMap<>();
+        for (Integer id : demoIds) histories.put(id, new ArrayList<>());
+        var owners = historyOwners(demoIds);
+        // Merges may expand a small schedule past the normal query size. Fetch each
+        // chart only once, including its import provenance, then sort in PreventionData.
+        for (var charts : Lists.partition(List.copyOf(owners.keySet()), HISTORY_BATCH_SIZE)) {
+            var rows = entityManager.createQuery("""
+                    select p from Prevention p left join fetch p.preventionExts
+                    where p.demographicId in :charts and p.deleted <> '1'
+                    """, Prevention.class).setParameter("charts", charts).getResultList();
+            for (Prevention row : rows) {
+                for (Integer owner : owners.get(row.getDemographicId())) histories.get(owner).add(row);
+            }
+        }
+        return histories;
+    }
+
     @Override
     public List<Prevention> findUniqueByDemographicId(Integer demographicId) {
         // Selecting one row by storage anchors would invent a latest event when intervals overlap.
@@ -276,17 +280,6 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
         uncertain.setParameter(1, value);
         uncertain.setMaxResults(1);
         return !uncertain.getResultList().isEmpty();
-    }
-
-    @NativeSql("preventions")
-    @Override
-    public List<Integer> findNewPreventionsSinceDemoKey(String keyName) {
-
-        String sql = "select distinct dr.demographic_no from preventions dr,demographic d,demographicExt e " +
-        "where dr.demographic_no = d.demographic_no and d.demographic_no = e.demographic_no and e.key_val=?1 and dr.lastUpdateDate > e.value";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, keyName);
-        return query.getResultList();
     }
 
     /**

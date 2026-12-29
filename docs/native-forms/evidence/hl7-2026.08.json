@@ -1,0 +1,1939 @@
+{
+  "tool": "HL7 Java ValidationEngine 7.0.10",
+  "validatorSha256": "ffbde7e60e6a949a0bc6f73461732f06f47fad96e2df13bd95094c83e5143e37",
+  "httpAccess": "disabled",
+  "externalTerminology": "disabled",
+  "fhir": "4.0.1",
+  "sdc": "4.0.0",
+  "profile": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-render",
+  "terminologyPackage": "hl7.terminology.r4#6.5.0",
+  "extensionsPackage": "hl7.fhir.uv.extensions.r4#5.3.0-ballot-tc1",
+  "results": [
+    {
+      "resource": "docs/native-forms/fhir/native-layout.json",
+      "profile": "core",
+      "sha256": "04bd96986eb54f03fdb68bdbe26ea3e6f1a107d904de563f82f81fa8263d67ea",
+      "counts": {
+        "warning": 1
+      }
+    },
+    {
+      "resource": "docs/native-forms/fhir/native-questionnaire.json",
+      "profile": "core",
+      "sha256": "7adf3028d8f9c12308dde5c9aad0d6dcacb013fbf72679c1b48c67bb5da53750",
+      "counts": {
+        "information": 1
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire-5036.json",
+      "profile": "core",
+      "sha256": "7ad0b3a13cf9307ede125a0c1bf955ae1c826ec8e43177e4431fc7a678a3e2dc",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire-5036.json",
+      "profile": "sdc",
+      "sha256": "7ad0b3a13cf9307ede125a0c1bf955ae1c826ec8e43177e4431fc7a678a3e2dc",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire-5036.json",
+      "profile": "carlos",
+      "sha256": "7ad0b3a13cf9307ede125a0c1bf955ae1c826ec8e43177e4431fc7a678a3e2dc",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire-unmarked.json",
+      "profile": "core",
+      "sha256": "c4ed83863e7b403bfc432feac9ea9910138bdb57fa49e23cb5fcd567e31b6b35",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire-unmarked.json",
+      "profile": "sdc",
+      "sha256": "c4ed83863e7b403bfc432feac9ea9910138bdb57fa49e23cb5fcd567e31b6b35",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire-unmarked.json",
+      "profile": "carlos",
+      "sha256": "c4ed83863e7b403bfc432feac9ea9910138bdb57fa49e23cb5fcd567e31b6b35",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "64e514f5d268d16afe2ec545f619abb083be8563b7869512032b1776560d4ab0",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "64e514f5d268d16afe2ec545f619abb083be8563b7869512032b1776560d4ab0",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "64e514f5d268d16afe2ec545f619abb083be8563b7869512032b1776560d4ab0",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/adfv2/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "4e670912c6aa65633542835f84d62fe55b4cc0c38f67122b7879fbe0ad1c0787",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/adfv2/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "4e670912c6aa65633542835f84d62fe55b4cc0c38f67122b7879fbe0ad1c0787",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/adfv2/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "4e670912c6aa65633542835f84d62fe55b4cc0c38f67122b7879fbe0ad1c0787",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/alpha/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "90f30ac836d912576c9f6bc97c820c9ecb0ca2709ff0c12d3368132f70c07fe7",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/alpha/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "90f30ac836d912576c9f6bc97c820c9ecb0ca2709ff0c12d3368132f70c07fe7",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/alpha/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "90f30ac836d912576c9f6bc97c820c9ecb0ca2709ff0c12d3368132f70c07fe7",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/annual-v2/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "f0d9975ba3336e8e9f83ff7ae3a1a8d590cb582e20876a00b7f142c10f9483a5",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/annual-v2/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "f0d9975ba3336e8e9f83ff7ae3a1a8d590cb582e20876a00b7f142c10f9483a5",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/annual-v2/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "f0d9975ba3336e8e9f83ff7ae3a1a8d590cb582e20876a00b7f142c10f9483a5",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/annual/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "d3bed6298517e4da0899ba4b682e9acc27b53ef91dd7675b311c4b2cdcf2badb",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/annual/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "d3bed6298517e4da0899ba4b682e9acc27b53ef91dd7675b311c4b2cdcf2badb",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/annual/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "d3bed6298517e4da0899ba4b682e9acc27b53ef91dd7675b311c4b2cdcf2badb",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2007/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "3fb5f869e2eff85e40e795ca30204a5e5b3ca5e5ec2fb896be825e3c6f84b3ab",
+      "counts": {
+        "information": 83,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2007/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "3fb5f869e2eff85e40e795ca30204a5e5b3ca5e5ec2fb896be825e3c6f84b3ab",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2007/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "3fb5f869e2eff85e40e795ca30204a5e5b3ca5e5ec2fb896be825e3c6f84b3ab",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2012/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "deadc8bdb0ea0e2b1708c65a4066f9f36f5dc586318d595294a79236f78c7574",
+      "counts": {
+        "information": 79,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2012/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "deadc8bdb0ea0e2b1708c65a4066f9f36f5dc586318d595294a79236f78c7574",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2012/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "deadc8bdb0ea0e2b1708c65a4066f9f36f5dc586318d595294a79236f78c7574",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2020/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "ab6950149a705c8f6087f020089c46ed40d6a49bac5d33ac72a44a1498a256ba",
+      "counts": {
+        "information": 221,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2020/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "ab6950149a705c8f6087f020089c46ed40d6a49bac5d33ac72a44a1498a256ba",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar-2020/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "ab6950149a705c8f6087f020089c46ed40d6a49bac5d33ac72a44a1498a256ba",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "7dd1dd50581154e20d4a45742184022e3ae0295888fcafc56115101e1a9e4171",
+      "counts": {
+        "information": 46,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "7dd1dd50581154e20d4a45742184022e3ae0295888fcafc56115101e1a9e4171",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-ar/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "7dd1dd50581154e20d4a45742184022e3ae0295888fcafc56115101e1a9e4171",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-birth-sum-2008/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "7a15b18c8931cddac5cf59794d5e2ccede036f7e61026f515202a44fc768a376",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-birth-sum-2008/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "7a15b18c8931cddac5cf59794d5e2ccede036f7e61026f515202a44fc768a376",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-birth-sum-2008/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "7a15b18c8931cddac5cf59794d5e2ccede036f7e61026f515202a44fc768a376",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-inr/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "f81d3b4e0bbdb8fdc252118af716af901aedb95273bde02c1b14c982e50c7d35",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-inr/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "f81d3b4e0bbdb8fdc252118af716af901aedb95273bde02c1b14c982e50c7d35",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-inr/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "f81d3b4e0bbdb8fdc252118af716af901aedb95273bde02c1b14c982e50c7d35",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-labourbirth/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "4f607396b6616cad662dbae77f339cd626f1612a8083a08fe1e605608f7f7196",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-labourbirth/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "4f607396b6616cad662dbae77f339cd626f1612a8083a08fe1e605608f7f7196",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-labourbirth/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "4f607396b6616cad662dbae77f339cd626f1612a8083a08fe1e605608f7f7196",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-newborn-2008/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "933a7ce85ce6c153cb45bc0280e0c969b7d5813ac9a546b080f139f52301ea1a",
+      "counts": {
+        "information": 16,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-newborn-2008/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "933a7ce85ce6c153cb45bc0280e0c969b7d5813ac9a546b080f139f52301ea1a",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-newborn-2008/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "933a7ce85ce6c153cb45bc0280e0c969b7d5813ac9a546b080f139f52301ea1a",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-newborn/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "9ca7d139fa757a118e092e8e01f6a70593eb668837974bb0bc611f1ee7ed30e7",
+      "counts": {
+        "information": 18,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-newborn/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "9ca7d139fa757a118e092e8e01f6a70593eb668837974bb0bc611f1ee7ed30e7",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-newborn/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "9ca7d139fa757a118e092e8e01f6a70593eb668837974bb0bc611f1ee7ed30e7",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-wcb/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "8ef727bf42958456b1f49567559f8214c1894080843eb3209f8a76848cb4ea3d",
+      "counts": {
+        "information": 5,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-wcb/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "8ef727bf42958456b1f49567559f8214c1894080843eb3209f8a76848cb4ea3d",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bc-wcb/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "8ef727bf42958456b1f49567559f8214c1894080843eb3209f8a76848cb4ea3d",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bpmh/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "fb78b655bd299b764934a3bd26d5bef4529e9b14b5c11363b3d72ab1d2f0268e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bpmh/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "fb78b655bd299b764934a3bd26d5bef4529e9b14b5c11363b3d72ab1d2f0268e",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/bpmh/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "fb78b655bd299b764934a3bd26d5bef4529e9b14b5c11363b3d72ab1d2f0268e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/caregiver-sf36/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "e01399c80dedce4601c3969ec266c54e536112dcbb6be12951692cc87bb7cfe8",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/caregiver-sf36/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "e01399c80dedce4601c3969ec266c54e536112dcbb6be12951692cc87bb7cfe8",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/caregiver-sf36/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "e01399c80dedce4601c3969ec266c54e536112dcbb6be12951692cc87bb7cfe8",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/caregiver/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "b49a1451999623e51ca4dd8e286dabedd4c99b8ad2d6cdbd87efccef233234e5",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/caregiver/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "b49a1451999623e51ca4dd8e286dabedd4c99b8ad2d6cdbd87efccef233234e5",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/caregiver/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "b49a1451999623e51ca4dd8e286dabedd4c99b8ad2d6cdbd87efccef233234e5",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/cesd/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "43904fb3e5d2ff7d0f7012982871a85e6822656e21919ffd32e3a83ccc823c0b",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/cesd/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "43904fb3e5d2ff7d0f7012982871a85e6822656e21919ffd32e3a83ccc823c0b",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/cesd/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "43904fb3e5d2ff7d0f7012982871a85e6822656e21919ffd32e3a83ccc823c0b",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/chart-checklist/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "17bc2f468ea8aef225dac4e9cb2d0eb203d4a868db4cf3ae3953e30595bd8b8a",
+      "counts": {
+        "information": 628,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/chart-checklist/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "17bc2f468ea8aef225dac4e9cb2d0eb203d4a868db4cf3ae3953e30595bd8b8a",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/chart-checklist/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "17bc2f468ea8aef225dac4e9cb2d0eb203d4a868db4cf3ae3953e30595bd8b8a",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/chf/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "cf6b0c110fc900a7384f10d97558e2bfe15f4ff8ce44bcf0a9a45f708b6cbfe7",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/chf/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "cf6b0c110fc900a7384f10d97558e2bfe15f4ff8ce44bcf0a9a45f708b6cbfe7",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/chf/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "cf6b0c110fc900a7384f10d97558e2bfe15f4ff8ce44bcf0a9a45f708b6cbfe7",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/cost-questionnaire/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "56b6d9e34d6499941de626549f83e477f11ef2c19dc8f78e1fd795fb61a09804",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/cost-questionnaire/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "56b6d9e34d6499941de626549f83e477f11ef2c19dc8f78e1fd795fb61a09804",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/cost-questionnaire/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "56b6d9e34d6499941de626549f83e477f11ef2c19dc8f78e1fd795fb61a09804",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/counseling/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "a3ef984a4db9960259df4e7ad7964c7705722c346d5ad44a26aa85581031ead0",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/counseling/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "a3ef984a4db9960259df4e7ad7964c7705722c346d5ad44a26aa85581031ead0",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/counseling/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "a3ef984a4db9960259df4e7ad7964c7705722c346d5ad44a26aa85581031ead0",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/falls-history/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "50041a637a2ae0b1ec451c9eb2369acc574b2348ed61be7c4d609cc2de8ecb59",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/falls-history/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "50041a637a2ae0b1ec451c9eb2369acc574b2348ed61be7c4d609cc2de8ecb59",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/falls-history/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "50041a637a2ae0b1ec451c9eb2369acc574b2348ed61be7c4d609cc2de8ecb59",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/fdi-disability/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "77f7452a44d5d958e5a5f6197ea203ade55aa68bb4a60e301eeabc62a9b5fd1a",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/fdi-disability/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "77f7452a44d5d958e5a5f6197ea203ade55aa68bb4a60e301eeabc62a9b5fd1a",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/fdi-disability/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "77f7452a44d5d958e5a5f6197ea203ade55aa68bb4a60e301eeabc62a9b5fd1a",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/fdi-function/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "eb79b55f3bda5aa381367ab3dda2ab0a7cf734102c3653809082b6e46766d4b6",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/fdi-function/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "eb79b55f3bda5aa381367ab3dda2ab0a7cf734102c3653809082b6e46766d4b6",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/fdi-function/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "eb79b55f3bda5aa381367ab3dda2ab0a7cf734102c3653809082b6e46766d4b6",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/grip-strength/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "d16d606a563ac076953202c2cbc99e3801d96db2a10ce3b138c84162bb22e658",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/grip-strength/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "d16d606a563ac076953202c2cbc99e3801d96db2a10ce3b138c84162bb22e658",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/grip-strength/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "d16d606a563ac076953202c2cbc99e3801d96db2a10ce3b138c84162bb22e658",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/growth-0-36m/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "acc964cf977931d0cb8a451efb131b860d1f529a476ec278c5dddd8025d832c7",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/growth-0-36m/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "acc964cf977931d0cb8a451efb131b860d1f529a476ec278c5dddd8025d832c7",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/growth-0-36m/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "acc964cf977931d0cb8a451efb131b860d1f529a476ec278c5dddd8025d832c7",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/growth-charts/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "2cd8dce72882b94e7eb4967d7e10fdd65efb04b8f9ce4ed3fe3d91714fd77b78",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/growth-charts/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "2cd8dce72882b94e7eb4967d7e10fdd65efb04b8f9ce4ed3fe3d91714fd77b78",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/growth-charts/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "2cd8dce72882b94e7eb4967d7e10fdd65efb04b8f9ce4ed3fe3d91714fd77b78",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/health-passport/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "ba06b456af939d1c90a201290ba9218d0c1f170d48dc8ba731b32a6731a4271e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/health-passport/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "ba06b456af939d1c90a201290ba9218d0c1f170d48dc8ba731b32a6731a4271e",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/health-passport/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "ba06b456af939d1c90a201290ba9218d0c1f170d48dc8ba731b32a6731a4271e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/home-fast/assets/questionnaire-unmarked.json",
+      "profile": "core",
+      "sha256": "aef8209cf5c131b2cd201f59d73ec22ee2464f7647b04c752e8e61b3a94a078c",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/home-fast/assets/questionnaire-unmarked.json",
+      "profile": "sdc",
+      "sha256": "aef8209cf5c131b2cd201f59d73ec22ee2464f7647b04c752e8e61b3a94a078c",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/home-fast/assets/questionnaire-unmarked.json",
+      "profile": "carlos",
+      "sha256": "aef8209cf5c131b2cd201f59d73ec22ee2464f7647b04c752e8e61b3a94a078c",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/home-fast/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "dcce3136dbe4002758994a069f18f2296e340da9de76195519ca877f818fee66",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/home-fast/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "dcce3136dbe4002758994a069f18f2296e340da9de76195519ca877f818fee66",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/home-fast/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "dcce3136dbe4002758994a069f18f2296e340da9de76195519ca877f818fee66",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/immunallergies/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "da68e9dbc8810def7eadc7de9029912cbb999e6fdf2380719b0229bc74ed48f5",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/immunallergies/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "da68e9dbc8810def7eadc7de9029912cbb999e6fdf2380719b0229bc74ed48f5",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/immunallergies/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "da68e9dbc8810def7eadc7de9029912cbb999e6fdf2380719b0229bc74ed48f5",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/intake-information/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "71e05e2f60b6440d6a8a9fa5859c2bf16a9f36ef865e52747f012fe7f8ea9eea",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/intake-information/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "71e05e2f60b6440d6a8a9fa5859c2bf16a9f36ef865e52747f012fe7f8ea9eea",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/intake-information/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "71e05e2f60b6440d6a8a9fa5859c2bf16a9f36ef865e52747f012fe7f8ea9eea",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/internet-access/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "64a2d6146602a1b0027c572009e9091a9ef2cafe34196871714a7229cca8a328",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/internet-access/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "64a2d6146602a1b0027c572009e9091a9ef2cafe34196871714a7229cca8a328",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/internet-access/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "64a2d6146602a1b0027c572009e9091a9ef2cafe34196871714a7229cca8a328",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/invoice/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "3c5bc160904013503befb07282f4541e5d46a1a137794d1d2a85b9f4db18cce2",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/invoice/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "3c5bc160904013503befb07282f4541e5d46a1a137794d1d2a85b9f4db18cce2",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/invoice/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "3c5bc160904013503befb07282f4541e5d46a1a137794d1d2a85b9f4db18cce2",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req-2007/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "bf4c5896e5353e00b79dc7119bcb1124d3f703cacc48abd78da2155b244d3fa8",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req-2007/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "bf4c5896e5353e00b79dc7119bcb1124d3f703cacc48abd78da2155b244d3fa8",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req-2007/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "bf4c5896e5353e00b79dc7119bcb1124d3f703cacc48abd78da2155b244d3fa8",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req-2010/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "623c2fcbfc3f3f7b8af6ba9f9956e923692d84f3c7313c031193ede35a8dcc72",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req-2010/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "623c2fcbfc3f3f7b8af6ba9f9956e923692d84f3c7313c031193ede35a8dcc72",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req-2010/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "623c2fcbfc3f3f7b8af6ba9f9956e923692d84f3c7313c031193ede35a8dcc72",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "b08dbc800dcbc622cfa91267c66cd093e324e9b71ab0f23c82198b134ed4be45",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "b08dbc800dcbc622cfa91267c66cd093e324e9b71ab0f23c82198b134ed4be45",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/lab-req/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "b08dbc800dcbc622cfa91267c66cd093e324e9b71ab0f23c82198b134ed4be45",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/letterhead/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "bef0cb88abb9f4e3768dd538ba34b22b95fcb2337c5e0ecc06f24359805d43bf",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/letterhead/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "bef0cb88abb9f4e3768dd538ba34b22b95fcb2337c5e0ecc06f24359805d43bf",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/letterhead/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "bef0cb88abb9f4e3768dd538ba34b22b95fcb2337c5e0ecc06f24359805d43bf",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form1/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "bafba0b98e61637e18e5cb0d1bf8b0cd6a15aced078a760685bb98899e4c1b5f",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form1/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "bafba0b98e61637e18e5cb0d1bf8b0cd6a15aced078a760685bb98899e4c1b5f",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form1/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "bafba0b98e61637e18e5cb0d1bf8b0cd6a15aced078a760685bb98899e4c1b5f",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form14/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "78a12b2474902fea0a1648b4f1328a44958083d01ee5367859c175c487785c43",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form14/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "78a12b2474902fea0a1648b4f1328a44958083d01ee5367859c175c487785c43",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form14/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "78a12b2474902fea0a1648b4f1328a44958083d01ee5367859c175c487785c43",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form42/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "2713e3f486f1edf64002cea1617480f2a8ed89eae9cd7ebec3ebfb457d0ffb2e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form42/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "2713e3f486f1edf64002cea1617480f2a8ed89eae9cd7ebec3ebfb457d0ffb2e",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health-form42/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "2713e3f486f1edf64002cea1617480f2a8ed89eae9cd7ebec3ebfb457d0ffb2e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "c3a56ad86629479129175c0c07883b2245055bbedeb490f5c30961a6928eba24",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "c3a56ad86629479129175c0c07883b2245055bbedeb490f5c30961a6928eba24",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mental-health/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "c3a56ad86629479129175c0c07883b2245055bbedeb490f5c30961a6928eba24",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mmse/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "fe50f6dc4e2fafc9c48e2b9391f75c03816e593162c3c5ac240b3d1c09f3ac89",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mmse/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "fe50f6dc4e2fafc9c48e2b9391f75c03816e593162c3c5ac240b3d1c09f3ac89",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/mmse/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "fe50f6dc4e2fafc9c48e2b9391f75c03816e593162c3c5ac240b3d1c09f3ac89",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/pall-care/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "8a2f59580a2a53e0161045281762e67f57c76b7910d8c456af9a235d855aaf6d",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/pall-care/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "8a2f59580a2a53e0161045281762e67f57c76b7910d8c456af9a235d855aaf6d",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/pall-care/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "8a2f59580a2a53e0161045281762e67f57c76b7910d8c456af9a235d855aaf6d",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/perimenopausal/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "493d7d11b47214252fb7c3a17985377120bd9ff4af5eab43fb9ca2d605ba38dc",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/perimenopausal/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "493d7d11b47214252fb7c3a17985377120bd9ff4af5eab43fb9ca2d605ba38dc",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/perimenopausal/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "493d7d11b47214252fb7c3a17985377120bd9ff4af5eab43fb9ca2d605ba38dc",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/position-hazard/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "a8c5a44329d03e9af42afaf1500ebe1e92908c96b542705aaff154ec4ac6b469",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/position-hazard/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "a8c5a44329d03e9af42afaf1500ebe1e92908c96b542705aaff154ec4ac6b469",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/position-hazard/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "a8c5a44329d03e9af42afaf1500ebe1e92908c96b542705aaff154ec4ac6b469",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/rh-immune-globulin/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "8f61207207645fc417699485b1d32322c14efd859376c727da8212b729fadd22",
+      "counts": {
+        "information": 28,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/rh-immune-globulin/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "8f61207207645fc417699485b1d32322c14efd859376c727da8212b729fadd22",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/rh-immune-globulin/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "8f61207207645fc417699485b1d32322c14efd859376c727da8212b729fadd22",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/risk-assessment/assets/questionnaire-unmarked.json",
+      "profile": "core",
+      "sha256": "31ead8d4d11815895c943cef248384dbc154d951e3975491c4acb3e88f32915c",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/risk-assessment/assets/questionnaire-unmarked.json",
+      "profile": "sdc",
+      "sha256": "31ead8d4d11815895c943cef248384dbc154d951e3975491c4acb3e88f32915c",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/risk-assessment/assets/questionnaire-unmarked.json",
+      "profile": "carlos",
+      "sha256": "31ead8d4d11815895c943cef248384dbc154d951e3975491c4acb3e88f32915c",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/risk-assessment/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "ac9f12c1f7d094da61a8650479323f526a7844e2fdd5ab67bbe9597900b1542d",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/risk-assessment/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "ac9f12c1f7d094da61a8650479323f526a7844e2fdd5ab67bbe9597900b1542d",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/risk-assessment/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "ac9f12c1f7d094da61a8650479323f526a7844e2fdd5ab67bbe9597900b1542d",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/satisfaction-scale/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "ce4b7e251fa696f9fc1a273dfcf5e4b7abc3c16ba21c507d3a3049105b9f912b",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/satisfaction-scale/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "ce4b7e251fa696f9fc1a273dfcf5e4b7abc3c16ba21c507d3a3049105b9f912b",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/satisfaction-scale/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "ce4b7e251fa696f9fc1a273dfcf5e4b7abc3c16ba21c507d3a3049105b9f912b",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-assessment/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "5c1c15b193759ad4d30659cf34fd6d4ff6081761aaca6efcf97a68b95f10f7fc",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-assessment/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "5c1c15b193759ad4d30659cf34fd6d4ff6081761aaca6efcf97a68b95f10f7fc",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-assessment/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "5c1c15b193759ad4d30659cf34fd6d4ff6081761aaca6efcf97a68b95f10f7fc",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-efficacy/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "1861fa55f96fde96cf790a722ccc5d536ce5d9a567430f48837beb9c01f7529a",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-efficacy/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "1861fa55f96fde96cf790a722ccc5d536ce5d9a567430f48837beb9c01f7529a",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-efficacy/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "1861fa55f96fde96cf790a722ccc5d536ce5d9a567430f48837beb9c01f7529a",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-management/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "d6038ebb6665faf52bb100203fc267004703a53e19ac701faec5bb6a48b8e953",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-management/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "d6038ebb6665faf52bb100203fc267004703a53e19ac701faec5bb6a48b8e953",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/self-management/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "d6038ebb6665faf52bb100203fc267004703a53e19ac701faec5bb6a48b8e953",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/sf36/assets/questionnaire-unmarked.json",
+      "profile": "core",
+      "sha256": "f885089d69d9391ef0519df7ae0369530c03c59581d85f835ff810d1455fed1e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/sf36/assets/questionnaire-unmarked.json",
+      "profile": "sdc",
+      "sha256": "f885089d69d9391ef0519df7ae0369530c03c59581d85f835ff810d1455fed1e",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/sf36/assets/questionnaire-unmarked.json",
+      "profile": "carlos",
+      "sha256": "f885089d69d9391ef0519df7ae0369530c03c59581d85f835ff810d1455fed1e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/sf36/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "bbdb71c62ba6c4709505080a38b440d9e9f8303957d864e3f034ad98f158f1e1",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/sf36/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "bbdb71c62ba6c4709505080a38b440d9e9f8303957d864e3f034ad98f158f1e1",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/sf36/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "bbdb71c62ba6c4709505080a38b440d9e9f8303957d864e3f034ad98f158f1e1",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/treatment-preference/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "4c738dacf5f227c7f006d75ba655b9010c7fcde1f529b8d9e3a2810a94fce883",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/treatment-preference/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "4c738dacf5f227c7f006d75ba655b9010c7fcde1f529b8d9e3a2810a94fce883",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/treatment-preference/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "4c738dacf5f227c7f006d75ba655b9010c7fcde1f529b8d9e3a2810a94fce883",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/vascular-tracker/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "7e52d4f02b0bbb041cd5c0c7b65ad0b1fb614dd130a19b3bc257a9d0873ef395",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/vascular-tracker/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "7e52d4f02b0bbb041cd5c0c7b65ad0b1fb614dd130a19b3bc257a9d0873ef395",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/vascular-tracker/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "7e52d4f02b0bbb041cd5c0c7b65ad0b1fb614dd130a19b3bc257a9d0873ef395",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
+      "profile": "core",
+      "sha256": "3fcd36c71274c13fc80f5e15ebf08d06f1553735c866b5c7e34dfcbc3eec216b",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
+      "profile": "sdc",
+      "sha256": "3fcd36c71274c13fc80f5e15ebf08d06f1553735c866b5c7e34dfcbc3eec216b",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
+      "profile": "carlos",
+      "sha256": "3fcd36c71274c13fc80f5e15ebf08d06f1553735c866b5c7e34dfcbc3eec216b",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "f58c29740d8c0f513b06a89cd023a4b2afec99e06f1b5864bf70e3bb477ec286",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "f58c29740d8c0f513b06a89cd023a4b2afec99e06f1b5864bf70e3bb477ec286",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "f58c29740d8c0f513b06a89cd023a4b2afec99e06f1b5864bf70e3bb477ec286",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2006/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "aca85512a7b4fde8877e74a90d126a0e18457bd6ae14b01e646200bd4057ab6d",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2006/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "aca85512a7b4fde8877e74a90d126a0e18457bd6ae14b01e646200bd4057ab6d",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2006/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "aca85512a7b4fde8877e74a90d126a0e18457bd6ae14b01e646200bd4057ab6d",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2009/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "dc118fe6b7a2e163af502e35cc55b62a1abdf5c15ee4e1a0615c9fbef5abc8a7",
+      "counts": {
+        "information": 25,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2009/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "dc118fe6b7a2e163af502e35cc55b62a1abdf5c15ee4e1a0615c9fbef5abc8a7",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2009/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "dc118fe6b7a2e163af502e35cc55b62a1abdf5c15ee4e1a0615c9fbef5abc8a7",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2017/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "9310a2e983e2a16fd0e7af68c523370c420ef8075ba190ba25d6d37ee22846db",
+      "counts": {
+        "information": 25,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2017/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "9310a2e983e2a16fd0e7af68c523370c420ef8075ba190ba25d6d37ee22846db",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2017/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "9310a2e983e2a16fd0e7af68c523370c420ef8075ba190ba25d6d37ee22846db",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2020/assets/questionnaire.json",
+      "profile": "core",
+      "sha256": "21c73819bdb4c92a2ae1ce9fa565daa003c250f808c7819770841d48aa3a08ad",
+      "counts": {
+        "information": 25,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2020/assets/questionnaire.json",
+      "profile": "sdc",
+      "sha256": "21c73819bdb4c92a2ae1ce9fa565daa003c250f808c7819770841d48aa3a08ad",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms-rourke/rourke-2020/assets/questionnaire.json",
+      "profile": "carlos",
+      "sha256": "21c73819bdb4c92a2ae1ce9fa565daa003c250f808c7819770841d48aa3a08ad",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    }
+  ],
+  "limitations": [
+    "Offline validation cannot validate terminology bindings against a terminology server. All 67 Questionnaires report a BCP 47 warning.",
+    "Generated Questionnaires and the layout StructureDefinition have no narrative (dom-6). Rendering requires a compatible host.",
+    "Validation checks FHIR structure and constraints. Clinical correctness, visual behaviour and storage safety require independent tests."
+  ],
+  "verification": {
+    "previousReceiptSha256": "cad19f1cffe688d83be8953f8dc182c87888f8981a87c4b4abcdfcb8d5ff5dfb",
+    "method": "The offline HL7 validator checked both StructureDefinitions against FHIR R4 and all 67 Questionnaires against R4, SDC Advanced Rendering and the versioned CARLOS Questionnaire profile. The R4 pass also applies the declared profile. All 203 checks ran on the pinned inputs. The 135 R4 and SDC checks present in the earlier assessment produced identical diagnostics.",
+    "carlosProfile": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0",
+    "questionnairesRechecked": [
+      "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
+      "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
+      "carlos-forms-rourke/rourke-2006/assets/questionnaire.json",
+      "carlos-forms-rourke/rourke-2009/assets/questionnaire.json",
+      "carlos-forms-rourke/rourke-2017/assets/questionnaire.json",
+      "carlos-forms-rourke/rourke-2020/assets/questionnaire.json",
+      "carlos-forms/2minwalk/assets/questionnaire-5036.json",
+      "carlos-forms/2minwalk/assets/questionnaire-unmarked.json",
+      "carlos-forms/2minwalk/assets/questionnaire.json",
+      "carlos-forms/adfv2/assets/questionnaire.json",
+      "carlos-forms/alpha/assets/questionnaire.json",
+      "carlos-forms/annual-v2/assets/questionnaire.json",
+      "carlos-forms/annual/assets/questionnaire.json",
+      "carlos-forms/bc-ar-2007/assets/questionnaire.json",
+      "carlos-forms/bc-ar-2012/assets/questionnaire.json",
+      "carlos-forms/bc-ar-2020/assets/questionnaire.json",
+      "carlos-forms/bc-ar/assets/questionnaire.json",
+      "carlos-forms/bc-birth-sum-2008/assets/questionnaire.json",
+      "carlos-forms/bc-inr/assets/questionnaire.json",
+      "carlos-forms/bc-labourbirth/assets/questionnaire.json",
+      "carlos-forms/bc-newborn-2008/assets/questionnaire.json",
+      "carlos-forms/bc-newborn/assets/questionnaire.json",
+      "carlos-forms/bc-wcb/assets/questionnaire.json",
+      "carlos-forms/bpmh/assets/questionnaire.json",
+      "carlos-forms/caregiver-sf36/assets/questionnaire.json",
+      "carlos-forms/caregiver/assets/questionnaire.json",
+      "carlos-forms/cesd/assets/questionnaire.json",
+      "carlos-forms/chart-checklist/assets/questionnaire.json",
+      "carlos-forms/chf/assets/questionnaire.json",
+      "carlos-forms/cost-questionnaire/assets/questionnaire.json",
+      "carlos-forms/counseling/assets/questionnaire.json",
+      "carlos-forms/falls-history/assets/questionnaire.json",
+      "carlos-forms/fdi-disability/assets/questionnaire.json",
+      "carlos-forms/fdi-function/assets/questionnaire.json",
+      "carlos-forms/grip-strength/assets/questionnaire.json",
+      "carlos-forms/growth-0-36m/assets/questionnaire.json",
+      "carlos-forms/growth-charts/assets/questionnaire.json",
+      "carlos-forms/health-passport/assets/questionnaire.json",
+      "carlos-forms/home-fast/assets/questionnaire-unmarked.json",
+      "carlos-forms/home-fast/assets/questionnaire.json",
+      "carlos-forms/immunallergies/assets/questionnaire.json",
+      "carlos-forms/intake-information/assets/questionnaire.json",
+      "carlos-forms/internet-access/assets/questionnaire.json",
+      "carlos-forms/invoice/assets/questionnaire.json",
+      "carlos-forms/lab-req-2007/assets/questionnaire.json",
+      "carlos-forms/lab-req-2010/assets/questionnaire.json",
+      "carlos-forms/lab-req/assets/questionnaire.json",
+      "carlos-forms/letterhead/assets/questionnaire.json",
+      "carlos-forms/mental-health-form1/assets/questionnaire.json",
+      "carlos-forms/mental-health-form14/assets/questionnaire.json",
+      "carlos-forms/mental-health-form42/assets/questionnaire.json",
+      "carlos-forms/mental-health/assets/questionnaire.json",
+      "carlos-forms/mmse/assets/questionnaire.json",
+      "carlos-forms/pall-care/assets/questionnaire.json",
+      "carlos-forms/perimenopausal/assets/questionnaire.json",
+      "carlos-forms/position-hazard/assets/questionnaire.json",
+      "carlos-forms/rh-immune-globulin/assets/questionnaire.json",
+      "carlos-forms/risk-assessment/assets/questionnaire-unmarked.json",
+      "carlos-forms/risk-assessment/assets/questionnaire.json",
+      "carlos-forms/satisfaction-scale/assets/questionnaire.json",
+      "carlos-forms/self-assessment/assets/questionnaire.json",
+      "carlos-forms/self-efficacy/assets/questionnaire.json",
+      "carlos-forms/self-management/assets/questionnaire.json",
+      "carlos-forms/sf36/assets/questionnaire-unmarked.json",
+      "carlos-forms/sf36/assets/questionnaire.json",
+      "carlos-forms/treatment-preference/assets/questionnaire.json",
+      "carlos-forms/vascular-tracker/assets/questionnaire.json"
+    ],
+    "questionnairesRetained": 0,
+    "qualificationCatalogSha256": "8a626624d346258d1dfa6377ac3f554ff16d1c57b8257dd36a6bca5c43755b58",
+    "separatePilot": "rourke-2009",
+    "profileRunnerSha256": "806e288b4bfe58b13515ea6b1868c938c013c6086c8f8bc82b3144edcb7ccb50",
+    "counts": {
+      "fatal": 0,
+      "error": 0,
+      "warning": 403,
+      "information": 1456
+    },
+    "issueCategories": {
+      "warning / missing narrative": 202,
+      "information / profile accepted (All OK)": 1,
+      "warning / offline BCP 47": 201,
+      "information / offline attachment MIME": 201,
+      "information / open extension slice": 67,
+      "information / local answer code": 1187
+    },
+    "packageCommits": {
+      "carlos-forms": "91456a4c82d50e72df1510c2b43bac44818415e5",
+      "carlos-forms-rourke": "6eaf92d4b97bdfc32ecc1fd0df931f6353db48a2"
+    }
+  }
+}

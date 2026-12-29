@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -102,6 +103,31 @@ class CdsExportDataSummaryHtmlComposerUnitTest {
                 .contains("<span class=\"name\">task_assigned_to</span> <span class=\"state\">19 characters</span>");
         assertThat(new CdsExportDataSummaryHtmlComposer().compose(group("tickler", Kind.TICKLER, values), PATIENT))
                 .isEqualTo(html);
+    }
+
+    /** The page prints a value exactly as stored, so a UTC value has to say that it is one. */
+    @Test
+    void shouldSayThatAnEReferralTimeIsUtc_besideTheStoredValue() {
+        for (var column : Map.of(
+                "ereferral_request", "created_at",
+                "ereferral_communication", "sent_at",
+                "ereferral_questionnaire_response", "authored_at").entrySet()) {
+            var values = new LinkedHashMap<String, Value>();
+            values.put(column.getValue(), Value.text("2026-12-25 01:30:00.123"));
+            values.put("status", Value.text("active"));
+            assertThat(new CdsExportDataSummaryHtmlComposer()
+                            .compose(group(column.getKey(), Kind.EREFERRAL, values), PATIENT))
+                    .as(column.getKey())
+                    .contains("<span class=\"name\">" + column.getValue()
+                            + "</span> <span class=\"state\">23 characters, date and time in UTC</span>"
+                            + "<div class=\"value\">2026-12-25 01:30:00.123</div>")
+                    .contains("<span class=\"name\">status</span> <span class=\"state\">6 characters</span>");
+        }
+        var local = new LinkedHashMap<String, Value>();
+        local.put("service_date", Value.text("2024-03-10 09:30:00"));
+        assertThat(new CdsExportDataSummaryHtmlComposer().compose(group("tickler", Kind.TICKLER, local), PATIENT))
+                .contains("<span class=\"state\">19 characters</span>")
+                .doesNotContain("UTC");
     }
 
     @Test

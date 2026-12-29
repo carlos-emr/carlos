@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/EmbeddedRecordSnapshots.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 463,
+    "lines": 93.95,
+    "instructions": 92.77,
+    "branches": 75.0,
+    "sourceBlob": "9414fc1b4ecb1c2dd23380293ef2f47449e1a40e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.web;
 
 import java.io.IOException;
@@ -38,7 +38,8 @@ class CarlosTableAssetsJspRegressionTest {
             "<%@\\s*include\\s+file=\"/WEB-INF/jsp/common/carlosTableAssets\\.jspf\"\\s*%>");
     private static final Pattern COMPOSES = Pattern.compile("<jsp:include\\s+page=\"([^\"]+)\"");
 
-    private record Page(Path path, boolean table, int includesRaw, int includesLive, List<Path> composes) { }
+    private record Page(Path path, boolean table, int includesRaw, int includesLive, List<Path> composes,
+                        boolean retiredSorter) { }
 
     private static Map<Path, Page> pages() throws IOException {
         Map<Path, Page> pages = new LinkedHashMap<>();
@@ -54,7 +55,9 @@ class CarlosTableAssetsJspRegressionTest {
                     composes.add(Path.of("src/main/webapp" + composed.group(1)).normalize());
                 }
                 pages.put(path.normalize(), new Page(path.normalize(), live.contains("data-carlos-table"),
-                        count(INCLUDE, raw), count(INCLUDE, live), composes));
+                        count(INCLUDE, raw), count(INCLUDE, live), composes,
+                        raw.contains("commons/scripts/sort_table/") || raw.contains("standardistaTableSorting")
+                                || raw.contains("standardista-table-sorting.js")));
             }
         }
         return pages;
@@ -65,6 +68,14 @@ class CarlosTableAssetsJspRegressionTest {
         int n = 0;
         while (matcher.find()) n++;
         return n;
+    }
+
+    @Test
+    void shouldKeepRetiredTableScriptsOutOfAllPages_includingBothPrescribingModules() throws IOException {
+        assertThat(pages().values()).filteredOn(Page::retiredSorter).extracting(Page::path).isEmpty();
+        for (String file : List.of("css.js", "common.js", "standardista-table-sorting.js")) {
+            assertThat(Path.of("src/main/webapp/commons/scripts/sort_table", file)).doesNotExist();
+        }
     }
 
     @Test

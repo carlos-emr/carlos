@@ -1,3 +1,24 @@
+<%--
+
+    Copyright (c) 2006-. OSCARservice, OpenSoft System. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%
@@ -50,17 +71,15 @@
     // strict SQL-identifier regex. The query is executed with psql.getParamsArray() as
     // bind parameters — no user input is concatenated into the SQL string.
     RptFormQuery formQuery = new RptFormQuery();
-    Vector vecFieldCaption;
-    Vector vecFieldName;
+    Vector vecFieldCaption = new Vector();
     Vector vecFieldValue;
     try {
-        ParameterizedSql psql = formQuery.getQueryStr(reportId, request);
-
-        RptReportConfigData formConfig = new RptReportConfigData();
-        Vector[] vecField = formConfig.getAllFieldNameValue(SAVE_AS, reportId);
-        vecFieldCaption = vecField[1];
-        vecFieldName = vecField[0];
-        vecFieldValue = (new RptReportCreator()).query(psql.getSql(), vecFieldCaption, psql.getParamsArray());
+        // One database session for the report's column, record number and row queries.
+        vecFieldValue = io.github.carlos_emr.carlos.utility.ReportRun.call(() -> {
+            ParameterizedSql psql = formQuery.getQueryStr(reportId, request);
+            vecFieldCaption.addAll(new RptReportConfigData().getAllFieldNameValue(SAVE_AS, reportId)[1]);
+            return new RptReportCreator().query(psql.getSql(), vecFieldCaption, psql.getParamsArray());
+        });
     } catch (Exception reportFailure) {
         // The report still fails through the error page. When a configured_report.* limit stopped it,
         // that page names the limit, so the user can narrow the report or ask for the limit to be raised.
@@ -70,6 +89,7 @@
 
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -113,6 +133,7 @@
             //-->
 
         </script>
+        <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
     <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
     rightmargin="0">
@@ -141,29 +162,31 @@
 
     <hr>
     <table BORDER="0" CELLPADDING="1" CELLSPACING="1" WIDTH="100%"
-           class="sortable tabular_list">
+           data-carlos-table class="carlos-sort-arrows tabular_list">
         <thead>
         <tr BGCOLOR="#66CCCC">
             <% for (int i = 0; i < vecFieldCaption.size(); i++) { %>
-            <th><carlos:encode value='<%= (String) vecFieldCaption.get(i) %>' context="html"/>
-            </th>
+            <th scope="col"><span data-table-sort><carlos:encode value='<%= (String) vecFieldCaption.get(i) %>' context="html"/></span></th>
             <% } %>
         </tr>
         </thead>
+        <tbody>
         <% for (int i = 0; i < vecFieldValue.size(); i++) {
             String color = i % 2 == 0 ? "#EEEEFF" : "#DDDDFF";
             Properties prop = (Properties) vecFieldValue.get(i);
         %>
         <tr BGCOLOR="<%=color%>">
-            <% for (int j = 0; j < vecFieldCaption.size(); j++) { %>
-            <td><carlos:encode value='<%= prop.getProperty((String) vecFieldCaption.get(j), "") %>' context="html"/>&nbsp;</td>
+            <% for (int j = 0; j < vecFieldCaption.size(); j++) {
+                String cell = prop.getProperty((String) vecFieldCaption.get(j), "");
+                TableSortValues.Key sortKey = TableSortValues.reportKey(cell);
+            %>
+            <td data-sort-type="<carlos:encode value='<%= sortKey.type() %>' context="htmlAttribute"/>"
+                data-sort-value="<carlos:encode value='<%= sortKey.value() %>' context="htmlAttribute"/>"><carlos:encode value='<%= cell %>' context="html"/>&nbsp;</td>
             <% } %>
         </tr>
         <% } %>
+        </tbody>
     </table>
 
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js">
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js">
-        <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js">
-        </body>
+    </body>
 </html>

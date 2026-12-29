@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -49,7 +49,7 @@ import io.github.carlos_emr.carlos.webserv.rest.RecordUxService;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.apache.struts2.ActionContext;
-import jakarta.ws.rs.ForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import org.springframework.web.context.support.StaticWebApplicationContext;
 import org.springframework.web.context.WebApplicationContext;
 import jakarta.persistence.EntityManager;
@@ -334,8 +334,8 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
                     + "\",\"selectedList\":[\"" + visible.getId() + "\",\"" + hidden.getId() + "\"]}";
             if (selected) {
                 // Refused before a stream exists: CXF logs a refusal thrown while it writes as a failed write.
-                assertThatThrownBy(() -> rest.print(patient, options, request)).isInstanceOf(ForbiddenException.class)
-                        .satisfies(failure -> assertThat(((ForbiddenException) failure).getResponse().getStatus()).isEqualTo(403));
+                assertThatThrownBy(() -> rest.print(patient, options, request)).isInstanceOf(RestForbiddenException.class)
+                        .satisfies(failure -> assertThat(((RestForbiddenException) failure).getStatus()).isEqualTo(403));
             } else {
                 var stream = rest.print(patient, options, request);
                 try (var clinic = mockConstruction(ClinicData.class)) {

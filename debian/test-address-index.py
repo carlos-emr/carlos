@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise the production archive reader and both lookup directions without network access."""
 import csv
 import importlib.util

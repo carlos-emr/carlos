@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocumentPublication.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 87.5,
+    "instructions": 89.16,
+    "branches": 81.25,
+    "sourceBlob": "1cc1ff88709f631ce2e9acb302d03af97622070c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

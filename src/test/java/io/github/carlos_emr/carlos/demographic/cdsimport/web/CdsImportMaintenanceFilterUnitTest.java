@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -114,12 +115,13 @@ class CdsImportMaintenanceFilterUnitTest {
     }
 
     @Test
-    void shouldReadTheFiveNativeLoginAssets_whenMaintenanceIsActive() throws Exception {
+    void shouldReadNativeLoginAssets_whenMaintenanceIsActive() throws Exception {
         CdsImportMaintenanceService service = mock(CdsImportMaintenanceService.class);
         for (String method : new String[] {"GET", "HEAD"}) {
             for (String path :
                     new String[] {
                         "/share/css/global.css",
+                        "/share/css/login-shell.css",
                         "/share/css/searchBox.css",
                         "/share/css/transitions.css",
                         "/share/javascript/Oscar.js",
@@ -144,8 +146,9 @@ class CdsImportMaintenanceFilterUnitTest {
         for (String path :
                 new String[] {
                     "/share/css/reporting.css",
+                    "/share/css/login-shell.css.map",
                     "/share/javascript/labFiling.js",
-                    "/share/letterheader.htm",
+                    "/share/example.htm",
                     "/share/javascript/Oscar.js.do",
                     "/share/javascript/Oscar.js.action",
                     "/share/javascript/Oscar.js/extra",
@@ -171,6 +174,7 @@ class CdsImportMaintenanceFilterUnitTest {
             for (String path :
                     new String[] {
                         "/share/css/global.css",
+                        "/share/css/login-shell.css",
                         "/share/css/searchBox.css",
                         "/share/css/transitions.css",
                         "/share/javascript/Oscar.js",
@@ -196,7 +200,7 @@ class CdsImportMaintenanceFilterUnitTest {
                         "/demographic/demographiccontrol",
                         "/ws/PreventionService",
                         "/Download",
-                        "/eformViewForPdfGenerationServlet",
+                        "/EFormViewForPdfGenerationServlet",
                         "/provider/providercontrol"
                     }) {
                 var request = new MockHttpServletRequest("GET", context + path);
@@ -227,11 +231,14 @@ class CdsImportMaintenanceFilterUnitTest {
         for (String path :
                 new String[] {
                     "/login",
-                    "/css/Roboto.css",
+                    "/css/fontawesome-all.min.css",
                     "/form/importUpload",
                     "/form/cdsImportStatus",
                     "/form/cdsImportDiagnostic",
-                    "/WEB-INF/jsp/demographic/demographicImport.jsp"
+                    "/WEB-INF/jsp/demographic/demographicImport.jsp",
+                    // The mobile staff filter ends a staged sign-in itself; see MobileStaff#consent.
+                    "/oauth2/consent",
+                    "/WEB-INF/jsp/mobile/denied.jsp"
                 }) {
             var request = new MockHttpServletRequest("GET", path);
             var response = new MockHttpServletResponse();
@@ -241,6 +248,9 @@ class CdsImportMaintenanceFilterUnitTest {
         }
         assertThat(CdsImportMaintenanceFilter.allowed("/css/../demographic/view")).isFalse();
         assertThat(CdsImportMaintenanceFilter.allowed("/css/%2e%2e/demographic/view")).isFalse();
+        assertThat(CdsImportMaintenanceFilter.allowed("/oauth2/consent/extra")).isFalse();
+        assertThat(CdsImportMaintenanceFilter.allowed("/admin/mobile")).isFalse();
+        assertThat(CdsImportMaintenanceFilter.allowed("/WEB-INF/jsp/mobile/consent.jsp")).isFalse();
     }
 
     @Test

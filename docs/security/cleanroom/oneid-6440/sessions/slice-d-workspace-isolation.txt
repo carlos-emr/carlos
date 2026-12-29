@@ -1,0 +1,18 @@
+timestamp_utc=2026-12-05T18:26:59Z
+slice=d
+branch=feat/oneid-slice-d
+workspace_path=/tmp/oneid-cleanroom-def-r3/carlos
+slice_base_sha=0f70a1ab1180cc0bc1948b7c360b5208c49b1583
+is_shallow_repository=true
+rev_list_count=1
+git_status_porcelain=empty (0 dirty files)
+carlos_ctl_src_commit=6525c85234c29f9c9e3fb599865b599ec32c373f
+carlos_ctl_src_tree=3cfde134c5c33eea80ca9dafe51c6784d4eb6201
+carlos_ctl_src_status=clean (0 dirty files)
+carlos_ctl_deb_sha256=8b77618dbe8a99a18165a73130d73b999aacb1f1099b791cc0185ef385867586
+drugref_src_commit=93775a045670d5d6b90238ce1dbc551d174ed788
+drugref_src_tree=54269954944ae01b4f97b1122c4f4b6a1e6fdd7e
+drugref_src_status=clean (0 dirty files)
+drugref_war_sha256=1b054207161b75a011aad5b0089be0e61dfd23ff8186da210f7de1da84230e96
+egress_isolation_probe=EXTERNAL_SOCKET_REFUSED errno=101 (ENETUNREACH)
+full_history_checkout_excluded=true

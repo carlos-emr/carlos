@@ -1,10 +1,11 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR
@@ -43,7 +44,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -220,7 +221,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
 
     /** Closes the pool's idle sessions, so the next ones open with the database's current default lock wait. */
     private void renewPooledSessions() throws Exception {
-        if (!(dataSource instanceof BasicDataSource pool)) {
+        if (!(dataSource instanceof CarlosDataSource pool)) {
             return;
         }
         List<Connection> idle = new ArrayList<>();

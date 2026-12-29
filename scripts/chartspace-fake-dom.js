@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Minimal fake DOM for the ChartSpace node tests (no jsdom dependency).
  *
@@ -97,6 +98,10 @@ class FakeElement {
     this.childNodes.splice(at, 0, child);
     child.parentNode = this;
     return child;
+  }
+
+  remove() {
+    if (this.parentNode) this.parentNode.removeChild(this);
   }
 
   removeChild(child) {

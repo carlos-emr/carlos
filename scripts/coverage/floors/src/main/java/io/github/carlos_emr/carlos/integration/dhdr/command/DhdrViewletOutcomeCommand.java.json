@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/command/DhdrViewletOutcomeCommand.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 83.33,
+    "instructions": 86.49,
+    "branches": 66.67,
+    "sourceBlob": "cba20ac9061a4dac66960dbc9112e406ceed2316"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

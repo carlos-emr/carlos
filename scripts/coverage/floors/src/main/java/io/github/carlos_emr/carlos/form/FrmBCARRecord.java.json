@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmBCARRecord.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 31,
+    "lines": 35.48,
+    "instructions": 35.5,
+    "branches": 50.0,
+    "sourceBlob": "a9c5f931cd1451099fa8fe37b6f48ba2e404f804"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

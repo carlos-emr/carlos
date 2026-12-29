@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportCohortAccessResolver.java",
   "kind": "floor",
   "floor": {
-    "lines": 91.66666666666667,
+    "executableLines": 132,
+    "lines": 91.67,
     "instructions": 93.32220367278798,
     "branches": 78.33333333333333,
-    "sourceBlob": "af7f818dcbfce84cf4c2515ef4b36e5fbc1ab081"
+    "sourceBlob": "19646cc175d34c002b87946097c334683b4b119b"
   },
-  "evidenceSha256": "924b639c4c8049bc3fc8c25392ca67d4adbe7b35be5ade17aa74a3a1cd658958"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

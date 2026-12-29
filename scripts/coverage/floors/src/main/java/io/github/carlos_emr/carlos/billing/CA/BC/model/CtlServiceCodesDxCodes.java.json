@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/CtlServiceCodesDxCodes.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 80.0,
+    "instructions": 83.33,
+    "branches": 100.0,
+    "sourceBlob": "37da5fde59f73f9d41559e31b94b747a60f7d4fa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

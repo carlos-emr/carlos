@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "sources": [
+    {
+      "key": "fakeShapes",
+      "label": "FAKE shape map",
+      "origin": "carlos",
+      "names": ["FakeShapes"],
+      "relations": {
+        "record": {
+          "table": "formFakeShapes", "id": "ID", "patient": "demographic_no", "created": "formCreated", "edited": "formEdited", "author": "provider_no"
+        },
+        "marks": {"table": "formFakeShapeMarks", "owner": "shape_id", "match": {"form_class": "FakeShapes"}},
+        "cells": {"table": "formFakeShapeCells", "owner": "shape_id"}
+      },
+      "counts": "revisions",
+      "listed": "listed",
+      "write": "append"
+    }
+  ]
+}

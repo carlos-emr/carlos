@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/ClinicMessageFormDto.java",
   "kind": "floor",
   "floor": {
-    "lines": 13.513513513513514,
-    "instructions": 10.483870967741936,
+    "executableLines": 37,
+    "lines": 32.43,
+    "instructions": 24.19,
     "branches": 0.0,
-    "sourceBlob": "d63fe0f82c6febdf8b5851367a0223ee8afe6cc1"
+    "sourceBlob": "182fa3723f16f3e3e192a677d78ee2833d795904"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/GeneratePatientLetters2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 59,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fc9ae29044b679243ecad93015023a402035fdd1"
+    "sourceBlob": "32995e0bb0b85c82cdebb57d589e0fdaf88beadc"
   },
-  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

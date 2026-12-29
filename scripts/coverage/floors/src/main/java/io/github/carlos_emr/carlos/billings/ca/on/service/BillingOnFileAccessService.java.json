@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnFileAccessService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 52,
     "lines": 100.0,
-    "instructions": 99.76525821596245,
+    "instructions": 99.77,
     "branches": 90.3225806451613,
-    "sourceBlob": "79b96d7f2bf545db5a4d54dfd45bc03728e8d9e9"
+    "sourceBlob": "4bd74951bcc2257a6c552c9bef891104f598d77e"
   },
-  "evidenceSha256": "a6f965d3df18a1690bb86dbfb1f5824b6f21ee54978ec299a95a0bfb91cb18ab"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

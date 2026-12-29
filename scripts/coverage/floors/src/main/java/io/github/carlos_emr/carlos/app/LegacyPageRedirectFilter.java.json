@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/LegacyPageRedirectFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 25,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "20f9c8760250db013b3ea90e3505f6fe167ec342"
+    "sourceBlob": "ff3e9c9a2dfe3d8b3e786ee6990970e9c5b98cb5"
   },
-  "evidenceSha256": "eab94fb6302e509489810f7b85f7cd7abeead536a6c908ee730b6ef37dabdf33"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

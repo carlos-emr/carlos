@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/ExcludeDemographicHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 120,
+    "lines": 83.33,
+    "instructions": 84.58,
+    "branches": 60.58,
+    "sourceBlob": "6069ebf1893ba4c5b0c16698d6226719c9a63c68"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsPhoneComponents.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 100.0,
+    "instructions": 92.65,
+    "branches": 62.5,
+    "sourceBlob": "ca5c59d53ef7c5f00b082d21ee3ebda6695caf49"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

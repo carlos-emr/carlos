@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -27,6 +27,8 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 package io.github.carlos_emr.carlos.commn.model;
+
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
@@ -167,7 +169,7 @@ public class MessageTbl extends AbstractModel<Integer> {
     }
 
     public void setTime(Date time) {
-        this.time = time;
+        this.time = TimeOfDay.of(time);
     }
 
     public String getMessage() {

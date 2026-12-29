@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLAdd2WaitingList2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 12,
-    "sourceBlob": "2a11c36cd5e3f49b7eaea5df179e12452c9d5338"
+    "sourceBlob": "e7687208d1fb33b1e999f03052cd5bd74dd098ec"
   },
-  "evidenceSha256": "5c50657744acf5bb59e740e3f47cee9a7b9770cd1c72535de5c0b200febd2cdb"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

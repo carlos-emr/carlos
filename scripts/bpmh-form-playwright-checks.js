@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * bpmh-form — the pharmacist's Best Possible Medication History form, opened, saved and reopened the way
  * a clinician does (#4731, #4732):
@@ -12,7 +12,7 @@
  *   - Save stores one formBPMH row for the patient, by the provider, with the note and the drug's typed
  *     instruction, and shows the saved form (read-only, no Save) within the application.
  *   - The saved entry reopens that form with the note and the instruction.
- *   - Print answers a PDF with the recorded medication text and leaves no stamped copy when DOCUMENT_DIR is set.
+ *   - Print says that the printed page is not installed (it comes with the form's package) and stores nothing.
  *   - Opening, saving and printing preserve every source medication row.
  *   - A medication with an unspecified dose shows unavailable directions and leaves reported use empty.
  *   - GET and HEAD carrying the save are refused and store nothing.
@@ -28,14 +28,14 @@ const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
-const x = require('./lib/export-content-helpers');
+const { assertPageNotInstalled, passOn } = require('./lib/form-print-refusal');
 
 const TIMEOUT = 30000;
 const BC_FORM_VALUE = '../formBPMH.do?demographic_no=';
 const isBpmh = method => r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/formBPMH')
   && new URLSearchParams(r.request().postData() || '').get('method') === method;
 
-/** Capture the native Print POST without depending on PDF viewer/download presentation. */
+/** Capture the answer to the native Print POST. */
 async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
   h.assert(Number.isFinite(timeout) && timeout > 0, 'Print timeout must be positive');
   const endpoint = new URL(page.url());
@@ -48,7 +48,7 @@ async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
   captured.catch(() => {});
   const handler = route => {
     const pending = (async () => {
-      let response, failure, pdf;
+      let response, failure, answer;
       try {
         h.assert(++calls === 1, 'Print submitted more than one BPMH request');
         const request = route.request();
@@ -60,9 +60,8 @@ async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
         }
         // Fetch once, with the browser's original request. Never replay a failed print or follow a login redirect.
         response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout });
-        pdf = { status: response.status(), headers: response.headers(), bytes: await response.body() };
-        // The same status, headers and bytes still reach the browser after the real Print click.
-        await route.fulfill({ response, body: pdf.bytes });
+        answer = { status: response.status(), headers: response.headers(), body: await response.body() };
+        await passOn(route, response, answer.body);
       } catch (error) {
         failure = error;
         try { await route.abort('failed'); }
@@ -74,7 +73,7 @@ async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
         }
       }
       if (failure) throw failure;
-      return pdf;
+      return answer;
     })();
     operations.push(pending);
     pending.then(resolve, reject);
@@ -85,10 +84,10 @@ async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
   timer = setTimeout(() => reject(new Error(`Print produced no completed native BPMH response within ${timeout}ms`)), timeout);
   let result, failure;
   try {
-    const [, pdf] = await Promise.all([
+    const [, answer] = await Promise.all([
       page.locator('button[name="method"][value="print"]').click({ timeout }), captured,
     ]);
-    result = pdf;
+    result = answer;
   } catch (error) {
     failure = error;
   } finally {
@@ -109,50 +108,7 @@ async function captureBpmhPrint(page, { patient, saved, timeout = 40000 }) {
   return result;
 }
 
-function assertBpmhPdf(pdf, { note, instruction, medicationText = [] }) {
-  h.assert(pdf.status === 200 && /^application\/pdf(?:\s*;|$)/i.test(pdf.headers['content-type'] || ''),
-    `Print answered HTTP ${pdf.status} ${pdf.headers['content-type']}`);
-  // pdfTextBuffer requires the PDF signature and complete EOF trailer before extracting every page.
-  // Raw extraction preserves a literal hyphen at a wrapped line ending; never discard clinical characters.
-  const text = x.squash(x.pdfTextBuffer(pdf.bytes, { raw: true }));
-  h.assert(text.includes(x.squash(note)), 'The printed PDF lost part or all of the saved note');
-  h.assert(text.includes(x.squash(instruction)), 'The printed PDF lost part or all of the saved drug instruction');
-  for (const expected of medicationText) {
-    h.assert(text.includes(x.squash(expected)), `The printed PDF lost medication text ${JSON.stringify(expected)}`);
-  }
-  // Poppler can extract text outside a clipped AcroForm appearance. This fixture's long instruction
-  // must instead appear on a readable continuation, wholly inside its page bounds.
-  const xml = require('node:child_process').execFileSync('pdftotext', ['-bbox', '-enc', 'UTF-8', '-', '-'],
-    { input: pdf.bytes, encoding: 'utf8', timeout: 20000, maxBuffer: 8 * 1024 * 1024 });
-  const pages = [...xml.matchAll(/<page width="([\d.]+)" height="([\d.]+)">([\s\S]*?)<\/page>/g)];
-  const decode = value => value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-  const continuations = pages.slice(1).filter(page => x.squash(decode(page[3].replace(/<[^>]+>/g, ' '))).includes(x.squash(instruction)));
-  h.assert(continuations.length > 0, 'The long saved instruction has no readable instruction continuation');
-  for (const page of continuations) {
-    h.assert(decode(page[3]).includes('instruction'), 'The continuation has no instruction heading');
-    const words = [...page[3].matchAll(/<word xMin="([\d.-]+)" yMin="([\d.-]+)" xMax="([\d.-]+)" yMax="([\d.-]+)">/g)];
-    h.assert(words.length > 0 && words.every(word => Number(word[1]) >= 35 && Number(word[3]) <= Number(page[1]) - 35
-      && Number(word[2]) >= 20 && Number(word[4]) <= Number(page[2]) - 30 && Number(word[4]) - Number(word[2]) >= 7),
-    'The instruction continuation is outside its visible margins or smaller than readable 7pt text');
-  }
-}
-
-function retainBpmhPdf(pdf, directory) {
-  const fs = require('node:fs');
-  const { execFileSync } = require('node:child_process');
-  const file = h.buildArtifactPath(directory, 'bpmh-native-print', '.pdf');
-  fs.writeFileSync(file, pdf.bytes);
-  fs.writeFileSync(h.buildArtifactPath(directory, 'bpmh-native-print', '.json'), JSON.stringify({
-    status: pdf.status, headers: pdf.headers, bytes: pdf.bytes.length,
-    sha256: require('node:crypto').createHash('sha256').update(pdf.bytes).digest('hex'),
-  }, null, 2));
-  execFileSync('pdftoppm', ['-png', '-r', '110', file, file.slice(0, -4)], { timeout: 20000, stdio: 'pipe' });
-  fs.writeFileSync(h.buildArtifactPath(directory, 'bpmh-native-print', '.xml'), execFileSync('pdftotext', ['-bbox', file, '-'], { timeout: 20000 }));
-  return file;
-}
-
 async function workflow(s) {
-  x.requirePoppler('pdftotext', 'pdftoppm');
   const { sql, patient, provider, marker, context, recorder } = s;
   const q = h.sqlString;
   const tag = marker.slice(-8);
@@ -308,33 +264,9 @@ async function workflow(s) {
     form = reopened;
   });
 
-  await s.step('Print answers a PDF of the saved form', async () => {
-    const store = process.env.DOCUMENT_DIR || process.env.RX_FAX_DOCUMENT_DIR;
-    const pdf = await captureBpmhPrint(form, { patient, saved });
-    try { assertBpmhPdf(pdf, { note, instruction, medicationText }); }
-    catch (error) {
-      try { retainBpmhPdf(pdf, s.config.screenshotDir); }
-      catch (artifactError) { throw new AggregateError([error, artifactError], 'BPMH PDF assertion and artifact retention failed'); }
-      throw error;
-    }
-    h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '1', 'Printing the saved form stored another form');
-    // The PDF is stamped to a file in the document store only to be streamed; none may be left behind.
-    if (store) {
-      const match = /^inline;\s*filename=(history_bpmh_[A-Za-z0-9_-]+_bpmh_template_marked\.pdf)$/i.exec(pdf.headers['content-disposition'] || '');
-      h.assert(match, 'Print did not identify its stamped PDF');
-      const fs = require('node:fs/promises');
-      h.assert((await fs.stat(store)).isDirectory(), 'BPMH document store must be a directory');
-      const output = require('node:path').join(store, match[1]);
-      try {
-        await fs.access(output);
-      } catch (error) {
-        if (error.code === 'ENOENT') return;
-        throw error;
-      }
-      throw new Error('Print left its stamped PDF in the document store');
-    } else {
-      console.log('  NOTE bpmh-form: DOCUMENT_DIR is not set, so the document store was not checked for a left-over PDF');
-    }
+  await s.step('Print says that the printed page is not installed', async () => {
+    assertPageNotInstalled(await captureBpmhPrint(form, { patient, saved }));
+    h.assert(sql.value(`SELECT COUNT(*) FROM formBPMH WHERE demographic_no=${patient}`) === '1', 'Print stored another form');
   });
 
   await s.step('GET and HEAD carrying the save are refused and store nothing', async () => {
@@ -378,4 +310,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('bpmh-form', workflow);
-module.exports = { workflow, captureBpmhPrint, assertBpmhPdf, retainBpmhPdf };
+module.exports = { workflow, captureBpmhPrint };

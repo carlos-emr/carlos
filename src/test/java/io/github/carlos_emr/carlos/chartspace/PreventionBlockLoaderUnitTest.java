@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -42,8 +43,11 @@ import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.chartspace.PreventionBlockDto.State;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.Prevention;
+import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -313,6 +317,36 @@ class PreventionBlockLoaderUnitTest {
         assertThat(dto.status()).isEqualTo(BlockStatus.ERROR);
         assertThat(dto.items()).isEmpty();
         assertThat(reads.unreadableLogged).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("should read hidden types once per block and refresh them on the next load")
+    void shouldRefreshHiddenTypes_whenTheClinicChangesItsSetting() {
+        PreventionManager manager = mock(PreventionManager.class);
+        when(manager.getCustomPreventionItems()).thenReturn("Flu ,  HPV", "Td");
+        var legacy = new PreventionBlockLoader.LegacyPreventionReads(
+                mock(DemographicManager.class), mock(PreventionDS.class), manager);
+
+        var first = legacy.hiddenTypes();
+        assertThat(first.test("Flu")).isTrue();
+        assertThat(first.test("HPV")).isTrue();
+        assertThat(first.test("Td")).isFalse();
+        org.mockito.Mockito.verify(manager).getCustomPreventionItems();
+
+        var next = legacy.hiddenTypes();
+        assertThat(next.test("Flu")).isFalse();
+        assertThat(next.test("Td")).isTrue();
+        assertThat(first.test("Flu")).isTrue();
+        org.mockito.Mockito.verify(manager, org.mockito.Mockito.times(2)).getCustomPreventionItems();
+    }
+
+    @Test
+    @DisplayName("should keep an accepted prevention up to date when its result is absent or complete")
+    void shouldRetainRecordedState_whenResultIsNotPending() {
+        var accepted = record("1", 2025, 10, 21);
+        assertThat(PreventionBlockLoader.recordState(accepted, null)).isEqualTo(State.UP_TO_DATE);
+        assertThat(PreventionBlockLoader.recordState(accepted, Map.of("result", "complete")))
+                .isEqualTo(State.UP_TO_DATE);
     }
 
     @Test

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Issue #3944: the eForm renderers injected the full Bootstrap stylesheet into every eForm, and its
 // reboot rules (body margin and font, box-sizing on every element, table and heading margins) moved
@@ -150,8 +150,10 @@ test('the PDF renderer does not restyle the eForm with Bootstrap either', () => 
   // The saved PDF must match the screen. The render surface has no toolbar or alert, so it needs
   // no Bootstrap CSS at all; the script bundle stays for form code that calls it.
   const composer = read('src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java');
+  const passiveProfile = read('src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfPassiveViewProfile.java');
   assert.doesNotMatch(composer, /bootstrap[^"]*\.css/);
-  assert.match(composer, /bootstrap\.bundle\.min\.js/);
+  assert.doesNotMatch(passiveProfile, /bootstrap[^"]*\.css/);
+  assert.match(passiveProfile, /bootstrap\.bundle\.min\.js/);
 });
 
 test('every Bootstrap consumer on the eForm page sits inside the scope', () => {

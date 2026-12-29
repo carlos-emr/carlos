@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -21,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -46,16 +48,13 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionTo1;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ProviderTransfer;
 import jakarta.xml.bind.JAXBContext;
-import jakarta.ws.rs.core.MediaType;
-import org.apache.cxf.bus.extension.ExtensionManagerBus;
-import org.apache.cxf.jaxrs.JAXRSServiceFactoryBean;
-import org.apache.cxf.jaxrs.provider.JAXBElementProvider;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -76,42 +75,24 @@ class RestJaxbContextUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"org.eclipse.persistence.jaxb.JAXBContextFactory",
             "org.glassfish.jaxb.runtime.v2.JAXBContextFactory"})
     void shouldBuildOneContext_forEveryRegisteredSessionService(String contextFactory) throws Exception {
-        Document config = configuration("spring_ws.xml");
-        Element server = null;
-        var servers = config.getElementsByTagNameNS("http://cxf.apache.org/jaxrs", "server");
-        for (int i = 0; i < servers.getLength(); i++) {
-            Element candidate = (Element) servers.item(i);
-            if ("jaxrServer".equals(candidate.getAttribute("id"))) server = candidate;
-        }
-        assertThat(server).isNotNull();
-        var serviceBeans = server.getElementsByTagNameNS("http://cxf.apache.org/jaxrs", "serviceBeans");
-        assertThat(serviceBeans.getLength()).isEqualTo(1);
-        var beans = ((Element) serviceBeans.item(0)).getElementsByTagNameNS(
-                "http://www.springframework.org/schema/beans", "bean");
         List<Class<?>> services = new ArrayList<>();
-        for (int i = 0; i < beans.getLength(); i++) {
-            services.add(Class.forName(((Element) beans.item(i)).getAttribute("class"), false,
-                    getClass().getClassLoader()));
+        for (var name : RestConfiguration.classes("jaxrServer", "resources")) {
+            services.add(Class.forName(name, false, getClass().getClassLoader()));
         }
         assertThat(services).contains(AllergyService.class, DemographicService.class, ProviderService.class);
-        var bus = new ExtensionManagerBus();
-        var factory = selectedBeans("spring_ws.xml", "jaxb", "strictXmlValidationHandler");
+        var factory = selectedBeans("applicationContextREST.xml", "jaxb");
         try {
-            var model = new JAXRSServiceFactoryBean();
-            model.setBus(bus);
-            model.setResourceClasses(services);
-            var provider = factory.getBean("jaxb", JAXBElementProvider.class);
+            var provider = factory.getBean("jaxb", CompatibilityJaxbProvider.class);
             provider.setContextProperties(Map.of(JAXBContext.JAXB_CONTEXT_FACTORY, contextFactory));
-            provider.init(model.getClassResourceInfo());
-            JAXBContext context = provider.getJAXBContext(AllergyResponse.class, AllergyResponse.class);
+            provider.initialize(services);
+            JAXBContext context = provider.getJAXBContext(AllergyResponse.class);
             assertThat(context).isNotNull();
             assertThat(context.getClass().getPackageName()).startsWith(
                     contextFactory.substring(0, contextFactory.lastIndexOf('.')));
             // A failed init can silently fall back to per-type contexts. That must fail this guard.
-            assertThat(provider.getJAXBContext(DemographicTo1.class, DemographicTo1.class)).isSameAs(context);
-            assertThat(provider.getJAXBContext(ProviderTransfer.class, ProviderTransfer.class)).isSameAs(context);
-            assertThat(provider.isWriteable(ProviderTransfer.class, ProviderTransfer.class,
-                    new java.lang.annotation.Annotation[0], MediaType.APPLICATION_XML_TYPE)).isTrue();
+            assertThat(provider.getJAXBContext(DemographicTo1.class)).isSameAs(context);
+            assertThat(provider.getJAXBContext(ProviderTransfer.class)).isSameAs(context);
+            assertThat(provider.canWrite(ProviderTransfer.class, MediaType.APPLICATION_XML)).isTrue();
             var providerDto = new ProviderTransfer();
             providerDto.setProviderNo("999998");
             var writer = new StringWriter();
@@ -122,7 +103,6 @@ class RestJaxbContextUnitTest extends CarlosUnitTestBase {
             assertThat(providerXml.getElementsByTagName("providerNo").item(0).getTextContent()).isEqualTo("999998");
         } finally {
             factory.destroySingletons();
-            bus.shutdown(true);
         }
     }
 
@@ -171,13 +151,12 @@ class RestJaxbContextUnitTest extends CarlosUnitTestBase {
 
     /** Load the actual mapper beans so JAXB annotation handling cannot silently change JSON. */
     @ParameterizedTest
-    @ValueSource(strings = {"spring_ws.xml", "applicationContextREST.xml"})
-    void shouldKeepClinicalDateJsonUnchanged_withProductionMapper(String resource) throws Exception {
-        String id = "spring_ws.xml".equals(resource) ? "jacksonObjectMapper" : "oauthJacksonObjectMapper";
-        var factory = selectedBeans(resource, id);
+    @ValueSource(strings = {"jacksonObjectMapper", "oauthJacksonObjectMapper"})
+    void shouldKeepClinicalDateJsonUnchanged_withProductionMapper(String id) throws Exception {
+        var factory = selectedBeans("applicationContextREST.xml", id);
         try {
             ObjectMapper mapper = factory.getBean(id, ObjectMapper.class);
-            if ("applicationContextREST.xml".equals(resource)) {
+            if ("oauthJacksonObjectMapper".equals(id)) {
                 assertThat(mapper.getRegisteredModuleIds()).contains("SmartDateModule");
             }
             for (String expected : JSON_DATES) {

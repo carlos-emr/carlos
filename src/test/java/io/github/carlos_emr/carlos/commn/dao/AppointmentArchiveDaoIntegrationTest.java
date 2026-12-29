@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -66,6 +66,14 @@ public class AppointmentArchiveDaoIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
+    private static AppointmentArchive archiveFixture() throws Exception {
+        AppointmentArchive entity = new AppointmentArchive();
+        EntityDataGenerator.generateTestDataForModelClass(entity);
+        // The generic generator fills every String, including the recorded booking token.
+        entity.setBookingSource(Appointment.BookingSource.OSCAR);
+        return entity;
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {
@@ -74,8 +82,7 @@ public class AppointmentArchiveDaoIntegrationTest extends CarlosTestBase {
         @Tag("create")
         @DisplayName("should persist appointment archive with generated ID")
         void shouldPersistAppointmentArchive_whenValidDataProvided() throws Exception {
-            AppointmentArchive entity = new AppointmentArchive();
-            EntityDataGenerator.generateTestDataForModelClass(entity);
+            AppointmentArchive entity = archiveFixture();
             dao.persist(entity);
 
             assertThat(entity.getId()).isNotNull();
@@ -85,8 +92,7 @@ public class AppointmentArchiveDaoIntegrationTest extends CarlosTestBase {
         @Tag("read")
         @DisplayName("should load archive row with NULL program_id and return zero")
         void shouldLoadArchiveWithZeroProgramId_whenProgramIdColumnIsNull() throws Exception {
-            AppointmentArchive entity = new AppointmentArchive();
-            EntityDataGenerator.generateTestDataForModelClass(entity);
+            AppointmentArchive entity = archiveFixture();
             dao.persist(entity);
             entityManager.flush();
 
@@ -110,8 +116,7 @@ public class AppointmentArchiveDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should find archives updated after yesterday")
         void shouldFindArchives_whenUpdatedAfterYesterday() throws Exception {
-            AppointmentArchive entity = new AppointmentArchive();
-            EntityDataGenerator.generateTestDataForModelClass(entity);
+            AppointmentArchive entity = archiveFixture();
             dao.persist(entity);
 
             Calendar cal = new GregorianCalendar();
@@ -125,8 +130,7 @@ public class AppointmentArchiveDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return empty list when searching for future updates")
         void shouldReturnEmpty_whenSearchingForFutureUpdates() throws Exception {
-            AppointmentArchive entity = new AppointmentArchive();
-            EntityDataGenerator.generateTestDataForModelClass(entity);
+            AppointmentArchive entity = archiveFixture();
             dao.persist(entity);
 
             Calendar cal = new GregorianCalendar();
@@ -147,12 +151,14 @@ public class AppointmentArchiveDaoIntegrationTest extends CarlosTestBase {
         void shouldArchiveAppointment_whenValidAppointmentProvided() throws Exception {
             Appointment appt = new Appointment();
             EntityDataGenerator.generateTestDataForModelClass(appt);
+            appt.setBookingSource(Appointment.BookingSource.OSCAR);
             appointmentDao.persist(appt);
 
             AppointmentArchive archive = dao.archiveAppointment(appt);
 
             assertThat(archive).isNotNull();
             assertThat(archive.getId()).isNotNull();
+            assertThat(archive.getBookingSource()).isEqualTo(Appointment.BookingSource.OSCAR);
         }
     }
 }

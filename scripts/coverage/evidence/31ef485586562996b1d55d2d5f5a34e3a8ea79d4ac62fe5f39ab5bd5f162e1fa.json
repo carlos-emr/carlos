@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "911ba579b62bb6539a9fcfd2132ac53870b2ba9e",
+  "comparisonSha256": "f9bff4f926a7df820842419c8c8b7d4d9e4473bea5274c32c63504d65b6067b7",
+  "baselineCommit": "ae7d557d4b59bd65c88478bdc0dfed19f51006d2",
+  "baselineSourceTree": "911ba579b62bb6539a9fcfd2132ac53870b2ba9e",
+  "baselineReportSha256": "6e53225f7444e49f23a0b07466e470a41813e9c1354b9deab36dfd988222b95b",
+  "baselineLane": "JDK 25.0.3, JaCoCo 0.8.16. Focused SOAP, Ontario, lab, feed pagination, HRM and inbox tests after the release merge. Of 3794 tests, 3789 passed and 5 MariaDB-only tests were skipped. No failures or errors. Prior higher thresholds retained. Full release coverage runs separately.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/SoapHttpsTransport.java": {
+      "executableLines": 68,
+      "lines": 98.52941176470588,
+      "instructions": 96.15384615384616,
+      "branches": 86.84210526315789,
+      "sourceBlob": "0e04de2d48518431ceaa2d1f8a903099312a2e5b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtPort.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "ed9b832c8cf2dbb1caa4d2f64a4dd14c36067339"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/HcvPort.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fb5014ab6224349632b9e225c2fbe5e67910c660"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 287,
+      "lines": 76.30662020905923,
+      "instructions": 88.06927517639512,
+      "branches": 80.31496062992126,
+      "sourceBlob": "9cb58e3ea724418f4288b7771af84d2d9326bd63"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePages.java": {
+      "executableLines": 80,
+      "lines": 97.5,
+      "instructions": 94.50980392156863,
+      "branches": 90.47619047619048,
+      "sourceBlob": "589872e14d7a06a05efb9d2bab103bb6e385e50f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/SoapEnvelopeOrder.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.625,
+      "sourceBlob": "d50278be008f1276e64e83e69e9cd73c2154df5a"
+    }
+  }
+}

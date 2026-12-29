@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/IsPropertiesOn.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 8,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "10d85f375ffc07b0beee040950ad494ddd5f0f36"
+    "sourceBlob": "98c95d8efb1f01171b584521b20b4a218c40e26f"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

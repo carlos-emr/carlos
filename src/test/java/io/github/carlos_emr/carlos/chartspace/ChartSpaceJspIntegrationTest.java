@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -40,7 +41,7 @@ class ChartSpaceJspIntegrationTest {
     @Test
     void shouldKeepChartAndSampleSeparate_whenRenderingTypedPageModel(@TempDir Path directory) throws Exception {
         var layout = new ChartSpaceViewModel.Layout("{\"version\":2}", "{}", "chartspace.layout.eyeCare",
-                "eyeCare", "PROVIDER", true, true, false, false, true);
+                "eyeCare", "PROVIDER", true, true, false, false, true, "FAKE-version", "FAKE-clinic-version");
         var ocean = new ChartSpaceViewModel.Ocean(false, false, false, "");
         var live = new ChartSpaceViewModel.Chart(2, "FAKE-context", "/carlos/legacy?demographicNo=2",
                 "/carlos/notes?demographicNo=2&chartContext=FAKE-context", "{}", "{}", true);
@@ -60,6 +61,8 @@ class ChartSpaceJspIntegrationTest {
             assertThat(html.select("#cs-edit-bar")).isEmpty();
             assertThat(html.select("#cs-config").attr("data-can-write")).isEqualTo("true");
             assertThat(html.select("script:not([src]), script:not([integrity^=sha384-])")).isEmpty();
+            assertThat(html.select("#cs-config [data-label=oceanUnavailable]").text()).startsWith("The Ocean toolbar");
+            assertThat(html.select("#cs-config [data-label=oceanAddressRefused]").text()).contains("ocean_host");
             assertThat(rendered.body()).contains("chartspace-widgets.js?v=abc", "chartspace-init.js?v=abc");
 
             var editor = server.render(JSP, request -> request.setAttribute(ChartSpaceViewModel.ATTRIBUTE, sample))

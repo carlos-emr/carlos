@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 
@@ -147,15 +147,15 @@ public class Recommendation {
      * constructor and must be provided when calling
      * {@link #getRuleBaseElement(String, String)}.</p>
      *
-     * @param recowarn Element the JDOM2 {@code <recommendation>} element containing the
+     * @param recowarn XmlElement the CARLOS XML {@code <recommendation>} element containing the
      *                 strength, message attributes and condition child elements
      */
-    public Recommendation(Element recowarn) {
+    public Recommendation(XmlElement recowarn) {
         strength = recowarn.getAttributeValue("strength");
         text = recowarn.getAttributeValue("message");
         legacyMonthRange = recowarn.getAttributeValue("monthrange");
-        List<Element> cond = recowarn.getChildren("condition");
-        for (Element ele : cond) {
+        List<XmlElement> cond = recowarn.getChildren("condition");
+        for (XmlElement ele : cond) {
             recommendationCondition.add(new RecommendationCondition(ele));
         }
 
@@ -192,12 +192,12 @@ public class Recommendation {
      * specific measurement's flowsheet definition, where the rule name and measurement
      * type are known from the parent context.</p>
      *
-     * @param recowarn Element the JDOM2 {@code <recommendation>} element containing the
+     * @param recowarn XmlElement the CARLOS XML {@code <recommendation>} element containing the
      *                 strength, message attributes and condition child elements
      * @param ruleName String the unique name for the generated DRL rule
      * @param measurement String the measurement type identifier (e.g., "A1C", "BP")
      */
-    public Recommendation(Element recowarn, String ruleName, String measurement) {
+    public Recommendation(XmlElement recowarn, String ruleName, String measurement) {
         this(recowarn);
         this.ruleName = ruleName;
         this.measurement = measurement;
@@ -348,7 +348,7 @@ public class Recommendation {
 
 
     /**
-     * Serializes this {@code Recommendation} back into a JDOM2 {@code <recommendation>}
+     * Serializes this {@code Recommendation} back into a CARLOS XML {@code <recommendation>}
      * XML element suitable for writing to a flowsheet configuration file.
      *
      * <p>Creates a {@code <recommendation>} element with the {@code strength} and
@@ -356,11 +356,11 @@ public class Recommendation {
      * as a {@code <condition>} child element via
      * {@link RecommendationCondition#getFlowsheetXML()}.</p>
      *
-     * @return Element a JDOM2 {@code <recommendation>} element representing this
+     * @return XmlElement a CARLOS XML {@code <recommendation>} element representing this
      *         recommendation and all its conditions
      */
-    public Element getFlowsheetXML() {
-        Element e = new Element("recommendation");
+    public XmlElement getFlowsheetXML() {
+        XmlElement e = new XmlElement("recommendation");
         if (strength != null) {
             e.setAttribute("strength", strength);
         }

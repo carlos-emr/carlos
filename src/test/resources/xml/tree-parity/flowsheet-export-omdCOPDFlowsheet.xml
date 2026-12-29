@@ -1,0 +1,102 @@
+<flowsheet name="COPD" display_name="Chronic Obstructive Pulmonary" warning_colour="#E00000" recommendation_colour="yellow" top_HTML="" ds_rules="diab.drl" dxcode_triggers="icd9:416,icd9:496" program_triggers="">
+  <indicator key="HIGH 1" colour="#E00000" />
+  <indicator key="HIGH" colour="orange" />
+  <indicator key="LOW" colour="#9999FF" />
+  <item prevention_type="Flu" display_name="Flu Vaccine" guideline="Annually" graphable="no" />
+  <item prevention_type="Pneumovax" display_name="Pneumococcal vaccine" guideline="" graphable="no" />
+  <item measurement_type="BMI" display_name="BMI" guideline="Target &lt;=27 kg/m2" graphable="yes" value_name="BMI">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="BMI" value="&gt;=27" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="FEV1BF" display_name="FEV1 (before puff)" guideline="" graphable="yes" value_name="FEV1 (before puff)" />
+  <item measurement_type="FVCBF" display_name="FVC (before puff)" guideline="" graphable="yes" value_name="FVC (before puff)" />
+  <item measurement_type="FEV1PCBF" display_name="FEV1% (before puff)" guideline="" graphable="yes" value_name="FEV1% (before puff)" />
+  <item measurement_type="FEV1PRE" display_name="FEV1 predicted" guideline="" graphable="yes" value_name="FEV1 predicted" />
+  <item measurement_type="FVCPRE" display_name="FVC predicted" guideline="" graphable="yes" value_name="FVC predicted" />
+  <item measurement_type="FEV1PCPRE" display_name="FEV1% predicted" guideline="" graphable="yes" value_name="FEV1% predicted" />
+  <item measurement_type="FEV1PCOFPREBF" display_name="FEV1% of predicted (before puff)" guideline="" graphable="yes" value_name="FEV1% of predicted (before puff)" />
+  <item measurement_type="FVCRTBF" display_name="FVC ratio (before puff)" guideline="" graphable="yes" value_name="FVC ratio (before puff)" />
+  <item measurement_type="FEV1FVCRTBF" display_name="FEV1 / FVC ratio (before puff)" guideline="" graphable="yes" value_name="FEV1 / FVC ratio (before puff)" />
+  <item measurement_type="PEFRBF" display_name="PEF personal (before puff)" guideline="" graphable="yes" value_name="PEF personal (before puff)" />
+  <item measurement_type="FEV1AFT" display_name="FEV1 (after puff)" guideline="" graphable="yes" value_name="FEV1 (after puff)" />
+  <item measurement_type="FVCAFT" display_name="FVC (after puff)" guideline="" graphable="yes" value_name="FVC (after puff)" />
+  <item measurement_type="FEV1PCAFT" display_name="FEV1% (after puff)" guideline="" graphable="yes" value_name="FEV1% (after puff)" />
+  <item measurement_type="FEV1PCOFPREAFT" display_name="FEV1% of predicted (after puff)" guideline="" graphable="yes" value_name="FEV1% of predicted (after puff)" />
+  <item measurement_type="FVCRTAFT" display_name="FVC ratio (after puff)" guideline="" graphable="yes" value_name="FVC ratio (after puff)" />
+  <item measurement_type="FEV1FVCRTAFT" display_name="FEV1 / FVC ratio (after puff)" guideline="" graphable="yes" value_name="FEV1 / FVC ratio (after puff)" />
+  <item measurement_type="PEFRAFT" display_name="PEF personal (after puff)" guideline="" graphable="yes" value_name="PEF personal (after puff)" />
+  <item measurement_type="02" display_name="O2 Saturation" guideline="" graphable="yes" value_name="Percent" />
+  <item measurement_type="SPIRT" display_name="Spirometry Test" guideline="" graphable="no" value_name="Spirometry" />
+  <item measurement_type="ASPR" display_name="Specialist Referral" guideline="" graphable="no" value_name="Referred" />
+  <item measurement_type="COPDC" display_name="COPD Classification" guideline="" graphable="no" value_name="Class" />
+  <item measurement_type="DOLE" display_name="Date of last Exacerbation" guideline="" graphable="no" value_name="Date" />
+  <item measurement_type="CNOLE" display_name="COPD: # of Exacerbations since last assessment" guideline="" graphable="no" value_name="COPD: # of Exacerbations since last assessment" />
+  <item measurement_type="SUO2" display_name="Need For Supplemental O2" guideline="" graphable="no" value_name="Reviewed">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="SUO2" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="NOVS" display_name="Need for Nocturnal Ventilated Support" guideline="" graphable="no" value_name="Reviewed">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="NOVS" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="NOVS" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="RABG2" display_name="Recommend ABG" guideline="Aterial Blood Gas" graphable="no" value_name="Recommended" />
+  <item measurement_type="COPM" display_name="Medication Use and Side effects" guideline="" graphable="no" value_name="Reviewed">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="COPM" value="&gt;6" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="COPM" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="RPPT" display_name="Review Pathophysiology, Prognosis, Treatment " guideline="" graphable="no" value_name="Reviewed">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="RPPT" value="&gt;6" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="RPPT" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="SMCS" display_name="Smoking Cessation" guideline="" graphable="no" value_name="Discussed" />
+  <item measurement_type="SMCP" display_name="Smoking Cessation Program" guideline="" graphable="no" value_name="Program" />
+  <item measurement_type="PRRF" display_name="Pulmonary Rehabilitation Referral" guideline="" graphable="no" value_name="Referred" />
+  <item measurement_type="EPR2" display_name="Exacerbations plan in place" guideline="" graphable="no" value_name="Review/in place">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="EPR" value="&gt;6" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="EPR" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="PSPA" display_name="Patient Sets Physical Activity Goal" guideline="" graphable="no" value_name="Goal">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="PSPA" value="&gt;6" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="PSPA" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="COPE" display_name="Provide Patient Education Materials" guideline="" graphable="no" value_name="Provided" />
+</flowsheet>

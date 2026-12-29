@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/BillingDates.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 102,
+    "lines": 95.1,
+    "instructions": 95.31,
+    "branches": 96.15,
+    "sourceBlob": "2bac7b0d3b222081371ae7101144bb0c54386699"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Patient photo upload, replace, refusal and clear, driven from the chart.
  * User path: Schedule > Search > Master Record > E-Chart > patient photo in the right column
@@ -131,6 +131,8 @@ async function workflow(s) {
   await s.step('Chart shows the placeholder photo that opens the Client Image Manager', async () => {
     await photo(chart).first().waitFor({ state: 'visible' });
     h.assert(await photo(chart).getAttribute('alt') === 'No_Id_Photo', 'A patient without a photo did not show the placeholder');
+    await photo(chart).evaluate(image => image.decode());
+    h.assert(await photo(chart).evaluate(image => image.naturalWidth > 0), 'The placeholder photo failed to load');
     const manager = await openManager();
     await manager.locator('button.btn-secondary', { hasText: 'Cancel' }).click();
     if (!manager.isClosed()) await manager.waitForEvent('close');

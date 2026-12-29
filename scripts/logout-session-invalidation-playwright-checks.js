@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Browser regression check that logout invalidates the server-side session for
  * future same-context windows, not only already-open broadcast listeners.

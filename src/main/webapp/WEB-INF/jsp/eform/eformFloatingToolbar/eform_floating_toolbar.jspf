@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -52,10 +52,20 @@
      script keeps an English fallback for when the fragment failed to load). --%>
 <fmt:message key="eform.floatingToolbar.printSaveUneditedConfirm" var="printSaveUneditedConfirm"/>
 <fmt:message key="eform.floatingToolbar.subjectNotAnOption" var="subjectNotAnOption"/>
+<fmt:message key="eform.floatingToolbar.invalidFieldHidden" var="invalidFieldHidden"/>
+<fmt:message key="eform.floatingToolbar.ticklerNotCreated" var="ticklerNotCreated"/>
+<fmt:message key="eform.floatingToolbar.ticklerNotRepeated" var="ticklerNotRepeated"/>
+<fmt:message key="eform.floatingToolbar.emailRefused" var="emailRefused"/>
+<fmt:message key="global.btnClose" var="closeNotice"/>
 
 <div id="eform_floating_toolbar" class="no-print DoNotPrint d-print-none"
 	data-print-save-unedited-confirm="${carlos:forHtmlAttribute(printSaveUneditedConfirm)}"
-	data-subject-not-an-option="${carlos:forHtmlAttribute(subjectNotAnOption)}">
+	data-subject-not-an-option="${carlos:forHtmlAttribute(subjectNotAnOption)}"
+	data-invalid-field-hidden="${carlos:forHtmlAttribute(invalidFieldHidden)}"
+	data-tickler-not-created="${carlos:forHtmlAttribute(ticklerNotCreated)}"
+	data-tickler-not-repeated="${carlos:forHtmlAttribute(ticklerNotRepeated)}"
+	data-email-refused="${carlos:forHtmlAttribute(emailRefused)}"
+	data-close-notice="${carlos:forHtmlAttribute(closeNotice)}">
     <%@ include file="/WEB-INF/jspf/carlos-phone-messages.jspf" %>
 	<nav id="eform_floating_toolbar_nav" class="navbar bg-light no-print DoNotPrint d-print-none" data-bs-theme="light">
 		<form class="d-flex" onsubmit="return false;">

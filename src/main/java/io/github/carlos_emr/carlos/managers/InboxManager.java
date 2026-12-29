@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -34,8 +34,6 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
-import java.util.Collection;
 
 public interface InboxManager {
     public static final String NORMAL = "normal";
@@ -44,14 +42,16 @@ public interface InboxManager {
     public static final String LABS = "labs";
     public static final String DOCUMENTS = "documents";
 
-    String LABS_AND_DOCUMENTS = "labsAndDocuments";
-    // Continue the mixed inbox's lab query without reading the document pages again.
-    String REMAINING_LABS = "remainingLabs";
-
-    /** Unsigned hospital reports grouped across all routes for the current provider. */
-    Collection<LabResultData> getUnsignedHospitalReports(LoggedInInfo loggedInInfo);
-
     public InboxManagerResponse getInboxResults(LoggedInInfo loggedInInfo, InboxManagerQuery query);
+
+    /**
+     * Counts the unsigned hospital reports in the current provider's inbox that the user may see, each
+     * report once however many versions it has.
+     *
+     * @param loggedInInfo LoggedInInfo current user
+     * @return int number of reports the inbox lists over all its pages
+     */
+    int countUnsignedHospitalReports(LoggedInInfo loggedInInfo);
 }
 
 

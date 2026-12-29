@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -58,6 +58,10 @@ import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.services.security.RolesManager;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,6 +72,7 @@ import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -77,6 +82,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Component
 public class DefaultNoteService implements NoteService {
 
+    /** Says that saved forms could not be read. It passes every range of dates, because one of them could lie in it. */
+    private static final String FORM_GAP = "form_gap";
+
     private static Logger logger = MiscUtils.getLogger();
 
     @Autowired
@@ -85,6 +93,15 @@ public class DefaultNoteService implements NoteService {
 
     @Autowired
     private GroupNoteDao groupNoteDao;
+
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
+
+    @Autowired
+    private RolesManager rolesManager;
+
+    @Autowired
+    private SecUserRoleDao secUserRoleDao;
 
     @Autowired
     private BillingONCHeader1Dao billingONCHeader1Dao;
@@ -134,13 +151,16 @@ public class DefaultNoteService implements NoteService {
         intTime = System.currentTimeMillis();
 
         List<GroupNoteLink> groupNotesInfo = this.getGroupNoteIds(loggedInInfo, demographicId);
+        Map<Long, CaseManagementNote> visibleGroups = visibleGroupNotes(loggedInInfo, criteria.getProgramId(), groupNotesInfo);
         if (groupNotesInfo != null) {
             for (GroupNoteLink note : groupNotesInfo) {
+                if (note.getNoteId() == null || !visibleGroups.containsKey(note.getNoteId().longValue())) {
+                    continue;
+                }
                 EChartNoteEntry e = new EChartNoteEntry();
                 e.setId(note.getNoteId());
                 e.setDate(note.getCreated());
-                // e.setProviderNo(note.get);
-                // e.setRoleId(roleId)
+                e.setRole(visibleGroups.get(note.getNoteId().longValue()).getReporter_caisi_role());
                 e.setType("group_note");
                 entries.add(e);
             }
@@ -152,7 +172,9 @@ public class DefaultNoteService implements NoteService {
         }
         intTime = System.currentTimeMillis();
 
-        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEFormsNoData(loggedInInfo, demoNo);
+        ArrayList<HashMap<String, ? extends Object>> eForms =
+                securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", demoNo)
+                        ? EFormUtil.listPatientEFormsNoData(loggedInInfo, demoNo) : new ArrayList<>();
         for (HashMap<String, ? extends Object> eform : eForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(eform.get("fdid"));
@@ -172,12 +194,13 @@ public class DefaultNoteService implements NoteService {
         logger.debug("FETCHED " + eForms.size() + " EFORMS META IN " + (System.currentTimeMillis() - intTime) + "ms");
         intTime = System.currentTimeMillis();
 
-        ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(demographicId);
+        ArrayList<PatientForm> allPatientForms = FormAccess.mayOpenSome(securityInfoManager, loggedInInfo, demoNo)
+                ? EctFormData.getGroupedPatientFormsFromAllTables(loggedInInfo, demographicId) : new ArrayList<>();
         for (PatientForm patientForm : allPatientForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(new String[]{patientForm.getFormName(), patientForm.getFormId()});
             e.setDate(patientForm.edited != null ? patientForm.edited : patientForm.created);
-            e.setType("encounter_form");
+            e.setType(patientForm.isGap() ? FORM_GAP : "encounter_form");
             entries.add(e);
         }
 
@@ -186,7 +209,8 @@ public class DefaultNoteService implements NoteService {
         intTime = System.currentTimeMillis();
 
         List<Map<String, Object>> bills = null;
-        if (CarlosProperties.getInstance().getProperty("billregion", "").equalsIgnoreCase("ON")) {
+        if (CarlosProperties.getInstance().getProperty("billregion", "").equalsIgnoreCase("ON")
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demoNo)) {
             bills = billingONCHeader1Dao.getInvoicesMeta(Integer.parseInt(demoNo));
             for (Map<String, Object> h1 : bills) {
                 EChartNoteEntry e = new EChartNoteEntry();
@@ -235,7 +259,6 @@ public class DefaultNoteService implements NoteService {
                 "FILTER NOTES (CAISI) " + (System.currentTimeMillis() - intTime) + "ms entries size " + entries.size());
         intTime = System.currentTimeMillis();
 
-        // TODO: role based filter for eforms?
 
         // apply providers filter
         entries = applyProviderFilter(entries, criteria.getProviders());
@@ -296,13 +319,16 @@ public class DefaultNoteService implements NoteService {
             logger.debug("FETCHED " + localNotes.size() + " NOTES IN " + (System.currentTimeMillis() - intTime) + "ms");
             intTime = System.currentTimeMillis();
 
-            List<CaseManagementNote> groupNotes = caseManagementNoteDao.getNotes(groupNoteIds);
+            List<CaseManagementNote> groupNotes = new ArrayList<>();
+            for (Long id : groupNoteIds) {
+                groupNotes.add(visibleGroups.get(id));
+            }
 
             logger.debug("FETCHED " + groupNotes.size() + " GROUP NOTES IN " + (System.currentTimeMillis() - intTime)
                     + "ms");
             intTime = System.currentTimeMillis();
 
-            List<BillingONCHeader1> invoices = billingONCHeader1Dao.getInvoicesByIds(invoiceIds);
+            List<BillingONCHeader1> invoices = invoiceIds.isEmpty() ? List.of() : billingONCHeader1Dao.getInvoicesByIds(invoiceIds);
 
             logger.debug(
                     "FETCHED " + invoices.size() + " INVOICES IN " + (System.currentTimeMillis() - intTime) + "ms");
@@ -315,6 +341,8 @@ public class DefaultNoteService implements NoteService {
             List<Long> pageNoteIds = new ArrayList<>(localNoteIds);
             pageNoteIds.addAll(groupNoteIds);
             var pageIssues = caseManagementNoteDao.getTimelineIssues(pageNoteIds);
+            Set<Long> supersededGroupNotes = groupNoteIds.isEmpty() ? Set.of()
+                    : caseManagementNoteDao.getSupersededNoteIds(groupNoteIds);
 
             for (EChartNoteEntry entry : slice) {
                 if (entry.getType().equals("local_note")) {
@@ -323,7 +351,7 @@ public class DefaultNoteService implements NoteService {
                             pageIssues.getOrDefault(noteId, List.of())));
                 } else if (entry.getType().equals("eform")) {
                     notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms)));
-                } else if (entry.getType().equals("encounter_form")) {
+                } else if (entry.getType().equals("encounter_form") || entry.getType().equals(FORM_GAP)) {
                     notesToDisplay
                             .add(new NoteDisplayNonNote(findPatientForm((String[]) entry.getId(), allPatientForms)));
                 } else if (entry.getType().equals("invoice")) {
@@ -334,6 +362,7 @@ public class DefaultNoteService implements NoteService {
                             pageIssues.getOrDefault(note.getId(), List.of()));
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
+                    disp.setNewerRevision(supersededGroupNotes.contains(note.getId()));
                     disp.setLocation(String.valueOf(note.getDemographic_no()));
                     notesToDisplay.add(disp);
                 }
@@ -448,7 +477,58 @@ public class DefaultNoteService implements NoteService {
             return new ArrayList<GroupNoteLink>();
         }
 
-        return groupNoteDao.findLinksByDemographic(demographicNo);
+        return groupNoteDao.findLinksByDemographic(demographicNo).stream()
+                .filter(link -> link.isActive() && Integer.valueOf(demographicNo).equals(link.getDemographicNo()))
+                .toList();
+    }
+
+    /**
+     * Apply the group reader's facility rule and, with programs on, live role before counting or paging entries.
+     * While programs are off a note carries no reporter role, so whoever may open the chart reads its group notes.
+     */
+    private Map<Long, CaseManagementNote> visibleGroupNotes(LoggedInInfo login, String program, List<GroupNoteLink> links) {
+        if (links == null || links.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = links.stream().map(GroupNoteLink::getNoteId).filter(java.util.Objects::nonNull)
+                .map(Integer::longValue).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        boolean roleRequired = CarlosProperties.getInstance().isProgramsEnabled();
+        List<SecUserRole> activeRoles = roleRequired ? secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()) : List.of();
+        if (roleRequired && (activeRoles == null || activeRoles.isEmpty())) {
+            return Map.of();
+        }
+        Map<Long, CaseManagementNote> visible = new HashMap<>();
+        int batchSize = 500;
+        for (int start = 0; start < ids.size(); start += batchSize) {
+            List<Long> batch = ids.subList(start, Math.min(start + batchSize, ids.size()));
+            Set<Long> expected = new HashSet<>(batch);
+            // A note removed since the link query simply drops out before pagination.
+            List<CaseManagementNote> linked = caseManagementNoteDao.getNotes(batch).stream()
+                    .filter(note -> note != null && expected.contains(note.getId()))
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+            if (linked.isEmpty()) {
+                continue;
+            }
+            for (CaseManagementNote note : caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), linked, program)) {
+                if (!roleRequired || holdsReporterRole(activeRoles, note.getReporter_caisi_role())) {
+                    visible.put(note.getId(), note);
+                }
+            }
+        }
+        return visible;
+    }
+
+    private boolean holdsReporterRole(List<SecUserRole> activeRoles, String reporterRole) {
+        // 0 means that no role was recorded. The lookup throws for it, which would lose the whole chart for one link.
+        if (reporterRole == null || !reporterRole.matches("[1-9][0-9]{0,8}")) {
+            return false;
+        }
+        var reporter = rolesManager.getRole(reporterRole);
+        return reporter != null && reporter.getRoleName() != null && activeRoles.stream()
+                .anyMatch(role -> role.getActive() && reporter.getRoleName().equals(role.getRoleName()));
     }
 
     private List<EChartNoteEntry> applyProviderFilter(List<EChartNoteEntry> notes, List<String> providerNo) {
@@ -463,7 +543,7 @@ public class DefaultNoteService implements NoteService {
         for (Iterator<EChartNoteEntry> iter = notes.iterator(); iter.hasNext(); ) {
             EChartNoteEntry note = iter.next();
             if (!note.getType().equals("local_note") && !note.getType().equals("eform")
-                    && !note.getType().equals("encounter_form") && !note.getType().equals("invoice")) {
+                    && !note.getType().equals("encounter_form") && !note.getType().equals(FORM_GAP) && !note.getType().equals("invoice")) {
                 filteredNotes.add(note);
                 continue;
             }
@@ -484,7 +564,9 @@ public class DefaultNoteService implements NoteService {
     }
 
     private List<EChartNoteEntry> applyRoleFilter1(List<EChartNoteEntry> notes, List<String> roleId) {
-        if (roleId.isEmpty() || roleId.contains("a")) {
+        // While programs are off a note is saved without a role (role 0), so any chosen role would
+        // hide the notes written since. The choice can still arrive from an open page or the REST API.
+        if (roleId.isEmpty() || roleId.contains("a") || !CarlosProperties.getInstance().isProgramsEnabled()) {
             return notes;
         }
         Collections.sort(roleId);
@@ -513,7 +595,8 @@ public class DefaultNoteService implements NoteService {
         List<EChartNoteEntry> filteredNotes = new ArrayList<>();
         for (EChartNoteEntry note : notes) {
             Date date = note.getDate();
-            if (date != null && (startDate == null || date.after(startDate)) && (endDate == null || date.before(endDate))) {
+            if (note.getType().equals(FORM_GAP)
+                    || date != null && (startDate == null || date.after(startDate)) && (endDate == null || date.before(endDate))) {
                 filteredNotes.add(note);
             }
         }
@@ -528,12 +611,21 @@ public class DefaultNoteService implements NoteService {
         List<EChartNoteEntry> filteredNotes = new ArrayList<EChartNoteEntry>();
 
         if (issueId.contains("n")) {
+            List<Integer> candidateIds = new ArrayList<>(notes.size());
+            for (EChartNoteEntry e : notes) {
+                Integer id = safeToInt(e.getId());
+                if (id != null) {
+                    candidateIds.add(id);
+                }
+            }
+            Map<Integer, List<CaseManagementIssue>> issuesByNoteId = candidateIds.isEmpty()
+                    ? Collections.emptyMap()
+                    : cmeIssueNotesDao.getNoteIssuesByNoteIds(candidateIds);
             for (EChartNoteEntry e : notes) {
                 Integer id = safeToInt(e.getId());
                 if (id == null) continue;
-                List<CaseManagementIssue> issues = cmeIssueNotesDao
-                        .getNoteIssues(id);
-                if (issues.size() == 0) {
+                List<CaseManagementIssue> issues = issuesByNoteId != null ? issuesByNoteId.get(id) : null;
+                if (issues == null || issues.isEmpty()) {
                     filteredNotes.add(e);
                 }
             }
@@ -544,13 +636,14 @@ public class DefaultNoteService implements NoteService {
 
         // Integer
         if (noteIds != null) {
+            Set<Integer> noteIdSet = new HashSet<>(noteIds);
             for (EChartNoteEntry note : notes) {
                 if (!note.getType().equals("local_note")) {
                     filteredNotes.add(note);
                     continue;
                 }
                 Integer tmp = ((Long) note.getId()).intValue();
-                if (noteIds.contains(tmp)) {
+                if (noteIdSet.contains(tmp)) {
                     filteredNotes.add(note);
                 }
             }

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/EFormBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 84.375,
+    "executableLines": 32,
+    "lines": 84.38,
     "instructions": 84.02366863905326,
     "branches": 77.27272727272727,
-    "sourceBlob": "302dddb82b6692af6e2da879de26c6b584de1471"
+    "sourceBlob": "0472ddefefd1cd3fc89d961e40fa2c3700781700"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

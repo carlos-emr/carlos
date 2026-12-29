@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -166,7 +166,10 @@ public final class RptReportCreator {
         } catch (SecurityException e) {
             throw e;
         } catch (SQLException | RuntimeException e) {
-            MiscUtils.getLogger().error("Unable to verify report column metadata ({})", e.getClass().getSimpleName());
+            // This is a form report's first query, so it is the one a full report queue refuses.
+            if (!ReportBusyNotice.causedBy(e)) {
+                MiscUtils.getLogger().error("Unable to verify report column metadata ({})", e.getClass().getSimpleName());
+            }
             throw new SecurityException("Unable to verify report column metadata", e);
         }
     }

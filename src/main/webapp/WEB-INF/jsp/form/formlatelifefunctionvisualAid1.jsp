@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -98,23 +98,6 @@
                                                 <td class="question" colspan="5"><fmt:message key="form.lateLifeFDI.function.question"/><br>
                                                     <br>
                                                 </td>
-                                            </tr>
-                                            <tr bgcolor="white">
-                                                <td width="11%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/none.jpg" align="center"
-                                                        border='0'/></td>
-                                                <td width="20%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/little.jpg" align="center"
-                                                        border='0'/></td>
-                                                <td width="25%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/some.jpg" align="center"
-                                                        border='0'/></td>
-                                                <td width="30%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/quitealot.jpg" align="center"
-                                                        border='0'/></td>
-                                                <td width="34%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/cannotdo.jpg" align="center"
-                                                        border='0'/></td>
                                             </tr>
                                             <tr bgcolor="white">
                                                 <td align="center" valign="top" width="10%">You have no

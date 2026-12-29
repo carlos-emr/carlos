@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Browser smoke checks for a CARLOS instance running on a database produced by
  * `carlos-ctl import-o19` (the OSCAR 19 -> CARLOS clinic import).

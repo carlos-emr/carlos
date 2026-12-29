@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdDirectLoginService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 575,
+    "lines": 86.6086956521739,
+    "instructions": 86.10840636157091,
+    "branches": 72.25433526011561,
+    "sourceBlob": "90bcae7111e0fdf87d0177293ed5cd2829989ec0"
+  },
+  "evidenceSha256": "410c36e5dfea96a5b332f5af24d1a881deb8086295b289f0ca947b57907eeba1"
+}

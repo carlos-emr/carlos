@@ -1,20 +1,34 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  *
  * Maintained by the CARLOS EMR Project.
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.utility;
 
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.apache.logging.log4j.Level;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.nio.charset.MalformedInputException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -27,17 +41,17 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("unit") @Tag("fast") @Tag("utility")
 class QrCodeUtilsUnitTest {
 
-    @Test
-    @DisplayName("should generate non-null PNG bytes for valid content")
-    void shouldGeneratePng_forValidContent() throws Exception {
-        byte[] png = QrCodeUtils.toSingleQrCodePng("https://example.com", ErrorCorrectionLevel.M, 8);
+    @ParameterizedTest
+    @ValueSource(strings = {"https://example.com", "CARLOS café 中文"})
+    @DisplayName("should round-trip ASCII and Unicode text through a single QR code")
+    void shouldGeneratePng_forValidContent(String payload) throws Exception {
+        byte[] png = QrCodeUtils.toSingleQrCodePng(payload, ErrorCorrectionLevel.M, 8);
         assertThat(png).isNotNull().hasSizeGreaterThan(0);
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
         int[] pixels = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-        var source = new com.google.zxing.RGBLuminanceSource(image.getWidth(), image.getHeight(), pixels);
-        var bitmap = new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(source));
-        assertThat(new com.google.zxing.qrcode.QRCodeReader().decode(bitmap).getText())
-                .isEqualTo("https://example.com");
+        var source = new RGBLuminanceSource(image.getWidth(), image.getHeight(), pixels);
+        var bitmap = new BinaryBitmap(new HybridBinarizer(source));
+        assertThat(new QRCodeReader().decode(bitmap).getText()).isEqualTo(payload);
     }
 
     @Test
@@ -75,6 +89,56 @@ class QrCodeUtilsUnitTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> QrCodeUtils.toSingleQrCodePng("", ErrorCorrectionLevel.M, 4))
                 .withMessageContaining("empty contents");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"L,2953", "M,2331", "Q,1663", "H,1273"})
+    void shouldSplitAtByteCapacity_forEachCorrectionLevel(ErrorCorrectionLevel level, int capacity) throws Exception {
+        String first = "a".repeat(capacity);
+        byte[] png = QrCodeUtils.toMultipleQrCodePngs(first + "b", level,
+                QrCodeUtils.QrCodesOrientation.VERTICAL, 2);
+        assertThat(decodeVerticalStrip(png)).containsExactly(first, "b");
+    }
+
+    @Test
+    void shouldRoundTripLongPrescription_withUtf8AcrossHighCorrectionCodes() throws Exception {
+        String order = "RXO|Synthetic medication|1|tablet\rNTE|1|L|Prendre un comprimé après le déjeuner\r";
+        String prefix = "MSH|Synthetic prescription|\r" + order.repeat(12);
+        // Leave two bytes in the first code. The four-byte symbol must start the next code.
+        String first = prefix + "x".repeat(1270 - prefix.getBytes(StandardCharsets.UTF_8).length);
+        String payload = first + "💊" + order.repeat(23);
+        byte[] png = QrCodeUtils.toMultipleQrCodePngs(payload, ErrorCorrectionLevel.H,
+                QrCodeUtils.QrCodesOrientation.VERTICAL, 2);
+        List<String> parts = decodeVerticalStrip(png);
+        assertThat(parts).hasSize(3);
+        assertThat(parts.get(0)).isEqualTo(first);
+        assertThat(String.join("", parts)).isEqualTo(payload);
+    }
+
+    @Test
+    void shouldRejectUnencodableSegments_withoutReplacingCharacters() {
+        assertThatIllegalArgumentException().isThrownBy(() -> QrCodeUtils.toMultipleQrCodePngs(
+                "é", ErrorCorrectionLevel.H, QrCodeUtils.QrCodesOrientation.VERTICAL, null, 1, 2));
+        assertThatThrownBy(() -> QrCodeUtils.toMultipleQrCodePngs(
+                "\uD83D", ErrorCorrectionLevel.H, QrCodeUtils.QrCodesOrientation.VERTICAL, 2))
+                .isInstanceOf(MalformedInputException.class);
+    }
+
+    private static List<String> decodeVerticalStrip(byte[] png) throws Exception {
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
+        List<String> parts = new ArrayList<>();
+        int row = 0;
+        while (row < image.getHeight()) {
+            // The opaque squares may have different sizes. Transparent rows separate them.
+            int top = row;
+            while (row < image.getHeight() && (image.getRGB(0, row) >>> 24) != 0) row++;
+            int size = row - top;
+            int[] pixels = image.getRGB(0, top, size, size, null, 0, size);
+            var bitmap = new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(size, size, pixels)));
+            parts.add(new QRCodeReader().decode(bitmap, Map.of(DecodeHintType.PURE_BARCODE, true)).getText());
+            while (row < image.getHeight() && (image.getRGB(0, row) >>> 24) == 0) row++;
+        }
+        return parts;
     }
 
     @Test

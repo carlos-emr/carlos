@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -248,6 +248,7 @@ class ChartSpaceBlockActionUnitTest {
         assertThat(LegacyNavbarCommands.gateObject(MedicationBlockLoader.BLOCK_ID)).contains("_rx");
         assertThat(LegacyNavbarCommands.gateObject(DecisionSupportBlockLoader.BLOCK_ID)).contains("_guidelines");
         assertThat(LegacyNavbarCommands.gateObject(FamilyDoctorBlockLoader.BLOCK_ID)).contains("_fdoc");
+        assertThat(LegacyNavbarCommands.gateObject(EconsultBlockLoader.BLOCK_ID)).contains("_econsult");
         assertThat(LegacyNavbarCommands.gateObject(ChartSpaceCppBlocks.SOCIAL_HISTORY)).isEmpty();
         assertThat(LegacyNavbarCommands.gateObject(null)).isEmpty();
         // Every built block is gated, except the history boxes, which check "_" + issue code themselves.

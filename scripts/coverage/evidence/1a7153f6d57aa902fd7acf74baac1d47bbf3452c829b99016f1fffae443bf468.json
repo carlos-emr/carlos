@@ -1,0 +1,866 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "be09ab4343dadd8e3c84a189e06ae488368a39a4",
+  "comparisonSha256": "6af1dccba4d5ffd606a9390bde839bc9de5e3d7e21b3ce81260a5c5d677a71c0",
+  "baselineCommit": "8ec7ae0c78f5d6228712c9db01be983ff130f6fe",
+  "baselineSourceTree": "be09ab4343dadd8e3c84a189e06ae488368a39a4",
+  "baselineReportSha256": "210906b4477751a6fdc6125f702c61394c816bb19dc8b0639b0a585a2b5646cd",
+  "baselineLane": "Focused Maven test run on JDK 25, 3036 tests, 0 failures, 0 errors, 0 skipped. GPL-3.0-or-later file headers.",
+  "files": {
+    "src/main/java/ca/ontario/health/ebs/EbsFault.java": {
+      "executableLines": 7,
+      "lines": 85.71428571428571,
+      "instructions": 82.3529411764706,
+      "branches": 100.0,
+      "sourceBlob": "53823de80af9d79b8ae80ca9713404c3769f3a56"
+    },
+    "src/main/java/ca/ontario/health/ebs/EbsHeader.java": {
+      "executableLines": 7,
+      "lines": 14.285714285714286,
+      "instructions": 17.647058823529413,
+      "branches": 100.0,
+      "sourceBlob": "852a6be52922449e0b8b127e5f21e694a169704b"
+    },
+    "src/main/java/ca/ontario/health/ebs/ObjectFactory.java": {
+      "executableLines": 8,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "9c20a432417618cf1bff457ba26eef980d626953"
+    },
+    "src/main/java/ca/ontario/health/ebs/idp/IdpHeader.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "53ba45fa210045b06787e8c1a0000138f956d911"
+    },
+    "src/main/java/ca/ontario/health/ebs/idp/ObjectFactory.java": {
+      "executableLines": 5,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "0d1f8de7515100c5d03c274b8589e030e670f8cb"
+    },
+    "src/main/java/ca/ontario/health/ebs/idp/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5bebd38ebe8412642f0d12123ce82474799ef9fb"
+    },
+    "src/main/java/ca/ontario/health/ebs/msa/MsaHeader.java": {
+      "executableLines": 7,
+      "lines": 14.285714285714286,
+      "instructions": 17.647058823529413,
+      "branches": 100.0,
+      "sourceBlob": "95867b72f564d455c2788ea3360e724fe46356b8"
+    },
+    "src/main/java/ca/ontario/health/ebs/msa/ObjectFactory.java": {
+      "executableLines": 5,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "34ed78f75e51c71e503a76e7c2b06f12f6ea7029"
+    },
+    "src/main/java/ca/ontario/health/ebs/msa/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bfac20b9c6dfdbd79549218884aca3eda1795616"
+    },
+    "src/main/java/ca/ontario/health/ebs/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0fc56b4aca5a4e6f90f181b19e074ab3e3c130cb"
+    },
+    "src/main/java/ca/ontario/health/edt/CommonResult.java": {
+      "executableLines": 7,
+      "lines": 71.42857142857143,
+      "instructions": 64.70588235294117,
+      "branches": 100.0,
+      "sourceBlob": "8d25835b83927b4dea3096561aae3ef4a23045ea"
+    },
+    "src/main/java/ca/ontario/health/edt/CsnData.java": {
+      "executableLines": 7,
+      "lines": 14.285714285714286,
+      "instructions": 17.647058823529413,
+      "branches": 100.0,
+      "sourceBlob": "8d8054162f68c66ff9a4faf05230b54eb4792ef5"
+    },
+    "src/main/java/ca/ontario/health/edt/Delete.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 21.428571428571427,
+      "branches": 0.0,
+      "sourceBlob": "937a3b8708b92d523c9939e72034d27fdb727b16"
+    },
+    "src/main/java/ca/ontario/health/edt/DeleteResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "4d1cb42109c72d95c5aa5c2d45890d1b8b893e7d"
+    },
+    "src/main/java/ca/ontario/health/edt/Detail.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 10.714285714285714,
+      "branches": 0.0,
+      "sourceBlob": "4767c892cfd16014c43ee66a158943ac863ee8b4"
+    },
+    "src/main/java/ca/ontario/health/edt/DetailData.java": {
+      "executableLines": 22,
+      "lines": 4.545454545454546,
+      "instructions": 5.769230769230769,
+      "branches": 100.0,
+      "sourceBlob": "eea28889f889565d2b94e8ad785c236ae9c39cc5"
+    },
+    "src/main/java/ca/ontario/health/edt/Download.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "7c727c1e9a5a65bf5e8ec047ad4cbdb716e8dcc5"
+    },
+    "src/main/java/ca/ontario/health/edt/DownloadData.java": {
+      "executableLines": 16,
+      "lines": 81.25,
+      "instructions": 81.57894736842105,
+      "branches": 100.0,
+      "sourceBlob": "7ef11e255ce8ddda4ef1fc6b34b03e3d705e4214"
+    },
+    "src/main/java/ca/ontario/health/edt/DownloadResponse.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "164a8df8ab81fa9ea03074a427d313a07720dbdb"
+    },
+    "src/main/java/ca/ontario/health/edt/DownloadResult.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6899e7916f12ef197e05b0387bcb90981d4000a9"
+    },
+    "src/main/java/ca/ontario/health/edt/EDTDelegate.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7392eed0deaac4b23344e74bff727ec4b6b825bb"
+    },
+    "src/main/java/ca/ontario/health/edt/EDTService.java": {
+      "executableLines": 17,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "69339679826dc7be49b052f779960c0ea66f541a"
+    },
+    "src/main/java/ca/ontario/health/edt/Faultexception.java": {
+      "executableLines": 13,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "336d06054b088b30f986b48deec8ecae86e13439"
+    },
+    "src/main/java/ca/ontario/health/edt/GetTypeList.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c13204a64ac4048c8122ae9fec2fd068971d8591"
+    },
+    "src/main/java/ca/ontario/health/edt/GetTypeListResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "d3dad2c4b8aa34e31d0ff690a868d35af37a2fd8"
+    },
+    "src/main/java/ca/ontario/health/edt/Info.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 21.428571428571427,
+      "branches": 0.0,
+      "sourceBlob": "f47862a9c1b6e25f0721667d113c443c65537e00"
+    },
+    "src/main/java/ca/ontario/health/edt/InfoResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "e13c57659c49cbbc67361dd9df074cc895cddf13"
+    },
+    "src/main/java/ca/ontario/health/edt/List.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "fd3b6528420c828cfb166e11e50944ffa785e81f"
+    },
+    "src/main/java/ca/ontario/health/edt/ListResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "bee6dcb9245ecfae0ce1c6b2f00a0d8abf91416d"
+    },
+    "src/main/java/ca/ontario/health/edt/ObjectFactory.java": {
+      "executableLines": 62,
+      "lines": 32.25806451612903,
+      "instructions": 33.146067415730336,
+      "branches": 100.0,
+      "sourceBlob": "dc1e8bff47664f3c3b0d26db8e821595f643ba9b"
+    },
+    "src/main/java/ca/ontario/health/edt/ResourceAccess.java": {
+      "executableLines": 6,
+      "lines": 66.66666666666667,
+      "instructions": 77.77777777777777,
+      "branches": 100.0,
+      "sourceBlob": "4f8dff9da9e3ddfcb216b5d1f64167b7e6d2798f"
+    },
+    "src/main/java/ca/ontario/health/edt/ResourceResult.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "131690ff923b2e4beb374b28245859e818a169ab"
+    },
+    "src/main/java/ca/ontario/health/edt/ResourceStatus.java": {
+      "executableLines": 10,
+      "lines": 80.0,
+      "instructions": 88.23529411764706,
+      "branches": 100.0,
+      "sourceBlob": "8c83be4f82b3bb9884a4b2d2e0cb5545ab60fae2"
+    },
+    "src/main/java/ca/ontario/health/edt/ResponseResult.java": {
+      "executableLines": 13,
+      "lines": 61.53846153846154,
+      "instructions": 64.51612903225806,
+      "branches": 100.0,
+      "sourceBlob": "e1f8cbf1b74cf74b255f7286c7f2b524ba26589d"
+    },
+    "src/main/java/ca/ontario/health/edt/Submit.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 21.428571428571427,
+      "branches": 0.0,
+      "sourceBlob": "795b2743b7b95ecdd6666b21b3e79a2817465a6b"
+    },
+    "src/main/java/ca/ontario/health/edt/SubmitResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "972ce06ac7f2ceb96f91572b09251c69055118fb"
+    },
+    "src/main/java/ca/ontario/health/edt/TypeListData.java": {
+      "executableLines": 22,
+      "lines": 4.545454545454546,
+      "instructions": 5.357142857142857,
+      "branches": 0.0,
+      "sourceBlob": "cba835c4445b8cd24357e481168668ddf710b7b5"
+    },
+    "src/main/java/ca/ontario/health/edt/TypeListResult.java": {
+      "executableLines": 7,
+      "lines": 14.285714285714286,
+      "instructions": 14.285714285714286,
+      "branches": 0.0,
+      "sourceBlob": "14d7bfe5a42586349ec1c672037a0cbbb14f1567"
+    },
+    "src/main/java/ca/ontario/health/edt/Update.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 21.428571428571427,
+      "branches": 0.0,
+      "sourceBlob": "15c6522e1742ff6310b1df55f0bd24d5f36233e3"
+    },
+    "src/main/java/ca/ontario/health/edt/UpdateRequest.java": {
+      "executableLines": 7,
+      "lines": 14.285714285714286,
+      "instructions": 17.647058823529413,
+      "branches": 100.0,
+      "sourceBlob": "d97933851ecfb7d2496a8fa1a630ac4026faf2c2"
+    },
+    "src/main/java/ca/ontario/health/edt/UpdateResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "6bcfd29b53b70d0c9a795775299340fce87be4c4"
+    },
+    "src/main/java/ca/ontario/health/edt/Upload.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "6e4fb04791ce2a3fe7a051bf041d25d3656460ba"
+    },
+    "src/main/java/ca/ontario/health/edt/UploadData.java": {
+      "executableLines": 10,
+      "lines": 70.0,
+      "instructions": 62.5,
+      "branches": 100.0,
+      "sourceBlob": "45ce1e6e59682384bd172d7998f0299afbf52c5f"
+    },
+    "src/main/java/ca/ontario/health/edt/UploadResponse.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fe4f9251a6b3b1fa1377d2ad2e8ac10836af4ab3"
+    },
+    "src/main/java/ca/ontario/health/edt/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0d428934b7d5cc72371baa38c6e3207f1f8bff55"
+    },
+    "src/main/java/ca/ontario/health/hcv/Faultexception.java": {
+      "executableLines": 13,
+      "lines": 30.76923076923077,
+      "instructions": 33.333333333333336,
+      "branches": 100.0,
+      "sourceBlob": "b7a2be25863ac989e82b0463562435baa673a788"
+    },
+    "src/main/java/ca/ontario/health/hcv/FeeServiceDetails.java": {
+      "executableLines": 13,
+      "lines": 7.6923076923076925,
+      "instructions": 9.67741935483871,
+      "branches": 100.0,
+      "sourceBlob": "ea1fe2a2ba827e53a958fc8e35cbf5d11df5dab7"
+    },
+    "src/main/java/ca/ontario/health/hcv/HCValidation.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "02817b7eca111389f04d301282cd1768afea1890"
+    },
+    "src/main/java/ca/ontario/health/hcv/HCValidationImpl.java": {
+      "executableLines": 11,
+      "lines": 27.272727272727273,
+      "instructions": 25.0,
+      "branches": 100.0,
+      "sourceBlob": "4e06e140784c5bf80a88ecb97759620168d35867"
+    },
+    "src/main/java/ca/ontario/health/hcv/HCValidationService.java": {
+      "executableLines": 20,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "817b57cffffde086a4c52bce6808a85704909d06"
+    },
+    "src/main/java/ca/ontario/health/hcv/HcvRequest.java": {
+      "executableLines": 10,
+      "lines": 50.0,
+      "instructions": 39.285714285714285,
+      "branches": 0.0,
+      "sourceBlob": "67b1197fbd824811e4fc71355ffa8dd05a3e7a22"
+    },
+    "src/main/java/ca/ontario/health/hcv/HcvResults.java": {
+      "executableLines": 7,
+      "lines": 57.142857142857146,
+      "instructions": 47.61904761904762,
+      "branches": 0.0,
+      "sourceBlob": "f3ee117a2ae134377a531d3fcff3f45b573b5673"
+    },
+    "src/main/java/ca/ontario/health/hcv/ObjectFactory.java": {
+      "executableLines": 13,
+      "lines": 38.46153846153846,
+      "instructions": 40.32258064516129,
+      "branches": 100.0,
+      "sourceBlob": "10f48d6c9795cf239ebd610ce159c629abc24898"
+    },
+    "src/main/java/ca/ontario/health/hcv/Person.java": {
+      "executableLines": 40,
+      "lines": 2.5,
+      "instructions": 3.061224489795918,
+      "branches": 0.0,
+      "sourceBlob": "008f85e95a49fbdfa411cb56f137c4be64863cfc"
+    },
+    "src/main/java/ca/ontario/health/hcv/Requests.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "707e8c7012b2a4b7454ceb4e6ad7b8418ca93c95"
+    },
+    "src/main/java/ca/ontario/health/hcv/ResponseID.java": {
+      "executableLines": 42,
+      "lines": 88.0952380952381,
+      "instructions": 88.64468864468864,
+      "branches": 0.0,
+      "sourceBlob": "902cc21927a11e2f78af856f34f4e306b806c548"
+    },
+    "src/main/java/ca/ontario/health/hcv/Validate.java": {
+      "executableLines": 7,
+      "lines": 71.42857142857143,
+      "instructions": 64.70588235294117,
+      "branches": 100.0,
+      "sourceBlob": "e40d5ddd3de5aebc0eb986ac69449598c4bac1f1"
+    },
+    "src/main/java/ca/ontario/health/hcv/ValidateResponse.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ab11520026cc0c83fd473afd9d75878f9f830ae5"
+    },
+    "src/main/java/ca/ontario/health/hcv/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e886841097b77019dec5442af476fdc27dee42b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramProviderService.java": {
+      "executableLines": 3,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "a71457a5caccdae9b6a8be543454bc06d44576e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/BillingClaimReportFilter.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 70.0,
+      "sourceBlob": "f0c8712ebc3b5de20d56a446b26a58a0880eed23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/exception/UserSessionNotFoundException.java": {
+      "executableLines": 2,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "fa217ab88cd5a0b07340c2a9a5423cf51ede5792"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/CppCode.java": {
+      "executableLines": 23,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "94430ea38dda0fe4ea4f36fc98acc0086583c7ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DocumentType.java": {
+      "executableLines": 16,
+      "lines": 93.75,
+      "instructions": 97.6470588235294,
+      "branches": 75.0,
+      "sourceBlob": "ba261a983bf2762bdd5812efa5dce4604b7c4ac3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/ServletContextConfig.java": {
+      "executableLines": 4,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "423623e86855919aacc6dcd6fa72c4a4933fa1d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/HL7CreateFile.java": {
+      "executableLines": 217,
+      "lines": 8.755760368663594,
+      "instructions": 7.1017274472168905,
+      "branches": 2.898550724637681,
+      "sourceBlob": "125f055f85372ce524aeb7019388bc52827a3b3e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttach.java": {
+      "executableLines": 209,
+      "lines": 87.08133971291866,
+      "instructions": 85.27960526315789,
+      "branches": 78.57142857142857,
+      "sourceBlob": "b2c1acbd82abc29896538dcea81edf22b22820be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManager.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9901a3bbdd83ab049217cbdb582e50475c834ece"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManagerImpl.java": {
+      "executableLines": 472,
+      "lines": 56.779661016949156,
+      "instructions": 58.2680591818973,
+      "branches": 59.09090909090909,
+      "sourceBlob": "05f26ddaf2588de447bc549fb0b0041f81abaa39"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+      "executableLines": 443,
+      "lines": 93.00225733634312,
+      "instructions": 94.95485926712692,
+      "branches": 82.23684210526316,
+      "sourceBlob": "5ecb48ee4bf445ca8f18300ec09cb5a7e760e42f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/data/AttachmentLabResultData.java": {
+      "executableLines": 25,
+      "lines": 52.0,
+      "instructions": 54.285714285714285,
+      "branches": 100.0,
+      "sourceBlob": "46b2c2fd272da4eeb4e63873e5c01f4097f9e08c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/action/EmailCompose2Action.java": {
+      "executableLines": 119,
+      "lines": 95.7983193277311,
+      "instructions": 96.55172413793103,
+      "branches": 81.81818181818181,
+      "sourceBlob": "52cf18b673c0db5af4af12d3087891164bf9b042"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/action/EmailSend2Action.java": {
+      "executableLines": 251,
+      "lines": 95.61752988047809,
+      "instructions": 95.91304347826087,
+      "branches": 82.4074074074074,
+      "sourceBlob": "32e1e07914f0e9d4d45549fc4a150c5e5ea085cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2Action.java": {
+      "executableLines": 162,
+      "lines": 77.1604938271605,
+      "instructions": 76.12137203166228,
+      "branches": 60.3448275862069,
+      "sourceBlob": "0e6289e4963bde81f5f4f0d6ca65ee5466ecbd70"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/core/EmailData.java": {
+      "executableLines": 86,
+      "lines": 88.37209302325581,
+      "instructions": 90.0,
+      "branches": 85.0,
+      "sourceBlob": "e7068d3d228ea4c4e659ca03159269afb897f43d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/core/EmailSender.java": {
+      "executableLines": 49,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "4dcfdfceb318c665ca09783e24be3944d78abf0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/core/EmailStatusResult.java": {
+      "executableLines": 85,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "3708063574fa13b0bb3e2e834cdda73edd54fc3e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/APISendGridEmailSender.java": {
+      "executableLines": 119,
+      "lines": 9.243697478991596,
+      "instructions": 8.501118568232663,
+      "branches": 22.22222222222222,
+      "sourceBlob": "873b3e7e1fa6f3fa2ace53986600cb080a088111"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/LocalSMTPEmailSender.java": {
+      "executableLines": 25,
+      "lines": 84.0,
+      "instructions": 75.22935779816514,
+      "branches": 33.333333333333336,
+      "sourceBlob": "361a6ac033aa155ba3e0e14d97a338d448b3efc2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSender.java": {
+      "executableLines": 94,
+      "lines": 74.46808510638297,
+      "instructions": 69.12928759894459,
+      "branches": 63.63636363636363,
+      "sourceBlob": "13056192b5f7272798cbf014b417f06c6d4bf872"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/util/EmailNoteUtil.java": {
+      "executableLines": 173,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "bae44332f8518e065b1ca012035938601c8a5cd1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/data/ConsultationServiceDto.java": {
+      "executableLines": 6,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "f08e28e7425f6573ab5d439e4506c04b6457f901"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/data/SpecialistDto.java": {
+      "executableLines": 14,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "bdbbe1d18a45c0cc92c5e1a58f927daec268eb19"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/flowsheets/FlowsheetDocument.java": {
+      "executableLines": 53,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "f0e8ca786a285e504b066bb6d6795fb8e9b90886"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/flowsheets/impl/FlowsheetDocumentImpl.java": {
+      "executableLines": 1750,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "a7f41d66735c2377b30c4aa990f4e8f42a07053b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCachingInterceptor.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fd22229b82b25bfdc11e85c371740a2f136dc7e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCleanupInterceptor.java": {
+      "executableLines": 29,
+      "lines": 93.10344827586206,
+      "instructions": 91.86046511627907,
+      "branches": 75.0,
+      "sourceBlob": "cd6eefa011b2196ca4f5cd0f25cb9777c1236f29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentResolverSpi.java": {
+      "executableLines": 40,
+      "lines": 90.0,
+      "instructions": 91.91176470588235,
+      "branches": 83.33333333333333,
+      "sourceBlob": "70b93c51bc3107a39975e05c09fc33ee255679ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/ClientPasswordCallback.java": {
+      "executableLines": 18,
+      "lines": 94.44444444444444,
+      "instructions": 90.76923076923077,
+      "branches": 71.42857142857143,
+      "sourceBlob": "e5cb5352ed6da679a98b748e3d63af9942fc14b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DynamicWSS4JInInterceptor.java": {
+      "executableLines": 406,
+      "lines": 94.33497536945812,
+      "instructions": 92.96750133191263,
+      "branches": 80.82191780821918,
+      "sourceBlob": "4b4b98c159275d61a2e5f3b4615796d50a89743c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 165,
+      "lines": 89.6969696969697,
+      "instructions": 89.34306569343066,
+      "branches": 61.53846153846154,
+      "sourceBlob": "ad50ef62d9ba6ec909672502e2d68e5ec57b54fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderConfig.java": {
+      "executableLines": 33,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d2f7d86e2b2bcc0236195c75aba66dd9e8bf7722"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/TransformAttachmentCiphertext.java": {
+      "executableLines": 17,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "6f7745878812a2d667df540785cd45fb5024bda8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/CidPrefixResourceResolver.java": {
+      "executableLines": 40,
+      "lines": 90.0,
+      "instructions": 91.91176470588235,
+      "branches": 83.33333333333333,
+      "sourceBlob": "021d8711de39962f16b38b56e077bf3bf0ab4277"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/HL7VersionFixer.java": {
+      "executableLines": 58,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "88192ee8f157b53c22f2eb14cd6f9b92dc749e0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Hl7Utils.java": {
+      "executableLines": 27,
+      "lines": 74.07407407407408,
+      "instructions": 81.37931034482759,
+      "branches": 81.81818181818181,
+      "sourceBlob": "2a6ff287c4c835973c8f7ca2ef444b5c84fc0d50"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparator.java": {
+      "executableLines": 48,
+      "lines": 97.91666666666667,
+      "instructions": 98.80478087649402,
+      "branches": 75.0,
+      "sourceBlob": "830eabd5834b152f471a29117b398bc38093f632"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OAuthData.java": {
+      "executableLines": 20,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "2c3c3765eb824dd8952d0938f4f3047e24ca21cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OOBAuthorizationResponse.java": {
+      "executableLines": 5,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "dbaee0f2c25a069bb7a7e38ce6aadff496a51b83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EmailComposeManager.java": {
+      "executableLines": 192,
+      "lines": 65.10416666666667,
+      "instructions": 62.78118609406953,
+      "branches": 52.88461538461539,
+      "sourceBlob": "b9cad2012a191ba4945f59983b6506f715faaf21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EmailManager.java": {
+      "executableLines": 190,
+      "lines": 42.63157894736842,
+      "instructions": 41.543700340522136,
+      "branches": 35.36585365853659,
+      "sourceBlob": "4f97f9bfc5ae0aa17744d99904b163de4f0907ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/HeaderPageEvent.java": {
+      "executableLines": 41,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "73b53de64e6d2443c9f1120a9c4f9ed0c69ebfe1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/EmailSendingException.java": {
+      "executableLines": 8,
+      "lines": 25.0,
+      "instructions": 25.0,
+      "branches": 100.0,
+      "sourceBlob": "2298e05c62f18d6fd74923526196554c70b8624c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/JsDateSerializer.java": {
+      "executableLines": 16,
+      "lines": 6.25,
+      "instructions": 4.838709677419355,
+      "branches": 0.0,
+      "sourceBlob": "39b4097ec893d6d4861db69bc53eeda6fd2ba3ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/PDFEncryptionUtil.java": {
+      "executableLines": 10,
+      "lines": 90.0,
+      "instructions": 93.18181818181819,
+      "branches": 100.0,
+      "sourceBlob": "a9c22072609e6342865c1ff855555c715557bce7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AccessToken.java": {
+      "executableLines": 21,
+      "lines": 76.19047619047619,
+      "instructions": 76.78571428571429,
+      "branches": 100.0,
+      "sourceBlob": "58f479d86cdb5365f8c8b6409ee988b6c990d8f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AccessTokenResource.java": {
+      "executableLines": 49,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "77345990fc9eef08e1285b3e0b42670d0b0bedd4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/Client.java": {
+      "executableLines": 19,
+      "lines": 73.6842105263158,
+      "instructions": 72.91666666666667,
+      "branches": 100.0,
+      "sourceBlob": "55788dd2af14f304ddd05500f4d9032efcb2a898"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuth1Exception.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0fa420f2881b452750951090993c54d7b7159420"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuth1Permission.java": {
+      "executableLines": 6,
+      "lines": 83.33333333333333,
+      "instructions": 80.0,
+      "branches": 100.0,
+      "sourceBlob": "8cae0fd72113dd9941274f56c4b1ffe306f4020b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuth1Request.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2a073d78d5208ca95c1921a67cd38dc28f94dbb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuth1SignatureVerifier.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "278733dd3a3018da93ae7482f1c0d573ff8c53b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/RequestToken.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4a52ad8bd5db1f9d72b71244f5e094e111317242"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/RequestTokenRegistration.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "46859a1c8bfe386bd9e2e22c7433262c9554b668"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/UserSubject.java": {
+      "executableLines": 6,
+      "lines": 66.66666666666667,
+      "instructions": 60.0,
+      "branches": 100.0,
+      "sourceBlob": "87999261aae125f26cdd41d43924e7d1311dc890"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuth1ParamParser.java": {
+      "executableLines": 36,
+      "lines": 97.22222222222223,
+      "instructions": 94.50980392156863,
+      "branches": 71.42857142857143,
+      "sourceBlob": "2bb8b694fe7f270df7c5a2a6fb4022264ed7a0b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuth1SignatureVerifierImplementation.java": {
+      "executableLines": 146,
+      "lines": 95.20547945205479,
+      "instructions": 93.6694021101993,
+      "branches": 85.52631578947368,
+      "sourceBlob": "3a7ab203af1afd2e17ccae8654708d33988e5f84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/ConsultationAttachment.java": {
+      "executableLines": 18,
+      "lines": 38.888888888888886,
+      "instructions": 41.86046511627907,
+      "branches": 100.0,
+      "sourceBlob": "d6690da73592710731f6cfbaf0e45b779df18bef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/ConsultationRequestExtTo1.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4f0b295eef1d81ad7c8a0e95526165f7b48a479c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/SmartDateModule.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1f613b1de8ad3af9b938e0ad29f98dbf4a700b51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/SmartDateSerializer.java": {
+      "executableLines": 43,
+      "lines": 95.34883720930233,
+      "instructions": 98.38709677419355,
+      "branches": 72.22222222222223,
+      "sourceBlob": "d6ecf72b5601dcb9b26c996628d65f08c421618d"
+    },
+    "src/main/java/schemaorg_apache_xmlbeans/system/sB2AF798ADE52EA1BCFFBCA28E4F3F101/TypeSystemHolder.java": {
+      "executableLines": 7,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "6943645c7299a0533588d008f058e53d1dc3a25b"
+    }
+  }
+}

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingShortcutPg2Service.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 496,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 202,
-    "sourceBlob": "f1c4cdf2a51689e5a9b3a1d674bdbbc564a1bbae"
+    "sourceBlob": "e6acf8633b515b8ccaac2a9cfcba5632b0fbe438"
   },
-  "evidenceSha256": "7c4b747c556c05b9ea071910036b12e4c6fef5731178d8531a7198351db05ba4"
+  "evidenceSha256": "8f1b168bb6d49e167d9d165849135a677db3e052795f812d311ec404a5d878f1"
 }

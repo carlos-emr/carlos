@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.integration.mchcv.HCValidator;
  * data changed. i.e. if I say the picture is valid, then some one uploads a new one, I need to be able to say only the previous one was caled valid, this one is no longer valid until some one validates it too.
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 public class HnrDataValidation extends AbstractModel<Integer> {
 
     private static final char RANDOM_NON_PRINTABLE_CRC_SEPARATOR_CHAR = '\u009C';

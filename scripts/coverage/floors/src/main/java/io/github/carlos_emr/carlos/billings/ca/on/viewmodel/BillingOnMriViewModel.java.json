@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnMriViewModel.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 60,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4d2f50263b840b3d363cf383946068bb8bdcb00e"
+    "sourceBlob": "db575e63fd56ee819004e85942779e5e405b1132"
   },
-  "evidenceSha256": "e4fc1961a1f5f55929a0abc9c03b83be6f2d7312bcbb59a66bf0452c7fa22b39"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

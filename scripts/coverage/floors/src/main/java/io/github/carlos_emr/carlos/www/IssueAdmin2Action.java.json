@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/www/IssueAdmin2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 183,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "72952a91b38128c67838dcefcbf3c605968e24ef"
+    "sourceBlob": "a7d7bb107572678d7d449d8cf796a5404d8ff1e5"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

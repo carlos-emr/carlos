@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -55,6 +55,28 @@ public class ScheduleDateDaoImpl extends AbstractDaoImpl<ScheduleDate> implement
         query.setParameter(3, 'A');
 
         return (getSingleResultOrNull(query));
+    }
+
+    @Override
+    public List<AvailableDay> findAvailableDays(Date start, Date end, List<String> providerNos) {
+        if (providerNos.isEmpty()) {
+            return List.of();
+        }
+        // Rank before checking availability. A closed override must hide the underlying
+        // open shift. Project only the key so legacy nullable priorities need no hydration.
+        return entityManager.createQuery("""
+                select ranked.providerNo, ranked.dayDate from (
+                    select s.providerNo as providerNo, s.date as dayDate, s.available as available,
+                           cast(row_number() over (partition by s.providerNo, s.date
+                               order by s.priority desc, s.id desc) as Long) as rn
+                      from ScheduleDate s
+                     where s.status = 'A' and s.providerNo in :providers and s.date between :start and :end
+                ) ranked where ranked.rn = 1 and ranked.available <> '0'
+                """, AvailableDay.class)
+                .setParameter("providers", providerNos)
+                .setParameter("start", start)
+                .setParameter("end", end)
+                .getResultList();
     }
 
     @Override
@@ -150,6 +172,26 @@ public class ScheduleDateDaoImpl extends AbstractDaoImpl<ScheduleDate> implement
         @SuppressWarnings("unchecked")
         List<Object[]> results = query.getResultList();
         return results;
+    }
+
+    @Override
+    public List<TemplateTimecode> findTemplateTimecodes(Date start, Date end, List<String> providerNos) {
+        if (providerNos.isEmpty()) {
+            return List.of();
+        }
+        // Match search_appttimecode, including Public templates. Do not hydrate the
+        // ScheduleDate entity here: a legacy row can have a null priority.
+        return entityManager.createQuery("""
+                select sd.providerNo, sd.date, st.timecode
+                from ScheduleTemplate st, ScheduleDate sd
+                where st.id.name = sd.hour and sd.date between :start and :end
+                  and sd.providerNo in :providers and sd.status = 'A'
+                  and (st.id.providerNo = sd.providerNo or st.id.providerNo = 'Public')
+                """, TemplateTimecode.class)
+                .setParameter("start", start)
+                .setParameter("end", end)
+                .setParameter("providers", providerNos)
+                .getResultList();
     }
 
     @Override

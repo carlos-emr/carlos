@@ -1,4 +1,6 @@
 // labDecisionSupport.js version 1.3 (c) 2017-2019 Peter Hutten-Czapski
+// Released under the GNU General Public License version 3 or (at your option) any later version
+// SPDX-License-Identifier: GPL-3.0-or-later
 // use at your own risk
 
 function AddIfMissingTitle(x,content){

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrEndpointResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 100.0,
+    "instructions": 98.9,
+    "branches": 87.5,
+    "sourceBlob": "44d3479ca9525d4ea0db0a7270885fca87e906ae"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

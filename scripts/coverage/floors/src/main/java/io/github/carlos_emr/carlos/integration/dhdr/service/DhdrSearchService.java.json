@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrSearchService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 205,
+    "lines": 94.14634146341463,
+    "instructions": 93.33333333333333,
+    "branches": 92.20779220779221,
+    "sourceBlob": "026345ef130b47984f1ad7d68c3d7cc9edc72d42"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

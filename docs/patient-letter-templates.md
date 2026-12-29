@@ -147,7 +147,7 @@ When an uploaded template is rejected, `ManagePatientLetters2Action` responds wi
 
 1. The `net.sf.jasperreports.classfilter.enabled` property sometimes cited in security reports does not exist in JasperReports 7.1.0; the real properties are `net.sf.jasperreports.report.class.filter.enabled` and `net.sf.jasperreports.report.class.whitelist.*`.
 2. JasperReports' class filter is only reliable JVM-wide because compiled evaluator classes are cached across contexts; an unfiltered template cached first bypasses later context-scoped filtering, and enabling it JVM-wide affects all built-in Jasper reports.
-3. `jasper.reports.compile.class.path` does not restrict application class visibility because the JDT compiler resolves names through the web application class loader.
+3. `jasper.reports.compile.class.path` does not restrict application class visibility because CARLOS builds the JDK compiler class path from the web application class loader. Report expressions can call application code.
 4. Legacy pre-JR7 `.jrxml` templates cannot even be loaded by JasperReports 7 (`Unable to load report`); any migrated letter requires re-authoring for JasperReports 7 regardless.
 5. Only a single bare parameter expression is evaluated without compiling Java code; normal expressions (including string concatenation) invoke the Java compiler.
 6. JasperReports' simple-text expression mode re-expands placeholders inside supplied values, causing infinite recursion / `StackOverflowError` on crafted patient text.

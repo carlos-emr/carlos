@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportSelectionRowDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 75.0,
+    "instructions": 94.87179487179488,
+    "branches": 100.0,
+    "sourceBlob": "03acfa281c69b52c309cb2ecf9aa67cfa75f3c24"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

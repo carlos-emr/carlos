@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c516b8040e71a9d92424090ed9b013a74836f2cf",
+  "comparisonSha256": "a8e834e381409f52e03b1299bdbfa0fcbd5279872ff67d9d6f7b23bcced0e8c7",
+  "baselineCommit": "b74754c56fb2d53bef2701f96f38cb659faf77c6",
+  "baselineSourceTree": "c516b8040e71a9d92424090ed9b013a74836f2cf",
+  "baselineReportSha256": "be1982983975b2fd15c7884f5fbccee0bea30fe9dd5b5725370b75e8cb423905",
+  "baselineLane": "Focused JDK 25.0.5 and JaCoCo 0.8.16 measurement. JUnit Platform 6.1.3 ran the 289 test classes in the webserv, utility.xml and integration.olis packages. 6608 tests ran with no failures or errors and 3 skipped. Changed-line coverage against the reviewed release baseline. Full release union runs separately.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlInputFactory.java": {
+      "executableLines": 50,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bfb611e1178ef3c9554f3af5a1a634530cbe2145"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
+      "executableLines": 281,
+      "lines": 97.86476868327402,
+      "instructions": 98.67549668874172,
+      "branches": 97.46835443037975,
+      "sourceBlob": "cf0de9a87255a205694147a33ef051994afe3735"
+    }
+  }
+}

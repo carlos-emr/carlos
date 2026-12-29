@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b904562d7dfd60ce798256758ceac0f4997195b2",
+  "comparisonSha256": "7d6875a14b13b02a1e8bd52bbf949e6960d9b9dfcdb31dcc6d7d294fe1a9595c",
+  "baselineCommit": "d8425fcf02853ecd553ae4bef043fb10dffdbc75",
+  "baselineSourceTree": "b904562d7dfd60ce798256758ceac0f4997195b2",
+  "baselineReportSha256": "430fb7d53ca05d09e71dad1d314c3cb0988e1e98d10c8d8bfacec7efafa18272",
+  "baselineLane": "schedule-workspace focused tests of d8425fcf02",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/AppointmentStatusTransitionException.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "88572537cae7face4d35fd2120aa87a47f4b5874"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/AppointmentStatusTransitionService.java": {
+      "executableLines": 66,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "41852d2de4ed4f5992f20fefe0a47477061d12ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptStatusData.java": {
+      "executableLines": 120,
+      "lines": 98.33333333333333,
+      "instructions": 99.18032786885246,
+      "branches": 93.61702127659575,
+      "sourceBlob": "4bc4f267b3732c7c5c94b9c6c418b7dc4958ef8e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/SiteChoice.java": {
+      "executableLines": 18,
+      "lines": 77.77777777777777,
+      "instructions": 80.61224489795919,
+      "branches": 66.66666666666667,
+      "sourceBlob": "487d112dea6fa34eb5825b77742fa8c2349c8bda"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicCustDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a6d364ba5a7fc6fe1b4888c8efe22f40a7b41468"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicCustDaoImpl.java": {
+      "executableLines": 44,
+      "lines": 4.545454545454546,
+      "instructions": 1.9138755980861244,
+      "branches": 0.0,
+      "sourceBlob": "f816a12b5fb2deb9c2b04da6e7d018d04dbc09e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDao.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a333f76cab0aad5d849dc3c60ba69e018e4feaea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 555,
+      "lines": 89.36936936936937,
+      "instructions": 86.64817749603803,
+      "branches": 81.64556962025317,
+      "sourceBlob": "6465db1095656f2697a0c76ee3ff1bd7a55248e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderPreferenceDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f60851a9e487fe91a8a3fbe7ff38b930b9ca459b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderPreferenceDaoImpl.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a36157c72c192a2179ac15ccf8901fbb8c3328d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "74a0c561376f4728d53b2a5032967b7a751a16bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoImpl.java": {
+      "executableLines": 74,
+      "lines": 78.37837837837837,
+      "instructions": 76.39344262295081,
+      "branches": 92.3076923076923,
+      "sourceBlob": "2001bc8fcdcf52be97f91d663cff36e4638664a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDao.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "18823bb47400fd0a9908b0f61fe86d95638c4565"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java": {
+      "executableLines": 506,
+      "lines": 72.5296442687747,
+      "instructions": 63.97785686041914,
+      "branches": 47.86585365853659,
+      "sourceBlob": "b1e6f18ccb39e5b78215c76f9ac5f216d45e2375"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/SystemPreferences.java": {
+      "executableLines": 55,
+      "lines": 27.272727272727273,
+      "instructions": 21.364985163204746,
+      "branches": 50.0,
+      "sourceBlob": "93a5bda91d975d6cc536f1c671f6cf20384c78ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/UserProperty.java": {
+      "executableLines": 48,
+      "lines": 79.16666666666667,
+      "instructions": 76.30057803468208,
+      "branches": 68.18181818181819,
+      "sourceBlob": "da448ac9af6a479061238a0654f4c0246d8a5109"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogConst.java": {
+      "executableLines": 1,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "08c2ba138d5cc9fab41e5330c1e0e1c0330c9dbc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManager.java": {
+      "executableLines": 3,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "1537c910970c51d64a6997bed4f21179fa3cfa25"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java": {
+      "executableLines": 227,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "5fd81e3062a1fad60bc56ac2b9bec540cbb99041"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManager.java": {
+      "executableLines": 16,
+      "lines": 37.5,
+      "instructions": 47.45762711864407,
+      "branches": 0.0,
+      "sourceBlob": "5135ca3f3cd57bc5c8360efe698d6bc2a39c36f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "executableLines": 175,
+      "lines": 65.14285714285714,
+      "instructions": 65.95208070617906,
+      "branches": 62.280701754385966,
+      "sourceBlob": "6e39cfe33486b8c121b8eeb5a2d759ec0b1c4f97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java": {
+      "executableLines": 404,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "2f9acc58c21be1c98e17bd2bc694fa2c8e14a392"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
+      "executableLines": 149,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9eb105fad4bf667709069083bb6e73539190136a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControl2Action.java": {
+      "executableLines": 58,
+      "lines": 100.0,
+      "instructions": 98.48484848484848,
+      "branches": 94.11764705882354,
+      "sourceBlob": "00fd5d5242f5428fcbef23840f6e66cba9bbb62e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/service/ScheduleViewAuditService.java": {
+      "executableLines": 70,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.5,
+      "sourceBlob": "b98577b502fc0d56f4513b95d327e53f365efe30"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java": {
+      "executableLines": 273,
+      "lines": 100.0,
+      "instructions": 99.32773109243698,
+      "branches": 93.69369369369369,
+      "sourceBlob": "34d8e990753b5f463464d55f7290c6c4c69790cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceEvents2Action.java": {
+      "executableLines": 39,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "34f10a78146e8f9bbf50ab945848627805c97130"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "executableLines": 219,
+      "lines": 91.32420091324201,
+      "instructions": 95.34292972057578,
+      "branches": 88.95348837209302,
+      "sourceBlob": "39b4be25947d19b4f33ae575fbe9642f59cd5f05"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java": {
+      "executableLines": 35,
+      "lines": 91.42857142857143,
+      "instructions": 92.76315789473684,
+      "branches": 93.75,
+      "sourceBlob": "e60274debaedc8326f6c2d7799cc30975011d03d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "executableLines": 123,
+      "lines": 98.3739837398374,
+      "instructions": 98.83495145631068,
+      "branches": 100.0,
+      "sourceBlob": "9d88e02627e9f5852e7c35f146299d432de3cd7b"
+    }
+  }
+}

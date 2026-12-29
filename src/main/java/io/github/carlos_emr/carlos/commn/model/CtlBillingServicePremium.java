@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -101,5 +101,24 @@ public class CtlBillingServicePremium extends AbstractModel<Integer> {
         this.updateDate = updateDate;
     }
 
+    /**
+     * Returns a detached copy of {@code source} with an independent {@code updateDate}, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source CtlBillingServicePremium entity to copy, may be {@code null}
+     * @return CtlBillingServicePremium detached copy, or {@code null}
+     */
+    public static CtlBillingServicePremium copyOf(CtlBillingServicePremium source) {
+        if (source == null) {
+            return null;
+        }
+        CtlBillingServicePremium copy = new CtlBillingServicePremium();
+        copy.id = source.id;
+        copy.serviceTypeName = source.serviceTypeName;
+        copy.serviceCode = source.serviceCode;
+        copy.status = source.status;
+        copy.updateDate = source.updateDate == null ? null : new Date(source.updateDate.getTime());
+        return copy;
+    }
 
 }

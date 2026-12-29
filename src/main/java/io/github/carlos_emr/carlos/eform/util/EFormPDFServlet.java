@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -43,7 +43,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -281,23 +280,6 @@ public class EFormPDFServlet extends HttpServlet {
     static final String UPLOAD_ADVICE_KEY = "eform.pdf.uploadAdvice";
 
     /**
-     * Chart PDFs CARLOS bundles, by the template name an eForm asks for them under. Used only when
-     * the clinic's eForm image directory holds no file of that name: a clinic's own file always wins.
-     *
-     * <p>The OSCAR 19 "Rourke Baby Record" asks its first growth-graph button ("Length/Wt GRAPH
-     * &lt;24m") to draw on {@code GrowthChartRourke2009Boys0_24m.pdf} or the Girls file, two pages:
-     * birth to 24 months, then 2 to 19 years. No package of the form ever carried a file of that
-     * name ({@code release/rbr2014.zip} does not), so the button ended in a 500 at every clinic
-     * that had not found the PDF elsewhere. The chart its layouts were measured against
-     * ({@code GrowthChartRourke2009BoyGraphic.txt}/{@code 2} on page 1, {@code 5}/{@code 6} on
-     * page 2; same origins and scales as the Rourke 2009 form's own) is the two-page WHO chart
-     * CARLOS already ships for that form.</p>
-     */
-    static final Map<String, String> BUNDLED_TEMPLATES = Map.of(
-            "GrowthChartRourke2009Boys0_24m.pdf", "/oscar/form/prop/GrowthChartRourke2009Boys.pdf",
-            "GrowthChartRourke2009Girls0_24m.pdf", "/oscar/form/prop/GrowthChartRourke2009Girls.pdf");
-
-    /**
      * Generates a PDF document by overlaying e-form field values onto a PDF template.
      *
      * <p>The form txt config file has lines in the form:</p>
@@ -358,11 +340,8 @@ public class EFormPDFServlet extends HttpServlet {
                 throw new FileValidationException("PDF template is outside the eForm image directory.", outside);
             }
             String propFilename = templateFile.getPath();
-            // Decided now, before the document opens, for the same reason as the checks above. A
-            // template the library does not hold is drawn from the chart CARLOS bundles under that
-            // name, if there is one; otherwise the request is answered by naming the missing file.
-            String bundledTemplate = templateFile.isFile() ? null : BUNDLED_TEMPLATES.get(template);
-            if (bundledTemplate == null && !templateFile.isFile()) {
+            // Decided now, before the document opens, for the same reason as the checks above.
+            if (!templateFile.isFile()) {
                 throw new EFormPdfFileMissingException(TEMPLATE_MISSING_KEY, template);
             }
 
@@ -395,11 +374,7 @@ public class EFormPDFServlet extends HttpServlet {
 
 
             try {
-                // A bundled chart is read whole from the classpath; were it ever missing from the
-                // WAR, the null URL fails here like any other unreadable template.
-                reader = bundledTemplate == null
-                        ? new PdfReader(propFilename)
-                        : new PdfReader(EFormPDFServlet.class.getResource(bundledTemplate));
+                reader = new PdfReader(propFilename);
                 log.debug("Found form template");
             } catch (Exception dex) {
                 log.warn("Cannot find template");
@@ -531,7 +506,8 @@ public class EFormPDFServlet extends HttpServlet {
     }
 
 
-    private Properties[] loadPrintCfg(HttpServletRequest req, String suffix, int numPages) {
+    private Properties[] loadPrintCfg(HttpServletRequest req, String suffix, int numPages)
+            throws EFormPdfFileMissingException {
         Properties[] printCfg = null;
         
         // Get user parameters
@@ -569,9 +545,30 @@ public class EFormPDFServlet extends HttpServlet {
             
             // Use sanitized filename or empty string
             printCfg[idx2] = getCfgProp(safeFilename != null ? safeFilename : "");
+            // A blank slot prints no fields on its page, and neither does a stored layout without entries. A layout
+            // that is named but not there would leave out every value of the page, and the PDF would look finished.
+            if (userInput != null && !userInput.isBlank() && printCfg[idx2].isEmpty()
+                    && !isStoredLayout(safeFilename)) {
+                throw new EFormPdfFileMissingException(LAYOUT_MISSING_KEY,
+                        safeFilename != null ? safeFilename : userInput);
+            }
         }
         
         return printCfg;
+    }
+
+    /** Whether the eForm image directory holds a readable file of this name. */
+    private static boolean isStoredLayout(String fileName) {
+        if (fileName == null) {
+            return false;
+        }
+        try {
+            File layout = PathValidationUtils.validatePath(fileName, PathValidationUtils.resolveConfiguredDirectory(
+                    CarlosProperties.getInstance().getEformImageDirectory(), "EFORM_IMAGES_DIR"));
+            return layout.isFile() && layout.canRead();
+        } catch (SecurityException refused) {
+            return false;
+        }
     }
 
     private Properties[][] loadGraphicCfg(HttpServletRequest req, String suffix, int numPages)

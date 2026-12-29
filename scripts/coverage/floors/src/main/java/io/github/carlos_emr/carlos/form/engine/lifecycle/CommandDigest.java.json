@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/CommandDigest.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 94.44444444444444,
+    "instructions": 97.95918367346938,
+    "branches": 100.0,
+    "sourceBlob": "aa1f6748ec3c1134315e6997c417b8d431e35a98"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDocs2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -45,8 +46,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * Data logic of the ChartSpace Documents block (#4349).
  *
  * <p>Lists what the legacy eChart's Documents box lists ({@link EctDisplayDocs2Action}): the
- * patient's active documents, eConsult documents left out, newest observation date first, with the
- * urgent and abnormal flags ({@link RowFlag}). Each row carries the legacy viewer that opens it, and
+ * patient's active documents, newest observation date first, with the urgent and abnormal flags
+ * ({@link RowFlag}). eConsult documents are left to the eConsult block ({@link EconsultBlockLoader})
+ * when the reader gets it, and listed here when not. Each row carries the legacy viewer that opens it, and
  * its document type as the tooltip. The legacy box's optional inbox-manager mode ({@code inboxmnger})
  * and its folders by document type are not reproduced yet.</p>
  *
@@ -92,12 +94,12 @@ public class DocumentBlockLoader implements ChartSpaceBlockLoader {
         }
         List<EDoc> documents = new ArrayList<>(activeDocuments.apply(info, demographicNo));
         EctDisplayDocs2Action.sortByDate(documents);
+        if (EctDisplayEconsult2Action.listsReports(securityInfoManager, info, String.valueOf(demographicNo))) {
+            documents.removeIf(document -> DocumentType.ECONSULT.getName().equals(document.getType()));
+        }
         String providerNo = info.getLoggedInProviderNo();
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (EDoc document : documents) {
-            if (DocumentType.ECONSULT.getName().equals(document.getType())) {
-                continue;
-            }
             Date date = EctDisplayDocs2Action.observationDate(document.getObservationDate());
             List<RowFlag> flags = new ArrayList<>();
             if (urgent.test(document.getDocId())) {

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProtocol.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 88,
+    "lines": 96.5909090909091,
+    "instructions": 93.6842105263158,
+    "branches": 81.25,
+    "sourceBlob": "83c8d157f6983b2f1d575ea54963e8ef7608bd5d"
+  },
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+}

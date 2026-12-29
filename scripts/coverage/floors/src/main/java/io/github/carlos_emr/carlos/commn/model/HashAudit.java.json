@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/HashAudit.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 63.33,
+    "instructions": 58.33,
+    "branches": 0.0,
+    "sourceBlob": "8b34a66d3f8cf704664043e8d24dc5e6edb1e098"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

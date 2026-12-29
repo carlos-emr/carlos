@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -45,9 +45,9 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 
 /**
- * SOAP-level endpoint tests for {@link BookingWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link BookingWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for booking operations:
+ * <p>These tests verify the full Metro JAX-WS pipeline for booking operations:
  * SOAP envelope marshalling/unmarshalling, WSDL processing, and response
  * serialization of {@link BookingType} arrays.</p>
  *
@@ -154,14 +154,15 @@ class BookingWsEndpointTest extends CarlosSoapTestBase {
     class GetExternalAppointmentTypes {
 
         @Test
-        @DisplayName("should return null when search config not found")
-        void shouldReturnNull_whenSearchConfigNotFound() {
+        @DisplayName("should return no appointment type entries when the search config is missing")
+        void shouldReturnNoEntries_whenSearchConfigNotFound() {
             when(appointmentSearchManager.getProviderSearchConfig(anyString())).thenReturn(null);
 
             BookingWs proxy = createClient(BookingWs.class);
             BookingType[] result = proxy.getExternalAppointmentTypes(100);
 
-            assertThat(result).isNull();
+            // Metro maps an absent repeated return element to an empty array.
+            assertThat(result).isEmpty();
         }
     }
 }

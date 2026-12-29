@@ -1,9 +1,39 @@
+<%--
+    SPDX-License-Identifier: GPL-3.0-or-later
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
 <%-- Modifications by CARLOS Contributors, 2026. --%>
-<%-- add-form-clinical.jsp: Care team, roster, consent, programs, submit (from demographicaddarecordhtm.jsp lines 1878-2490) --%>
+<%-- add-form-clinical.jsp: Care team, roster, consent, submit (from demographicaddarecordhtm.jsp lines 1878-2490) --%>
 <%--
   Purpose: Clinical section of the demographic registration form included by add.jsp.
   Features: Care-team selection, roster status and dates, patient status, consent,
-  program and waiting-list controls, and registration submission. Optional roster,
+  waiting-list controls, and registration submission. Optional roster,
   joined and end dates start blank; add.jsp synchronizes their hidden date parts.
   Inputs: DemographicAdd2Action request attributes supply configuration, provincial
   defaults, provider lists and lookup services. The authenticated session supplies
@@ -27,9 +57,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 
 <%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -71,7 +99,6 @@
     DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
     WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
     EFormDao eformDao = (EFormDao) request.getAttribute("eformDao");
-    ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
     ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
     ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) request.getAttribute("professionalSpecialistDao");
@@ -595,20 +622,6 @@
                                 </c:forEach>
                             </oscar:oscarPropertiesCheck>
                         </oscar:oscarPropertiesCheck>
-                        <%
-                        // CAISI program has been deprecated, just a stub to leave here
-                        String _pvid = loggedInInfo.getLoggedInProviderNo();
-                        Program[] bedP = new Program[0];
-                        Program oscarProgram = programDao.getProgramByName("OSCAR");
-                        String programId = "";
-                        if (oscarProgram != null) {
-                          programId = String.valueOf(oscarProgram.getId());
-                        }
-                        %>                
-                        <input type="hidden" name="rps" value="<%= SafeEncode.forHtmlAttribute(programId) %>" >
-                        <input type="hidden" name="sp" value="<%= SafeEncode.forHtmlAttribute(programId) %>" >
-
-
                         <h2 class="record-heading"><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.patientNotes"/></h2>
                         <div class="row mb-2">
                             <div class="col-12">

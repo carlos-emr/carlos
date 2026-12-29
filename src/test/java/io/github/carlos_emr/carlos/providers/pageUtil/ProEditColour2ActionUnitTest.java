@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -47,6 +48,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -75,10 +77,15 @@ class ProEditColour2ActionUnitTest {
     }
 
     private static Run run(String method, String value, boolean asParameter) throws Exception {
-        return run(method, value, asParameter, true);
+        return run(method, value, asParameter, true, true);
     }
 
     private static Run run(String method, String value, boolean asParameter, boolean loggedIn) throws Exception {
+        return run(method, value, asParameter, loggedIn, true);
+    }
+
+    private static Run run(String method, String value, boolean asParameter, boolean loggedIn,
+                           boolean hasPrefWrite) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod(method);
         if (asParameter && value != null) {
@@ -108,7 +115,7 @@ class ProEditColour2ActionUnitTest {
             when(user.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedIn ? user : null);
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_pref"), eq("w"), nullable(String.class)))
-                    .thenReturn(true);
+                    .thenReturn(hasPrefWrite);
 
             ProEditColour2Action action = new ProEditColour2Action();
             action.setColour(value);
@@ -167,6 +174,16 @@ class ProEditColour2ActionUnitTest {
 
         assertThat(run.result()).isEqualTo("eject");
         verifyNoInteractions(run.properties(), run.security());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    @DisplayName("should reject GET and POST with SecurityException when _pref write privilege is missing")
+    void shouldRejectWithSecurityException_whenPrefWritePrivilegeMissing(String method) {
+        boolean isPost = "POST".equals(method);
+        assertThatThrownBy(() -> run(method, isPost ? "#FF0000" : null, isPost, true, false))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_pref");
     }
 
     @ParameterizedTest

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -222,14 +222,14 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertRendered(Route route, Boolean silent) throws Exception {
-        pdf.when(() -> DemographicLabelPdf.write(eq(response), anyMap(), any(), any()))
+        pdf.when(() -> DemographicLabelPdf.write(eq(request), eq(response), anyMap(), any(), any()))
                 .thenAnswer(invocation -> {
-                    Map<String, Object> parameters = invocation.getArgument(1);
+                    Map<String, Object> parameters = invocation.getArgument(2);
                     assertThat(parameters).containsEntry("demo", "12345");
-                    try (InputStream template = invocation.getArgument(2)) {
+                    try (InputStream template = invocation.getArgument(3)) {
                         assertThat(template).isNotNull();
                     }
-                    String javascript = invocation.getArgument(3);
+                    String javascript = invocation.getArgument(4);
                     if (silent == null) assertThat(javascript).isNull();
                     else {
                         assertThat(javascript).contains("this.print(params)", "params.printerName='Test\\x20printe\\x72';");
@@ -240,7 +240,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                 });
         assertThat(route.action.get().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
-        pdf.verify(() -> DemographicLabelPdf.write(eq(response), anyMap(), any(), any()));
+        pdf.verify(() -> DemographicLabelPdf.write(eq(request), eq(response), anyMap(), any(), any()));
     }
 
     private void assertNoLabelAccess() {

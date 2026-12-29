@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Adding a document with a new document type. The Add Document form's New Type button asks for a type
  * (prompt) and adds it to the Type list, chosen; Add then stores the type for patient documents

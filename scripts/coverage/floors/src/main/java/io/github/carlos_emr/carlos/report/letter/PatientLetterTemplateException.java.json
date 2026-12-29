@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateException.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 35,
     "lines": 68.57142857142857,
-    "instructions": 82.46753246753246,
+    "instructions": 82.47,
     "branches": 29.41176470588235,
-    "sourceBlob": "f8c8ec0552d7ea82ef1617a8b6f5a4d360d6907f"
+    "sourceBlob": "ab41e672fa07f64282f5fead3b38f30732c332e3"
   },
-  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

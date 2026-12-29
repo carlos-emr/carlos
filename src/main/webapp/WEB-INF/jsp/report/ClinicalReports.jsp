@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -66,6 +66,7 @@
 
 
 
+<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%
@@ -321,6 +322,7 @@
             <%}%>
         </script>
 
+        <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
@@ -672,31 +674,36 @@
                         // cell gains a leading tab; ClinicalExport.jsp removes it again for the XLSX copy,
                         // where strings stay strings. The on-screen table is encoded separately, below.
                         CSVPrinter csvp = new CSVPrinter(swr, CSVFormat.DEFAULT);
+                        ArrayList<Hashtable> resultList = (ArrayList) request.getAttribute("list");
+                        List<Hashtable> list = deName.readableRows(LoggedInInfo.getLoggedInInfoFromSession(request), resultList, "_demographic_no");
+                        if (list.size() < resultList.size()) {
                 %>
+                <div class="alert alert-warning" role="status" id="restrictedPatientsOmitted">
+                    <fmt:message key="report.msgRestrictedPatientsOmitted"/>
+                </div>
+                <%      } %>
 
-                <table class="sortable tabular_list results" id="results_table">
+                <table data-carlos-table class="carlos-sort-arrows tabular_list results" id="results_table">
                     <thead>
                     <tr>
                         <%
                             for (String heading : headings) {
                                 csvp.print(SpreadsheetCsv.sanitizeCell(head(heading)));
                         %>
-                        <th><carlos:encode value='<%= head(heading) %>'/>
-                        </th>
+                        <th scope="col"><span data-table-sort><carlos:encode value='<%= head(heading) %>'/></span></th>
                         <%}%>
 
                         <%
                             for (int i = 0; i < outputfields.length; i++) {
                                 csvp.print(SpreadsheetCsv.sanitizeCell(replaceHeading(outputfields[i], forView, measurementTitles)));
                         %>
-                        <th><carlos:encode value='<%= replaceHeading(outputfields[i], forView, measurementTitles) %>'/>
-                        </th>
+                        <th scope="col"><span data-table-sort><carlos:encode value='<%= replaceHeading(outputfields[i], forView, measurementTitles) %>'/></span></th>
                         <%}%>
                     </tr>
                     </thead>
+                    <tbody>
                     <%
                         csvp.println();
-                        ArrayList<Hashtable> list = (ArrayList) request.getAttribute("list");
                         for (Hashtable h : list) {
 
                         Map<String, String> demoHash = deName.getNameAgeSexHashtable(LoggedInInfo.getLoggedInInfoFromSession(request), "" + h.get("_demographic_no"));
@@ -717,15 +724,22 @@
 
                         <%
                             for (String outputfield : outputfields) {
-                                csvp.print(SpreadsheetCsv.sanitizeCell("" + display(h.get(outputfield))));
+                                Object result = h.get(outputfield);
+                                Object displayed = display(result);
+                                csvp.print(SpreadsheetCsv.sanitizeCell("" + displayed));
+                                TableSortValues.Key sortKey = TableSortValues.reportKey(
+                                        result instanceof EctMeasurementsDataBean ? ((EctMeasurementsDataBean) result).getDateObserved() : displayed);
                         %>
-                        <td><carlos:encode value='<%= String.valueOf(display(h.get(outputfield))) %>'/>
+                        <td data-sort-type="<carlos:encode value='<%= sortKey.type() %>' context="htmlAttribute"/>"
+                            data-sort-value="<carlos:encode value='<%= sortKey.value() %>' context="htmlAttribute"/>">
+                            <carlos:encode value='<%= String.valueOf(displayed) %>'/>
                         </td>
                         <%}%>
                     </tr>
                     <%
                             csvp.println();
                         }%>
+                    </tbody>
                 </table>
                 <%
                         session.removeAttribute("clinicalReportCSV");
@@ -831,9 +845,6 @@
         <%}%>
 
     </script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js"></script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js"></script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js"></script>
     </body>
 </html>
 <%!
@@ -849,42 +860,6 @@
 
 
         return obj;
-    }
-
-    String completed(boolean b) {
-        String ret = "";
-        if (b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
-    String refused(boolean b) {
-        String ret = "";
-        if (!b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
-    String str(String first, String second) {
-        String ret = "";
-        if (first != null) {
-            ret = first;
-        } else if (second != null) {
-            ret = second;
-        }
-        return ret;
-    }
-
-    String checked(String first, String second) {
-        String ret = "";
-        if (first != null && second != null) {
-            if (first.equals(second)) {
-                ret = "checked";
-            }
-        }
-        return ret;
     }
 
     String dchecked(String[] first, String second) {

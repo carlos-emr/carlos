@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/RecordOlisViewletAttempt2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 77.27,
+    "instructions": 84.21,
+    "branches": 56.25,
+    "sourceBlob": "94644b5ebc882213bda60f0def0fd5018cd7c7bd"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

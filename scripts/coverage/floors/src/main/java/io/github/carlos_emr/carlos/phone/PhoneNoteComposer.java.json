@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNoteComposer.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 10,
     "lines": 100.0,
     "instructions": 95.0,
-    "branches": 64.28571428571429,
-    "sourceBlob": "00b029a2d1ce2d54681ed3c8122948abe98703fa"
+    "branches": 64.29,
+    "sourceBlob": "7994f24864d601f928587ad85c06bff8cd2711b2"
   },
-  "evidenceSha256": "3ed8a8c42dc94d64900ed276aa0220cbd83880e141201ab18bae74efe49badc5"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

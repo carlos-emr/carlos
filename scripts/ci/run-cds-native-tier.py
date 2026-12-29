@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 #
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# This software is published under the GPL GNU General Public License.
+# This software is published under the GNU Affero General Public License.
 # This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
+# modify it under the terms of the GNU Affero General Public License
+# as published by the Free Software Foundation; either version 3
 # of the License, or (at your option) any later version.
 #
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
+# GNU Affero General Public License for more details.
 #
-# You should have received a copy of the GNU General Public License
+# You should have received a copy of the GNU Affero General Public License
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 #
@@ -49,6 +50,8 @@ except ImportError:
     sys.exit("Install hash-pinned dependencies from scripts/ci/requirements.txt before running this gate")
 
 IMAGE = 'mariadb:11.8.8@sha256:24e76fcec8c003a0362d0dd53f4806e7e79458d7fdeaf47437760e19496f5a9c'
+# The package accepts MariaDB 11.4 (debian/control), which knows less syntax than 11.8.
+OLDEST_SUPPORTED_IMAGE = 'mariadb:11.4.12@sha256:4f1d8d202fcf7bcb3902f63af09f9c1a050c2922a89652f22abaec0d4f015e83'
 RELEASE_UPGRADE_BASE = '9ba62cab4b5538dcbfaa9377a3090dc79cc4a562'
 CLASSES = (
     'CdsImportMaintenanceMariaDbIntegrationTest', 'CdsIdentityMariaDbIntegrationTest',
@@ -268,6 +271,8 @@ def parse_args():
                         help='Run physical source-catalogue and ledger contracts with MariaDB table-name case mode 1')
     parser.add_argument('--release-upgrade', action='store_true',
                         help='Qualify retained-data ON/BC upgrades from the exact release base through CLI and boot validation')
+    parser.add_argument('--oldest-supported-server', action='store_true',
+                        help='Run the same native tests on the oldest MariaDB release line the package accepts')
     args = parser.parse_args()
     if args.container_user is not None and args.container_user < 0:
         parser.error('--container-user must be a nonnegative UID')
@@ -279,7 +284,18 @@ def parse_args():
         parser.error('--catalogue-case-folded is an independent required physical database profile')
     if args.release_upgrade and (args.coordinated_shard or args.schema_only or args.refresh_schema_contracts or args.catalogue_case_folded):
         parser.error('--release-upgrade is an independent ON/BC upgrade profile')
+    if args.oldest_supported_server and args.refresh_schema_contracts:
+        parser.error('--oldest-supported-server cannot regenerate the reference schema contracts')
     return args
+
+
+def server_profile(args):
+    """The server image and the connection collation the test connections ask for."""
+    if args.oldest_supported_server:
+        # Before 11.8 a CAST to CHAR and a general_ci column cannot be compared in a unicode_ci
+        # session, which stops V1.0.7; see "MariaDB CLI recovery" in the migration README.
+        return OLDEST_SUPPORTED_IMAGE, 'utf8mb4_general_ci'
+    return IMAGE, 'utf8mb4_unicode_ci'
 
 
 def database_profiles(args):
@@ -351,6 +367,7 @@ def main():
         selectors = ('CdsExportDocumentReadMariaDbIntegrationTest', 'CdsExportSchemaVisibilityMariaDbIntegrationTest',
                      'CdsExportLedgerIntegrationTest')
     required = tuple(item.rsplit('.', 1)[-1] for item in selectors)
+    image, collation = server_profile(args)
     nonce = uuid.uuid4().hex
     name = 'cds-native-' + nonce
     network = name + '-net'
@@ -420,7 +437,7 @@ def main():
                           '--tmpfs', '/var/lib/mysql:rw,nosuid,noexec,size=1536m',
                           '--mount', 'type=bind,src=' + str(private) + ',dst=/run/cds-test,readonly',
                           '-e', 'MARIADB_ROOT_PASSWORD_FILE=/run/cds-test/password', '-e', 'MARIADB_ROOT_HOST=%',
-                          IMAGE, '--lower-case-table-names=' + ('1' if args.catalogue_case_folded else '0'),
+                          image, '--lower-case-table-names=' + ('1' if args.catalogue_case_folded else '0'),
                           '--innodb-page-size=32768', '--innodb-snapshot-isolation=ON',
                           '--character-set-server=utf8mb4', '--collation-server=utf8mb4_general_ci',
                           # Match the repository config for very wide legacy form DDL. SQL
@@ -450,7 +467,7 @@ def main():
             for database, filename, _ in profiles:
                 properties = private / filename
                 properties.write_text('jdbcUrl=jdbc:mariadb://' + name + ':3306/' + database
-                                      + '?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci'
+                                      + '?useUnicode=true&characterEncoding=UTF-8&connectionCollation=' + collation
                                       + '&allowPublicKeyRetrieval=true&useSSL=false\njdbcUser=root\njdbcPassword=' + password
                                       + '\nownedDisposableDatabase=true\n')
                 properties.chmod(0o600)

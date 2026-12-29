@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // Shared state of the classic chart scripts. Declare it without resetting an open editor.
 var ctx, providerNo, demographicNo, case_program_id, requireIssue, requireObsDate, strToday;
 var notesIncrement, maxNcId, notesLastBatchSize, savedNoteId, caseNote, origCaseNote, noteIssuesChanged;
@@ -93,6 +93,7 @@ document.addEventListener('click', function (event) {
             if (data.noteAction === 'bill') form.toBill.value = 'true';
             return savePage('saveAndExit', '');
         case 'close': return closeEnc(event);
+        case 'discardDraft': return discardOutdatedDraft(control);
         case 'printSetup': return printSetup(event);
         case 'browser':
             return popupPage(500, 200, 'noteBrowser' + data.patient,

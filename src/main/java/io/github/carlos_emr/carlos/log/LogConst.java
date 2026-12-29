@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -55,9 +57,13 @@ public class LogConst {
     public static final String VERIFY = "verify";
     public static final String REFUSED = "refused";
     public static final String UNLINK = "unlink";
+    public static final String REASSIGN_PATIENT = "reassign patient";
     public static final String SENT = "sent";
     public static final String EXPORT = "export";
-    /** A CDS import wrote a unit of the patient's chart (see cds_import_event for its outcome). */
+    /**
+     * A CDS import wrote a unit of the patient's chart (see cds_import_event for its outcome), or a
+     * user imported an OLIS report ({@link #CON_OLIS}).
+     */
     public static final String IMPORT = "import";
     /**
      * A CDS import of the patient's chart was abandoned before it completed and its hold was
@@ -75,6 +81,8 @@ public class LogConst {
     public static final String CON_BILLING_HISTORY = "billing_history";
     public static final String CON_LOGIN = "login";
     public static final String CON_APPT = "appointment";
+    /** A schedule view and the patients it showed; contentId is the view and its dates. */
+    public static final String CON_SCHEDULE = "schedule";
     public static final String CON_ECHART = "eChart";
     public static final String CON_DEMOGRAPHIC = "demographic";
     public static final String CON_DEMOGRAPHIC_RELATION = "demographic_relations";
@@ -93,6 +101,19 @@ public class LogConst {
     public static final String CON_MEDICATION = "medication";
     public static final String CON_DRUGS = "drugs";
     public static final String CON_DRUGREASON = "drugReason";
+    /** Ontario's Digital Health Drug Repository: a DHDR page, search or printout for a patient. */
+    public static final String CON_DHDR = "dhdr";
+    /** Ontario Laboratories Information System: a report printed or imported, or an OLIS log page read. */
+    public static final String CON_OLIS = "olis";
+    /**
+     * An eReferral or eConsult opened, printed or answered, or refused; contentId is its FHIR id. Also a page read of the
+     * audit of eReferral, eConsult and SMART applications.
+     */
+    public static final String CON_EREFERRAL = "ereferral";
+    /** One changed eReferral setting; contentId is its name, the data its old and new value. */
+    public static final String CON_EREFERRAL_SETTINGS = "ereferral settings";
+    /** Access of SMART applications ended by an administrator; contentId says whose, the data how many grants. */
+    public static final String CON_SMART_GRANTS = "smart grants";
     public static final String CON_ALLERGY = "allergy";
     public static final String CON_PREVENTION = "prevention";
     public static final String CON_MEASUREMENT = "measurement";
@@ -112,5 +133,6 @@ public class LogConst {
     public static final String CON_FAX = "fax";
     public static final String CON_PHARMACY = "pharmacy";
     public static final String CON_PROVIDER_INBOX = "provider_inbox";
+    public static final String CON_WORKFLOW = "workflow";
 
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/GstControlViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 2,
+    "lines": 50.0,
+    "instructions": 66.67,
+    "branches": 100.0,
+    "sourceBlob": "93ebb118e270cf668b7ff7c3f900b2c9f29da876"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

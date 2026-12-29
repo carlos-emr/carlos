@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -258,6 +258,36 @@ public class ConsultResponseDaoIntegrationTest extends CarlosTestBase {
                 Demographic demo = (Demographic) result[2];
                 assertThat(demo.getDemographicNo()).isEqualTo(d1.getDemographicNo());
             }
+        }
+
+        @Test
+        @Tag("search")
+        @DisplayName("should list and count responses whose referring doctor is missing or unknown")
+        void shouldListResponses_withoutAKnownReferringDoctor() throws Exception {
+            Demographic patient = new Demographic();
+            EntityDataGenerator.generateTestDataForModelClass(patient);
+            patient.setDemographicNo(null);
+            hibernateTemplate.save(patient);
+            hibernateTemplate.flush();
+            Date day = DateUtils.parseDate("2015-03-05", "yyyy-MM-dd");
+            for (Integer doctor : new Integer[]{null, 987_654_321}) {
+                hibernateTemplate.save(createSearchResponse(doctor, patient.getDemographicNo(), day, day, day, "1", "tttt1", "u1"));
+            }
+            hibernateTemplate.flush();
+
+            ConsultationResponseSearchFilter filter = new ConsultationResponseSearchFilter();
+            filter.setNumToReturn(99);
+            filter.setDemographicNo(patient.getDemographicNo());
+            filter.setSortMode(ConsultationResponseSearchFilter.SORTMODE.ReferringDoctor);
+
+            assertThat(consultDao.search(filter)).hasSize(2).allSatisfy(row -> {
+                assertThat(row[0]).isInstanceOf(ConsultationResponse.class);
+                assertThat(row[1]).isNull();
+                assertThat(row[2]).isInstanceOf(Demographic.class);
+            });
+            assertThat(consultDao.getConsultationCount(filter)).isEqualTo(2);
+            assertThat(consultDao.countsByPatient(filter)).singleElement()
+                    .satisfies(row -> assertThat(row[1]).isEqualTo(2L));
         }
 
         @Test

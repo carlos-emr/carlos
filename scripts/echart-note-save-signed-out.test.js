@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 // Encounter note Save and Sign & Save once the sign-in has ended (#5868). After the
@@ -68,7 +68,7 @@ function harness(heartbeat = valid) {
     sessionEndedNotSavedError: SIGNED_OUT, facilitySelectionPendingNotSavedError: FACILITY_PENDING,
     lostNoteLock: false,
     draftSaveConflictMessage: 'Draft conflict',
-    noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.',
+    askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.',
     // The notes-pane check a saved response passes (it carries #encMainDiv).
     sessionExpiredError: 'session expired',
     DOMParser: class { parseFromString(text) { return { getElementById: id => (text.includes(`id="${id}"`) ? {} : null) }; } },

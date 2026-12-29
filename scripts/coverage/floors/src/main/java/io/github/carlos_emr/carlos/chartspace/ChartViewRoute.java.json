@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartViewRoute.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3faf3284b51a07708cd42b284cc4472edd78d1d6"
+    "sourceBlob": "a679181f522c06ce6c4b074039de5bde405ca691"
   },
-  "evidenceSha256": "d049379657e2e2843a7cf3bdd9cc826c6249a4b9e5db9ce6f3cc73b291d419b0"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

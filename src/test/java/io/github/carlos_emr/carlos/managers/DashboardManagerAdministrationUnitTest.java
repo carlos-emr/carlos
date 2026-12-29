@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -44,7 +45,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class DashboardManagerAdministrationUnitTest {
     @Mock private SecurityInfoManager security;
     @Mock private DashboardDao dao;
-    @Mock private io.github.carlos_emr.carlos.commn.dao.IndicatorTemplateDao indicators;
     @Mock private LoggedInInfo info;
     @InjectMocks private DashboardManagerImpl manager;
 
@@ -141,19 +141,4 @@ class DashboardManagerAdministrationUnitTest {
         verify(dao).updateActive(eq(17), eq(false), any(), isNull());
         verifyNoMoreInteractions(dao);
     }
-
-    @Test
-    void shouldRequireDashboardWriteAccess_whenTogglingAnIndicator() {
-        var indicator = new io.github.carlos_emr.carlos.commn.model.IndicatorTemplate();
-        try (var log = mockStatic(LogAction.class)) {
-            manager.toggleStatus(info, 37, DashboardManager.ObjectName.IndicatorTemplate, true);
-            verifyNoInteractions(indicators);
-            when(security.hasPrivilege(info, "_dashboardManager", "w", null)).thenReturn(true);
-            when(indicators.find(37)).thenReturn(indicator);
-            manager.toggleStatus(info, 37, DashboardManager.ObjectName.IndicatorTemplate, true);
-            assertThat(indicator.isActive()).isTrue();
-            verify(indicators).merge(indicator);
-        }
-    }
-
 }

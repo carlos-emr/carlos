@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCorrectionLookupService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 117,
+    "lines": 20.61855670103093,
+    "instructions": 18.141592920353983,
+    "branches": 6.451612903225806,
+    "sourceBlob": "dd83b2578e0da7db2031f62757c13eb08b633b4d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

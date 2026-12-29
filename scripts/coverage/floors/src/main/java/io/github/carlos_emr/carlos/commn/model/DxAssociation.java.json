@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DxAssociation.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 50.0,
+    "instructions": 52.38,
+    "branches": 42.86,
+    "sourceBlob": "3834161f62419764f951a30541703db67b31f316"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CdsImportIdentity.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 86.96,
+    "instructions": 89.74,
+    "branches": 100.0,
+    "sourceBlob": "ff3a8258501fc39999a0059433060937ab78a089"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/RemarkRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 214,
+    "lines": 98.59813084112149,
+    "instructions": 97.71591720199858,
+    "branches": 89.6788990825688,
+    "sourceBlob": "2c46a6b5e9aae3b96745c84fced4ba2914eb7ba5"
+  },
+  "evidenceSha256": "d86e9a4334bf40ab755b18ff28034382634d534be3868a726115a0750c671598"
+}

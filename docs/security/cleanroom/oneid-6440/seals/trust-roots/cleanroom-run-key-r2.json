@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "runId": "r2",
+  "baseSha": "67312eb1f14632188c211f83354196ffb296c142",
+  "runPubkeyFile": "cleanroom-run-pubkey-r2.pem",
+  "runPubkeySha256": "2e3ab96e6b42d32a37b2383a0853cec3e4431842cb18737e940151ac236ed134",
+  "allowedCommitSignersFile": "allowed-commit-signers-r2",
+  "appliesToSlices": ["b", "c", "d", "e", "f"],
+  "supersedesPriorShreddedRunKey": true,
+  "reason": "Post-Slice-A-merge review remediation run after v1 ephemeral private keys were shredded"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/DateXmlAdapter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 87.5,
+    "sourceBlob": "a8d2e50fc1ddcd2de1f411c844fb8ca7fc8c6d33"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

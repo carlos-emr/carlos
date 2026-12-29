@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Messenger stores a message body as Markdown and shows it with Toast UI, which decodes HTML
  * entities as CommonMark says to. A provider who typed "&amp;" saw "&" (#7425, finding 359).

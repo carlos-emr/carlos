@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CtlBillingServiceAgeRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 21.05,
+    "instructions": 16.28,
+    "branches": 100.0,
+    "sourceBlob": "dcb9cc3842027a8c0c22cb5bedc13d02f15bcfba"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

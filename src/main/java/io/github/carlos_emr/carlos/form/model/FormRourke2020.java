@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -1537,7 +1537,7 @@ public class FormRourke2020 extends AbstractModel<Integer> implements Serializab
 
         setFormProperty(props, "p5_1InjeRota", getP5_1InjeRota());
         setFormProperty(props, "p5_2InjeRota", getP5_2InjeRota());
-        setFormProperty(props, "p5_3InjeRota", getP5_2InjeRota());
+        setFormProperty(props, "p5_3InjeRota", getP5_3InjeRota());
         setFormProperty(props, "p5_1LotNRota", getP5_1LotNRota());
         setFormProperty(props, "p5_2LotNRota", getP5_2LotNRota());
         setFormProperty(props, "p5_3LotNRota", getP5_3LotNRota());
@@ -1850,9 +1850,8 @@ public class FormRourke2020 extends AbstractModel<Integer> implements Serializab
         setFormProperty(props, "p5_1CommentsOther", getP5_1CommentsOther());
         setFormProperty(props, "p5_1NaciOther", getP5_1NaciOther());
 
-        for (FormBooleanValue booleanValue : getBooleanValueMap().values()) {
-            setFormProperty(props, booleanValue.getId().getFieldName(), booleanValue.getValue() ? "checked='checked'" : "");
-        }
+        projectBooleanValues(props, FormRourke2020Constants.BOOLEAN_FIELD_NAMES,
+                FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
 
         return props;
 
@@ -1901,6 +1900,11 @@ public class FormRourke2020 extends AbstractModel<Integer> implements Serializab
 
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
+    }
+
+    @Override
+    public Integer choiceOwner() {
+        return demographicNo;
     }
 
     public Integer getDemographicNo() {

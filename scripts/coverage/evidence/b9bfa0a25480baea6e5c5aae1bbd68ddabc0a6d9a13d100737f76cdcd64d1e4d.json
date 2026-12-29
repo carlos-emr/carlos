@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5ea65db9c3610fc8abd2eb34b28b6a7089451219",
+  "comparisonSha256": "e6c8e393b51b1134b150cfffb8c0a0c541ff41a2a9616da50937136d24aca3ad",
+  "baselineCommit": "7077b0a573f328a58e8f9bc222fba6b0655d61bc",
+  "baselineSourceTree": "5ea65db9c3610fc8abd2eb34b28b6a7089451219",
+  "baselineReportSha256": "66df77767cf7aeb74f1ae824a15a85dece5b45b74d4a516b0968f70a3a8f0f04",
+  "baselineLane": "Focused Java 25 Maven Surefire run with JaCoCo 0.8.16 for the eConsult display action constructor fix carried on PR #7446: EctDisplayEconsult2ActionUnitTest, Consolidated3043ConstructorInjectionUnitTest, Consolidated3043FieldShimRegressionUnitTest, the Issue #3043 Spring lifecycle tests, OtnEconsultAndOceanCleanRoomUnitTest and every EctDisplay*Test (212 tests, 0 failures) at the recorded HEAD. Each floor is the lower of the whole-file and changed-line (against the reviewed base) figure, truncated to 0.01. Higher existing thresholds are retained.",
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": {
+      "reason": "Package documentation only (Javadoc, no annotations): it has no executable Java bytecode. The rules it documents are exercised by the package's unit tests.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserSecurityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/JdomRemovalPolicyUnitTest.java"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": "d96508dac1d896d78ae1cd445a483e625698101c"
+  },
+  "refusalLineMappings": {},
+  "note": "eConsult display action constructor contract fix carried on PR #7446: the one source it changes, measured on the PR revision",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEconsult2Action.java": {
+      "executableLines": 66,
+      "lines": 96.96,
+      "instructions": 98.82,
+      "branches": 100.0,
+      "sourceBlob": "caa09f72609219b0c20bbddaaaa7f2426d16c0e0"
+    }
+  }
+}

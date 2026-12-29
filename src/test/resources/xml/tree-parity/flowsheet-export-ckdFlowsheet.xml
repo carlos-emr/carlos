@@ -1,0 +1,19 @@
+<flowsheet name="ckd" display_name="CKD Flowsheet" warning_colour="#E00000" recommendation_colour="yellow" ds_rules="ckd.drl" dxcode_triggers="icd9:585,OscarCode:CKDSCREEN" program_triggers="">
+  <indicator key="HIGH 1" colour="#E00000" />
+  <indicator key="HIGH" colour="orange" />
+  <indicator key="LOW" colour="#9999FF" />
+  <item measurement_type="AORA" display_name="ACE-I OR ARB" guideline="" graphable="no" value_name="" />
+  <item measurement_type="ACR" display_name="Urine ACR" guideline="Target: &lt; 2.0 M : &lt;2.8 F" graphable="yes" value_name="">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="isMale" value="true" />
+        <condition type="getDataAsDouble" param="ACR" value="&gt;2.0" />
+      </rule>
+      <rule indicationColor="HIGH">
+        <condition type="isFemale" value="true" />
+        <condition type="getDataAsDouble" param="ACR" value="&gt;2.8" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="EGFR" display_name="eGFR" guideline="" graphable="yes" value_name="" />
+</flowsheet>

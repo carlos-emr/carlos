@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/BillingDetailConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 31,
+    "lines": 90.32,
+    "instructions": 93.16,
+    "branches": 100.0,
+    "sourceBlob": "dee20f6bda62644359754bbddeee8578deb6f256"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

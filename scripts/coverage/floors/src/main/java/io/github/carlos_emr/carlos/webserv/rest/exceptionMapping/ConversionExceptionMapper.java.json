@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/ConversionExceptionMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ab8a098e6a0570fcd41987ffbcbc764f3b9c51d1"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

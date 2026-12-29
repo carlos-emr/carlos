@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/RelationshipsDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 0.0,
-    "instructions": 0.0,
+    "executableLines": 19,
+    "lines": 84.21,
+    "instructions": 83.51,
     "branches": 100.0,
-    "sourceBlob": "02352c0d44360718c71ef5a3615c93f9a36f2c18"
+    "sourceBlob": "5c7c8217d97afea4f6bf3a1582aa0026a618c0f5"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e27905685c0dc0d586759824ad32d9bd813c18d5",
+  "comparisonSha256": "38e845ec25a215ff1358543f39fcbab21c420042f9ef19939ed695c8987d8f82",
+  "baselineCommit": "fb4c545c1e5e83af175aef339a94dcc272a5a535",
+  "baselineSourceTree": "e27905685c0dc0d586759824ad32d9bd813c18d5",
+  "baselineReportSha256": "920eeb5a73827827e6d10999888c06300f22a0f59522b29e6518d7752f816aa4",
+  "baselineLane": "SMART, FHIR, eReferral and persistence regression tests (#7562)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/retry/EReferralRetryWorkerService.java": {
+      "executableLines": 148,
+      "lines": 89.86486486486487,
+      "instructions": 88.10641627543036,
+      "branches": 59.75609756097561,
+      "sourceBlob": "93d422c5a7543fb6f0db854d9d5beca1736469e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestService.java": {
+      "executableLines": 1029,
+      "lines": 72.59475218658892,
+      "instructions": 70.3080229226361,
+      "branches": 55.78947368421053,
+      "sourceBlob": "07983774b6114f7c5ee071d2e762cdf85c3edc01"
+    }
+  }
+}

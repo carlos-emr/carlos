@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #5090 (BC installs only): the older BC form pages give back a saved value exactly as it was typed. A value
  * holding a double quote, <, > or & used to come back cut off at the quote (5'6" became 5'6), or changed, when the
@@ -34,6 +34,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { savedFormAddress } = require('./lib/saved-form-link');
 
 const NAME = 'form-bc-saved-value-encoding';
 const FORMS = [
@@ -198,7 +199,7 @@ async function workflow(s) {
       await waitForNavbars(refreshed, 20000);
       await chart.close();
       chart = refreshed;
-      const opener = `a[onclick*="/form/forwardshortcutname?formname=${entry.name}&"]`;
+      const opener = `a[onclick*="${savedFormAddress(sql, form.table)}"]`;
       const saved = chart.locator('#leftNavBar li, #rightNavBar li').filter({ has: chart.locator(opener) });
       await saved.first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
       h.assert(await saved.count() === 1, `the chart should list the saved ${form.title} once (listed ${await saved.count()} times)`);

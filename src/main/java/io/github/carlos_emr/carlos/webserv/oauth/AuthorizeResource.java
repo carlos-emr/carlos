@@ -18,7 +18,7 @@
  *     the response body instead of redirecting.
  *
  * Context / Why Added:
- *   Part of OAuth 1.0a implementation replacing CXF’s generic handlers.
+ *   Handles the consent step of OAuth 1.0a.
  *   Explicit JAX-RS resource allows integration with OSCAR’s login/session
  *   model and JSP-based consent UI.
  *
@@ -33,22 +33,15 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import jakarta.inject.Inject;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.*;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.apache.cxf.jaxrs.utils.JAXRSUtils;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -63,9 +56,16 @@ import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-@Produces(MediaType.TEXT_HTML)
 public class AuthorizeResource {
 
     /**
@@ -75,21 +75,28 @@ public class AuthorizeResource {
      */
     private static final String INACTIVE_PROVIDER_STATUS = "0";
 
-    @Context private HttpServletRequest  request;
-    @Context private HttpServletResponse response;
+    private HttpServletRequest request;
+    private HttpServletResponse response;
 
-    @Inject  private OscarOAuthDataProvider provider;
-    private ProviderDao providerDao;
-    private SecurityDao securityDao;
+    private final OscarOAuthDataProvider provider;
+    private final ProviderDao providerDao;
+    private final SecurityDao securityDao;
 
-    @Inject
-    void setAccountDaos(ProviderDao providerDao, SecurityDao securityDao) {
+    public AuthorizeResource(OscarOAuthDataProvider provider, ProviderDao providerDao, SecurityDao securityDao) {
+        this.provider = provider;
         this.providerDao = providerDao;
         this.securityDao = securityDao;
     }
 
-    /** The CXF message being served. A field so a unit test can supply one outside a CXF chain. */
-    private Supplier<Message> currentMessage = JAXRSUtils::getCurrentMessage;
+    private HttpServletRequest activeRequest() {
+        HttpServletRequest current = RestRequestContext.current();
+        return current != null ? current : this.request;
+    }
+
+    private HttpServletResponse activeResponse() {
+        HttpServletResponse current = RestRequestContext.response();
+        return current != null ? current : this.response;
+    }
 
     private String getLoggedInProviderNo(HttpSession session) {
         Object u = session == null ? null : session.getAttribute("user");
@@ -129,23 +136,24 @@ public class AuthorizeResource {
     }
 
     /** GET /ws/oauth/authorize?oauth_token=... — show consent UI */
-    @GET
-    @Path("/authorize")
-    public void showConsent(@QueryParam("oauth_token") String tokenId) throws Exception {
+    @GetMapping(value = "/authorize", produces = MediaType.TEXT_HTML_VALUE)
+    public void showConsent(@RequestParam(value = "oauth_token", required = false) String tokenId) throws Exception {
+        HttpServletRequest req = activeRequest();
+        HttpServletResponse resp = activeResponse();
         if (tokenId == null || tokenId.isEmpty()) {
-            response.sendError(400, "Missing oauth_token");
+            resp.sendError(400, "Missing oauth_token");
             return;
         }
 
         RequestToken rt = provider.getRequestToken(tokenId);
-        if (!canShowConsent(rt)) {
+        if (!canShowConsent(rt, resp)) {
             return;
         }
 
         Client c = rt.getClient();
         OAuthData od = new OAuthData();
         od.setOauthToken(tokenId);
-        od.setReplyTo(ContainerRequestPath.localPath(request, "/ws/oauth/authorize"));
+        od.setReplyTo(ContainerRequestPath.localPath(req, "/ws/oauth/authorize"));
         if (c != null) {
             od.setApplicationName(c.getName());
             od.setApplicationURI(c.getUri());
@@ -165,7 +173,7 @@ public class AuthorizeResource {
         // host, optional non-default port) when a web callback is configured; OOB flows keep 'self'.
         String callbackOrigin = callbackOriginForCsp(rt.getCallback());
         if (callbackOrigin != null) {
-            response.setHeader(
+            resp.setHeader(
                     ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
                     ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
                             + "; form-action 'self' " + callbackOrigin);
@@ -174,56 +182,45 @@ public class AuthorizeResource {
         // Correct servlet forward. JSP now lives behind /WEB-INF/jsp/ since
         // the tail-interactive migration; RequestDispatcher can still reach
         // it via internal dispatch (see follow-up validation ticket #1731).
-        RequestDispatcher rd = request.getRequestDispatcher("/WEB-INF/jsp/login/3rdpartyLogin.jsp");
+        RequestDispatcher rd = req.getRequestDispatcher("/WEB-INF/jsp/login/3rdpartyLogin.jsp");
         // Another tab may have completed consent while this page was being prepared.
         // Only stage a nonce for a still-pending request. The final write also checks under lock.
-        if (!canShowConsent(provider.getRequestToken(tokenId))) {
+        if (!canShowConsent(provider.getRequestToken(tokenId), resp)) {
             return;
         }
-        od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
-        request.setAttribute("oauthData", od);
-        rd.forward(request, response);
-        markResponseWritten();
+        HttpSession existing = req.getSession(false);
+        HttpSession session = existing != null ? existing : req.getSession(true);
+        if (existing == null) {
+            session.setMaxInactiveInterval(300);
+        }
+        od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(session, tokenId));
+        req.setAttribute("oauthData", od);
+        rd.forward(req, resp);
+        io.github.carlos_emr.carlos.webserv.rest.RestServlet.markResponseWritten();
     }
 
-    private boolean canShowConsent(RequestToken token) throws java.io.IOException {
+    private boolean canShowConsent(RequestToken token, HttpServletResponse resp) throws java.io.IOException {
         if (token == null) {
-            response.sendError(400, "Invalid oauth_token");
+            resp.sendError(400, "Invalid oauth_token");
             return false;
         }
         if (token.getVerifier() != null && !token.getVerifier().isBlank()) {
-            response.sendError(409, "request_token_already_authorized");
+            resp.sendError(409, "request_token_already_authorized");
             return false;
         }
         return true;
     }
 
-    /**
-     * Tells CXF that the forwarded consent page is the response.
-     *
-     * <p>The forward does not commit the page. Response wrappers in the filter chain
-     * (PrivacyStatementAppendingFilter, LogoutBroadcastFilter, ResponseSanitizationFilter) hold the
-     * output until the chain unwinds. CXF then finished this void method as 204 with
-     * Content-Length 0, which discarded the page, and the browser showed nothing (issue #3446).
-     * With {@link AbstractHTTPDestination#REQUEST_REDIRECTED} on the exchange,
-     * {@code AbstractHTTPDestination.flushHeaders} leaves the status, headers and body alone. CXF
-     * uses the same flag when a servlet redirect has already produced the response.
-     */
-    private void markResponseWritten() {
-        Message message = currentMessage.get();
-        if (message != null && message.getExchange() != null) {
-            message.getExchange().put(AbstractHTTPDestination.REQUEST_REDIRECTED, Boolean.TRUE);
-        }
-    }
-
     /** POST /ws/oauth/authorize — approve and redirect (or OOB) */
-    @POST
-    @Path("/authorize")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response approve(@FormParam("oauth_token") String tokenId,
-                            @FormParam("session_authenticity_token") String submittedNonce,
-                            @FormParam("oauthDecision") String oauthDecision) {
-        HttpSession session = request.getSession(false);
+    @PostMapping(value = "/authorize",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<String> approve(
+            @RequestParam(value = "oauth_token", required = false) String tokenId,
+            @RequestParam(value = "session_authenticity_token", required = false) String submittedNonce,
+            @RequestParam(value = "oauthDecision", required = false) String oauthDecision) {
+        HttpServletRequest req = activeRequest();
+        HttpSession session = req.getSession(false);
         String providerNo = getLoggedInProviderNo(session);
         if (session == null || providerNo == null) {
             return textResponse(401, "login_required");
@@ -250,6 +247,14 @@ public class AuthorizeResource {
             return textResponse(403, "account_inactive");
         }
 
+        // Durable OAuth 1.0a token guard (§7.1): Direct ONE ID primary sessions must supply
+        // independent native local credential proof so link revocation cannot be outlived by a
+        // durable third-party access token. Password-authenticated OAuth 1 flows stay unchanged.
+        if (session.getAttribute(io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE) != null
+                && !verifyIndependentLocalProofForDirectOneId(req, session)) {
+            return textResponse(403, "local_credential_proof_required");
+        }
+
         URI callbackUri;
         try {
             callbackUri = callbackRedirectUri(rt.getCallback());
@@ -269,7 +274,34 @@ public class AuthorizeResource {
         }
 
         // OOB: show verifier
-        return Response.ok("oauth_verifier=" + enc(verifier)).type(MediaType.TEXT_PLAIN).build();
+        return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).body("oauth_verifier=" + enc(verifier));
+    }
+
+    /**
+     * Verifies independent native CARLOS local password proof submitted with the OAuth 1.0a
+     * approval POST when the current session is a Direct ONE ID primary session.
+     */
+    private boolean verifyIndependentLocalProofForDirectOneId(HttpServletRequest req, HttpSession session) {
+        String localPassword = req.getParameter("localPassword");
+        if (localPassword == null || localPassword.isEmpty()) {
+            return false;
+        }
+        io.github.carlos_emr.carlos.utility.LoggedInInfo info =
+                io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(session);
+        if (info == null || info.getLoggedInSecurity() == null || info.getLoggedInSecurity().getSecurityNo() == null) {
+            return false;
+        }
+        try {
+            io.github.carlos_emr.carlos.managers.SecurityManager securityManager =
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.managers.SecurityManager.class);
+            io.github.carlos_emr.carlos.commn.model.Security security =
+                    securityDao.find(info.getLoggedInSecurity().getSecurityNo().intValue());
+            return io.github.carlos_emr.carlos.login.NativeLocalAuthBridge
+                    .verifyLocalPassword(securityManager, security, localPassword);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private static URI callbackRedirectUri(String callback) {
@@ -286,8 +318,7 @@ public class AuthorizeResource {
         if (!isHttpScheme(scheme)) {
             throw new OAuth1Exception(400, "invalid_callback_scheme");
         }
-        String host = callbackUri.getHost();
-        if (host == null || host.isBlank()) {
+        if (!StringUtils.hasText(callbackUri.getHost())) {
             throw new OAuth1Exception(400, "invalid_callback");
         }
         return callbackUri;
@@ -295,11 +326,17 @@ public class AuthorizeResource {
 
     // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
-    private static Response redirectToCallback(URI callbackUri, String tokenId, String verifier) {
-        URI loc = UriBuilder.fromUri(callbackUri)
-                .queryParam("oauth_token", tokenId)
-                .queryParam("oauth_verifier", verifier)
-                .build();
+    private static ResponseEntity<String> redirectToCallback(URI callbackUri, String tokenId, String verifier) {
+        // Parsing the validated callback as query parameters can reject padded state or reorder
+        // repeated keys. Insert only the new, encoded values before the raw fragment.
+        String callback = callbackUri.toString();
+        int fragment = callback.indexOf('#');
+        int queryEnd = fragment < 0 ? callback.length() : fragment;
+        String query = callbackUri.getRawQuery();
+        String separator = query == null ? "?" : (query.isEmpty() ? "" : "&");
+        URI loc = URI.create(callback.substring(0, queryEnd) + separator
+                + "oauth_token=" + enc(tokenId) + "&oauth_verifier=" + enc(verifier)
+                + callback.substring(queryEnd));
         if (callbackUri.getHost().startsWith("[")) {
             // CSP3 host-source grammar excludes bracketed IPv6 literals, so Chromium ignores
             // http://[::1]:port in form-action and would block a 303 redirect from the consent
@@ -315,18 +352,18 @@ public class AuthorizeResource {
                     + "</head><body>\n"
                     + "<p>Authorization complete. <a href=\"" + attrUrl + "\" rel=\"noopener noreferrer\">Continue</a></p>\n"
                     + "</body></html>";
-            return Response.ok(html)
-                    .type(MediaType.TEXT_HTML + "; charset=UTF-8")
+            return ResponseEntity.ok()
+                    .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
                     .header("Cache-Control", "no-store")
-                    .build();
+                    .body(html);
         }
         // nosemgrep: open-redirect -- callback comes from the server-persisted request token
         // (set during /initiate by OscarRequestTokenService), not from user input in this POST.
-        return Response.seeOther(loc).build(); // 303 redirect
+        return ResponseEntity.status(HttpStatus.SEE_OTHER).location(loc).build(); // 303 redirect
     }
 
-    private static Response textResponse(int status, String entity) {
-        return Response.status(status).entity(entity).type(MediaType.TEXT_PLAIN).build();
+    private static ResponseEntity<String> textResponse(int status, String entity) {
+        return ResponseEntity.status(status).contentType(MediaType.TEXT_PLAIN).body(entity);
     }
 
     private static boolean isOutOfBandCallback(String callback) {

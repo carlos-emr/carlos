@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -23,8 +23,9 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 import org.springframework.mock.web.MockHttpServletRequest;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -151,13 +152,13 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
     // string and scope the REST layer asked for, via Mockito verify(...).
 
     private static int statusOf(Throwable ex) {
-        return ((WebApplicationException) ex).getResponse().getStatus();
+        return ((RestHttpException) ex).getStatus();
     }
 
-    private void assertThrowsWithStatus(ThrowingRunnable call, Response.Status expected) {
+    private void assertThrowsWithStatus(ThrowingRunnable call, HttpStatus expected) {
         assertThatThrownBy(call::run)
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(ex -> assertThat(statusOf(ex)).isEqualTo(expected.getStatusCode()));
+                .isInstanceOf(RestHttpException.class)
+                .satisfies(ex -> assertThat(statusOf(ex)).isEqualTo(expected.value()));
     }
 
     /** Asserts the object-level privilege string requested (no demographicNo). */
@@ -183,13 +184,13 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 401 when not authenticated for GET /demographics")
         void shouldThrowUnauthorized_whenNotAuthenticated_forGetAllDemographics() {
             loggedInInfo = null;
-            assertThrowsWithStatus(() -> service.getAllDemographics(null, null), Response.Status.UNAUTHORIZED);
+            assertThrowsWithStatus(() -> service.getAllDemographics(null, null), HttpStatus.UNAUTHORIZED);
         }
 
         @Test
         @DisplayName("should request object-level 'r' and throw 403 when denied for GET /demographics")
         void shouldThrowForbidden_whenReadPrivilegeDenied_forGetAllDemographics() {
-            assertThrowsWithStatus(() -> service.getAllDemographics(null, null), Response.Status.FORBIDDEN);
+            assertThrowsWithStatus(() -> service.getAllDemographics(null, null), HttpStatus.FORBIDDEN);
             verifyObjectPrivilegeRequested("r");
         }
 
@@ -197,13 +198,13 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 401 when not authenticated for GET /demographics/{id}")
         void shouldThrowUnauthorized_whenNotAuthenticated_forGetDemographicData() {
             loggedInInfo = null;
-            assertThrowsWithStatus(() -> service.getDemographicData(42, Collections.emptyList()), Response.Status.UNAUTHORIZED);
+            assertThrowsWithStatus(() -> service.getDemographicData(42, Collections.emptyList()), HttpStatus.UNAUTHORIZED);
         }
 
         @Test
         @DisplayName("should request record-level 'r' for the demographicNo and throw 403 when denied for GET /demographics/{id}")
         void shouldThrowForbidden_whenReadPrivilegeDenied_forGetDemographicData() {
-            assertThrowsWithStatus(() -> service.getDemographicData(42, Collections.emptyList()), Response.Status.FORBIDDEN);
+            assertThrowsWithStatus(() -> service.getDemographicData(42, Collections.emptyList()), HttpStatus.FORBIDDEN);
             verifyRecordPrivilegeRequested("r", 42);
         }
     }
@@ -278,6 +279,81 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        @Test
+        void shouldGiveNumberNameAndTypeOnly_forTheProvidersListedWithAPatient() throws Exception {
+            authorizeRecord();
+            var providers = mock(ProviderDao.class);
+            var roles = mock(SecUserRoleDao.class);
+            injectDependency(service, "providerDao", providers);
+            injectDependency(service, "secUserRoleDao", roles);
+            var role = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+            role.setProviderNo("FAKE-41");
+            for (String name : List.of("doctor", "nurse", "midwife")) {
+                when(roles.getSecUserRolesByRoleName(name)).thenReturn(List.of(role));
+            }
+            var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+            provider.setProviderNo("FAKE-41");
+            provider.setFirstName("FAKE-Ada");
+            provider.setLastName("FAKE-Nguyen");
+            provider.setProviderType("doctor");
+            provider.setProviderActivity("");
+            provider.setOhipNo("WITHHELD-ohip");
+            provider.setBillingNo("WITHHELD-billing");
+            provider.setAddress("WITHHELD-address");
+            provider.setWorkPhone("WITHHELD-workPhone");
+            provider.setEmail("WITHHELD-email");
+            provider.setComments("WITHHELD-comments");
+            when(providers.getProvider("FAKE-41")).thenReturn(provider);
+
+            String answer = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writeValueAsString(service.getDemographicData(42, List.of()));
+
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(answer);
+            for (String list : List.of("doctors", "nurses", "midwives")) {
+                assertThat(json.path(list)).as(list).singleElement().satisfies(shown -> {
+                    assertThat(shown.path("providerNo").asText()).isEqualTo("FAKE-41");
+                    assertThat(shown.path("name").asText()).isEqualTo("FAKE-Nguyen, FAKE-Ada");
+                    assertThat(shown.path("providerType").asText()).isEqualTo("doctor");
+                });
+            }
+            assertThat(answer).doesNotContain("WITHHELD");
+        }
+
+        @Test
+        void shouldListEachRoleByItself_whenAPatientIsRead() throws Exception {
+            authorizeRecord();
+            var providers = mock(ProviderDao.class);
+            var roles = mock(SecUserRoleDao.class);
+            injectDependency(service, "providerDao", providers);
+            injectDependency(service, "secUserRoleDao", roles);
+            when(providers.getProvider(any())).thenAnswer(call ->
+                    new io.github.carlos_emr.carlos.commn.model.Provider(call.<String>getArgument(0)));
+            staff(roles, "doctor", "FAKE-1", "FAKE-2");
+            staff(roles, "nurse", "FAKE-3");
+            staff(roles, "midwife", "FAKE-2", "FAKE-4");
+            assertThat(staffLists()).containsExactly(List.of("FAKE-1", "FAKE-2"), List.of("FAKE-3"), List.of("FAKE-2", "FAKE-4"));
+
+            staff(roles, "midwife");
+            assertThat(staffLists()).as("a clinic without midwives")
+                    .containsExactly(List.of("FAKE-1", "FAKE-2"), List.of("FAKE-3"), List.of());
+        }
+
+        private void staff(SecUserRoleDao roles, String role, String... providerNumbers) {
+            when(roles.getSecUserRolesByRoleName(role)).thenReturn(java.util.Arrays.stream(providerNumbers).map(number -> {
+                var assignment = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+                assignment.setProviderNo(number);
+                return assignment;
+            }).toList());
+        }
+
+        /** The provider numbers of the doctors, nurses and midwives in the answer about the patient. */
+        private List<List<String>> staffLists() throws Exception {
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var json = mapper.readTree(mapper.writeValueAsBytes(service.getDemographicData(42, List.of())));
+            return java.util.stream.Stream.of("doctors", "nurses", "midwives")
+                    .map(list -> json.path(list).findValuesAsText("providerNo")).toList();
+        }
+
         private void authorizeCategories(String... includes) {
             for (String include : includes) {
                 String securityObject = switch (include) {
@@ -295,7 +371,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         private void assertConflictBeforeClinicalRead(List<String> includes, Set<String> expectedCategories) {
             authorizeCategories(includes.toArray(String[]::new));
             when(records.hasSourceFields(42, expectedCategories)).thenReturn(true);
-            assertThrowsWithStatus(() -> service.getDemographicData(42, includes), Response.Status.CONFLICT);
+            assertThrowsWithStatus(() -> service.getDemographicData(42, includes), HttpStatus.CONFLICT);
             verify(records).hasSourceFields(42, expectedCategories);
             verifyNoInteractions(measurements, allergies, notes, medications);
             verify(demographics, never()).getDemographicExts(any(), any());
@@ -305,13 +381,13 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldNotConsultImportProvenance_whenSessionIsAbsent() {
             loggedInInfo = null;
-            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("measurements")), Response.Status.UNAUTHORIZED);
+            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("measurements")), HttpStatus.UNAUTHORIZED);
             verifyNoInteractions(records, demographics, measurements);
         }
 
         @Test
         void shouldNotConsultImportProvenance_whenPatientReadIsDenied() {
-            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("measurements")), Response.Status.FORBIDDEN);
+            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("measurements")), HttpStatus.FORBIDDEN);
             verifyRecordPrivilegeRequested("r", 42);
             verifyNoInteractions(records, demographics, measurements);
         }
@@ -320,7 +396,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         void shouldRetainNotFound_whenPatientIsMissingBeforeImportProvenance() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
             authorizeCategories("measurements");
-            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("measurements")), Response.Status.NOT_FOUND);
+            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("measurements")), HttpStatus.NOT_FOUND);
             verifyNoInteractions(records, measurements);
         }
 
@@ -358,7 +434,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             for (String importedCategory : cppSourceCategories) {
                 when(records.hasSourceFields(42, cppSourceCategories))
                         .thenAnswer(call -> call.<Set<String>>getArgument(1).contains(importedCategory));
-                assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("notes")), Response.Status.CONFLICT);
+                assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("notes")), HttpStatus.CONFLICT);
             }
             verify(records, times(cppSourceCategories.size())).hasSourceFields(42, cppSourceCategories);
             verifyNoInteractions(notes, measurements, allergies, medications);
@@ -449,11 +525,10 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> service.getDemographicData(42, includes))
                     .isInstanceOf(SecurityException.class)
                     .satisfies(failure -> {
-                        try (Response response = new SecurityExceptionMapper().toResponse((SecurityException) failure)) {
-                            assertThat(response.getStatus()).isEqualTo(403);
-                            assertThat(response.getEntity()).isInstanceOf(ErrorResponse.class);
-                            assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("SECURITY_ERROR");
-                        }
+                        ResponseEntity<?> response = new SecurityExceptionMapper().toResponse((SecurityException) failure);
+                        assertThat(response.getStatusCode().value()).isEqualTo(403);
+                        assertThat(response.getBody()).isInstanceOf(ErrorResponse.class);
+                        assertThat(((ErrorResponse) response.getBody()).getCode()).isEqualTo("SECURITY_ERROR");
                     });
             verifyNoInteractions(records, demographics, measurements, allergies, notes, medications);
         }
@@ -519,12 +594,12 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
                 request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS,
                         new OAuthScopes.DemographicAccess(restricted, List.of("demographic.read")));
                 for (String include : List.of("allergies", "measurements", "notes", "medications")) {
-                    assertThrowsWithStatus(() -> service.getDemographicData(42, List.of(include)), Response.Status.FORBIDDEN);
+                    assertThrowsWithStatus(() -> service.getDemographicData(42, List.of(include)), HttpStatus.FORBIDDEN);
                 }
             }
             request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS,
                     new OAuthScopes.DemographicAccess(false, List.of("demographic.read", "note.read")));
-            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("notes", "medications")), Response.Status.FORBIDDEN);
+            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("notes", "medications")), HttpStatus.FORBIDDEN);
             verifyNoInteractions(records, demographics, measurements, allergies, notes, medications);
         }
 
@@ -627,13 +702,13 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 401 when not authenticated for PUT /demographics")
         void shouldThrowUnauthorized_whenNotAuthenticated_forUpdate() {
             loggedInInfo = null;
-            assertThrowsWithStatus(() -> service.updateDemographicData(validPayload()), Response.Status.UNAUTHORIZED);
+            assertThrowsWithStatus(() -> service.updateDemographicData(validPayload()), HttpStatus.UNAUTHORIZED);
         }
 
         @Test
         @DisplayName("should request record-level 'u' for the demographicNo and throw 403 when denied for PUT /demographics")
         void shouldThrowForbidden_whenUpdatePrivilegeDenied_forUpdate() {
-            assertThrowsWithStatus(() -> service.updateDemographicData(validPayload()), Response.Status.FORBIDDEN);
+            assertThrowsWithStatus(() -> service.updateDemographicData(validPayload()), HttpStatus.FORBIDDEN);
             verifyRecordPrivilegeRequested("u", 42);
         }
 
@@ -642,7 +717,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         void shouldThrowUnauthorized_whenNotAuthenticated_andBodyIsNull_forUpdate() {
             // auth must fire before the null-body check, even in the missing-demographicNo branch
             loggedInInfo = null;
-            assertThrowsWithStatus(() -> service.updateDemographicData(null), Response.Status.UNAUTHORIZED);
+            assertThrowsWithStatus(() -> service.updateDemographicData(null), HttpStatus.UNAUTHORIZED);
         }
     }
 
@@ -892,8 +967,8 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
             Throwable thrown = applyIdentifierWritePolicy();
 
-            assertThat(thrown).isInstanceOf(WebApplicationException.class);
-            assertThat(statusOf(thrown)).isEqualTo(Response.Status.NOT_FOUND.getStatusCode());
+            assertThat(thrown).isInstanceOf(RestHttpException.class);
+            assertThat(statusOf(thrown)).isEqualTo(HttpStatus.NOT_FOUND.value());
         }
 
         /** Runs the private policy step on the posted record; returns what it threw, or null. */
@@ -918,13 +993,13 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 401 when not authenticated for POST /demographics")
         void shouldThrowUnauthorized_whenNotAuthenticated_forCreate() {
             loggedInInfo = null;
-            assertThrowsWithStatus(() -> service.createDemographicData(new DemographicTo1()), Response.Status.UNAUTHORIZED);
+            assertThrowsWithStatus(() -> service.createDemographicData(new DemographicTo1()), HttpStatus.UNAUTHORIZED);
         }
 
         @Test
         @DisplayName("should request object-level 'w' and throw 403 when denied for POST /demographics")
         void shouldThrowForbidden_whenWritePrivilegeDenied_forCreate() {
-            assertThrowsWithStatus(() -> service.createDemographicData(new DemographicTo1()), Response.Status.FORBIDDEN);
+            assertThrowsWithStatus(() -> service.createDemographicData(new DemographicTo1()), HttpStatus.FORBIDDEN);
             verifyObjectPrivilegeRequested("w");
         }
 
@@ -932,13 +1007,13 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should throw 401 when not authenticated for DELETE /demographics/{id}")
         void shouldThrowUnauthorized_whenNotAuthenticated_forDelete() {
             loggedInInfo = null;
-            assertThrowsWithStatus(() -> service.deleteDemographicData(42), Response.Status.UNAUTHORIZED);
+            assertThrowsWithStatus(() -> service.deleteDemographicData(42), HttpStatus.UNAUTHORIZED);
         }
 
         @Test
         @DisplayName("should request record-level 'd' for the demographicNo and throw 403 when denied for DELETE /demographics/{id}")
         void shouldThrowForbidden_whenDeletePrivilegeDenied_forDelete() {
-            assertThrowsWithStatus(() -> service.deleteDemographicData(42), Response.Status.FORBIDDEN);
+            assertThrowsWithStatus(() -> service.deleteDemographicData(42), HttpStatus.FORBIDDEN);
             verifyRecordPrivilegeRequested("d", 42);
         }
     }

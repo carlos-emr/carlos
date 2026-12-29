@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -168,6 +168,34 @@ public final class LoginCredentialCache {
     }
 
     /**
+     * Evicts all pending credential entries bound to {@code securityNo} (e.g. on account
+     * revocation, administrative lock, or password change).
+     *
+     * @param securityNo Integer security account identifier; ignored when {@code null}
+     */
+    public void evictBySecurityNo(Integer securityNo) {
+        if (securityNo == null) {
+            return;
+        }
+        cache.asMap().values().removeIf(creds -> securityNo.equals(creds.getSecurityNo()));
+    }
+
+    /**
+     * Invalidates any pending credential-cache token referenced by {@code session}.
+     *
+     * @param session HttpSession being logged out or destroyed; ignored when {@code null}
+     */
+    public void invalidateFromSession(jakarta.servlet.http.HttpSession session) {
+        if (session == null) {
+            return;
+        }
+        Object tokenAttr = session.getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
+        if (tokenAttr instanceof String token) {
+            invalidate(token);
+        }
+    }
+
+    /**
      * Package-private accessor for current cache size; intended for tests.
      *
      * @return the approximate number of entries currently in the cache
@@ -197,6 +225,7 @@ public final class LoginCredentialCache {
         private final String pin;
         private final String nextPage;
         private final Integer securityNo;
+        private final String providerNo;
         private final String credentialVersion;
 
         /**
@@ -206,16 +235,26 @@ public final class LoginCredentialCache {
          * @param nextPage         post-auth redirect target, validated by caller (may be null)
          */
         public LoginCredentials(String userName, String encodedPassword, String pin, String nextPage) {
-            this(userName, encodedPassword, pin, nextPage, null, null);
+            this(userName, encodedPassword, pin, nextPage, null, null, null);
         }
 
+        /**
+         * @param userName          validated alphanumeric username
+         * @param encodedPassword   password hash (never plaintext)
+         * @param pin               validated PIN, four to six digits (may be empty but not null)
+         * @param nextPage          post-auth redirect target, validated by caller (may be null)
+         * @param securityNo        login that passed the credential check
+         * @param providerNo        provider that owns the login
+         * @param credentialVersion state of the login when its credentials were checked
+         */
         public LoginCredentials(String userName, String encodedPassword, String pin, String nextPage,
-                                Integer securityNo, String credentialVersion) {
+                                Integer securityNo, String providerNo, String credentialVersion) {
             this.userName = userName;
             this.encodedPassword = encodedPassword;
             this.pin = pin;
             this.nextPage = nextPage;
             this.securityNo = securityNo;
+            this.providerNo = providerNo;
             this.credentialVersion = credentialVersion;
         }
 
@@ -237,6 +276,10 @@ public final class LoginCredentialCache {
 
         public Integer getSecurityNo() {
             return securityNo;
+        }
+
+        public String getProviderNo() {
+            return providerNo;
         }
 
         public String getCredentialVersion() {

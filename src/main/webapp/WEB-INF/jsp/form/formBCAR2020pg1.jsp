@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -55,6 +55,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmBCAR2020Record" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -94,8 +95,7 @@
               href="<%=request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
         <link rel="stylesheet" href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css">
         <link rel="stylesheet" href="<%=request.getContextPath()%>/css/multiselect-dropdown.css"/>
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/jquery/jquery-ui.structure-1.14.2.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/jquery/jquery-ui.theme-1.14.2.min.css">
+        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.css">
         <link rel="stylesheet" href="<%=request.getContextPath()%>/css/formBCAR2020.css">
 
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
@@ -204,7 +204,7 @@
 
                 <input type="hidden" name="forwardTo" value="<carlos:encode value='<%= pageNo %>' context="htmlAttribute"/>"/>
                 <input type="hidden" name="pageNo" value="<carlos:encode value='<%= pageNo %>' context="htmlAttribute"/>"/>
-                <input type="hidden" name="formCreated" value="<%= props.getProperty("formCreated", "") %>"/>
+                <input type="hidden" name="formCreated" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
 
                 <input type="hidden" id="printPg1" name="printPg1" value=""/>
                 <input type="hidden" id="printPg2" name="printPg2" value=""/>
@@ -306,7 +306,7 @@
                                     <td width="25%">
                                         <fmt:message key="form.formBCAR2020pg1.label.ageAtEDD"/><br/>
                                         <input type="text" name="t_ageAtEDD" class="calcField"
-                                               ondblclick="calcAgeAtEDD('<%= props.getProperty("d_confirmedEDD", "") %>', document.forms[0].t_patientDOB.value, this);"
+                                               ondblclick="calcAgeAtEDD('<%= SafeEncode.forJavaScriptAttribute(props.getProperty("d_confirmedEDD", "")) %>', document.forms[0].t_patientDOB.value, this);"
                                                style="width: 100%" size="30" maxlength="10"
                                                value="<%= UtilMisc.htmlEscape(props.getProperty("t_ageAtEDD", "")) %>"/>
                                     </td>
@@ -2359,7 +2359,7 @@
                                                         BP
                                                         <input type="text" id="t_initialExamBP" name="t_initialExamBP"
                                                                size="6" maxlength="150" class="calcField"
-                                                               ondblclick="displayDemographicMeasurements('t_initialExamBP', 'BP', '<%=demoNo%>', '<%= UtilMisc.htmlEscape(props.getProperty("t_patientDOB", "")) %>', '')"
+                                                               ondblclick="displayDemographicMeasurements('t_initialExamBP', 'BP', '<%=demoNo%>', '<%= SafeEncode.forJavaScriptAttribute(props.getProperty("t_patientDOB", "")) %>', '')"
                                                                value="<%= UtilMisc.htmlEscape(props.getProperty("t_initialExamBP", "0")) %>"/>
                                                     </div>
                                                 </td>
@@ -2369,7 +2369,7 @@
                                                         <span class="sub-text">(per min)</span>
                                                         <input type="text" id="t_initialExamHR" name="t_initialExamHR"
                                                                size="6" maxlength="150" class="calcField"
-                                                               ondblclick="displayDemographicMeasurements('t_initialExamHR', 'HR', '<%=demoNo%>', '<%= UtilMisc.htmlEscape(props.getProperty("t_patientDOB", "")) %>', '')"
+                                                               ondblclick="displayDemographicMeasurements('t_initialExamHR', 'HR', '<%=demoNo%>', '<%= SafeEncode.forJavaScriptAttribute(props.getProperty("t_patientDOB", "")) %>', '')"
                                                                value="<%= UtilMisc.htmlEscape(props.getProperty("t_initialExamHR", "0")) %>"/>
                                                     </div>
                                                 </td>
@@ -2379,7 +2379,7 @@
                                                         <span class="sub-text">(cm)</span>
                                                         <input type="text" id="t_initialExamHT" name="t_initialExamHT"
                                                                size="6" maxlength="150" class="calcField"
-                                                               ondblclick="displayDemographicMeasurements('t_initialExamHT', 'HT', '<%=demoNo%>', '<%= UtilMisc.htmlEscape(props.getProperty("t_patientDOB", "")) %>', '')"
+                                                               ondblclick="displayDemographicMeasurements('t_initialExamHT', 'HT', '<%=demoNo%>', '<%= SafeEncode.forJavaScriptAttribute(props.getProperty("t_patientDOB", "")) %>', '')"
                                                                value="<%= UtilMisc.htmlEscape(props.getProperty("t_initialExamHT", "0")) %>"/>
                                                     </div>
                                                 </td>
@@ -2389,7 +2389,7 @@
                                                         <span class="sub-text">(kg)</span>
                                                         <input type="text" id="t_initialExamWT" name="t_initialExamWT"
                                                                size="6" maxlength="150" class="calcField"
-                                                               ondblclick="displayDemographicMeasurements('t_initialExamWT', 'WT', '<%=demoNo%>', '<%= UtilMisc.htmlEscape(props.getProperty("t_patientDOB", "")) %>', '')"
+                                                               ondblclick="displayDemographicMeasurements('t_initialExamWT', 'WT', '<%=demoNo%>', '<%= SafeEncode.forJavaScriptAttribute(props.getProperty("t_patientDOB", "")) %>', '')"
                                                                value="<%= UtilMisc.htmlEscape(props.getProperty("t_initialExamWT", "0")) %>"/>
                                                     </div>
                                                 </td>

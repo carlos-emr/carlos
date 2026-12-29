@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -450,6 +453,25 @@ class EmailSend2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("isEmailEncrypted")).isEqualTo(true);
         assertThat(request.getAttribute("isEmailAttachmentEncrypted")).isEqualTo(true);
         assertThat(request.getAttribute("emailLengthViolations")).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should keep telling staff to pass on a proposed password when a field is too long")
+    void shouldKeepTheProposedPasswordNote_whenFieldTooLong(boolean proposed) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("transactionType", "DIRECT");
+        request.setParameter("demographicId", "7");
+        request.setParameter("emailPDFPassword", "FAKE-password");
+        if (proposed) {
+            request.setParameter("emailPasswordProposed", "true");
+        }
+        EmailSend2Action action = overLengthAction(request);
+
+        action.sendDirectEmail();
+
+        assertThat(request.getAttribute("emailPDFPassword")).isEqualTo("FAKE-password");
+        assertThat(request.getAttribute("emailPasswordProposed")).isEqualTo(proposed);
     }
 
 }

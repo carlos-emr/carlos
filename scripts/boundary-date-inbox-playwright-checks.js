@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Date-range inclusivity of the Inbox Hub date filter (wave 6, boundary values, Part 2).
  * User path: Schedule > Inbox (#inboxLink) > Inbox Hub list mode > New status, patient surname > Start Date /

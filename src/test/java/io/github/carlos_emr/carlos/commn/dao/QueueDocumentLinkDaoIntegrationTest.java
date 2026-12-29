@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -55,6 +55,21 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private QueueDocumentLinkDao dao;
 
+    @Test
+    void shouldPreserveEveryInboxQueue_whenDocumentHasMultipleLinks() {
+        int document = 754501;
+        for (int queue : List.of(6, 1)) {
+            QueueDocumentLink link = new QueueDocumentLink();
+            link.setDocId(document);
+            link.setQueueId(queue);
+            link.setStatus("A");
+            dao.persist(link);
+        }
+
+        assertThat(dao.findQueueLinksByDocumentIds(List.of(document, document)))
+                .extracting(QueueDocumentLink::getQueueId).containsExactlyInAnyOrder(1, 6);
+    }
+
     private QueueDocumentLink createLink() throws Exception {
         QueueDocumentLink qdl = new QueueDocumentLink();
         EntityDataGenerator.generateTestDataForModelClass(qdl);
@@ -93,11 +108,7 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
 
             List<QueueDocumentLink> result = dao.getQueueDocLinks();
 
-            assertThat(result).hasSize(4);
-            assertThat(result.get(0)).isEqualTo(qdl1);
-            assertThat(result.get(1)).isEqualTo(qdl2);
-            assertThat(result.get(2)).isEqualTo(qdl3);
-            assertThat(result.get(3)).isEqualTo(qdl4);
+            assertThat(result).containsExactlyInAnyOrder(qdl1, qdl2, qdl3, qdl4);
         }
 
         @Test
@@ -157,11 +168,14 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
             List<QueueDocumentLink> result = dao.getQueueFromDocument(111);
 
             assertThat(result).hasSize(3);
-            assertThat(dao.findQueueLinksByDocumentIds(List.of(111, 99999)))
+            assertThat(dao.findQueueLinksByDocumentIds(null)).isEmpty();
+            assertThat(dao.findQueueLinksByDocumentIds(List.of())).isEmpty();
+            assertThat(dao.findQueueLinksByDocumentIds(java.util.Collections.singletonList(null))).isEmpty();
+            List<Integer> ids = new java.util.ArrayList<>(java.util.stream.IntStream.range(1000, 1500).boxed().toList());
+            ids.addAll(List.of(111, 111));
+            assertThat(dao.findQueueLinksByDocumentIds(ids))
                     .containsExactlyInAnyOrderElementsOf(result);
-            assertThat(result.get(0)).isEqualTo(qdl1);
-            assertThat(result.get(1)).isEqualTo(qdl3);
-            assertThat(result.get(2)).isEqualTo(qdl4);
+            assertThat(result).containsExactlyInAnyOrder(qdl1, qdl3, qdl4);
         }
 
         @Test
@@ -191,9 +205,7 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
             List<QueueDocumentLink> result = dao.getDocumentFromQueue(111);
 
             assertThat(result).hasSize(3);
-            assertThat(result.get(0)).isEqualTo(qdl1);
-            assertThat(result.get(1)).isEqualTo(qdl3);
-            assertThat(result.get(2)).isEqualTo(qdl4);
+            assertThat(result).containsExactlyInAnyOrder(qdl1, qdl3, qdl4);
         }
 
         @Test

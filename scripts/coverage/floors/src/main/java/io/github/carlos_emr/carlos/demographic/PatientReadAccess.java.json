@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/PatientReadAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 59,
+    "lines": 98.31,
+    "instructions": 95.49,
+    "branches": 85.14,
+    "sourceBlob": "5352a5b6360b92984ab1d07afcad6adcceae9069"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

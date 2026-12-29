@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportingGrantList.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 5,
-    "sourceBlob": "9693f4df628225ae5d5b477ec60392c12ac4123d"
+    "executableLines": 55,
+    "lines": 98.18,
+    "instructions": 98.44,
+    "branches": 97.62,
+    "sourceBlob": "ff002098071e4285ce53e0ea29b2b9aeedabdcbc"
   },
-  "evidenceSha256": "9376c2ac2b523f61cb0d278a4b363d82756a3e62b043a2e062595e2d421d9d31"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

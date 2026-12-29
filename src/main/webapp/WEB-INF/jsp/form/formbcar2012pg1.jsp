@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -113,6 +113,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/jquery.are-you-sure.js"></script>
 
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <script type="text/javascript">
 
 
@@ -1142,7 +1143,7 @@
                             <td width="33%">
 
                                 <a href="javascript: function myFunction() {return false; }"
-                                   onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup'); return false;">
+                                   onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">
                                     Attending Physician/Midwife:
                                 </a><br/>
                                 <input type="text" name="pg1_priCare" style="width: 100%" size="30"
@@ -1468,7 +1469,7 @@
 
                 <td><input type="text" name="pg1_deliType1" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType1", "")) %>" @oscar.formDB/>
                 </td>
 

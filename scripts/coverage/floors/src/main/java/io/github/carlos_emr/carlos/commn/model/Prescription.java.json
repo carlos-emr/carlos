@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Prescription.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 91.67,
+    "instructions": 88.39,
+    "branches": 100.0,
+    "sourceBlob": "3d6dfc9ba3ea870a63d616380e2ea4fb8b01d8aa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

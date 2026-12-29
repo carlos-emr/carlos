@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliArguments.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 71,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 91.66666666666667,
+    "sourceBlob": "80c3061b4136f5ee994a818b019d50ae2ee85a6f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

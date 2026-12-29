@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmissionInput.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 100.0,
+    "instructions": 99.13,
+    "branches": 95.45,
+    "sourceBlob": "7ab67a6ecf68e48ff591959bbd120920f1e2d3a9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

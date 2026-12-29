@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsProviderMatchDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 88.89,
+    "instructions": 94.9,
+    "branches": 78.57,
+    "sourceBlob": "96c753e99f0e14fbf81d0f38c39a45d5162ef2c3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

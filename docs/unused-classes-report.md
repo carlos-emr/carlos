@@ -61,7 +61,7 @@ Checked all 230 candidate classes for 30+ annotation patterns:
 | `DefaultNoteService` | `@Component` - sole impl of `NoteService` (4 consumers) |
 | `DrugLookUpManager` | `@Service` - sole impl of `DrugLookUp` (3 consumers) |
 | `MyDemographicEventListener` | `@Component` implementing `ApplicationListener` for demographic events |
-| `WebServiceLoggingAdvice` | `@Aspect` + `@Component` - AOP pointcut on REST services |
+| `WebServiceLoggingAdvice` | Spring infrastructure advisor for public REST service calls |
 | `AllergyWs` | `@WebService` - JAXWS endpoint in `spring_ws.xml` |
 | `BookingWs` | `@WebService` - JAXWS endpoint in `spring_ws.xml` |
 | `DocumentWs` | `@WebService` - JAXWS endpoint in `spring_ws.xml` |

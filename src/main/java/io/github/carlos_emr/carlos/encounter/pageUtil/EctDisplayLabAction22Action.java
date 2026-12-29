@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -39,13 +39,10 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
-import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class EctDisplayLabAction22Action extends EctDisplayAction {
@@ -86,6 +83,15 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
             Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues?demographic_no=" + bean.demographicNo);
             Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem2"));
 
+            if (new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()
+                    && isOlisConfiguredAndEnabled()) {
+                String olisWinName = "OlisSearch" + SafeEncode.forUriComponent(bean.demographicNo);
+                Dao.addPopUpMenu(800, 1100, olisWinName,
+                        request.getContextPath() + "/olis/search?demographicNo="
+                                + SafeEncode.forUriComponent(bean.demographicNo));
+                Dao.addPopUpText(getText("olis.encounter.menuSearch"));
+            }
+
             // now we add individual module items
             LabResultData result;
             String labDisplayName, label;
@@ -112,16 +118,24 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
             labs = getLatestLabVersions(labs);
             Collections.sort(labs);
 
+            List<String> segmentIds = new ArrayList<>(labs.size());
+            for (LabResultData lab : labs) {
+                if (lab != null && lab.segmentID != null) {
+                    segmentIds.add(lab.segmentID);
+                }
+            }
+            java.util.Set<String> readSegmentIds = segmentIds.isEmpty()
+                    ? Collections.emptySet()
+                    : oscarLogDao.findReadContentIds(getProviderNo(request), "lab", segmentIds);
+
+            var serviceDates = LabServiceDateCache.forDisplay(labs, lab -> getServiceDate(loggedInInfo, lab));
             for (int j = 0; j < labs.size(); j++) {
                 result = labs.get(j);
-                Date date = getServiceDate(loggedInInfo, result);
+                Date date = serviceDates.apply(result);
                 String formattedDate = "";
-                if (date != null) {
-                    DateUtils.getDate(date, "dd-MMM-yyyy", request.getLocale());
-                }
-                // String formattedDate = DateUtils.getDate(date);
                 func = new StringBuilder("popupPage(700,960,'");
-                label = result.getLabel();
+                label = result.isAttachmentUnavailable()
+                        ? getText("oscarMDS.index.msgReportUnavailable") : result.getLabel();
 
                 if (result.isMDS()) {
                     if (label == null || label.equals("")) labDisplayName = result.getDiscipline();
@@ -147,7 +161,7 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
                     url = request.getContextPath() + "/lab/CA/BC/ViewLabDisplay?demographicId=" + bean.demographicNo + "&segmentID=" + result.segmentID + "&providerNo=" + bean.providerNo + "&multiID=" + result.multiLabId;
                 }
                 String labRead = "";
-                if (!oscarLogDao.hasRead(getProviderNo(request), "lab", result.segmentID)) {
+                if (readSegmentIds == null || !readSegmentIds.contains(result.segmentID)) {
                     labRead = "*";
                 }
 
@@ -184,12 +198,26 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
     }
 
     public Date getServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
-        ServiceDateLoader loader = new ServiceDateLoader(labData);
-        Date resultDate = loader.determineResultDate(loggedInInfo);
+        if (labData == null) {
+            return null;
+        }
+        Date resultDate = resolveCachedServiceDate(loggedInInfo, labData);
         if (resultDate != null) {
             return resultDate;
         }
         return labData.getDateObj();
+    }
+
+    private Date resolveCachedServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
+        if (!LabResultData.HL7TEXT.equals(labData.labType)) {
+            return null;
+        }
+        LabServiceDateCache serviceDateCache = LabServiceDateCache.resolve();
+        if (serviceDateCache == null) {
+            return new ServiceDateLoader(labData).determineResultDate(loggedInInfo);
+        }
+        return serviceDateCache.getOrLoad(labData.getSegmentID(),
+                mapping -> new ServiceDateLoader(labData, mapping).determineResultDate(loggedInInfo));
     }
 
     public String getCmd() {
@@ -201,10 +229,16 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
      */
     public static class ServiceDateLoader {
 
-        private LabResultData labData;
+        private final LabResultData labData;
+        private final Factory.MappingSnapshot mapping;
 
         public ServiceDateLoader(LabResultData labData) {
+            this(labData, null);
+        }
+
+        private ServiceDateLoader(LabResultData labData, Factory.MappingSnapshot mapping) {
             this.labData = labData;
+            this.mapping = mapping;
         }
 
         /**
@@ -215,28 +249,7 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
          * not be determined
          */
         public Date determineResultDate(LoggedInInfo loggedInInfo) {
-            String serviceDate = getServiceDate(loggedInInfo);
-            if (serviceDate == null) {
-                return null;
-            }
-            return parseServiceDate(serviceDate);
-        }
-
-        private Date parseServiceDate(String serviceDate) {
-            Date result = null;
-            String dateFormat[] = new String[]{"yyyy-MM-dd", "dd-MMM-yyyy"};
-            SimpleDateFormat simpleDateFormat = new SimpleDateFormat();
-
-            for (int idx = 0; idx < dateFormat.length; ++idx) {
-                try {
-
-                    simpleDateFormat.applyPattern(dateFormat[idx]);
-                    result = simpleDateFormat.parse(serviceDate);
-                } catch (ParseException e) {
-
-                }
-            }
-            return result;
+            return LabServiceDateCache.parseServiceDate(getServiceDate(loggedInInfo));
         }
 
         private String getServiceDate(LoggedInInfo loggedInInfo) {
@@ -259,8 +272,23 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
 
         public MessageHandler getLocalHandler(String segmentId) {
             // Numeric report IDs overlap between source tables. Only HL7 IDs belong to this factory.
-            return LabResultData.HL7TEXT.equals(labData.labType) ? Factory.getHandler(segmentId) : null;
+            if (!LabResultData.HL7TEXT.equals(labData.labType)) return null;
+            return mapping == null ? Factory.getHandler(segmentId) : mapping.getHandler(segmentId);
         }
     }
 
+    private static boolean isOlisConfiguredAndEnabled() {
+        try {
+            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao.class);
+            if (configDao == null) {
+                return false;
+            }
+            return configDao.findSingleton()
+                    .map(io.github.carlos_emr.carlos.integration.olis.model.OlisConfig::isEnabled)
+                    .orElse(false);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
 }

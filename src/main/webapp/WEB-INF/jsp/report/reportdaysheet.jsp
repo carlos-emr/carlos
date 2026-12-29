@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -62,8 +62,8 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.AppointmentDaySheetRow" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetService" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.service.DaySheetSelection" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <jsp:useBean id="myGroupBean" class="java.util.Properties" scope="page"/>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <%
@@ -78,6 +78,7 @@
     java.util.Properties oscarVariables = io.github.carlos_emr.CarlosProperties.getInstance();
 
     int count = 0;
+    ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
 
     AppointmentDaySheetService daySheetService = SpringUtils.getBean(AppointmentDaySheetService.class);
     OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
@@ -255,7 +256,7 @@
                 if (nonRosteredOnly) sortBaseUrl += "&rosteredStatus=true";
     %>
     <div class="section-header" style="font-weight:bold; font-size:14px; padding:6px 10px; background:#eee; border-bottom:1px solid #ddd; margin:15px 0 0 0;">
-        <carlos:encode value='<%= providerBean.getProperty(appointmentRow.providerNo()) + " - " + dateTemp + (request.getParameter("sTime") != null ? (" " + sTime + "-" + eTime) : "") %>' context="html"/>
+        <carlos:encode value='<%= recordedNames.label(appointmentRow.providerNo()) + " - " + dateTemp + (request.getParameter("sTime") != null ? (" " + sTime + "-" + eTime) : "") %>' context="html"/>
     </div>
     <table class="table table-sm table-bordered table-striped" style="font-size:13px; margin-bottom:0;">
         <thead>

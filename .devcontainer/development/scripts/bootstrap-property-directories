@@ -1,4 +1,7 @@
 #!/usr/bin/env sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+
 set -eu
 
 if [ "$#" -lt 2 ]; then

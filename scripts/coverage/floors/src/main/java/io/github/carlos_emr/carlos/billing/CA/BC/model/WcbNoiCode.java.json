@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/WcbNoiCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 55.56,
+    "instructions": 53.97,
+    "branches": 100.0,
+    "sourceBlob": "8c0385d8cd78ab5b433feaf4a5ecd5262b465393"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

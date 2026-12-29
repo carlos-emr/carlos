@@ -1,11 +1,13 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
+
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
 
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -21,6 +23,7 @@
     https://github.com/carlos-emr/carlos
 --%>
 <!DOCTYPE html>
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
 <%@ page import="java.nio.charset.StandardCharsets" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
@@ -30,8 +33,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoader" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -55,6 +56,11 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.service.LegacyScheduleDayPreloader" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService" %>
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -70,6 +76,7 @@
 
 <%
     LoggedInInfo loggedInInfo1 = LoggedInInfo.getLoggedInInfoFromSession(request);
+    String rxEntryPath = RxPageResolver.prescribe(loggedInInfo1);
 
     if (session.getAttribute("userrole") == null) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
@@ -114,26 +121,22 @@
 <jsp:useBean id="as" class="io.github.carlos_emr.carlos.appt.ApptStatusData"/>
 <jsp:useBean id="dateTimeCodeBean" class="java.util.HashMap"/>
 
-<c:set var="rand"><%= java.lang.Math.round(java.lang.Math.random() * 2345) %>
-</c:set>
+<c:set var="rand"><%= io.github.carlos_emr.CarlosProperties.getInstance().getProperty("OSCAR_START_TIME", "1") %></c:set>
 
 <%!
-    SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
     UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
     SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
     MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-    DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
     ScheduleDateDao scheduleDateDao = SpringUtils.getBean(ScheduleDateDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
-    OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     Map<Integer, LookupListItem> reasonCodesMap = new HashMap<>();
     CarlosProperties oscarVariables = CarlosProperties.getInstance();
     AppManager appManager = SpringUtils.getBean(AppManager.class);
     io.github.carlos_emr.carlos.managers.PreventionManager providerPreventionManager = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class);
+    LegacyScheduleDayPreloader legacyScheduleDayPreloader = SpringUtils.getBean(LegacyScheduleDayPreloader.class);
 %>
 <%
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo1, "reasonCode");
@@ -144,7 +147,8 @@
     }
 
     // are prevention stop sign icons being loaded? This needs to be known when loading the schedule
-    pageContext.setAttribute("isPreventionWarningDisabled", providerPreventionManager.isDisabled());
+    boolean isPreventionWarningDisabled = providerPreventionManager.isDisabled();
+    pageContext.setAttribute("isPreventionWarningDisabled", isPreventionWarningDisabled);
 %>
 <%!
    private void appendTooltipLine(StringBuilder tooltip, String labelHtml, String value) {
@@ -218,7 +222,7 @@
 
     int startHour = providerPreference.getStartHour();
     int endHour = providerPreference.getEndHour();
-    int everyMin = providerPreference.getEveryMin();
+    int everyMin = ProviderPreference.slotMinutes(providerPreference);
     String defaultServiceType = (String) session.getAttribute("default_servicetype");
 
     if (defaultServiceType == null && providerPreference != null) {
@@ -286,7 +290,7 @@
     }
     int lenLimitedS = 3; //S - short
     int len = lenLimitedL;
-    int view = request.getParameter("view") != null ? Integer.parseInt(request.getParameter("view")) : 0; //0-multiple views, 1-single view
+    int view = "1".equals(request.getParameter("view")) ? 1 : 0; //0-multiple views, 1-single view
     //// THIS IS THE VALUE I HAVE BEEN LOOKING FOR!!!!!
     boolean bDispTemplatePeriod = (oscarVariables.getProperty("receptionist_alt_view") != null && oscarVariables.getProperty("receptionist_alt_view").equals("yes")); // true - display as schedule template period, false - display as preference
 
@@ -312,6 +316,31 @@
     String provNum = request.getParameter("provider_no");
     if (provNum == null || provNum.isBlank()) {
         isWeekView = false;
+    }
+    boolean isLegacyRequested = ScheduleViewRoute.legacyRequested(request);
+    boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
+    ScheduleResourceResolver.ScheduleResource authorizedTarget = null;
+    if (isWeekView || view != 0) {
+        ScheduleResourceResolver resolver = SpringUtils.getBean(ScheduleResourceResolver.class);
+        if (resolver != null) {
+            authorizedTarget = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,
+                    isMobileOptimized, request.getParameter("curProvider"), isWeekView ? provNum : null).orElse(null);
+        }
+        // Weeks use provider_no. Discard a previous day's zoom, including on subsequent links.
+        if (isWeekView || authorizedTarget == null) {
+            view = 0;
+        }
+        // Fall back to the ordinary day before adjusting its date to the start of a week.
+        if (authorizedTarget == null) {
+            isWeekView = false;
+        }
+    }
+    ScheduleResourceResolver.ScheduleResource legacyZoom = isLegacyRequested ? authorizedTarget : null;
+    // The provider held by the session can predate an OHIP correction. Share one current
+    // record across the day's visits only when a configured link uses the number.
+    if (!isWeekView && quickLinkCollection != null && quickLinkCollection.stream()
+            .anyMatch(link -> link.getUrl() != null && link.getUrl().contains("${providerOhip}"))) {
+        request.setAttribute("scheduleQuickLinkProvider", providerDao.getProvider(loggedInInfo1.getLoggedInProviderNo()));
     }
     int nProvider;
 
@@ -428,7 +457,7 @@
 
 <html>
     <head>
-        <title><%=WordUtils.capitalize(userlastname + ", " + org.apache.commons.lang3.StringUtils.substring(userfirstname, 0, 1)) + "-"%><fmt:message key="provider.appointmentProviderAdminDay.title"/></title>
+        <title><fmt:message key="provider.appointmentProviderAdminDay.title"/> &mdash; <carlos:encode value='<%= WordUtils.capitalize(userlastname + ", " + org.apache.commons.lang3.StringUtils.substring(userfirstname, 0, 1)) %>'/></title>
         <script type="text/javascript" src="${pageContext.servletContext.contextPath}/js/global.js"></script>
         <script type="text/javascript" src="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script> 
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -441,7 +470,6 @@
 
         <!-- Determine which stylesheet to use: mobile-optimized or regular -->
         <%
-            boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
             if (isMobileOptimized) {
         %>
         <meta name="viewport"
@@ -515,12 +543,17 @@
                 self.location.href = "<%= request.getContextPath() %>/schedule/FlipView?originalpage=<%= request.getContextPath() %>/provider/providercontrol&startDate=<%=year+"-"+month+"-"+day%>" + "&provider_no=" + s;
             }
 
+            function legacyViewSuffix() {
+                return new URLSearchParams(window.location.search).get('scheduleView') === 'legacy'
+                    ? '&scheduleView=legacy' : '';
+            }
+
             function goWeekView(s) {
-                self.location.href = "<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=month%>&day=<%=day%>&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1&weekView=true&provider_no=" + s;
+                self.location.href = "<%= request.getContextPath() %>/provider/providercontrol?year=<%=year%>&month=<%=month%>&day=<%=day%>&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1&weekView=true&provider_no=" + encodeURIComponent(s) + legacyViewSuffix();
             }
 
             function goZoomView(s, n) {
-                self.location.href = "<%= request.getContextPath() %>/provider/providercontrol?year=<%=strYear%>&month=<%=strMonth%>&day=<%=strDay%>&view=1&curProvider=" + s + "&curProviderName=" + encodeURIComponent(n) + "&displaymode=day&dboperation=searchappointmentday";
+                self.location.href = "<%= request.getContextPath() %>/provider/providercontrol?year=<%=strYear%>&month=<%=strMonth%>&day=<%=strDay%>&view=1&curProvider=" + encodeURIComponent(s) + "&curProviderName=" + encodeURIComponent(n) + "&displaymode=day&dboperation=searchappointmentday" + legacyViewSuffix();
             }
 
             function findProvider(p, m, d) {
@@ -533,12 +566,13 @@
 
             function review(key) {
                 if (self.location.href.lastIndexOf("?") > 0) {
-                    if (self.location.href.lastIndexOf("&viewall=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&viewall="));
-                    else a = self.location.href;
-                } else {
-                    a = "<%= request.getContextPath() %>/provider/providercontrol?year=" + document.jumptodate.year.value + "&month=" + document.jumptodate.month.value + "&day=" + document.jumptodate.day.value + "&view=0&displaymode=day&dboperation=searchappointmentday&site=" + "<%=(selectedSite==null? "none" : SafeEncode.forJavaScriptBlock(selectedSite) )%>";
+                    var targetUrl = new URL(self.location.href);
+                    targetUrl.searchParams.set("viewall", key);
+                    self.location.href = targetUrl.toString();
+                    return;
                 }
-                self.location.href = a + "&viewall=" + key;
+                var a = "<%= request.getContextPath() %>/provider/providercontrol?year=" + document.jumptodate.year.value + "&month=" + document.jumptodate.month.value + "&day=" + document.jumptodate.day.value + "&view=0&displaymode=day&dboperation=searchappointmentday&site=" + "<%=(selectedSite==null? "none" : SafeEncode.forJavaScriptBlock(selectedSite) )%>";
+                self.location.href = a + "&viewall=" + encodeURIComponent(key);
             }
 
 
@@ -640,7 +674,7 @@
 
 
     </head>
-    <body onLoad="showPasswordExpiryWarning();refreshAllTabAlerts();scrollOnLoad();tooltipStart()">
+    <body onLoad="showPasswordExpiryWarning();scrollOnLoad();tooltipStart()">
 
     <%
         boolean isTeamScheduleOnly = false;
@@ -684,7 +718,12 @@
             }
         }
 
-        if (mygroupno != null && providerBean.get(mygroupno) != null) { //single appointed providers view
+        boolean isSingleProviderSaved = mygroupno != null && providerBean.get(mygroupno) != null;
+        if (legacyZoom != null && !isWeekView) {
+            numProvider = 1;
+            curProvider_no = new String[]{legacyZoom.providerNo()};
+            curProviderName = new String[]{legacyZoom.name()};
+        } else if (isSingleProviderSaved) { //single appointed providers view
             numProvider = 1;
             curProvider_no = new String[numProvider];
             curProviderName = new String[numProvider];
@@ -726,90 +765,79 @@
                     curProvider_no = new String[]{loggedInInfo1.getLoggedInProviderNo()};  //[numProvider];
                     curProviderName = new String[]{(userlastname + ", " + userfirstname)}; //[numProvider];
                 } else {
-                    if (request.getParameter("viewall") != null && request.getParameter("viewall").equals("1")) {
-                        if (numProvider >= 5) {
+                    // In a week these providers populate the picker, not parallel day columns.
+                    // Only a group day without a custom name length needs column-based limits.
+                    if (!isWeekView && NameLength <= 0) {
+                        boolean showAll = "1".equals(viewall);
+                        int visibleProviderCount = showAll ? numProvider : numAvailProvider;
+                        if (visibleProviderCount >= 5) {
                             lenLimitedL = 2;
                             lenLimitedS = 3;
-                        }
-                    } else {
-                        if (numAvailProvider >= 5) {
-                            lenLimitedL = 2;
-                            lenLimitedS = 3;
-                        }
-                        if (numAvailProvider == 2) {
+                        } else if (!showAll && numAvailProvider == 2) {
                             lenLimitedL = 20;
                             lenLimitedS = 10;
                             len = 20;
-                        }
-                        if (numAvailProvider == 1) {
+                        } else if (!showAll && numAvailProvider == 1) {
                             lenLimitedL = 30;
                             lenLimitedS = 30;
                             len = 30;
                         }
                     }
-                    if (NameLength > 0) {
-                        //if a custom maximum patient name has been set (NameLength variable)
-                        //use that configured nameLength variable to override the length  
-                        len = lenLimitedS = lenLimitedL = NameLength;
-                    }
-                    curProvider_no = new String[numProvider];
-                    curProviderName = new String[numProvider];
-
-                    int iTemp = 0;
+                    List<MyGroup> members = myGroupDao.getGroupByGroupNo(mygroupno);
                     if (selectedSite != null) {
                         List<String> siteProviders = providerSiteDao.findByProviderNoBySiteName(selectedSite);
-                        List<MyGroup> results = myGroupDao.getGroupByGroupNo(mygroupno);
-                        for (MyGroup result : results) {
-                            if (siteProviders.contains(result.getId().getProviderNo())) {
-                                curProvider_no[iTemp] = String.valueOf(result.getId().getProviderNo());
-
-                                Provider p = providerDao.getProvider(curProvider_no[iTemp]);
-                                if (p != null) {
-                                    curProviderName[iTemp] = p.getFullName();
-                                }
-                                iTemp++;
-                            }
-                        }
+                        members = members.stream().filter(member -> siteProviders.contains(member.getId().getProviderNo())).toList();
                     } else {
-                        List<MyGroup> results = myGroupDao.getGroupByGroupNo(mygroupno);
-                        Collections.sort(results, MyGroup.MyGroupNoViewOrderComparator);
-
-                        for (MyGroup result : results) {
-                            curProvider_no[iTemp] = String.valueOf(result.getId().getProviderNo());
-
-                            Provider p = providerDao.getProvider(curProvider_no[iTemp]);
-                            if (p != null) {
-                                curProviderName[iTemp] = p.getFullName();
-                            }
-                            iTemp++;
-                        }
+                        Collections.sort(members, MyGroup.MyGroupNoViewOrderComparator);
                     }
-
-
+                    curProvider_no = members.stream().map(member -> member.getId().getProviderNo()).toArray(String[]::new);
+                    numProvider = curProvider_no.length;
+                    if (numProvider == 0) {
+                        // A site or group can change between the initial count and this read.
+                        curProvider_no = new String[]{loggedInInfo1.getLoggedInProviderNo()};
+                        curProviderName = new String[]{userlastname + ", " + userfirstname};
+                        numProvider = 1;
+                    } else {
+                        curProviderName = LegacyScheduleDayPreloader.providerNames(providerDao, curProvider_no);
+                    }
                 }
             } else { //single view
                 numProvider = 1;
-                curProvider_no = new String[numProvider];
-                curProviderName = new String[numProvider];
-                curProvider_no[0] = request.getParameter("curProvider");
-                curProviderName[0] = request.getParameter("curProviderName");
+                curProvider_no = new String[]{authorizedTarget.providerNo()};
+                curProviderName = new String[]{authorizedTarget.name()};
             }
         }
 
-        //the view parameter controls how much information is displayed for each appointment such as the name and the E | M | R links. It is normally set in the URL parameter
-        //an edge case has been identified where there's likely room to show more data, but because view is set to 0, it's not.
-        //author did not feel confident that he could update all references correctly, without introducing regression.
-        //instead, this next section of code explicitly sets view=1 (so more data) in the identified edge case
+        // The week picker still offers the saved day columns. Include the authorized week
+        // provider when it is outside that list (for explicit legacy links or non-pinned
+        // group views such as Month week links) so the week loop can select it by provider_no.
+        if (isWeekView && authorizedTarget != null && (isLegacyRequested || !isSingleProviderSaved)
+                && !Arrays.asList(curProvider_no).contains(authorizedTarget.providerNo())) {
+            curProvider_no = Arrays.copyOf(curProvider_no, numProvider + 1);
+            curProviderName = Arrays.copyOf(curProviderName, numProvider + 1);
+            curProvider_no[numProvider] = authorizedTarget.providerNo();
+            curProviderName[numProvider] = authorizedTarget.name();
+            numProvider++;
+        }
 
-        //later in the code there is a complex inline ternary function that uses view as a parameter.
-        //the following code "caches" the result of this function (as viewString) before setting view=1
-        String curProviderString = request.getParameter("curProvider") != null ? "&curProvider=" + SafeEncode.forUriComponent(request.getParameter("curProvider")) : "";
-        String curProviderNameString = request.getParameter("curProviderName") != null ? "&curProviderName=" + URLEncoder.encode(request.getParameter("curProviderName"), StandardCharsets.UTF_8) : "";
+        // Capture navigation before choosing how much appointment detail to render.
+        int navView = view;
+        String resolvedCurProvider = (authorizedTarget != null && !isWeekView) ? authorizedTarget.providerNo() : null;
+        String resolvedCurProviderName = (authorizedTarget != null && !isWeekView) ? authorizedTarget.name() : null;
+        String curProviderString = resolvedCurProvider != null
+                ? "&curProvider=" + SafeEncode.forUriComponent(resolvedCurProvider).replace("~", "%7E") : "";
+        String curProviderNameString = resolvedCurProviderName != null
+                ? "&curProviderName=" + SafeEncode.forUriComponent(resolvedCurProviderName).replace("~", "%7E") : "";
         String viewString = view == 0 ? "&view=0" : "&view=1" + curProviderString + curProviderNameString;
+        if (legacyZoom != null) {
+            // Recheck the chosen provider on each date, even if a different single provider is saved.
+            viewString += "&scheduleView=legacy";
+        }
 
-        //Edge case: If the 'displaymode' is set to 'day' and 'viewall' is not equal to 1, then 'view' will be set to 1 to display all links.
-        //This is believe to be a situation where there's only a single clinician displayed, so there should be enough space to display all of the data
-        if ("day".equals(request.getParameter("displaymode")) && !"1".equals(request.getParameter("viewall"))) {
+        // A week shows one provider even when the picker lists a large group.
+        if (isWeekView) {
+            view = 1;
+        } else if ("day".equals(request.getParameter("displaymode")) && !"1".equals(request.getParameter("viewall"))) {
             view = 1;
 
             //when view=1, curProvider_no and curProviderName need to be set as well
@@ -821,20 +849,6 @@
 
 //set timecode bean
         String bgcolordef = "#486ebd";
-        ScheduleTemplateLoader scheduleTemplates = new ScheduleTemplateLoader(scheduleDateDao);
-        String[] param3 = new String[2];
-        param3[0] = strDate;
-        for (nProvider = 0; nProvider < numProvider; nProvider++) {
-            param3[1] = curProvider_no[nProvider];
-            List<Object[]> results = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
-            for (Object[] result : results) {
-                ScheduleTemplate st = (ScheduleTemplate) result[0];
-                ScheduleDate sd = (ScheduleDate) result[1];
-                dateTimeCodeBean.put(sd.getProviderNo(), st.getTimecode());
-            }
-
-        }
-
         List<ScheduleTemplateCode> templateCodes = scheduleTemplateCodeDao.findAll();
         for (ScheduleTemplateCode stc : templateCodes) {
 
@@ -858,7 +872,7 @@
     <input type="hidden" id="scheduleVisibleProviderNos" value="<carlos:encode value='<%= java.util.Arrays.stream(curProvider_no).filter(p -> p != null && !p.isEmpty()).collect(java.util.stream.Collectors.joining(",")) %>' context="htmlAttribute"/>"/>
     <%-- Current schedule view parameters needed to rebuild the navigation URL after finding a slot --%>
     <input type="hidden" id="scheduleViewAll" value="<carlos:encode value='<%= request.getParameter("viewall") != null ? request.getParameter("viewall") : "1" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-    <input type="hidden" id="scheduleView" value="<carlos:encode value='<%= request.getParameter("view") != null ? request.getParameter("view") : "0" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+    <input type="hidden" id="scheduleView" value="<carlos:encode value='<%= String.valueOf(navView) %>' context="htmlAttribute"/>"/>
 
     <div id="fixedHeaderWrapper">
     <table id="firstTable" class="noprint">
@@ -928,6 +942,7 @@
 
                             <%
                                 String loggedInProviderNo = loggedInInfo1.getLoggedInProviderNo();
+                                pageContext.setAttribute("loggedInProviderNo", loggedInProviderNo);
                                 Provider loggedInProvider = loggedInInfo1.getLoggedInProvider();
                                 String loggedInProviderFirstName = loggedInProvider != null ? loggedInProvider.getFirstName() : null;
                                 String loggedInProviderLastName = loggedInProvider != null ? loggedInProvider.getLastName() : null;
@@ -979,21 +994,9 @@
                                         <a HREF="#"
                                            ONCLICK="return openScheduleSection('<%=scheduleConsultationUrlForJsAttribute%>', function(u){ popupOscarRx(625,1024,u); }, event);"
                                            title="<fmt:message key="provider.appointmentProviderAdminDay.viewConReq"/>">
-                                              <span id="oscar_aged_consults"><fmt:message key="global.con"/></span></a>
+                                              <span id="oscar_aged_consults"><oscar:agedConsult providerNo="${loggedInProviderNo}"><fmt:message key="global.con"/></oscar:agedConsult></span></a>
                                     </li>
                                 </security:oscarSec>
-
-                            <%
-                                boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
-                                if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
-                            %>
-                            <li id="econ">
-                                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/econsult"
-                                   onclick="popupOscarRx(625, 1024, this.href); return false;"
-                                   title="<fmt:message key="provider.appointmentProviderAdminDay.eConsult"/>">
-                                    <span><fmt:message key="provider.appointmentProviderAdminDay.eConsult"/></span></a>
-                            </li>
-                            <% } %>
 
 
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
@@ -1184,10 +1187,13 @@
                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewPrevDay"/>"></span>
                 </a>
                 <%
-                    String calendarUrl = request.getContextPath() + "/share/CalendarPopup?urlfrom=" + request.getContextPath() + "/provider/providercontrol" + "&year=" + strYear + "&month=" + strMonth + "&param=" + URLEncoder.encode("&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewall, "UTF-8");
+                    String calendarView = legacyZoom == null ? "&view=0" : viewString;
+                    String encodedCalendarViewAll = SafeEncode.forUriComponent(io.github.carlos_emr.carlos.util.StringUtils.noNull(viewall)).replace("~", "%7E");
+                    String calendarUrl = request.getContextPath() + "/share/CalendarPopup?urlfrom=" + request.getContextPath() + "/provider/providercontrol" + "&year=" + strYear + "&month=" + strMonth + "&param=" + URLEncoder.encode(calendarView + "&displaymode=day&dboperation=searchappointmentday&viewall=" + encodedCalendarViewAll, StandardCharsets.UTF_8);
 
                     if (isWeekView) {
-                        calendarUrl += URLEncoder.encode("&weekView=true&provider_no=" + provNum, "UTF-8");
+                        String calendarWeekProvider = authorizedTarget != null ? authorizedTarget.providerNo() : io.github.carlos_emr.carlos.util.StringUtils.noNull(provNum);
+                        calendarUrl += URLEncoder.encode("&weekView=true&provider_no=" + SafeEncode.forUriComponent(calendarWeekProvider).replace("~", "%7E"), StandardCharsets.UTF_8);
                     }
                 %>
                 <b><a href="#" class="clickable-date" onclick="popupPage(425,430,'<%=calendarUrl%>'); return false;"
@@ -1354,7 +1360,7 @@
                             <%
                                 for (nProvider = 0; nProvider < numProvider; nProvider++) {
                             %>
-                            <option value="<%=curProvider_no[nProvider]%>"<%=curProvider_no[nProvider].equals(provNum) ? " selected" : ""%>><%=curProviderName[nProvider]%>
+                            <option value="<carlos:encode value='<%= curProvider_no[nProvider] %>' context="htmlAttribute"/>"<%=curProvider_no[nProvider].equals(provNum) ? " selected" : ""%>><carlos:encode value='<%= curProviderName[nProvider] %>' context="html"/>
                             </option>
                             <%
                                 }
@@ -1544,10 +1550,8 @@
 
         <tr>
             <td colspan="3">
-                <table bgcolor="#486ebd">
-                    <tr>
-                        <%
-                            int hourCursor = 0, minuteCursor = 0, depth = everyMin; //depth is the period, e.g. 10,15,30,60min.
+                <%
+                            int hourCursor = 0, minuteCursor = 0;
                             String am_pm = null;
                             boolean bColor = true, bColorHour = true; //to change color
 
@@ -1555,7 +1559,6 @@
                             int ih = 0, im = 0, iSn = 0, iEn = 0; //hour, minute, nthStartTime, nthEndTime, rowspan
                             boolean bFirstTimeRs = true;
                             boolean bFirstFirstR = true;
-                            Object[] paramTickler = new Object[2];
 
                             boolean userAvail = true;
                             int me = -1;
@@ -1576,7 +1579,7 @@
                                     nProvider = 0;
                                 } else {
                                     for (int provIndex = 0; provIndex < numProvider; provIndex++) {
-                                        if (curProvider_no[provIndex].equals(provNum)) {
+                                        if (provNum.equals(curProvider_no[provIndex])) {
                                             nProvider = provIndex;
                                         }
                                     }
@@ -1585,19 +1588,61 @@
                                 iterMax = numProvider;
                             }
 
-                            StringBuffer hourmin = null;
-                            String[] param1 = new String[2];
-
                             java.util.ResourceBundle wdProp = ResourceBundle.getBundle("oscarResources", request.getLocale());
 
-                            // for each providers schedule in the display
-                            for (int iterNum = 0; iterNum < iterMax; iterNum++) {
+                            // What the page shows, for the audit trail (#7452).
+                            java.time.LocalDate firstShown = null, lastShown = null;
+                            Set<String> shownProviders = new LinkedHashSet<>();
+                            Set<Integer> shownPatients = new HashSet<>();
 
+                            List<LegacyScheduleDayPreloader.ColumnRequest> preloadColumns = new ArrayList<>(iterMax);
+                            java.time.LocalDate firstColumnDate = java.time.LocalDate.of(year, month, day);
+                            for (int colIdx = 0; colIdx < iterMax; colIdx++) {
+                                int providerIndex = isWeekView ? nProvider : colIdx;
+                                if (curProvider_no[providerIndex] == null) continue;
+                                java.time.LocalDate columnDate = isWeekView ? firstColumnDate.plusDays(colIdx) : firstColumnDate;
+                                preloadColumns.add(new LegacyScheduleDayPreloader.ColumnRequest(
+                                        providerIndex, curProvider_no[providerIndex], columnDate));
+                            }
+                            boolean hideUnavailableOthers = request.getParameter("viewall") == null || request.getParameter("viewall").equals("0");
+                            boolean loadDoctorColors = view == 1 && !isWeekView
+                                    && Boolean.parseBoolean(String.valueOf(pageContext.getAttribute("doctorLinkRights")))
+                                    && "yes".equals(oscarVariables.getProperty("ENABLE_APPT_DOC_COLOR"));
+                            LegacyScheduleDayPreloader.PreloadedSchedule preloadedSchedule = legacyScheduleDayPreloader.preload(
+                                    loggedInInfo1,
+                                    preloadColumns,
+                                    me,
+                                    hideUnavailableOthers,
+                                    ConversionUtils.fromIntString(programId_oscarView),
+                                    startHour,
+                                    endHour,
+                                    bDispTemplatePeriod,
+                                    everyMin,
+                                    bMultisites,
+                                    selectedSite,
+                                    CurrentSiteMap,
+                                    isPreventionWarningDisabled,
+                                    loadDoctorColors);
+                            pageContext.setAttribute("patientAlertsUnavailable", preloadedSchedule.patientAlertsUnavailable());
+                            pageContext.setAttribute("ticklersUnavailable", preloadedSchedule.ticklersUnavailable());
+                %>
+                <c:if test="${patientAlertsUnavailable}">
+                    <div class="patient-alerts-unavailable" role="alert"><fmt:message key="schedule.workspace.warning.patientAlerts"/></div>
+                </c:if>
+                <c:if test="${ticklersUnavailable}">
+                    <div class="tickler-warning-unavailable" role="alert"><fmt:message key="schedule.workspace.warning.ticklers"/></div>
+                </c:if>
+                <table bgcolor="#486ebd">
+                    <tr>
+                        <%
+                            // for each providers schedule in the display
+                            for (LegacyScheduleDayPreloader.ColumnRequest column : preloadColumns) {
+                                nProvider = column.providerIndex();
+                                java.time.LocalDate shownDate = column.date();
                                 if (isWeekView) {
-                                    // get the appropriate datetime objects for the current day in this week
-                                    year = cal.get(Calendar.YEAR);
-                                    month = (cal.get(Calendar.MONTH) + 1);
-                                    day = cal.get(Calendar.DAY_OF_MONTH);
+                                    year = shownDate.getYear();
+                                    month = shownDate.getMonthValue();
+                                    day = shownDate.getDayOfMonth();
 
                                     strDate = year + "-" + month + "-" + day;
                                     monthDay = String.format("%02d", month) + "-" + String.format("%02d", day);
@@ -1618,64 +1663,54 @@
                                     strYear = "" + year;
                                     strMonth = month > 9 ? ("" + month) : ("0" + month);
                                     strDay = day > 9 ? ("" + day) : ("0" + day);
-
-                                    // Reset timecode bean for this day
-                                    param3[0] = strDate; //strYear+"-"+strMonth+"-"+strDay;
-                                    param3[1] = curProvider_no[nProvider];
-                                    dateTimeCodeBean.put(String.valueOf(provNum), "");
-
-                                    List<Object[]> results = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
-                                    for (Object[] result : results) {
-                                        ScheduleTemplate st = (ScheduleTemplate) result[0];
-                                        ScheduleDate sd = (ScheduleDate) result[1];
-                                        dateTimeCodeBean.put(sd.getProviderNo(), st.getTimecode());
-                                    }
-
-
-                                    for (ScheduleTemplateCode stc : templateCodes) {
-
-                                        dateTimeCodeBean.put("description" + stc.getCode(), stc.getDescription());
-                                        dateTimeCodeBean.put("duration" + stc.getCode(), stc.getDuration());
-                                        dateTimeCodeBean.put("color" + stc.getCode(), (stc.getColor() == null || "".equals(stc.getColor())) ? bgcolordef : stc.getColor());
-                                        dateTimeCodeBean.put("confirm" + stc.getCode(), stc.getConfirm());
-                                    }
-
-                                    // move the calendar forward one day
-                                    cal.add(Calendar.DATE, 1);
-                                } else {
-                                    nProvider = iterNum;
                                 }
 
                                 userAvail = true;
-                                int timecodeLength = dateTimeCodeBean.get(curProvider_no[nProvider]) != null ? ((String) dateTimeCodeBean.get(curProvider_no[nProvider])).length() : 4 * 24;
-
-                                if (timecodeLength == 0) {
-                                    timecodeLength = 4 * 24;
-                                }
-
-                                depth = bDispTemplatePeriod ? (24 * 60 / timecodeLength) : everyMin; // add function to display different time slot
-                                param1[0] = strDate; //strYear+"-"+strMonth+"-"+strDay;
-                                param1[1] = curProvider_no[nProvider];
-
-                                ScheduleDate sd = scheduleDateDao.findByProviderNoAndDate(curProvider_no[nProvider], ConversionUtils.fromDateString(strDate));
-
-                                //viewall function - when viewall=0, hide other providers without a schedule
-                                //but always show the logged-in provider's own schedule (not grayed out)
-                                if (request.getParameter("viewall") == null || request.getParameter("viewall").equals("0")) {
-                                    if (sd == null || "0".equals(String.valueOf(sd.getAvailable()))) {
-                                        if (nProvider != me) continue;
-                                    }
-                                }
-                                List<Appointment> appointments = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
+                                LegacyScheduleDayPreloader.ColumnTemplate columnTemplate = preloadedSchedule.visibleColumns().get(column.key());
+                                if (columnTemplate == null) continue;
+                                int depth = columnTemplate.depth();
+                                // The day's visits, after those of the day before that run past midnight (#7452).
+                                List<Appointment> appointments = preloadedSchedule.appointments(curProvider_no[nProvider], shownDate);
+                                firstShown = firstShown == null ? shownDate : firstShown;
+                                lastShown = shownDate;
+                                shownProviders.add(curProvider_no[nProvider]);
                                 Integer appointmentCount = 0;
 
                                 for (Appointment appointment : appointments) {
                                     if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
+                                            && shownDate.equals(ScheduleWallClock.localDate(appointment.getAppointmentDate()))
                                             && (!bMultisites || selectedSite == null || "none".equals(selectedSite) || (bMultisites && selectedSite.equals(appointment.getLocation())))
                                     ) {
                                         appointmentCount++;
                                     }
                                 }
+
+                                // The hours of the viewer's preferences may end before this provider's visits do. The rows
+                                // below then leave visits out, so the heading says how many, before and after the hours.
+                                int firstDrawnMinute = startHour * 60;
+                                int endDrawnMinute = columnTemplate.endDrawnMinute(startHour, endHour);
+                                int visitsBefore = 0;
+                                int visitsAfter = 0;
+                                for (Appointment appointment : appointments) {
+                                    java.time.LocalDate visitDate = ScheduleWallClock.localDate(appointment.getAppointmentDate());
+                                    String site = appointment.getLocation() == null ? "" : appointment.getLocation().trim();
+                                    boolean siteShown = !bMultisites || (selectedSite == null && CurrentSiteMap.get(site) != null) || site.equals(selectedSite);
+                                    if (!shownDate.equals(visitDate) || !siteShown
+                                            || (appointment.getStatus() != null && noCountStatus.contains(appointment.getStatus().trim()))) {
+                                        continue;
+                                    }
+                                    ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(shownDate, visitDate,
+                                            ScheduleWallClock.localTime(appointment.getStartTime()), ScheduleWallClock.localTime(appointment.getEndTime())).orElse(null);
+                                    if (taken != null && taken.lastMinute() < firstDrawnMinute) {
+                                        visitsBefore++;
+                                    } else if (taken != null && taken.firstMinute() >= endDrawnMinute) {
+                                        visitsAfter++;
+                                    }
+                                }
+                                pageContext.setAttribute("visitsBefore", visitsBefore);
+                                pageContext.setAttribute("visitsAfter", visitsAfter);
+                                pageContext.setAttribute("firstHourDrawn", String.format("%02d:%02d", firstDrawnMinute / 60, firstDrawnMinute % 60));
+                                pageContext.setAttribute("endOfHoursDrawn", String.format("%02d:%02d", endDrawnMinute / 60, endDrawnMinute % 60));
 
                                 bColor = bColor ? false : true;
                         %>
@@ -1743,6 +1778,16 @@
                                             <%
                                                 }
                                             %>
+                                            <c:if test="${visitsBefore > 0}">
+                                                <div class="outside-hours"><fmt:message key="${visitsBefore == 1 ? 'schedule.workspace.visitBefore' : 'schedule.workspace.visitsBefore'}">
+                                                    <fmt:param value="${visitsBefore}"/><fmt:param value="${firstHourDrawn}"/>
+                                                </fmt:message></div>
+                                            </c:if>
+                                            <c:if test="${visitsAfter > 0}">
+                                                <div class="outside-hours"><fmt:message key="${visitsAfter == 1 ? 'schedule.workspace.visitAfter' : 'schedule.workspace.visitsAfter'}">
+                                                    <fmt:param value="${visitsAfter}"/><fmt:param value="${endOfHoursDrawn}"/>
+                                                </fmt:message></div>
+                                            </c:if>
 
 
 
@@ -1776,21 +1821,13 @@
                                                     if (request.getParameter("module") != null) {
                                                         module = request.getParameter("module");
                                                     }
-                                                    List<Object[]> confirmTimeCode = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
 
-                                                    for (ih = startHour * 60; ih <= (endHour * 60 + (60 / depth - 1) * depth); ih += depth) { // use minutes as base
+                                                    for (ih = firstDrawnMinute; ih < endDrawnMinute; ih += depth) {
                                                         hourCursor = ih / 60;
                                                         minuteCursor = ih % 60;
                                                         bColorHour = minuteCursor == 0 ? true : false; //every 00 minute, change color
 
-                                                        //templatecode
-                                                        if ((dateTimeCodeBean.get(curProvider_no[nProvider]) != null) && (dateTimeCodeBean.get(curProvider_no[nProvider]) != "") && confirmTimeCode.size() != 0) {
-                                                            int nLen = 24 * 60 / ((String) dateTimeCodeBean.get(curProvider_no[nProvider])).length();
-                                                            int ratio = (hourCursor * 60 + minuteCursor) / nLen;
-                                                            hourmin = new StringBuffer(dateTimeCodeBean.get(curProvider_no[nProvider]) != null ? ((String) dateTimeCodeBean.get(curProvider_no[nProvider])).substring(ratio, ratio + 1) : " ");
-                                                        } else {
-                                                            hourmin = new StringBuffer();
-                                                        }
+                                                        String hourmin = columnTemplate.codeAt(ih);
 
                                                         // Timeline indicator - show current time marker on today's schedule
                                                         if ((ih >= totalM) && (ih < (totalM + depth)) && !isWeekView && isToday && isTimeline) {
@@ -1834,21 +1871,61 @@
                                                           iE=Integer.parseInt(String.valueOf(strEndTime).substring(0,2));
                                                           iEm=Integer.parseInt(String.valueOf(strEndTime).substring(3,5));
 
-                                                          if( (ih < iS*60+iSm) && (ih+depth-1)<iS*60+iSm ) { //iS not in this period (both start&end), get to the next period
+                                                          // One that runs past midnight takes the rest of its own day, and the next day up to its end.
+                                                          java.time.LocalDate visitDate = ScheduleWallClock.localDate(appointment.getAppointmentDate());
+                                                          ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(shownDate, visitDate,
+                                                                  ScheduleWallClock.localTime(appointment.getStartTime()), ScheduleWallClock.localTime(appointment.getEndTime())).orElse(null);
+                                                          if (taken == null) { // none of it is on this day: get to the next appointment
+                                                            bFirstTimeRs=true;
+                                                            continue;
+                                                          }
+                                                          int firstMinute = taken.firstMinute();
+                                                          int lastMinute = taken.lastMinute();
+
+                                                          if( (ih < firstMinute) && (ih+depth-1)<firstMinute ) { //iS not in this period (both start&end), get to the next period
                                                             //out.println("<td width='10'>&nbsp;</td>"); //should be comment
                                                             bFirstTimeRs=false;
                                                             break;
                                                           }
-                                                          if( (ih > iE*60+iEm) ) { //appt before this time slot (both start&end), get to the next period
+                                                          if( (ih > lastMinute) ) { //appt before this time slot (both start&end), get to the next period
                                                             //out.println("<td width='10'>&nbsp;</td>"); //should be comment
                                                             bFirstTimeRs=true;
                                                             continue;
                                                           }
-                                                            iRows=((iE*60+iEm)-ih)/depth+1; //to see if the period across an hour period
+                                                            iRows=(lastMinute-ih)/depth+1; //to see if the period across an hour period
                                                             //iRows=(iE-iS)*60/depth+iEm/depth-iSm/depth+1; //to see if the period across an hour period
 
 
                                                               int demographic_no = appointment.getDemographicNo();
+                                                              String status = appointment.getStatus() != null ? appointment.getStatus().trim() : "";
+                                                              String sitename = appointment.getLocation() != null ? appointment.getLocation().trim() : "";
+                                                              //multi-site. if a site have been selected, only display appointment in that site
+                                                              //(scripts/native-schedule-context.test.js and its neighbours read this condition)
+                                                              boolean isSiteShown = false;
+                                                              if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite)) {
+                                                                  isSiteShown = true;
+                                                              }
+
+                                                              if (!isSiteShown) {
+                                                                  bFirstTimeRs = true;
+                                                                  continue;
+                                                              }
+
+                                                              // The visit of a patient whose record is closed to this user is drawn as in the
+                                                              // schedule workspace: the block says that the time is taken and nothing else. A
+                                                              // cancelled or missed one is not drawn, for it takes no time any more.
+                                                              if (demographic_no > 0 && !preloadedSchedule.readablePatients().contains(demographic_no)) {
+                                                                  bFirstTimeRs=true;
+                                                                  if (noCountStatus.contains(status)) {
+                                                                      continue;
+                                                                  }
+                                                                  bFirstFirstR = false;
+                                                    %>
+                                                    <td class="appt" bgcolor="#FFFFFF" rowspan="<%=iRows%>" nowrap><fmt:message key="schedule.workspace.restricted"/></td>
+                                                    <%
+                                                                  continue;
+                                                              }
+
 															  pageContext.setAttribute("appointment", appointment);
                                                               Demographic demographic = null;
 
@@ -1856,7 +1933,7 @@
                                                               //Otherwise get the name associated with the appointment from the appointment information
                                                               String name = ".";
                                                               if (demographic_no != 0) {
-                                                                  demographic = demographicManager.getDemographic(loggedInInfo1, demographic_no);
+                                                                  demographic = preloadedSchedule.demographic(demographic_no);
                                                               }
                                                               if (demographic != null) {
                                                                   StringBuilder nameBuilder = new StringBuilder();
@@ -1874,27 +1951,23 @@
                                                                   name = nameBuilder.toString();
                                                               }
                                                               else {
-																  name = appointment.getName();
+																  // A program can book time through the web service without a name.
+																  name = appointment.getName() == null ? "" : appointment.getName();
                                                               }
 
-                                                              paramTickler[0]=String.valueOf(demographic_no);
-                                                              paramTickler[1]=MyDateFormat.getSysDate(strDate);
+                                                              Date columnTicklerDate = ScheduleWallClock.date(shownDate);
                                                               tickler_no = "";
                                                               tickler_note="";
 
-                                                             // An unassigned slot carries demographic 0, which SecurityInfoManager
-                                                             // refuses as a patient number; check the general _tickler object for it,
-                                                             // as before that check became strict.
-                                                             if(securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r",
-                                                                     demographic_no > 0 ? String.valueOf(demographic_no) : null)) {
-                                                                  for(Tickler t: ticklerManager.search_tickler(loggedInInfo1, demographic_no, MyDateFormat.getSysDate(strDate))) {
-                                                                      tickler_no = t.getId().toString();
-                                                                      tickler_note = t.getMessage()==null?tickler_note:tickler_note + "\n" + t.getMessage();
-                                                                  }
+                                                             // Active ticklers were batch-loaded using the caller's read-only _tickler privilege snapshot;
+                                                             // filter by column date for Week View parity.
+                                                             for (Tickler t : preloadedSchedule.ticklersFor(demographic_no, columnTicklerDate)) {
+                                                                 tickler_no = t.getId().toString();
+                                                                 tickler_note = t.getMessage()==null?tickler_note:tickler_note + "\n" + t.getMessage();
                                                              }
 
                                                               //alerts and notes
-                                                              DemographicCust dCust = demographicManager.getDemographicCust(loggedInInfo1,demographic_no);
+                                                              DemographicCust dCust = preloadedSchedule.demographicCust(demographic_no);
 
                                                               ver = "";
                                                               roster = "";
@@ -1918,8 +1991,6 @@
 
                                                                       String reason = appointment.getReason() != null ? appointment.getReason().trim() : "";
                                                                       String notes = appointment.getNotes() != null ? appointment.getNotes().trim() : "";
-                                                                      String status = appointment.getStatus() != null ? appointment.getStatus().trim() : "";
-                                                                      String sitename = appointment.getLocation() != null ? appointment.getLocation().trim() : "";
                                                                       String type = appointment.getType() != null ? appointment.getType() : "";
                                                                       String urgency = appointment.getUrgency();
                                                                       String reasonCodeName = "";
@@ -1956,7 +2027,16 @@
                                                                   String appointmentTooltipSummary = appointmentTooltipSummaryBuilder.toString();
 
                                                                   if (demographic != null) {
-                                                                      name = name + " - " + demographic.getAgeAsOf(new Date(), request.getLocale()) ;
+                                                                      String age = null;
+                                                                      try {
+                                                                          age = demographic.getAgeAsOf(new Date(), request.getLocale());
+                                                                      } catch (NumberFormatException notADate) {
+                                                                          // The stored birth date is not one. The visit is drawn without an age, as in
+                                                                          // the schedule workspace: one record must not cost everyone the whole day.
+                                                                      }
+                                                                      if (age != null) {
+                                                                          name = name + " - " + age;
+                                                                      }
                                                                   }
                                                                   StringBuilder appointmentTooltipFullBuilder = new StringBuilder();
                                                                   appendTooltipLine(appointmentTooltipFullBuilder, "<i class='fa-solid fa-person' aria-hidden='true'></i>", name);
@@ -1969,9 +2049,9 @@
                                                                   appendTooltipLine(appointmentTooltipFullBuilder, "<i class='fa-regular fa-comment' aria-hidden='true'></i>", demographicNotes);
 
                                                                   String preventionWarning = "";
-                                                                  if (!providerPreventionManager.isDisabled() && demographic_no != 0) {
+                                                                  if (!isPreventionWarningDisabled && demographic_no != 0) {
                                                                       // prevention warnings is concatenated "[" + me.getKey() + "=" + me.getValue() + "]"
-                                                                      preventionWarning = providerPreventionManager.getWarnings(loggedInInfo1, String.valueOf(demographic_no));
+                                                                      preventionWarning = preloadedSchedule.preventionWarning(demographic_no);
                                                                       preventionWarning = preventionWarning.replaceAll(
                                                                           "\\[[^=\\]]*=([^\\]]*)\\](?:\\r?\\n)?",
                                                                           "$1<br>"
@@ -1988,8 +2068,7 @@
                                                                   bFirstTimeRs=true;
                                                             as.setApptStatus(status);
 
-                                                         //multi-site. if a site have been selected, only display appointment in that site
-                                                   if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite)) {
+                                                        shownPatients.add(demographic_no);
                                                         // Check if this is a cancelled appointment (C, CS, CV, N, NS, NV)
                                                         boolean isCancelled = noCountStatus.contains(status);
                                                     %>
@@ -2093,9 +2172,9 @@
                                                            class="<%= showTooltip ? "appt-reason-tooltip appt-tooltip-provider-" + curProvider_no[nProvider] : "" %>"
                                                            <c:set var="__enc_8"><carlos:encode value='<%= String.valueOf(appointment.getId()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_9"><carlos:encode value='<%= curProvider_no[nProvider] %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_10"><carlos:encode value='<%= String.valueOf(year) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_11"><carlos:encode value='<%= String.valueOf(month) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_12"><carlos:encode value='<%= String.valueOf(day) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_10"><carlos:encode value='<%= String.valueOf(visitDate.getYear()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_11"><carlos:encode value='<%= String.valueOf(visitDate.getMonthValue()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_12"><carlos:encode value='<%= String.valueOf(visitDate.getDayOfMonth()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_13"><carlos:encode value='<%= iS+":"+iSm %>' context="uriComponent"/></c:set>
                                                            onClick="popupPage(600,860,'<%= request.getContextPath() %>/appointment/editappointment?appointment_no=<carlos:encode value='${__enc_8}' context="javaScriptAttribute"/>&provider_no=<carlos:encode value='${__enc_9}' context="javaScriptAttribute"/>&year=<carlos:encode value='${__enc_10}' context="javaScriptAttribute"/>&month=<carlos:encode value='${__enc_11}' context="javaScriptAttribute"/>&day=<carlos:encode value='${__enc_12}' context="javaScriptAttribute"/>&start_time=<carlos:encode value='${__enc_13}' context="javaScriptAttribute"/>&demographic_no=0&dboperation=search');return false;"
                                                             <%= showTooltip
@@ -2168,7 +2247,11 @@
                                                         <!-- doctor code block 2 -->
                                                         <c:if test="${not isPreventionWarningDisabled}">
                                                             <%
-                                                                if (!preventionWarning.isEmpty()) {
+                                                                if (preloadedSchedule.preventionWarningUnavailable(demographic_no)) {
+                                                            %>
+                                                            <strong class="prevention-warning-unavailable"><fmt:message key="schedule.workspace.warning.preventions"/></strong>
+                                                            <%
+                                                                } else if (!preventionWarning.isEmpty()) {
                                                             %>
                                                             <img src="${pageContext.servletContext.contextPath}/images/stop_sign.png"
                                                                  width="14px" height="14px"
@@ -2192,9 +2275,9 @@
                                                         <a class="apptLink<%= showTooltip ? " appt-reason-tooltip appt-tooltip-provider-" + curProvider_no[nProvider] : "" %>" href="javascript:void(0)"
                                                            <c:set var="__enc_14"><carlos:encode value='<%= String.valueOf(appointment.getId()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_15"><carlos:encode value='<%= curProvider_no[nProvider] %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_16"><carlos:encode value='<%= String.valueOf(year) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_17"><carlos:encode value='<%= String.valueOf(month) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_18"><carlos:encode value='<%= String.valueOf(day) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_16"><carlos:encode value='<%= String.valueOf(visitDate.getYear()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_17"><carlos:encode value='<%= String.valueOf(visitDate.getMonthValue()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_18"><carlos:encode value='<%= String.valueOf(visitDate.getDayOfMonth()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_19"><carlos:encode value='<%= iS+":"+iSm %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_20"><carlos:encode value='<%= String.valueOf(demographic_no) %>' context="uriComponent"/></c:set>
                                                            onClick="popupPage(600,860,'<%= request.getContextPath() %>/appointment/editappointment?appointment_no=<carlos:encode value='${__enc_14}' context="javaScriptAttribute"/>&provider_no=<carlos:encode value='${__enc_15}' context="javaScriptAttribute"/>&year=<carlos:encode value='${__enc_16}' context="javaScriptAttribute"/>&month=<carlos:encode value="${__enc_17}" context="javaScriptAttribute"/>&day=<carlos:encode value='${__enc_18}' context="javaScriptAttribute"/>&start_time=<carlos:encode value='${__enc_19}' context="javaScriptAttribute"/>&demographic_no=<carlos:encode value='${__enc_20}' context="javaScriptAttribute"/>&dboperation=search');return false;"
@@ -2234,8 +2317,9 @@
                                                                 + "&userName="
                                                                 + URLEncoder.encode(userfirstname + " " + userlastname, StandardCharsets.UTF_8)
                                                                 + "&curDate=" + curYear + "-" + curMonth + "-"
-                                                                + curDay + "&appointmentDate=" + year + "-"
-                                                                + month + "-" + day + "&startTime="
+                                                                // Two-digit month and day: the chart drops any other date and heads the note with today.
+                                                                + curDay + "&appointmentDate=" + visitDate
+                                                                + "&startTime="
                                                                 + start_time + "&status=" + status
                                                                 + "&apptProvider_no="
                                                                 + curProvider_no[nProvider]
@@ -2257,14 +2341,14 @@
                                                                 if (status.indexOf('B') == -1) {
                                                             %>
                                                             &#124; <a href=#
-                                                                      onClick='popupPage(800,1200, "<%=request.getContextPath()%>/billing?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&xml_provider=<%=curProvider_no[nProvider]%>&appointment_date=<%=year+"-"+month+"-"+day%>&start_time=<%=start_time%>&bNewForm=1");return false;'
+                                                                      onClick='popupPage(800,1200, "<%=request.getContextPath()%>/billing?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&xml_provider=<%=curProvider_no[nProvider]%>&appointment_date=<%=visitDate.getYear()+"-"+visitDate.getMonthValue()+"-"+visitDate.getDayOfMonth()%>&start_time=<%=start_time%>&bNewForm=1");return false;'
                                                                       title="<fmt:message key="global.billingtag"/>"><fmt:message key="provider.appointmentProviderAdminDay.btnB"/></a>
                                                             <%
                                                             } else {
                                                                 if (caisiBillingPreferenceNotDelete != null && caisiBillingPreferenceNotDelete.equals("1")) {
                                                             %>
                                                             &#124; <a href=#
-                                                                      onClick='onUpdatebill("<%= request.getContextPath() %>/billing/CA/ON/BillingEditWithApptNo?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&appointment_date=<%=year+"-"+month+"-"+day%>&start_time=<%=iS+":"+iSm%>&bNewForm=1");return false;'
+                                                                      onClick='onUpdatebill("<%= request.getContextPath() %>/billing/CA/ON/BillingEditWithApptNo?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&appointment_date=<%=visitDate.getYear()+"-"+visitDate.getMonthValue()+"-"+visitDate.getDayOfMonth()%>&start_time=<%=iS+":"+iSm%>&bNewForm=1");return false;'
                                                                       title="<fmt:message key="global.billingtag"/>">=<fmt:message key="provider.appointmentProviderAdminDay.btnB"/></a>
                                                             <%
                                                             } else {
@@ -2293,7 +2377,7 @@
 
                                                         <c:if test="${doctorLinkRights}">
                                                             &#124; <a href=#
-                                                                      onClick="popupWithApptNo(800,1200,'<%=request.getContextPath()%>/rx/choosePatient?providerNo=<%=loggedInInfo1.getLoggedInProviderNo()%>&demographicNo=<%=demographic_no%>','rx',<%=appointment.getId()%>)"
+                                                                      onClick="popupWithApptNo(800,1200,'<%= SafeEncode.forJavaScriptAttribute(request.getContextPath() + rxEntryPath) %>?providerNo=<%=loggedInInfo1.getLoggedInProviderNo()%>&demographicNo=<%=demographic_no%>','rx',<%=appointment.getId()%>)"
                                                                       title="<fmt:message key="global.prescriptions"/>"><fmt:message key="global.rx"/>
                                                         </a>
                                                         </c:if>
@@ -2313,12 +2397,8 @@
                                                                     value="yes">
                                                                 <%
                                                                     String providerColor = null;
-                                                                    if (view == 1 && demographic != null && userPropertyDao != null) {
-                                                                        String providerNo = demographic.getProviderNo();
-                                                                        UserProperty property = userPropertyDao.getProp(providerNo, UserPropertyDAO.COLOR_PROPERTY);
-                                                                        if (property != null) {
-                                                                            providerColor = property.getValue();
-                                                                        }
+                                                                    if (view == 1 && demographic != null) {
+                                                                        providerColor = preloadedSchedule.doctorColor(demographic.getProviderNo());
                                                                     }
                                                                 %>
                                                                 <%= (providerColor != null ? "<span style=\"background-color:" + providerColor + ";width:5px\">&nbsp;</span>" : "") %>
@@ -2354,11 +2434,21 @@
                                                             </a>
                                                         </c:forEach>
                                                         <c:if test="${not empty quickLinksList}">
+                                                            <%
+                                                                if (demographic != null) {
+                                                                    request.setAttribute("preloadedDemographic", demographic);
+                                                                } else {
+                                                                    request.removeAttribute("preloadedDemographic");
+                                                                }
+                                                            %>
                                                             <jsp:include page="appointmentFormsLinks.jspf">
                                                                 <jsp:param name="demographic_no" value="${appointment.demographicNo}"/>
                                                                 <jsp:param name="appointment_no" value="${appointment.id}"/>
                                                                 <jsp:param name="skipFormsAndEforms" value="true"/>
                                                             </jsp:include>
+                                                            <%
+                                                                request.removeAttribute("preloadedDemographic");
+                                                            %>
                                                         </c:if>
 
                                                         <oscar:oscarPropertiesCheck
@@ -2378,7 +2468,6 @@
                                                         } %>
                                                     </td>
                                                             <%
-                                                                    }
                                                                 }
                                                                     bFirstFirstR = false;
                                                             }
@@ -2401,6 +2490,12 @@
                         </td>
                         <%
                             } //end of display team a, etc.
+
+                            if (firstShown != null) {
+                                SpringUtils.getBean(ScheduleViewAuditService.class).recordOpened(request, loggedInInfo1,
+                                        new ScheduleViewAuditService.View("legacy", isWeekView ? "week" : "day", firstShown, lastShown,
+                                                List.copyOf(shownProviders)), shownPatients);
+                            }
 
                         %>
 
@@ -2444,7 +2539,7 @@
                         newWindow("<%= request.getContextPath() %>/administration", "admin");
                         return false;  //run code for 'A'dmin
                     case <fmt:message key="global.calendarShortcut"/> :
-                        popupOscarRx(425, 430, '<%= request.getContextPath() %>/share/CalendarPopup?urlfrom=<%= request.getContextPath() %>/provider/providercontrol&year=<%=strYear%>&month=<%=strMonth%>&param=<%=URLEncoder.encode("&view=0&displaymode=day&dboperation=searchappointmentday","UTF-8")%>');
+                        popupOscarRx(425, 430, '<carlos:encode value='<%= calendarUrl %>' context="javaScript"/>');
                         return false;  //run code for 'C'alendar
                     case <fmt:message key="global.edocShortcut"/> :
                         popupOscarRx('800', '1200', '<%= request.getContextPath() %>/documentManager/ViewDocumentReport?function=providers&functionid=<%=SafeEncode.forUriComponent(loggedInInfo1.getLoggedInProviderNo())%>', 'edocView');
@@ -2615,7 +2710,8 @@
          * Detect search type from the query string.
          * - comma present → name (Last, First)
          * - 8 pure digits → dob (YYYYMMDD format)
-         * - pure digits or digits + separators → phone
+         * - 10 digits, also with separators, a province (2 letters) or a version code → HIN or phone
+         * - other digits or digits + separators → phone
          * - letters followed by digits → HIN
          * - digit + space + letters → address
          * - default → name
@@ -2623,6 +2719,7 @@
         function detectSearchType(query) {
             if (query.indexOf(',') !== -1) return 'name';
             if (/^\d{8}$/.test(query)) return 'dob';
+            if (/^(?:[A-Za-z]{2}[\s\-]*)?(?:\d[\s\-().+]*){9}\d[\s\-]*[A-Za-z]{0,2}$/.test(query)) return 'hinOrPhone';
             if (/^[\d\s\-().+]+$/.test(query)) return 'phone';
             if (/^[A-Za-z]{2,4}\d{4,}/i.test(query)) return 'hin';
             if (/^\d+\s+[A-Za-z]/i.test(query)) return 'address';
@@ -2760,7 +2857,7 @@
             }));
             badgesDiv.appendChild(makeBadge('Rx', 'qs-badge-rx', msgs.badgePrescriptions, function(e) {
                 e.stopPropagation();
-                popupPage(800, 1200, ctx + '/rx/choosePatient'
+                popupPage(800, 1200, ctx + '<%= SafeEncode.forJavaScript(rxEntryPath) %>'
                     + '?providerNo=' + encodeURIComponent(scheduleProviderNo)
                     + '&demographicNo=' + encodeURIComponent(item.demographicNo));
                 hideDropdown();
@@ -2902,7 +2999,7 @@
                         return;
                     }
 
-                    // Navigate the schedule to the next available day (include provider_no to preserve schedule context)
+                    // Keep a group day grouped. A zoom must show the same provider as the booking popup.
                     var navUrl = '<%= request.getContextPath() %>/provider/providercontrol'
                         + '?year='          + encodeURIComponent(String(slot.year))
                         + '&month='         + encodeURIComponent(String(slot.month))
@@ -2912,6 +3009,10 @@
                         + '&dboperation=searchappointmentday'
                         + '&viewall='       + encodeURIComponent(scheduleViewAll)
                         + '&provider_no='   + encodeURIComponent(slot.providerNo);
+                    if (scheduleView === '1') {
+                        // Let the server check the slot provider before overriding a saved provider.
+                        navUrl += '&curProvider=' + encodeURIComponent(slot.providerNo) + '&scheduleView=legacy';
+                    }
                     window.location.href = navUrl;
                 })
                 .catch(function(err) {

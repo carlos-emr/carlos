@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -36,6 +37,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.AnalyticExpression;
@@ -43,6 +45,7 @@ import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.MySQLGroupConcat;
 import net.sf.jsqlparser.expression.NextValExpression;
+import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.UserVariable;
 import net.sf.jsqlparser.expression.WindowDefinition;
 import net.sf.jsqlparser.expression.WindowElement;
@@ -136,12 +139,73 @@ public final class QueryByExampleSqlValidator {
             "cds_import_upload",
             "cds_laboratory_result",
             "clinical_program_referral",
+            "cms_context_log",
+            "cms_context_session",
+            "dhdr_config",
+            "dhdr_consent_override",
+            "dhdr_transaction_log",
+            "dhdr_viewlet_attempt",
             "emailconfig",
             "emaillog",
+            "ereferral_audit_log",
+            "ereferral_communication",
+            "ereferral_config",
+            "ereferral_credential_vault",
+            "ereferral_message_log",
+            "ereferral_questionnaire_response",
+            "ereferral_request",
             "fax_config",
+            "fhir_smart_audit_log",
+            "forminvoice",
+            "fhir_smart_authorization",
+            "fhir_smart_client",
+            "fhir_smart_config",
+            "fhir_smart_jti_replay",
+            "fhir_smart_launch_context",
+            "fhir_smart_signing_key",
+            "hrm_alert_event",
+            "hrm_poll_item",
+            "hrm_poll_lock",
+            "hrm_poll_run",
+            "hrm_sftp_config",
             "labmeasurementfilingqueue",
+            "mobile_authorization",
+            "mobile_client",
+            "mobile_device",
+            "mobile_proof",
+            "mobile_revocation",
+            "native_form_answer",
+            "native_form_delivery",
+            "native_form_draft",
+            "native_form_instance",
+            "native_form_ledger",
+            "native_form_note",
+            "native_form_release",
+            "native_form_revision",
+            "native_form_source",
             "oceansetting",
             "o19_imported_signature_owner",
+            "olis_alert_event",
+            "olis_config",
+            "olis_consent_override_log",
+            "olis_poll_lock",
+            "olis_poll_run",
+            "olis_provider_poll_state",
+            "olis_request_nomenclature",
+            "olis_result_nomenclature",
+            "olis_transaction_log",
+            "oneid_account_link",
+            "oneid_account_link_history",
+            "oneid_auth_attempt",
+            "oneid_browser_grant",
+            "oneid_consumed_token_jti",
+            "oneid_gateway_transaction_log",
+            "oneid_notification_outbox",
+            "oneid_profile_config",
+            "oneid_security_audit",
+            "oneid_security_epoch",
+            "oneid_token_cleanup_queue",
+            "oneid_uao_authority",
             "oscarcommlocations",
             "oscarjob",
             "oscarkeys",
@@ -193,6 +257,29 @@ public final class QueryByExampleSqlValidator {
     /** Shared recognition of side-effect-free built-ins; does not change reporting SQL policy. */
     public static boolean isKnownReadOnlyBuiltin(String name) {
         return name != null && ALLOWED_FUNCTIONS.contains(name.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Recognizes the unquoted, unqualified aggregate that JSqlParser 5.4 represents as a
+     * {@link Function} instead of a {@link MySQLGroupConcat}. Reporting and CDS admission
+     * must still inspect the arguments and ORDER BY expressions under their respective policies.
+     *
+     * @param function parsed function call
+     * @return whether the call has the supported GROUP_CONCAT syntax
+     */
+    public static boolean isSupportedGroupConcat(Function function) {
+        String name = function.getName();
+        if (name == null || !Ascii.equalsIgnoreCase("GROUP_CONCAT", name) || function.getParameters() == null
+                || function.getLimit() != null || function.getHavingClause() != null
+                || function.getNamedParameters() != null || function.getChainedParameters() != null
+                || function.getAttribute() != null || function.getKeep() != null) {
+            return false;
+        }
+        List<Function.KeywordArgument> keywords = function.getKeywordArguments();
+        return keywords == null || (keywords.size() == 1
+                && keywords.getFirst().getKeyword() != null
+                && Ascii.equalsIgnoreCase("SEPARATOR", keywords.getFirst().getKeyword())
+                && keywords.getFirst().getExpression() instanceof StringValue);
     }
 
     /**
@@ -556,30 +643,35 @@ public final class QueryByExampleSqlValidator {
         @Override
         public <S> Void visit(Function function, S context) {
             List<String> nameParts = function.getMultipartName();
-            checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
-            visitOrderBy(function.getOrderByElements(), context);
-            visitExpression(function.getNamedParameters(), context);
-            visitLimit(function.getLimit(), context);
+            if (!isSupportedGroupConcat(function)) {
+                checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
+                if (function.getKeywordArguments() != null) {
+                    function.getKeywordArguments().forEach(arg -> inspectExpression(arg.getExpression(), context));
+                }
+            }
+            inspectOrderBy(function.getOrderByElements(), context);
+            inspectExpression(function.getNamedParameters(), context);
+            inspectLimit(function.getLimit(), context);
             return super.visit(function, context);
         }
 
         @Override
         public <S> Void visit(AnalyticExpression function, S context) {
             checkFunction(function.getName(), true);
-            visitExpression(function.getExpression(), context);
-            visitExpression(function.getDefaultValue(), context);
-            visitExpression(function.getOffset(), context);
-            visitExpression(function.getFilterExpression(), context);
-            visitOrderBy(function.getFuncOrderBy(), context);
+            inspectExpression(function.getExpression(), context);
+            inspectExpression(function.getDefaultValue(), context);
+            inspectExpression(function.getOffset(), context);
+            inspectExpression(function.getFilterExpression(), context);
+            inspectOrderBy(function.getFuncOrderBy(), context);
             visitWindow(function.getWindowDefinition(), context);
-            visitLimit(function.getLimit(), context);
+            inspectLimit(function.getLimit(), context);
             return null;
         }
 
         @Override
         public <S> Void visit(MySQLGroupConcat groupConcat, S context) {
-            visitExpression(groupConcat.getExpressionList(), context);
-            visitOrderBy(groupConcat.getOrderByElements(), context);
+            inspectExpression(groupConcat.getExpressionList(), context);
+            inspectOrderBy(groupConcat.getOrderByElements(), context);
             return null;
         }
 
@@ -614,9 +706,9 @@ public final class QueryByExampleSqlValidator {
                 visitSelectTail(select, context);
                 GroupByElement groupBy = select.getGroupBy();
                 if (groupBy != null) {
-                    visitExpression(groupBy.getGroupByExpressionList(), context);
+                    inspectExpression(groupBy.getGroupByExpressionList(), context);
                     if (groupBy.getGroupingSets() != null) {
-                        groupBy.getGroupingSets().forEach(group -> visitExpression(group, context));
+                        groupBy.getGroupingSets().forEach(group -> inspectExpression(group, context));
                     }
                 }
                 if (select.getWindowDefinitions() != null) {
@@ -629,7 +721,7 @@ public final class QueryByExampleSqlValidator {
                         }
                     });
                 }
-                visitExpression(select.getQualify(), context);
+                inspectExpression(select.getQualify(), context);
                 return super.visit(select, context);
             });
         }
@@ -681,8 +773,7 @@ public final class QueryByExampleSqlValidator {
 
         @Override
         public <S> Void visit(FromQuery query, S context) {
-            // The base finder does not visit the tables a pipe-syntax query reads, so it is refused
-            // wherever it appears; neither database runs one, so no working query is lost.
+            // Refuse pipe syntax wherever it appears. Neither MariaDB nor MySQL supports it.
             pipedQuery = true;
             return null;
         }
@@ -693,11 +784,11 @@ public final class QueryByExampleSqlValidator {
                     || select.isNoWait() || select.getWait() != null) {
                 lockingOperation = true;
             }
-            visitOrderBy(select.getOrderByElements(), context);
-            visitLimit(select.getLimit(), context);
-            visitLimit(select.getLimitBy(), context);
+            inspectOrderBy(select.getOrderByElements(), context);
+            inspectLimit(select.getLimit(), context);
+            inspectLimit(select.getLimitBy(), context);
             if (select.getOffset() != null) {
-                visitExpression(select.getOffset().getOffset(), context);
+                inspectExpression(select.getOffset().getOffset(), context);
             }
         }
 
@@ -705,35 +796,35 @@ public final class QueryByExampleSqlValidator {
             if (window == null) {
                 return;
             }
-            visitOrderBy(window.getOrderByElements(), context);
-            visitExpression(window.getPartitionExpressionList(), context);
+            inspectOrderBy(window.getOrderByElements(), context);
+            inspectExpression(window.getPartitionExpressionList(), context);
             WindowElement frame = window.getWindowElement();
             if (frame != null) {
                 if (frame.getOffset() != null) {
-                    visitExpression(frame.getOffset().getExpression(), context);
+                    inspectExpression(frame.getOffset().getExpression(), context);
                 }
                 if (frame.getRange() != null) {
-                    visitExpression(frame.getRange().getStart().getExpression(), context);
-                    visitExpression(frame.getRange().getEnd().getExpression(), context);
+                    inspectExpression(frame.getRange().getStart().getExpression(), context);
+                    inspectExpression(frame.getRange().getEnd().getExpression(), context);
                 }
             }
         }
 
-        private <S> void visitLimit(Limit limit, S context) {
+        private <S> void inspectLimit(Limit limit, S context) {
             if (limit != null) {
-                visitExpression(limit.getOffset(), context);
-                visitExpression(limit.getRowCount(), context);
-                visitExpression(limit.getByExpressions(), context);
+                inspectExpression(limit.getOffset(), context);
+                inspectExpression(limit.getRowCount(), context);
+                inspectExpression(limit.getByExpressions(), context);
             }
         }
 
-        private <S> void visitOrderBy(List<OrderByElement> elements, S context) {
+        private <S> void inspectOrderBy(List<OrderByElement> elements, S context) {
             if (elements != null) {
-                elements.forEach(element -> visitExpression(element.getExpression(), context));
+                elements.forEach(element -> inspectExpression(element.getExpression(), context));
             }
         }
 
-        private <S> void visitExpression(Expression expression, S context) {
+        private <S> void inspectExpression(Expression expression, S context) {
             if (expression != null) {
                 expression.accept(this, context);
             }

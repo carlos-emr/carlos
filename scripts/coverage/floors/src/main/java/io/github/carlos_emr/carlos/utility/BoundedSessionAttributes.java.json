@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/BoundedSessionAttributes.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0594f40fb24a987a295957e16ca06ec853e95c96"
+    "sourceBlob": "96a060a9bf4c7044a63ca7279814911bcbb8ba67"
   },
-  "evidenceSha256": "630232882d27295a85197453af3fe5958ad7cadec3ae5c9740a0efe30e44dd81"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

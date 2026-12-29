@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CdsExportHeldPatient.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 50.0,
+    "instructions": 57.45,
+    "branches": 100.0,
+    "sourceBlob": "1ea211938fb028b7104233b52b3cbfc807bffabc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

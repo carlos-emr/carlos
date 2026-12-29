@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportObjectGeneric.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 295,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 73,
-    "sourceBlob": "42ff3092ff727533665af24716f9a60cbba4c60c"
+    "sourceBlob": "93841e97f0ee7c681b786d2f71e05ac6a2ce3e8a"
   },
-  "evidenceSha256": "e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

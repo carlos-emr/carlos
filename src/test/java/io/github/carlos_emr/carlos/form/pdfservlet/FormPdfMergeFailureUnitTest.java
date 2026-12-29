@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
 import io.github.carlos_emr.carlos.eform.util.EFormPDFServlet;
@@ -16,8 +16,8 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
@@ -41,9 +41,8 @@ class FormPdfMergeFailureUnitTest extends CarlosUnitTestBase {
     @TempDir
     Path tempDir;
 
-    @ParameterizedTest(name = "{0} export reports a failed merge")
-    @ValueSource(strings = {"form", "eform"})
-    void shouldFailTheResponse_whenTheSecondPageCannotBeStaged(String module) throws Exception {
+    @Test
+    void shouldFailTheResponse_whenTheSecondPageCannotBeStaged() throws Exception {
         Path firstStage = Files.createTempFile(tempDir, "page-", ".pdf");
         AtomicInteger stagingAttempts = new AtomicInteger();
         try (var paths = mockStatic(PathValidationUtils.class, call -> {
@@ -56,7 +55,7 @@ class FormPdfMergeFailureUnitTest extends CarlosUnitTestBase {
             }
             return call.callRealMethod();
         })) {
-            var response = exportTwoPages(module, SecondComponent.VALID);
+            var response = exportTwoPages(SecondComponent.VALID);
 
             assertThat(stagingAttempts).hasValue(2);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -67,10 +66,10 @@ class FormPdfMergeFailureUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @ParameterizedTest(name = "{0} rejects a required {1} component")
-    @CsvSource({"form,UNREADABLE", "eform,UNREADABLE", "form,EMPTY", "eform,EMPTY"})
-    void shouldFailTheResponse_whenARequiredComponentHasNoReadablePages(String module, SecondComponent second) throws Exception {
-        var response = exportTwoPages(module, second);
+    @ParameterizedTest
+    @EnumSource(value = SecondComponent.class, names = {"UNREADABLE", "EMPTY"})
+    void shouldFailTheResponse_whenARequiredComponentHasNoReadablePages(SecondComponent second) throws Exception {
+        var response = exportTwoPages(second);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(response.getContentType()).isNull();
@@ -78,10 +77,9 @@ class FormPdfMergeFailureUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
-    @ParameterizedTest(name = "{0} includes both valid pages")
-    @ValueSource(strings = {"form", "eform"})
-    void shouldIncludeAllRequestedPages_whenBothPagesAreReadable(String module) throws Exception {
-        var response = exportTwoPages(module, SecondComponent.VALID);
+    @Test
+    void shouldIncludeAllRequestedPages_whenBothPagesAreReadable() throws Exception {
+        var response = exportTwoPages(SecondComponent.VALID);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
@@ -90,33 +88,24 @@ class FormPdfMergeFailureUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private MockHttpServletResponse exportTwoPages(String module, SecondComponent second) throws Exception {
-        HttpServlet servlet = servletWithPages(module, second);
+    private MockHttpServletResponse exportTwoPages(SecondComponent second) throws Exception {
+        HttpServlet servlet = servletWithPages(second);
         servlet.init(new MockServletConfig());
-        var request = new MockHttpServletRequest("POST", "/" + module + "/createpdf");
+        var request = new MockHttpServletRequest("POST", "/eform/createpdf");
         var response = new MockHttpServletResponse();
         var actor = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         request.setParameter("demographic_no", "123");
         request.setParameter("multiple", "2");
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(actor, "_" + module, "r", "123")).thenReturn(true);
+        when(security.hasPrivilege(actor, "_eform", "r", "123")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 123)).thenReturn(true);
 
         servlet.service(request, response);
         return response;
     }
 
-    private static HttpServlet servletWithPages(String module, SecondComponent second) {
-        if (module.equals("form")) {
-            return new FrmPDFServlet() {
-                @Override
-                protected ByteArrayOutputStream generatePDFDocumentBytes(HttpServletRequest request,
-                        ServletContext context, ByteArrayOutputStream output, int page) throws IOException {
-                    return pageBytes(page, second);
-                }
-            };
-        }
+    private static HttpServlet servletWithPages(SecondComponent second) {
         return new EFormPDFServlet() {
             @Override
             protected ByteArrayOutputStream generatePDFDocumentBytes(HttpServletRequest request,

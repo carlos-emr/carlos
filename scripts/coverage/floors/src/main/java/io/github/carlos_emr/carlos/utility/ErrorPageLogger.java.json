@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ErrorPageLogger.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 97.62,
+    "instructions": 92.95,
+    "branches": 75.0,
+    "sourceBlob": "e79098a504f3966c7b8feee1f5501e0f827ab623"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

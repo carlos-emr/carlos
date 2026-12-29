@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/model/ProgramClientStatus.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 20.0,
+    "instructions": 11.76,
+    "branches": 0.0,
+    "sourceBlob": "8926910519278d7f0e455e3534741c07d18ff07f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

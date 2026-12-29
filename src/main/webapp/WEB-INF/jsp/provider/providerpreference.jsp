@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
@@ -6,7 +7,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -44,6 +45,8 @@
 
     @since 2002 (original), redesigned 2026-02-14 for consolidated single-page view
 --%>
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -139,6 +142,7 @@
 
     // ── Bulk-load all UserProperty values into a map for efficient access ──
     Map<String, String> props = propertyDao.getProviderPropertiesAsMap(providerNo);
+    pageContext.setAttribute("carlosRxEnabled", RxPageResolver.enabled(loggedInInfo));
 
     // eChart display settings (section "eChart"): stored value or the setting's default, read through
     // the same resolver the chart uses so a provider with duplicate legacy rows sees what the chart
@@ -246,6 +250,28 @@
     if (showWeekendsProp != null) {
         weekendsEnabled = Boolean.parseBoolean(showWeekendsProp.getValue());
     }
+
+    // Schedule Workspace choices (#7452), resolved exactly as the schedule's routing resolves them
+    io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver scheduleWorkspaceResolver =
+            SpringUtils.getBean(io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.class);
+    io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences
+            scheduleWorkspacePrefs = scheduleWorkspaceResolver.resolve(providerNo);
+    // The provider's own choice, or that they follow the clinic (ProviderPropertyAction.CLINIC_DEFAULT_CHOICE)
+    pageContext.setAttribute("scheduleWorkspaceChoice", !scheduleWorkspacePrefs.providerChose() ? "clinicDefault"
+            : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
+    pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
+    pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
+    // The schedule's routing asks the same (ViewProviderControl2Action): without the right to either
+    // schedule, or for an ER clerk, the legacy page opens whatever is chosen here, so the choice is not offered.
+    io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
+            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+    pageContext.setAttribute("scheduleWorkspaceOffered",
+            io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
+                    scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_day")
+                    || io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
+                    scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
+    pageContext.setAttribute("canEditProviderColour",
+            scheduleRights.hasPrivilege(loggedInInfo, "_pref", "w", null));
 
     // eForm groups for the favourite group dropdown
     ArrayList<HashMap<String, String>> eformGroups = EFormUtil.getEFormGroups();
@@ -635,6 +661,39 @@
                 </div>
             </div>
 
+            <%-- Schedule Workspace (#7452). ProviderPropertyAction saves these choices from the full form
+                 only, and each only when it differs from the value shown (the *_shown fields), so an
+                 older page never undoes a choice made since. "Clinic default" clears the provider's own
+                 choice. A login the workspace would refuse is not offered it; its page posts neither
+                 value, which leaves both stored choices as they are. --%>
+            <c:if test="${scheduleWorkspaceOffered}">
+            <div class="pref-row">
+                <div class="pref-label" id="schedule_open_workspace-label"><fmt:message key="provider.providerpreference.label.scheduleWorkspace"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleWorkspace"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="schedule_open_workspace-label">
+                    <input type="hidden" name="schedule_open_workspace_shown" value="${carlos:forHtmlAttribute(scheduleWorkspaceChoice)}">
+                    <label class="pref-yesno" for="schedule_open_workspace-clinic"><input type="radio" id="schedule_open_workspace-clinic"
+                           name="schedule_open_workspace" value="clinicDefault" ${scheduleWorkspaceChoice == 'clinicDefault' ? 'checked' : ''}> <fmt:message key="provider.providerpreference.echart.chartspaceLayoutClinicDefault"/>
+                        (<fmt:message key="${scheduleWorkspaceClinicDefault ? 'global.yes' : 'global.no'}"/>)</label>
+                    <label class="pref-yesno" for="schedule_open_workspace-true"><input type="radio" id="schedule_open_workspace-true"
+                           name="schedule_open_workspace" value="true" ${scheduleWorkspaceChoice == 'true' ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                    <label class="pref-yesno" for="schedule_open_workspace-false"><input type="radio" id="schedule_open_workspace-false"
+                           name="schedule_open_workspace" value="false" ${scheduleWorkspaceChoice == 'false' ? 'checked' : ''}> <fmt:message key="global.no"/></label>
+                </div>
+            </div>
+            <div class="pref-row">
+                <div class="pref-label" id="schedule_confirm_risky_drag-label"><fmt:message key="provider.providerpreference.label.scheduleConfirmRiskyDrag"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleConfirmRiskyDrag"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="schedule_confirm_risky_drag-label">
+                    <input type="hidden" name="schedule_confirm_risky_drag_shown" value="${carlos:forHtmlAttribute(scheduleConfirmRiskyDrag)}">
+                    <label class="pref-yesno" for="schedule_confirm_risky_drag-true"><input type="radio" id="schedule_confirm_risky_drag-true"
+                           name="schedule_confirm_risky_drag" value="true" ${scheduleConfirmRiskyDrag ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                    <label class="pref-yesno" for="schedule_confirm_risky_drag-false"><input type="radio" id="schedule_confirm_risky_drag-false"
+                           name="schedule_confirm_risky_drag" value="false" ${scheduleConfirmRiskyDrag ? '' : 'checked'}> <fmt:message key="global.no"/></label>
+                </div>
+            </div>
+            </c:if>
+
             <%-- Link name display length on appointment screen --%>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.linkNameDisplayLength"/></div>
@@ -689,7 +748,9 @@
                 </div>
             </div>
 
-            <%-- Quick links shown on the appointment screen --%>
+            <%-- Quick links shown on the appointment screen. The inputs have no maxlength: a browser
+                 clips a pasted address to it without a word. addQuickLink() and the server refuse a
+                 name or an address that is too long. --%>
             <div class="pref-row align-top">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.quickLinks"/></div>
                 <fmt:message key="provider.providerpreference.quickLinks.remove" var="_qlRemoveLabel"/>
@@ -711,13 +772,15 @@
                     %></div>
                     <table class="ql-table">
                         <tr>
-                            <td style="width:50px"><fmt:message key="provider.providerpreference.quickLinks.name"/></td>
-                            <td><input type="text" name="quickLinkName" class="pref-input" style="max-width:200px"></td>
+                            <td style="width:50px"><label for="quickLinkName"><fmt:message key="provider.providerpreference.quickLinks.name"/></label></td>
+                            <td><input type="text" name="quickLinkName" id="quickLinkName" class="pref-input" style="max-width:200px"
+                                       data-longest="<carlos:encode value='<%= String.valueOf(ProviderPreference.QuickLink.NAME_MAX_LENGTH) %>' context="htmlAttribute"/>"></td>
                         </tr>
                         <tr>
-                            <td><fmt:message key="provider.providerpreference.quickLinks.url"/></td>
+                            <td><label for="quickLinkUrl"><fmt:message key="provider.providerpreference.quickLinks.url"/></label></td>
                             <td>
-                                <input type="text" name="quickLinkUrl" class="pref-input" style="max-width:200px">
+                                <input type="text" name="quickLinkUrl" id="quickLinkUrl" class="pref-input" style="max-width:200px"
+                                       data-longest="<carlos:encode value='<%= String.valueOf(ProviderPreference.QuickLink.URL_MAX_LENGTH) %>' context="htmlAttribute"/>">
                                 <span class="hint">(tokens: &#36;{contextPath} &#36;{demographicId} &#36;{appointmentId} &#36;{providerId} &#36;{providerOhip} &#36;{demographicHin} &#36;{demographicVer})</span>
                             </td>
                         </tr>
@@ -816,6 +879,16 @@
     <div id="secRx" class="accordion-collapse collapse" data-bs-parent="#prefAccordion">
         <div class="accordion-body">
             <div class="pref-row">
+                <div class="pref-label" id="carlosrx-label">CARLOS Rx</div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="carlosrx-label">
+                    <input type="hidden" name="carlosrx.enabled_shown" value="${carlos:forHtmlAttribute(carlosRxEnabled)}">
+                    <label class="pref-yesno" for="carlosrx-true"><input type="radio" id="carlosrx-true"
+                           name="carlosrx.enabled" value="true" ${carlosRxEnabled ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                    <label class="pref-yesno" for="carlosrx-false"><input type="radio" id="carlosrx-false"
+                           name="carlosrx.enabled" value="false" ${carlosRxEnabled ? '' : 'checked'}> <fmt:message key="global.no"/></label>
+                </div>
+            </div>
+            <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.printQrCodesRx"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
@@ -912,17 +985,20 @@
                     </select>
                 </div>
             </div>
+            <%-- Only the Ontario bill form reads this default. maxlength: ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH. --%>
+            <% if (!CarlosProperties.getInstance().isBritishColumbiaBillingRegion()) { %>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.defaultBillingDxCode"/></div>
                 <div class="pref-value" style="display:flex; align-items:center; gap:8px;">
                     <input type="text" name="dxCode" id="dxCode"
                            value="<carlos:encode value='<%= providerPreference.getDefaultDxCode() != null ? providerPreference.getDefaultDxCode() : "" %>' context="htmlAttribute"/>"
-                           class="pref-input input-xs" maxlength="5">
+                           class="pref-input input-xs" maxlength="4">
                     <button type="button" class="pref-link" data-bs-toggle="modal" data-bs-target="#dxSearchModal">
                         <i class="fas fa-search"></i> <fmt:message key="provider.providerpreference.btn.search"/>
                     </button>
                 </div>
             </div>
+            <% } %>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.cppSingleLine"/></div>
                 <div class="pref-value">
@@ -1025,6 +1101,18 @@
     </h2>
     <div id="secDisplay" class="accordion-collapse collapse" data-bs-parent="#prefAccordion">
         <div class="accordion-body">
+
+            <%-- Provider colour (managed via dedicated setProviderColour action) --%>
+            <c:if test="${canEditProviderColour}">
+            <div class="pref-row">
+                <div class="pref-label"><fmt:message key="provider.setColour.msgProviderColour"/></div>
+                <div class="pref-value">
+                    <a href="${pageContext.request.contextPath}/setProviderColour" class="pref-link" target="_blank" rel="noopener noreferrer">
+                        <i class="fas fa-palette" aria-hidden="true"></i> <fmt:message key="provider.setColour.title"/>
+                    </a>
+                </div>
+            </div>
+            </c:if>
 
             <%-- Encounter window sizing --%>
             <div class="pref-row">
@@ -1574,6 +1662,22 @@
     <input type="hidden" name="url" value="">
 </form>
 
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_oneid.use" rights="r" reverse="false">
+        <div class="container-fluid px-3 pb-3">
+            <div class="card">
+                <div class="card-body d-flex justify-content-between align-items-center py-2">
+                    <span><fmt:message key="oneid.pref.accountLabel"/></span>
+                    <a class="btn btn-outline-primary btn-sm"
+                       href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/oneIdAccount">
+                        <fmt:message key="oneid.pref.manageAccountButton"/>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </security:oscarSec>
+</oscar:oscarPropertiesCheck>
+
 <%-- ═══════════════════════════════════════════════════════════════════════
      DX CODE SEARCH MODAL - Inline search for billing diagnostic codes
      Loads billingDigSearch.jsp in an iframe, overrides its CodeAttach()
@@ -1604,10 +1708,11 @@
 <fmt:message key="provider.providerpreference.js.periodInvalid" var="_jsPeriodInvalid"/>
 <fmt:message key="provider.providerpreference.js.periodMax120" var="_jsPeriodMax120"/>
 <fmt:message key="provider.providerpreference.js.quickLinkRequired" var="_jsQuickLinkRequired"/>
+<fmt:message key="provider.providerpreference.js.quickLinkTooLong" var="_jsQuickLinkTooLong"/>
 <fmt:message key="provider.providerpreference.js.quickLinkNavigate" var="_jsQuickLinkNavigate"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.session" var="_jsRxWarnSession"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.retry" var="_jsRxWarnRetry"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-504ZEShHLwUR7oxlGVWCFBNnIhScwSkcYZbpcJVEo9G3DwzuMsXVf+JXN4qTUbUn"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-pgeZ52mJqg50HcBi+5u0I6kvRq8yLLcZ+jS3r23XmXoeH1e0uWQQYfa7iy5vLovy"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-sched-invalid-numbers="${carlos:forHtmlAttribute(_jsSchedInvalidNumbers)}"
         data-end-hour-range="${carlos:forHtmlAttribute(_jsEndHourRange)}"
@@ -1615,6 +1720,7 @@
         data-period-invalid="${carlos:forHtmlAttribute(_jsPeriodInvalid)}"
         data-period-max120="${carlos:forHtmlAttribute(_jsPeriodMax120)}"
         data-quick-link-required="${carlos:forHtmlAttribute(_jsQuickLinkRequired)}"
+        data-quick-link-too-long="${carlos:forHtmlAttribute(_jsQuickLinkTooLong)}"
         data-quick-link-navigate="${carlos:forHtmlAttribute(_jsQuickLinkNavigate)}"
         data-rx-warn-session="${carlos:forHtmlAttribute(_jsRxWarnSession)}"
         data-rx-warn-retry="${carlos:forHtmlAttribute(_jsRxWarnRetry)}"></script>
@@ -1638,7 +1744,7 @@
 <fmt:message key="provider.providerpreference.signatureStamp.msgDeleteError" var="_sigDeleteError"/>
 <fmt:message key="provider.providerpreference.signatureStamp.noSigUploaded" var="_sigNoSigUploaded"/>
 <fmt:message key="provider.providerpreference.signatureStamp.btnDelete" var="_sigBtnDelete"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-Oebe8I/+++xDe9Quf9y9eicf9rhdoL4if4k7c3unqJm190oTnpmF9BMcphte+8my"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-VVrg88lm/MExnUeRanV1V79k6N7mKDMV/74F573LKqlFeQWrsaWSov4g5nPN6Ihd"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-select-first="${carlos:forHtmlAttribute(_sigSelectFirst)}"
         data-upload-success="${carlos:forHtmlAttribute(_sigUploadSuccess)}"

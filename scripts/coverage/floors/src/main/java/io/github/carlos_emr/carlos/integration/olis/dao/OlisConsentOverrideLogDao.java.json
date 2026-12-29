@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisConsentOverrideLogDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 75.0,
+    "instructions": 76.99115044247787,
+    "branches": 50.0,
+    "sourceBlob": "a239d3470e646281c591923294327e7ee6125fe0"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

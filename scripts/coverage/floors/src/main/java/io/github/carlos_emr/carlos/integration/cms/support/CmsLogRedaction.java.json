@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/cms/support/CmsLogRedaction.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 91.3,
+    "instructions": 94.87,
+    "branches": 85.71,
+    "sourceBlob": "3b30b2c0fa51c0f164d07c49985527c8da7d4675"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

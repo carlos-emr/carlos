@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportPartialRowComparisonDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 91.67,
+    "instructions": 90.2,
+    "branches": 50.0,
+    "sourceBlob": "c3a8015e7e6669fd2a470513e23beae47a0617c5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

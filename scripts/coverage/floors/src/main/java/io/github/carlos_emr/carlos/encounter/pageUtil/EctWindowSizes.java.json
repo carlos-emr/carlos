@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctWindowSizes.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 60.0,
+    "instructions": 54.41,
+    "branches": 50.0,
+    "sourceBlob": "ae0d20b1b7ee4656aba44dea1ae1d484e7723aa1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

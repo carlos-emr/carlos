@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The brand picker's prefilled dose unit and route, for every unit and route the shipped catalogue uses. Found while
  * covering issue #5279 section 7: prevention-brand-picker checks one brand (Tdap ADACEL, mL and IM), whose values

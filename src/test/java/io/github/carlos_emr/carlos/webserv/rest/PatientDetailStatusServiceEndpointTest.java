@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -28,7 +29,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.junit.jupiter.api.DisplayName;
@@ -106,7 +107,7 @@ class PatientDetailStatusServiceEndpointTest extends CarlosRestTestBase {
             when(mockCarlosProperties.isPropertyActive("showPrimaryCarePhysicianCheck")).thenReturn(false);
             when(mockCarlosProperties.isPropertyActive("showEmploymentStatus")).thenReturn(false);
 
-            Response response = request().path("/patientDetailStatusService/getStatus")
+            RestTestResponse response = request().path("/patientDetailStatusService/getStatus")
                 .query("demographicNo", 123)
                 .get();
 
@@ -127,7 +128,7 @@ class PatientDetailStatusServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.searchByHealthCard(any(LoggedInInfo.class), eq("1234567890")))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/patientDetailStatusService/isUniqueHC")
+            RestTestResponse response = request().path("/patientDetailStatusService/isUniqueHC")
                 .query("hin", "1234567890")
                 .query("demographicNo", 123)
                 .get();
@@ -144,7 +145,7 @@ class PatientDetailStatusServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicManager.searchByHealthCard(any(LoggedInInfo.class), eq("1234567890")))
                 .thenReturn(List.of(demo1));
 
-            Response response = request().path("/patientDetailStatusService/isUniqueHC")
+            RestTestResponse response = request().path("/patientDetailStatusService/isUniqueHC")
                 .query("hin", "1234567890")
                 .query("demographicNo", 123)
                 .get();

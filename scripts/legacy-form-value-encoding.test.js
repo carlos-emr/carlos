@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #5090: the BC form pages print every saved value encoded for where it is printed, so a value with
 // a double quote, <, > or & comes back exactly as typed when the form is reopened. These tests pin that the
 // codemod (scripts/encode-legacy-form-values.js) reached every box on every page the issue names, and
@@ -17,7 +17,108 @@ test('every BC form page the issue names exists', () => {
   for (const page of lib.BC_LEGACY_FORM_PAGES) assert.ok(fs.existsSync(path.join(lib.FORM_DIR, page)), page);
 });
 
-for (const page of lib.BC_LEGACY_FORM_PAGES) {
+const CORRECTED_PAGES = [...lib.BC_LEGACY_FORM_PAGES, ...lib.REMAINING_FORM_PAGES];
+
+/** The boxes whose tag is still open when the next box begins. A browser takes that box for attributes of the first one. */
+function swallowing(src) {
+  const page = src.replace(/<%[\s\S]*?%>/g, text => text.replace(/[^\n]/g, '_'));
+  return [...page.matchAll(/<(?:input|select|textarea)\b((?:"[^"]*"|'[^']*'|[^"'<>])*)<(?:input|select|textarea)\b/g)]
+    .map(tag => `line ${lib.lineOf(page, tag.index)}: ${/\bname="(\w+)"/.exec(tag[1])?.[1]}`);
+}
+
+test('no box swallows the next one', () => {
+  // BC-AR 2007 left the date box of the confirmed due date open, so the browser never showed "US performed" behind it.
+  assert.deepEqual(swallowing('<input name="a" value="<%= "<b>" %>">\n<input name="b"\n / <input name="c">'), ['line 2: b']);
+  for (const page of CORRECTED_PAGES) assert.deepEqual(swallowing(read(page)), [], page);
+  assert.match(read('formbcar2007pg1.jsp'), /@oscar\.formDB dbType="date"\/>\s*<input type="checkbox" name="pg1_eddByUsPerf" <%= props\.getProperty\("pg1_eddByUsPerf", ""\) %>/);
+});
+
+test('a date that the page already encodes is not encoded twice', () => {
+  const box = '<input type="text" name="p1_date1w" value="<%=UtilMisc.htmlEscape(props.getProperty("p1_date1w", ""))%>"/>';
+  assert.equal(lib.rewrite(box).changed, 0);
+  assert.deepEqual(lib.classify(box).kept.map(o => o.reason), ['encoded']);
+  for (const page of CORRECTED_PAGES) assert.doesNotMatch(read(page), /SafeEncode\.for\w+\(\s*UtilMisc\.htmlEscape/, page);
+});
+
+test('a tick whose state is encoded by a custom tag is not encoded twice', () => {
+  const state = value => `<carlos:encode value='<%= ${value} %>' context="htmlAttribute"/>`;
+  const saved = 'props.getProperty("p2_ok", "")';
+  for (const box of [`<input type="checkbox" name="p2_ok" ${state(saved)}></td>`, `<input ${state(saved)} type="radio" name="p2_ok"/>`]) {
+    assert.equal(lib.rewrite(box).changed, 0);
+    assert.deepEqual(lib.classify(box).kept.map(o => o.reason), ['checkbox state']);
+  }
+  const reasons = box => lib.classify(box).unhandled.map(o => o.reason);
+  assert.deepEqual(reasons(`<input type="checkbox" ${state(`SafeEncode.forHtmlAttribute(${saved})`)}>`), ['carlos:encode encodes an already encoded value']);
+  assert.deepEqual(reasons(`<input type="text" ${state(saved)}>`), ['carlos:encode bare inside a tag that is not a checkbox or radio']);
+  assert.deepEqual(reasons(`<input type="checkbox" value=${state(saved)}>`), ['carlos:encode bare inside a tag that is not a checkbox or radio']);
+});
+
+test('a script text that a custom tag encodes is not encoded twice', () => {
+  const script = (value, context) => `<script>f.name.value = "<carlos:encode value='<%= ${value} %>'${context}/>"; // done</script><b><%= props.getProperty("b", "") %></b>`;
+  const saved = 'props.getProperty("name", "")';
+  for (const context of [' context="javaScript"', ' context="javaScriptBlock"']) {
+    const { encode, kept, unhandled } = lib.classify(script(saved, context));
+    assert.deepEqual([encode.map(o => o.ctx), kept.map(o => o.reason), unhandled], [['TEXT'], ['custom tag encoding for this script'], []]);
+  }
+  const reasons = (value, context) => lib.classify(script(value, context)).unhandled.map(o => o.reason);
+  assert.deepEqual(reasons(saved, ''), ['carlos:encode inside a script without a script context']);
+  assert.deepEqual(reasons(`SafeEncode.forJavaScript(${saved})`, ' context="javaScript"'), ['carlos:encode encodes an already encoded value']);
+});
+
+test('no original form page prints a saved value without the encoder of its place', () => {
+  const pages = fs.readdirSync(lib.FORM_DIR).filter(name => name.endsWith('.jsp'));
+  assert.ok(pages.length > 100, `${pages.length} pages`);
+  const open = pages.map((page) => {
+    const { encode, unhandled } = lib.classify(read(page));
+    return [page, encode.length + unhandled.length];
+  }).filter(([, count]) => count);
+  assert.deepEqual(open, []);
+});
+
+test('a tick or a number that a function of the page makes of a value stays as it is', () => {
+  const print = read('formannualfemaleprint.jsp');
+  const kept = src => lib.classify(src).kept.map(o => o.reason);
+  assert.equal(kept(print).filter(reason => reason === 'tick').length, 64);
+  // An encoder would show the entity of the tick as text on paper.
+  assert.doesNotMatch(print, /SafeEncode\.for\w+\(\s*checkMarks/);
+  const changed = print.replace('"&#9744;"', '"&#9744;" + val');
+  assert.notEqual(changed, print);
+  assert.equal(lib.classify(changed).encode.length, 64, 'a function that gives the value back is not a tick');
+});
+
+test('a value that is encoded only in part is reported', () => {
+  const title = '<title><%= "Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("dob", "")%></title>';
+  const reasons = expression => lib.classify(`<p><%= ${expression} %></p>`).unhandled.map(o => o.reason);
+  const partly = ['a part of the value is already encoded'];
+  assert.deepEqual(lib.classify(title).unhandled.map(o => o.reason), partly);
+  const open = 'props.getProperty("b", "")';
+  for (const encoder of ['SafeEncode.forHtmlContent', 'Encode.forHtmlContent', 'UtilMisc.htmlEscape']) {
+    const encoded = `${encoder}(props.getProperty("a)", "\\")") + ")")`;
+    assert.deepEqual(reasons(`${encoded} + ${open}`), partly, `${encoder} first`);
+    assert.deepEqual(reasons(`${open} + ${encoded}`), partly, `${encoder} last`);
+    assert.deepEqual(reasons(`${encoded} + " " + ${encoded}`), [], `${encoder} twice`);
+  }
+});
+
+test('scanner: a value that is encoded twice, or for another place, is reported', () => {
+  const value = 'props.getProperty("a", "")';
+  const page = body => `<%@ page import="java.util.*" %>\n${body}`;
+  const reasons = body => {
+    const { encode, unhandled } = lib.classify(page(body));
+    return [...encode.map(o => `encode ${o.ctx}`), ...unhandled.map(o => o.reason)];
+  };
+  assert.deepEqual(reasons(`<textarea name="a"><carlos:encode value='<%= SafeEncode.forHtmlContent(${value}) %>' context="html"/></textarea>`),
+    ['a custom tag encodes an already encoded value']);
+  // forHtmlContent leaves a double quote as it is, and the browser would end the value there.
+  assert.deepEqual(reasons(`<input type="text" name="a" value="<%= SafeEncode.forHtmlContent(${value}) %>">`), ['forHtmlContent does not fit ATTR']);
+  assert.deepEqual(reasons(`<script>var a = "<%= SafeEncode.forHtmlAttribute(${value}) %>";</script>`), ['forHtmlAttribute does not fit JS_STRING']);
+  assert.deepEqual(reasons(`<input type="text" name="a" value=<%= SafeEncode.forHtmlAttribute(${value}) %>>`), ['forHtmlAttribute does not fit ATTR_UNQUOTED']);
+  for (const encoder of ['SafeEncode.forHtmlAttribute', 'UtilMisc.htmlEscape']) {
+    assert.deepEqual(reasons(`<input type="text" name="a" value="<%= ${encoder}(${value}) %>">`), []);
+  }
+});
+
+for (const page of CORRECTED_PAGES) {
   test(`${page}: every saved value is encoded for where it is printed`, () => {
     const src = read(page);
     const { encode, unhandled, kept } = lib.classify(src);

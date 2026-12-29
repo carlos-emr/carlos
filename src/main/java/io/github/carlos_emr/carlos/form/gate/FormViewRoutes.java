@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -122,7 +122,6 @@ public final class FormViewRoutes {
                     "formlabreq",
                     "formlabreq07",
                     "formlabreq10",
-                    "formlabreqprint",
                     "formlatelifedisabilityvisualAid1",
                     "formlatelifedisabilityvisualAid2",
                     "formlatelifeFDIdisability",
@@ -222,6 +221,15 @@ public final class FormViewRoutes {
         }
 
         return null;
+    }
+
+    /**
+     * Whether CARLOS once had its own page for this form action, also when that page was removed after an installed form
+     * replaced it. Such an address gets an explanation instead of "not found".
+     */
+    public static boolean isOriginalView(String actionName) {
+        return actionName != null && actionName.startsWith(FORM_ACTION_PREFIX)
+                && ALLOWED_WILDCARD_FORM_VIEWS.contains(actionName.substring(FORM_ACTION_PREFIX.length()));
     }
 
     /**

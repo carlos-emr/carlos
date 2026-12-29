@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartScopeParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 92,
+    "lines": 77.17391304347827,
+    "instructions": 84.90259740259741,
+    "branches": 66.0377358490566,
+    "sourceBlob": "60e65404e2963bdf0ff3ef536e21cb5670f102c9"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prev/reports/PreventionReportAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.44444444444444,
+    "sourceBlob": "5d900a8bb0bd2094b4ab77f1f7534286dd1c40aa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

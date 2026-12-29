@@ -1,0 +1,161 @@
+directions	form	strength	name	quantity	reason	dose	frequency	length	question	working	reader	note	2026.08	change	gap
+1 OD x 2mo	TABLET	0.625 mg		60		1	OD	2 M		60	same		same		
+1 tab hs x30	TABLET	30 mg		30		1	QHS	30 D		30	same		none (1, -, -)	times-of-the-day	
+2 Tablets Once daily for 30 Days (Oral)	TABLET	48 mg		60		2	OD	30 D		60	same		same		
+1T TID X 25 DAYS	TABLET	60 mg		75		1	TID	25 D		75	same		none (-, TID, 25 D)	dose-wording	
+1 tab po bid c food x 2wks	TABLET (SUSTAINED-RELEASE)	75 mg		none	UNREAD_TEXT: c	1	bid	2 W			28		none (1, bid, -)	fields-filled	
+one cap q12h for a total of 10 days	CAPSULE	110 mg		20		1	q12h	10 D		20	same		same		
+chew 1 tab qhs x 3 months	TABLET (CHEWABLE)	5 mg		90		1	qhs	3 M		90	same		none (-, qhs, 3 M)	dose-wording	
+1 ovule PV HS x 3 nights	SUPPOSITORY	200 mg		3		1	QHS	3 D		3	same		none (1, -, -)	times-of-the-day	
+1 sachet dissolved in 1/2 cup water x 1 dose	POWDER FOR SOLUTION	3 g/sachet		1		1				1	same		none (1, -, -)	single-dose	
+1 TAB ORALLY ONCE DAILY, 30 DAYS, QTY 30, REPEATS 5	TABLET	32 mg		30		1	OD	30 D		30	same		same		
+one po tid 5 days	TABLET	8 mg		15		1	tid	5 D		15	same		same		
+4 tabs as a single dose on empty stomach	TABLET	3 mg		4		4				4	same		none (4, -, -)	single-dose	
+1/4 tab am and pm	TABLET	160 mg		none	NO_LENGTH	0.25	BID				same		none (0.25, -, -)	fields-filled	
+2.5 tabs each a.m., 60 days	TABLET	1 mg		150		2.5	QAM	60 D		150	same		none (2.5, -, 60 D)	times-of-the-day	
+1 cap po o.d.	CAPSULE	0.5 mg		none	NO_LENGTH	1	OD				same		same		
+take 3 po qid x 10d	CAPSULE	140 mg/125 mg/125 mg		120		3	qid	10 D		120	same		same		
+1 TAB PO AT 0800H & 2000H X 14 DAYS	TABLET	90 mg		28		1	BID	14 D		28	same		none (1, -, 14 D)	times-of-the-day	
+1 supp pr bid	SUPPOSITORY	10 mg		none	NO_LENGTH	1	bid				same		same		
+Cont same dose: 1 tab OD x 6 mos	TABLET	80 mg		180		1	OD	6 M		180	same		none (-, OD, -)	dose-wording	
+Take 1 tablet (2.5 mg total) by mouth 2 (two) times a day for 35 days.	TABLET	2.5 mg		70		1	BID	35 D		70	same		140 (2, BID, 35 D)	dose-wording	
+TAKE ONE TABLET BY MOUTH EVERY DAY	TABLET	75 mg		none	NO_LENGTH	1	OD				same		same		
+TAKE 1 CAPSULE TWICE A DAY (MORNING AND SUPPER) FOR 90 DAYS	CAPSULE (EXTENDED RELEASE)	200 mg/25 mg		180		1	BID	90 D		180	same		same		
+Take a tablet and a half every evening, 10 weeks	TABLET	3 mg		105		1.5	QPM	10 W		105	same		none (-, -, 10 W)	times-of-the-day	
+TAKE 1 TABLET TWICE DAILY AS DIRECTED FOR 30 DAYS	TABLET	12.5 mg		60		1	BID	30 D		60	same		same		
+One tablet after supper each day for six months	TABLET (SUSTAINED-RELEASE)	180 mg		180		1	OD	6 M		180	same		none (1, -, -)	frequency-wording	
+Place one tablet under the tongue once daily x 3 weeks	TABLET	2 mg/0.5 mg		21		1	OD	3 W		21	same		none (-, OD, 3 W)	dose-wording	
+Take one capsule first thing in the morning.	CAPSULE	30 mg		none	NO_LENGTH	1	QAM				same		none (1, -, -)	fields-filled	
+2 tablets every night at bedtime for a month	TABLET	0.2 mg		60		2	QHS	1 M		60	same		none (2, -, -)	times-of-the-day	
+take 1 tablet before each of your 3 main meals for 2 months	TABLET	120 mg		180		1	TID	2 M		180	same		none (1, -, 2 M)	frequency-wording	
+one daily with food for 100 days	TABLET	300 mg		100		1	OD	100 D		100	same		same		
+Insert one suppository rectally every evening for one week	SUPPOSITORY	500 mg		7		1	QPM	1 W		7	same		none (1, -, -)	times-of-the-day	
+Dissolve 1 tablet on the tongue four times a day, for two days	TABLET (ORALLY DISINTEGRATING)	4 mg		8		1	QID	2 D		8	same		none (-, QID, -)	dose-wording	
+1 tab once or twice a day x 60 days	TABLET	500 mg/400 unit		120		1	BID	60 D		120	same		none (1, -, 60 D)	frequency-wording	
+one to two tabs up to 3 times a day, 5 days	TABLET	5 mg/325 mg		30		1-2	TID	5 D		30	same		none (1-2, TID, 5 D)	up-to-the-maximum	
+Take 1 tablet, or 2 if needed, at bedtime x 45 days	TABLET	3 mg		none	TWO_READINGS	1	QHS	45 D			90		none (1, -, 45 D)	fields-filled	
+2 to 4 tabs hs for 3 mths	TABLET	12 mg		360		2-4	QHS	3 M		360	same		none (2-4, -, -)	range-at-the-highest	
+1 - 2 caps q 8 h x 72 hrs	CAPSULE	25 mg		18		1-2	Q8H	3 D		18	same		none (1-2, -, -)	range-at-the-highest	
+150 to 300 mg po BID	TABLET	300 mg		none	NO_LENGTH	0.5-1	BID				same		same		
+1 tab 3 to 4 times a day for 1 week	TABLET	400 mg/325 mg		28		1	QID	1 W		28	same		none (1, -, 1 W)	frequency-wording	
+1 cap OD x 3-6 months	CAPSULE	25 mg		180		1	OD	6 M		180	same, unsure		none (1, OD, -)	length-wording	
+5 mg PO Daily, Duration: 60 day(s)	CAPSULE	2.5 mg		120		2	OD	60 D		120	same		same		
+6.25 mg BID with food, 4 weeks	TABLET	3.125 mg		112		2	BID	4 W		112	same		same		
+Total daily dose 54 mg, taken every morning x 90 days	TABLET (EXTENDED-RELEASE)	27 mg		none	NO_DOSE		QAM	90 D			180		none (-, OD, 90 D)	fields-changed	
+250 mg = 2 tab, PO, BID, x 14 day, # 56 tab	TABLET (ENTERIC-COATED)	125 mg		56		2	BID	14 D		56	same		same		
+0.125 mg OD for rate control	TABLET	0.25 mg		none	NO_LENGTH	0.5	OD				same		same		
+Take 1 capsule (60 mg total) by mouth daily. Swallow whole.	CAPSULE (DELAYED RELEASE)	60 mg		none	NO_LENGTH	1	OD				same		same		
+1.2 g TID with meals x 8 wks	TABLET (DELAYED-RELEASE)	400 mg		504		3	TID	8 W		504	same		none (3, TID, -)	length-wording	
+0.088 mg q am on empty stomach, 100 day supply	TABLET	88 mcg		100		1	QAM	100 D		100	same		none (1, -, 100 D)	times-of-the-day	
+25 MG PO QID 7 Days #28 CAP	CAPSULE	25 mg		28		1	QID	7 D		28	same		same		
+120 mg daily as 2 x 60 mg x 30 days	TABLET (EXTENDED-RELEASE)	60 mg		60		2	OD	30 D		60	same		same		
+shingles - 1 gram tid x 7 d	TABLET	500 mg		42		2	tid	7 D		42	same		none (-, tid, 7 D)	strength-converts	
+0.4 mg after the same meal every day for 3 months	CAPSULE (EXTENDED RELEASE)	0.4 mg		90		1	OD	3 M		90	same		same		
+Give 4.5 mL (180 mg total) by mouth 2 (two) times a day for 10 days. Shake well.	POWDER FOR SUSPENSION	200 mg/28.5 mg per 5 mL		90		4.5	BID	10 D		90	same		40 (2, BID, 10 D)	dose-wording	
+5 mL via G-tube q8h x 30 days	SOLUTION	100 mg/mL		450		5	q8h	30 D		450	same		same		
+10 mL (60 mg) twice a day for five days - influenza A	POWDER FOR SUSPENSION	6 mg/mL		100		10	BID	5 D		100	same		none (10, BID, -)	length-wording	
+1 drop (400 IU) on tongue or nipple daily x 3 months	DROPS	400 unit/drop		90		1	OD	3 M		90	same		same		
+80 mg/kg/day div bid = 6 mL bid x 10 days	POWDER FOR SUSPENSION	400 mg/5 mL		120		6	bid	10 D		120	same		none (-, bid, 10 D)	dose-wording	
+Rinse with 15 mL for 30 seconds twice daily then spit, x 2 weeks	SOLUTION	0.12 %		420		15	BID	2 W		420	same		none (-, -, -)	dose-wording	
+Methadone 40 mg (4 mL) once daily, witnessed ingestion	SOLUTION	10 mg/mL		none	NO_LENGTH	4	OD				same		none (-, OD, -)	fields-filled	
+120 mg q6h x 48h	SUSPENSION	100 mg/5 mL		48		6	q6h	2 D		48	same		none (-, q6h, -)	strength-converts	
+Give 1 1/2 tsp at bedtime for 5 nights	SYRUP	5 mg/5 mL		37.5		7.5	QHS	5 D		37.5	same		none (-, -, -)	spoons	
+2 po qam, 3 po qpm x 6 weeks	TABLET (EXTENDED-RELEASE)	200 mg		210				6 W		210	same		none (2, -, 6 W)	different-doses	
+1 capsule at breakfast; 2 capsules at supper. 90 days.	CAPSULE (EXTENDED RELEASE)	100 mg		270				90 D		270	same		none (1, -, 90 D)	different-doses	
+75 mg q AM, 150 mg q HS x 2 months	CAPSULE	75 mg		180				2 M		180	same		none (1, -, 2 M)	strength-converts	
+1/2 tab with breakfast and lunch, 1 tab with supper x 21 days	TABLET	600 mg		42				21 D		42	same		none (0.5, -, 21 D)	different-doses	
+1 tab daily but 1.5 tabs on Tues and Thurs x 8 weeks	TABLET	6 mg		64				8 W		64	same		none (1, -, 8 W)	days-of-the-week	
+Take 1 tablet on odd days and 2 tablets on even days x 1 month	TABLET	25 mcg		none	TWO_READINGS			1 M			45		none (1, -, 1 M)	fields-emptied	
+one tab at noon & two at hs	TABLET (ENTERIC-COATED)	250 mg		none	NO_LENGTH						same		none (1, -, -)	fields-emptied	
+2 caps as first dose, then 1 cap daily for 9 more days	CAPSULE	200 mg		11		2		10 D		11	same		none (-, -, -)	steps	
+80 mg am + 40 mg early afternoon x 14 days	TABLET	80 mg		21				14 D		21	same		none (1, -, 14 D)	strength-converts	
+1 tab po bid + 1 tab po hs x 10 days	TABLET	1.5 mg		30		1		10 D		30	same		20 (1, bid, 10 D)	times-of-the-day	
+10 mg at 7am, 10 mg at 11am, 5 mg at 3pm	TABLET	5 mg		none	NO_LENGTH						same		none (2, -, -)	fields-emptied	
+Entocort 3 caps every morning for 8 weeks; then 2 caps for 2 weeks; then 1 cap for 2 weeks; stop.	CAPSULE (EXTENDED RELEASE)	3 mg		210		3	QAM	84 D		210	same		none (-, -, -)	steps	
+Week 1: 1 cap hs. Week 2: 2 caps hs. Week 3: 3 caps hs. Week 4 onward: 4 caps hs.	CAPSULE	0.25 mg		none	UNREAD_TEXT: onward						same		same		
+wk 1 = 15 mg OD, wk 2 = 15 mg BID, wk 3 = 30 mg BID	CAPSULE	15 mg		49		1	OD	21 D		49	same		none (-, -, -) asks	steps	
+Prednisone taper 8-6-4-2-1 tabs, 3 days each	TABLET	5 mg		none	UNREAD_TEXT: 8	1					63		none (-, -, 3 D)	fields-emptied	
+1 tab OD x 7d --> BID x 7d --> TID x 14d	TABLET	125 mg		63		1	OD	28 D		63	same		none (1, -, 7 D) asks	steps	
+2 tabs hs x 2 weeks then reduce by 1/2 tab every 2 weeks until off	TABLET	3 mg		70		2	QHS	56 D		70	70	Resolved by Step 1 parser repair (matches verified arithmetic).	none (-, -, -)	dose-wording	
+dex 8 mg OD days 1 and 2, 4 mg OD days 3 and 4, 2 mg OD days 5 and 6	TABLET	4 mg		7		2	OD	6 D		7	same		none (-, -, -) asks	steps	
+Take 1 capsule daily for 14 days, then take 2 capsules daily for 76 days	CAPSULE	25 mg		166		1	OD	90 D		166	same		same		
+Take 4 tablets (20 mg total) by mouth daily for 5 days, THEN 2 tablets (10 mg total) daily for 5 days, THEN 1 tablet (5 mg total) daily for 5 days.	TABLET	5 mg		35		4	OD	15 D		35	same		same		
+1 tab bid for 10 days followed by 1 tab daily for 20 days	TABLET (DELAYED-RELEASE)	20 mg		40		1	bid	30 D		40	same		same		
+start 1 tab qhs, may go up by 1 tab weekly to max 4 tabs qhs	TABLET	0.25 mg		none	UNREAD_TEXT: 1	1	qhs				same		none (-, -, -)	fields-filled	
+1/2 tab qhs x 4 nights, then full tab qhs	TABLET	30 mg		none	STEP_INCOMPLETE	0.5					same		none (-, -, -)	fields-filled	
+Loading dose 15 mL tonight, then 7.5 mL every morning for 13 days	POWDER FOR SUSPENSION	10 mg/mL		112.5		15		14 D		112.5	same		none (-, -, -)	steps	
+Doxycycline: 1 tab BID with a full glass of water for 21 days. Use sunscreen.	TABLET	100 mg		42		1	BID	21 D		42	same		none (-, BID, 21 D)	dose-wording	
+TAKE 1 TABLET DAILY IN THE MORNING. MAY CAUSE DIZZINESS. RISE SLOWLY.	TABLET	8 mg		none	NO_LENGTH	1	OD				same		same		
+1 tab OD x 84 days. OK to take continuously, skip the 7 day break.	TABLET	100 mcg/20 mcg		84		1	OD	84 D		84	same		same		
+1 cap q am x 30 d, do not crush or chew; may open and sprinkle on 1 tbsp of applesauce	CAPSULE (EXTENDED RELEASE)	20 mg		30		1	QAM	30 D		30	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (1, -, 30 D)	spoons	none
+Take 2 capsules twice daily until all gone (7 days). Take at least 1 hour before or 2 hours after meals.	CAPSULE (DELAYED RELEASE)	250 mg		28		2	BID	7 D		28	same		same		
+1 tab po q12h for 14 days. Monitor INR twice weekly while on this.	TABLET	400 mg/80 mg		28		1	q12h	14 D		28	same		same		
+1 tab po od, RTC 4 weeks	TABLET	1.25 mg		none	NO_LENGTH	1	OD				same		same		
+1 tab po bid x 4 more days to complete 7 day course (started in hospital)	TABLET	500 mg		8		1	bid	4 D		8	same		14 (1, bid, 7 D)	length-wording	
+Take 1 tab at the same time each day x 90 days. If more than 12 hours late, skip that dose and carry on.	TABLET	60 mg		90		1	OD	90 D		90	same		none (1, -, 90 D)	frequency-wording	
+1 tab tid x 5 days. If 3 or more watery stools per day stop and call.	TABLET	500 mg/125 mg		15		1	tid	5 D		15	same		same		
+1 tab weekly x 10 wks, NOT DAILY. Take folic acid on other days.	TABLET	10 mg		10		1	Q1Week	10 W		10	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (-, -, -)	dose-wording	none
+1 tab po daily x 10 days to bring on period. If no bleed within 14 days of last pill call.	TABLET	5 mg		10		1	OD	10 D		10	same		same		
+1 tab OD x 2 wks. Can ↑ to BID if tolerated	TABLET	50 mg/1000 mg		14		1	OD	2 W		14	same, unsure	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (1, -, -) asks	frequency-wording	none
+1 tab od x 90 days. Stop 3 days pre-op, restart when eating normally.	TABLET	300 mg		90		1	OD	90 D		90	same, unsure	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	90 (1, OD, 90 D)		none
+*NEW DOSE* TAKE 1 TABLET AT BEDTIME	TABLET	80 mg		none	NO_LENGTH	1	QHS				same		none (1, -, -)	fields-filled	
+1-2 po tid if needed for back pain, total of 5 per day max, 2 weeks	TABLET (EXTENDED-RELEASE)	650 mg		none	TWO_READINGS			2 W			70		none (1-2, tid, 2 W)	fields-emptied	
+Gravol 1 tab q6h for nausea if needed (limit 3 a day) x 10 days	TABLET	50 mg		30		1	q6h	10 D		30	30	Owner decision 3: PRN capped at written maximum in whole doses.	none (-, q6h, 10 D)	up-to-the-maximum	
+for vertigo take 1 tab every 8 hrs only when needed, 1 week supply	TABLET	16 mg		21		1	Q8H	1 W		21	same		same		
+1 tab for breakthrough pain prn, max 4 in a day	TABLET	30 mg		none	NO_FREQUENCY	1					same		same		
+1 mg SL q4h PRN agitation, max 4 mg/day x 3 days	TABLET	2 mg		6		0.5	q4h	3 D		4/2*3	6	Owner decision 3: PRN strength cap converted through product strength in whole doses.	none (0.5, q4h, 3 D)	up-to-the-maximum	
+2 tabs po q6h prn fever, not more than 4 doses in 24 hrs, x 3 days	TABLET (CHEWABLE)	160 mg		24		2	q6h	3 D		24	same		none (2, q6h, 3 D)	up-to-the-maximum	
+1 tab po 1 hr before MRI, may repeat x1 if needed	TABLET	0.25 mg		none	MAY_CHANGE	1					2, unsure		same		
+1 cap q6h as needed for diarrhea x 5 days. Do not take more than 8 in 24 hours.	CAPSULE	2 mg		20		1	q6h	5 D		20	same		same		
+TAKE 1 CAPSULE 3 TIMES A DAY IF NEEDED FOR CRAMPS	CAPSULE	5 mg/2.5 mg		none	NO_LENGTH	1	TID				same		same		
+1 tab q6h prn severe pain, 10 tabs only	TABLET	5 mg/325 mg		10		1	q6h			10	10	Resolved by Step 1 parser repair (matches verified arithmetic).	none (1, q6h, -)	dose-wording	
+1 tab hs prn, no more than 3 nights per week, x 4 weeks	TABLET	5 mg		12		1	QHS	4 W		12	same, unsure		none (1, -, 4 W)	up-to-the-maximum	
+INSTILL 1 DROP INTO EACH EYE ONCE DAILY FOR 3 MONTHS	SOLUTION (EYE DROPS)	0.2 %		180		1	OD	3 M		180	same		same		
+1-2 drops OU QID PRN dry eyes x 30 days	SOLUTION (EYE DROPS)	1 %		480		1-2	QID	30 D		480	same, unsure		same		
+1 drop RE bid, 10 days, start day after surgery	SUSPENSION (EYE DROPS)	0.5 %		20		1	bid	10 D		20	same		same		
+2 or 3 drops to L ear morning and night, 10 days	DROPS	0.02 %/1 %		60		2-3	BID	10 D		60	same		none (2-3, -, 10 D)	range-at-the-highest	
+Spray once into each nostril am and pm for 4 weeks	SPRAY	137 mcg/50 mcg		none	UNREAD_TEXT: once		BID	4 W			112		none (-, -, 4 W)	fields-filled	
+2 sprays each side of nose qhs	SPRAY	55 mcg		none	NO_LENGTH	2	qhs				same		same		
+5 drops to the affected ear twice daily for 7 days	SOLUTION (EAR DROPS)	0.3 %		70		5	BID	7 D		70	same		same		
+1 drop 4x/day to operated eye x 1 wk, 3x/day x 1 wk, 2x/day x 1 wk, 1x/day x 1 wk	SUSPENSION (EYE DROPS)	0.1 %		70		1	QID	28 D		70	same		none (1, -, -) asks	steps	
+One drop OD q4h and one drop OS bid x 5 days	SUSPENSION (EYE DROPS)	0.6 %		40		1		5 D		40	same, unsure		none (1, -, 5 D) asks	both-places	
+Apply small amount of ointment inside each nostril BID x 5 days	OINTMENT	2 %		none	NO_DOSE		BID	5 D			same		none (-, -, 5 D)	fields-filled	
+1 gtt ou qhs, for glaucoma	SOLUTION (EYE DROPS)	0.004 %		none	NO_LENGTH	1	qhs				same		same		
+Rub into rash tid until clear	CREAM	2 %		none	NO_DOSE		tid				same		none (-, tid, -)	fields-emptied	
+4 g to lower back QID prn x 14 days	GEL	10 %		224		4	QID	14 D		224	same		same		
+1 fingertip unit (0.5 g) to face OD x 7 days	CREAM	0.1 %		3.5		0.5	OD	7 D		3.5	same		7 (1, OD, 7 D)	grams-as-written	
+dab on cold sore 5x/day x 4 days	CREAM	5 %		none	NO_DOSE		5 times daily	4 D			same		none (-, 5 times daily, 4 D)	fields-emptied	
+Apply to entire body from neck down, leave on 8-14 hrs then wash off. Repeat in 7 days.	CREAM	5 %		none	NO_DOSE						same		same		
+INHALE 1 PUFF INTO THE LUNGS DAILY. RINSE MOUTH.	POWDER FOR INHALATION	200 mcg/25 mcg		none	NO_LENGTH	1	OD				same		same		
+2 inhalations bid plus 1 inhalation prn, max 8 inhalations/day, x 30 days	POWDER FOR INHALATION	200 mcg/6 mcg		none	MAY_CHANGE	2	bid	30 D			240, unsure		120 (2, bid, 30 D)	belongs-to-something-else	
+1 inhalation po qid x 12 weeks	SOLUTION	20 mcg/100 mcg		336		1	qid	12 W		336	same		same		
+4 puffs q4h x 2 days, then 2 puffs q4h x 3 days	METERED-DOSE AEROSOL	20 mcg		84		4	q4h	5 D		84	same		same		
+Two puffs each morning through the spacer, 60 days	METERED-DOSE AEROSOL	200 mcg		120		2	QAM	60 D		120	same		none (2, -, 60 D)	times-of-the-day	
+0.6 mg SC OD for the first week, then 1.2 mg SC OD for 23 days	INJECTION	6 mg/mL		5.3		0.1	OD	30 D		5.3	same		none (-, -, -)	steps	
+Inject 26 units under the skin every evening for 90 days	INJECTION	200 unit/mL		none	DOSE_IN_UNITS		QPM	90 D			11.7		none (-, -, 90 D)	fields-filled	
+Prolia 1 cc SC q 6 months, give in office	INJECTION	60 mg/mL		none	NO_LENGTH	1	every 180 days				same		none (-, -, 6 M)	fields-emptied	
+175 u/kg = 14,000 units sc od x 5 d	INJECTION	20000 unit/mL		none	UNREAD_TEXT: 175 u		OD	5 D			3.5, unsure		same		
+testosterone 100 mg IM every 2 weeks x 10 doses	INJECTION	200 mg/mL		5		0.5	Q2Week			5	same		none (-, Q2Week, -)	strength-converts	
+8 units TID ac meals; add 2 units if sugar >10, 4 units if >15	INJECTION	100 unit/mL		none	DOSE_IN_UNITS						same		none (8, TID, -)	fields-emptied	
+one patch every 7 days for 4 weeks	PATCH	10 mcg/h		4		1	Q1Week	4 W		4	same		same		
+1 cap three times a week on dialysis days	CAPSULE	0.25 mcg		none	DAYS_OFF	1	3 times weekly				same		same		
+5 days on, 2 days off: 1 tab daily x 6 weeks	TABLET (EXTENDED-RELEASE)	36 mg		30		1	5 days of 7	6 W		30	same		25 (5, OD, 5 D)	cycles	
+10,000 IU once weekly x 26 weeks	CAPSULE	10000 unit		26		1	Q1Week	26 W		26	same		none (-, Q1Week, 26 W)	strength-converts	
+1/2 tab twice a week x 8 wks	TABLET	0.5 mg		8		0.5	twice weekly	8 W		8	same		none (0.5, twice weekly, -)	length-wording	
+2 caps qhs on days 1 to 12 of each month x 3 months	CAPSULE	100 mg		72		2	12 days monthly	3 M		72	same		none (2, -, 3 M)	cycles	
+1 tab QOD, 8 week supply	TABLET	0.0625 mg		28		1	every 2 days	8 W		28	same		none (1, -, 8 W)	interval-of-days	
+1tabTID w/food x6days	TABLET	50 mg/200 mcg		18		1	TID	6 D		18	same		none (-, -, 6 D)	dose-wording	
+1 tab PO QD #30 RF 2	TABLET	30 mg		30		1	OD			30	same, unsure		none (1, -, -)	written-count	
+take 1 tab po qd,,for cholestrol,,x 84 days	TABLET	145 mg		84		1	OD	84 D		84	same		none (1, -, 84 D)	frequency-wording	
+1 po bid-10 days-with food	TABLET	550 mg		none	UNREAD_TEXT: 10	1	bid				20		none (1, -, -)	fields-filled	
+OD 1 cap x 1 mnth	CAPSULE (DELAYED RELEASE)	40 mg		30		1	OD	1 M		30	same		none (-, OD, -)	dose-wording	
+2.0 TAB ORAL QID 14.0 DAYS	TABLET (CHEWABLE)	262 mg		112		2	QID	14 D		112	same		112 (2, QID, 14.0 D)	fields-changed	
+Route: PO; Dose: 1 tab; Freq: QID; Dur: 21 d	TABLET	1 g		84		1	QID	21 D		84	same		none (-, QID, 21 D)	dose-wording	
+T ii tabs po q hs prn	TABLET (ENTERIC-COATED)	5 mg		none	NO_LENGTH	2	QHS				same		none (-, -, -)	fields-filled	
+1 co TID avec repas x 10 jrs	TABLET (CHEWABLE)	750 mg		30		1	TID	10 D		30	same		none (1, TID, -)	french	
+1 goutte dans l'oeil gauche 3 fois par jour pendant 5 jours	SUSPENSION (EYE DROPS)	0.1 %		15		1	TID	5 D		15	same		none (1, -, -)	french	
+2 vaporisations dans chaque narine 3 fois par jour au besoin	SPRAY	0.03 %		none	NO_LENGTH	2	TID				same		none (2, -, -)	fields-filled	
+1 patch biweekly x 8 weeks	PATCH	75 mcg/24 h		none	TWO_READINGS	1		8 W			same, unsure		same		
+1/2 to 2 tabs as per sliding scale given to patient	TABLET	40 mg		none	UNREAD_TEXT: 1/2 to 2 tabs as per sliding scale given to patient	0.5-2					same		same		
+take 1-2 daily or as needed x 30 days	TABLET	120 mg		none	MAY_CHANGE	1-2	OD	30 D			same, unsure		60 (1-2, OD, 30 D)	dose-may-change	
+2 tabs daily x 1 week then as discussed	TABLET	75 mg		none	UNREAD_TEXT: then	2					same		none (-, -, -)	fields-filled	

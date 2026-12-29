@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnHistoryViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 74,
+    "lines": 91.89,
+    "instructions": 90.45,
+    "branches": 70.0,
+    "sourceBlob": "f6728be60367b53d4499a8a318223b7d3b3db456"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

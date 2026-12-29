@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/DroolsNumerator2.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 80,
     "lines": 50.0,
     "instructions": 37.5,
     "branches": 100.0,
-    "sourceBlob": "01720042f8d68e33402584a3e9fc05db70d7de62"
+    "sourceBlob": "971f8664600d2aedbb652e64389cb7fa38d42e9e"
   },
-  "evidenceSha256": "3a5498b5232363cdcc9fd88ea45a8cd1894c6721bf3d1e94ef76b07229deee31"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

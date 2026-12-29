@@ -1,3 +1,25 @@
+/**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2023. Magenta Health. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for
+ * Magenta Health
+ * Toronto, Ontario, Canada
+ */
 package io.github.carlos_emr.carlos.email.helpers;
 
 import java.io.File;
@@ -10,16 +32,16 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeUtility;
 
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -54,7 +76,6 @@ import com.fasterxml.jackson.databind.JsonNode;
  * @since 2026-01-24
  */
 public class SMTPEmailSender {
-    private final Logger logger = MiscUtils.getLogger();
     private LoggedInInfo loggedInInfo;
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -106,7 +127,8 @@ public class SMTPEmailSender {
      * if the user lacks required permissions.</p>
      *
      * @throws EmailSendingException if email transmission fails due to network errors,
-     *         invalid configuration, authentication failure, or attachment processing errors
+     *         invalid configuration, authentication failure, or attachment processing errors; its reason is
+     *         {@code UNCONFIRMED} when the server got the message and may have accepted it
      * @throws RuntimeException if the user lacks required _email write privilege
      */
     public void send() throws EmailSendingException {
@@ -125,8 +147,33 @@ public class SMTPEmailSender {
             addAttachments(helper, attachments);
             javaMailSender.send(message);
         } catch (Exception e) {
-            throw new EmailSendingException(e.getMessage(), e);
+            throw deliveryFailure(e);
         }
+    }
+
+    /**
+     * Classifies a single-message Spring send, including failures stored only in
+     * the per-message map. Callers must check for UNCONFIRMED before retrying.
+     *
+     * @param failure Exception raised while preparing or sending one message
+     * @return EmailSendingException with the delivery outcome, a safe description and any refusal code
+     */
+    public static EmailSendingException deliveryFailure(Exception failure) {
+        if (failure instanceof MailSendException send && send.getMessageExceptions().length > 0) {
+            // Spring keeps each message's exception separately. This sender submits one message.
+            failure = send.getMessageExceptions()[0];
+        }
+        EmailSendingException.Reason reason = failure instanceof MailAuthenticationException
+                ? EmailSendingException.Reason.SIGN_IN_REFUSED : EmailSendingException.Reason.OTHER;
+        int code = 0;
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof CarlosSmtpTransport.Failure smtp) {
+                reason = smtp.reason;
+                code = smtp.code;
+                break;
+            }
+        }
+        return new EmailSendingException(reason, code, "Mail server exchange failed: " + reason, failure);
     }
 
     /**
@@ -249,7 +296,7 @@ public class SMTPEmailSender {
         mailSender.setHost(EmailTransportConfiguration.requiredText(jsonNode, "host"));
         mailSender.setPort(EmailTransportConfiguration.port(jsonNode));
         mailSender.setUsername(EmailTransportConfiguration.requiredText(jsonNode, "username"));
-        mailSender.setPassword(EmailTransportConfiguration.requiredText(jsonNode, "password"));
+        mailSender.setPassword(EmailTransportConfiguration.requiredCredential(jsonNode, "password"));
 
         Properties properties = new Properties();
         properties.put("mail.transport.protocol", "smtp");

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -308,14 +308,5 @@
             return "";
         }
         return data.get("name") + ": " + data.get("ident_code");
-    }
-
-    String getCodeMap(List<HashMap<String, String>> list) {
-        StringBuffer sb = new StringBuffer();
-
-        for (HashMap<String, String> h : list) {
-            sb.append(h.get("name") + " : " + h.get("lab_type") + "(" + h.get("ident_code") + ")   |  ");
-        }
-        return sb.toString();
     }
 %>

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -148,20 +148,6 @@ public class DemographicContactDaoImpl extends AbstractDaoImpl<DemographicContac
         query.setParameter(3, DemographicContact.CATEGORY_PERSONAL);
         query.setParameter(4, DemographicContact.TYPE_DEMOGRAPHIC);
         return query.getResultList();
-    }
-
-    @Override
-    public List<DemographicContact> findAllByContactIdAndCategoryAndType(int contactId, String category, int type) {
-        String sql = "select x from " + this.modelClass.getName()
-                + " x where x.contactId = ?1 and x.category = ?2 and x.type = ?3";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, Integer.valueOf(contactId).toString());
-        query.setParameter(2, category);
-        query.setParameter(3, type);
-
-        @SuppressWarnings("unchecked")
-        List<DemographicContact> dContacts = query.getResultList();
-        return dContacts;
     }
 
     @Override

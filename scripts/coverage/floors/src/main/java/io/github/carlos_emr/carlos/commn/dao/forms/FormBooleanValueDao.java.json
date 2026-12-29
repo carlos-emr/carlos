@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/FormBooleanValueDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      79
+    ],
+    "missedBranchLines": [
+      78
+    ],
+    "executableLines": 11,
+    "sourceBlob": "e28c2a344819ea0f73150a4530dc93986c03108e"
+  },
+  "evidenceSha256": "18e92d9f79d17e575e000f4b50cf72542b8adac70c060b9742a37a690da76cef"
+}

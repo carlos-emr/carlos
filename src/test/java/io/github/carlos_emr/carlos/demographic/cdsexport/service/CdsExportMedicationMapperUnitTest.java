@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * <p>This software is published under the GPL GNU General Public License. This program is free
- * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * <p>This software is published under the GNU Affero General Public License. This program is free
+ * software; you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * <p>You should have received a copy of the GNU General Public License along with this program; if
+ * <p>You should have received a copy of the GNU Affero General Public License along with this program; if
  * not, write to the Free Software Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
  *
@@ -549,6 +550,42 @@ class CdsExportMedicationMapperUnitTest {
         assertThat(result.nativeRowRepresentable()).isFalse();
         assertThat(result.fields().get(key("regional_identifier")).rule())
                 .isEqualTo("REGIONAL_DRUG_IDENTIFIER_AUTHORITY_REQUIRES_REVIEW");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "OD, QD",
+            "od, QD",
+            "O.D., QD",
+            "o.d., QD",
+            "o.d, QD",
+            "od-bid, QD-bid",
+            "OD 2x/wk, QD 2x/wk",
+            "Q24H/OD, Q24H/QD",
+            "OD alternate weeks, QD alternate weeks",
+            "OD-BID, QD-BID",
+            "OD 3 days weekly, QD 3 days weekly",
+            "Q.O.D., Q.O.D.",
+            "q.o.d., q.o.d.",
+            "Q.OD, Q.OD",
+            "QOD, QOD",
+            "QOD alternate weeks, QOD alternate weeks",
+            "POD, POD",
+            "P.O.D., P.O.D.",
+            "O.D.S., O.D.S.",
+            "OD.X, OD.X",
+            "Q1OD, Q1OD",
+            "OD2, OD2",
+            "O.D.1, O.D.1",
+            "1OD, 1OD",
+            "BID, BID"
+    })
+    void shouldRewriteStandaloneOdTokensToQd_inExportedFrequency(String stored, String expected) throws Exception {
+        var fields = baseline();
+        fields.put("freqcode", stored);
+        var mapped = mapper.map(27, medication(fields), List.of());
+        assertThat(mapped.value().fields()).containsEntry(CdsExportMedicationDto.Field.Frequency, expected);
+        assertThat(CdsExportMedicationMapper.replaceOdFrequencyWithQd(null)).isNull();
     }
 
     static Map<String, String> baseline() {

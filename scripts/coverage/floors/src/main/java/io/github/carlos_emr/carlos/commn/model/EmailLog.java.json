@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EmailLog.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 100,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0e74e96803ac14f9e797bdc5d1aaca186a9f5879"
+    "sourceBlob": "642eb72cb34b13ed8491e651cac853948f2a4745"
   },
-  "evidenceSha256": "610bf02a26932b42a643c7922a3c02b80ed73f62d1282bb6e654bd99ddcedf89"
+  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
 }

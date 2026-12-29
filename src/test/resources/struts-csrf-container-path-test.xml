@@ -3,7 +3,7 @@
         "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN"
         "https://struts.apache.org/dtds/struts-6.5.dtd">
 <!--
-  SPDX-License-Identifier: GPL-2.0-or-later
+  SPDX-License-Identifier: AGPL-3.0-or-later
   Copyright (C) 2026 CARLOS Contributors
 -->
 <!--

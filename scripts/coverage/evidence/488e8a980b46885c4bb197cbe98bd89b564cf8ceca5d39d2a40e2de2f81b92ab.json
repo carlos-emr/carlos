@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3e1ee75bc0ccfd7623e595204418900c40161062",
+  "comparisonSha256": "cfe600906a4ed07802dad1d479a0d35852aa6ae4cb810b041eb3ea876d4b90e9",
+  "baselineCommit": "e183d49b87c96cd861e8d16e91aca4a166e5ca27",
+  "baselineSourceTree": "3e1ee75bc0ccfd7623e595204418900c40161062",
+  "baselineReportSha256": "9af2dc95070470ce8ebb23b0f6ef04187b4298cfcc096573d15d628a0ec8fe7c",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 287,
+      "lines": 52.613240418118465,
+      "instructions": 58.57418111753372,
+      "branches": 53.6,
+      "sourceBlob": "c3c703788fda4afc9320241fe575265b16437d57"
+    }
+  }
+}

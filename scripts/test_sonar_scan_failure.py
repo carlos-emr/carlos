@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """The failure diagnostic must describe only this invocation and must preserve the scanner's exit status."""
 import contextlib
 import io

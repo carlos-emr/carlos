@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsAppointmentSourceContract.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 100.0,
+    "instructions": 98.56115107913669,
+    "branches": 86.84210526315789,
+    "sourceBlob": "ca4ded9f9944fa6cc8348b04a62e899fbf9d6d79"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

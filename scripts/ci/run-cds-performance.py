@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Explicit installed-engine scalability gates; retain all accepted source and receipts.
 
 Run in the disposable root CLI runtime after other gates have finished. The
@@ -33,6 +33,12 @@ import traceback
 import uuid
 import zipfile
 from urllib.parse import urlsplit
+
+from cds_statement_digests import (
+    INVENTORY_LIMIT_CLAUSE,
+    METRIC_OUTPUT_BYTES,
+    SERVER_DIGESTS_SIZE,
+)
 
 MIB = 1 << 20
 GIB = 1 << 30
@@ -937,7 +943,7 @@ STATEMENT_DIGEST_SQL = """SELECT COALESCE(DIGEST,'OVERFLOW'),LOWER(SHA2(DIGEST_T
  WHEN DIGEST_TEXT REGEXP '^(INSERT|UPDATE|DELETE|REPLACE) ' THEN 'NATIVE_WRITE'
  ELSE 'OTHER' END,SUM(COUNT_STAR),SUM(SUM_TIMER_WAIT)
  FROM performance_schema.events_statements_summary_by_digest WHERE COUNT_STAR>0
- GROUP BY DIGEST,DIGEST_TEXT ORDER BY DIGEST LIMIT 4097"""
+ GROUP BY DIGEST,DIGEST_TEXT ORDER BY DIGEST """ + INVENTORY_LIMIT_CLAUSE
 
 
 def statement_digest_snapshot(
@@ -948,7 +954,7 @@ def statement_digest_snapshot(
     ``classes`` is the finite class set of the classifying query; the export scaling gate
     (run-cds-export-scaling.py) supplies its own, which adds a privilege-read class.
     """
-    if len(rows) > 4096:
+    if len(rows) > SERVER_DIGESTS_SIZE:
         raise RuntimeError("statement digest inventory capacity exceeded")
     result = {}
     for row in rows:
@@ -1966,7 +1972,7 @@ def main() -> None:
                 timeout=30,
                 check=False,
             )
-            if completed.returncode or len(completed.stdout) > 1048576:
+            if completed.returncode or len(completed.stdout) > METRIC_OUTPUT_BYTES:
                 matched = re.search(
                     r"ERROR\s+([0-9]+)\s+\(([A-Z0-9]{5})\)", completed.stderr
                 )

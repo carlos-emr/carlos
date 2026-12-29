@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/AgeMonthsParser.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 91.66666666666667,
-    "sourceBlob": "8a736338a3bb6684a2fa6a6bc9c38e31bf16dc85"
+    "branches": 100.0,
+    "sourceBlob": "b134e21089b8c59ae879a3bcff559d0ef4628c2c"
   },
-  "evidenceSha256": "46c315ea10620deb4bc8677fdba872a440ee10a03456234949aac78a112b672c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

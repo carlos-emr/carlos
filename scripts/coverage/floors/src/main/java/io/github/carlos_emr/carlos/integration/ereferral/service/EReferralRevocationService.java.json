@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralRevocationService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.41984732824427,
+    "instructions": 94.88448844884489,
+    "branches": 80.0,
+    "sourceBlob": "ca976a2e3170c006606628fa2f15a06110a3c738"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

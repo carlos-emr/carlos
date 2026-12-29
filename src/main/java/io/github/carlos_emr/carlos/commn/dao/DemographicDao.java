@@ -1,11 +1,13 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * <p>
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -42,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.dao.projection.DemographicName;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
+import io.github.carlos_emr.carlos.demographic.data.DemographicIdentitySearch;
 import io.github.carlos_emr.carlos.demographic.data.DemographicListSearch;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicListItemDTO;
@@ -131,6 +134,17 @@ public interface DemographicDao {
     public List<Demographic> searchDemographicByName(String searchStr, int limit, int offset, String providerNo,
                                                      boolean outOfDomain);
 
+    /**
+     * Checks whether the patient's last name starts with {@code lastNameStart} using the same
+     * database {@code LIKE} comparison as {@link #searchDemographicByNameAndStatus}.
+     *
+     * @param demographicNo Integer the patient
+     * @param lastNameStart String the start of the last name; surrounding spaces are ignored
+     * @return boolean {@code true} when the patient exists and the name begins with the text
+     * @since 2026-12-08
+     */
+    boolean isLastNameStartingWith(Integer demographicNo, String lastNameStart);
+
     public List<Demographic> searchDemographicByNameAndNotStatus(String searchStr, List<String> statuses, int limit,
                                                                  int offset, String providerNo, boolean outOfDomain);
 
@@ -159,6 +173,15 @@ public interface DemographicDao {
     /** Returns current patients in database order, including one possible lookahead row beyond the page limit. */
     List<Demographic> searchForPatientList(DemographicListSearch search, String providerNo, boolean outOfDomain);
 
+    /**
+     * Finds every patient whose name and birth date fit, without a limit. Only the numbers are read, so a caller can
+     * leave out the patients its user may not open before it counts them and loads one page.
+     *
+     * @param search DemographicIdentitySearch what to look for; it must ask for something
+     * @return List the demographic numbers, by last name, first name and number
+     */
+    List<Integer> findNumbersByIdentity(DemographicIdentitySearch search);
+
     public List<Demographic> searchMergedDemographicByName(String searchStr, int limit, int offset, String providerNo,
                                                            boolean outOfDomain);
 
@@ -173,9 +196,6 @@ public interface DemographicDao {
      */
     public List<Demographic> searchDemographicByDOB(String dobStr, int limit, int offset, String providerNo,
                                                     boolean outOfDomain);
-
-    public List<Demographic> searchDemographicByDOBWithMerged(String dobStr, int limit, int offset, String providerNo,
-                                                              boolean outOfDomain);
 
     public List<Demographic> getByHinAndGenderAndDobAndLastName(String hin, String gender, String dob, String lastName);
 
@@ -328,9 +348,6 @@ public interface DemographicDao {
     public List<Demographic> searchDemographicByExtKeyAndValueLike(DemographicExt.DemographicProperty key, String value,
                                                                    int limit, int offset, String orderBy, String providerNo, boolean outOfDomain);
 
-    public List<Demographic> searchDemographicByExtKeyAndValueLikeWithMerged(DemographicExt.DemographicProperty key,
-                                                                             String value, int limit, int offset, String orderBy, String providerNo, boolean outOfDomain);
-
     public List<Demographic> searchDemographicByExtKeyAndValueLikeAndNotStatus(DemographicExt.DemographicProperty key,
                                                                                String value, List<String> statuses, int limit, int offset, String orderBy, String providerNo,
                                                                                boolean outOfDomain);
@@ -472,6 +489,12 @@ public interface DemographicDao {
 
     public List<Demographic> searchByHealthCard(String hin);
 
+    /** Finds all candidate charts for an alphanumeric HIN, regardless of stored formatting or issuer. */
+    List<Demographic> searchByNormalizedHealthCard(String hin);
+
+    /** Finds Ontario candidates by ten digits. Callers must validate the stored format and version code. */
+    List<Demographic> findOntarioHealthCardCandidates(String digits);
+
     public Demographic getDemographicByNamePhoneEmail(String firstName, String lastName, String hPhone, String wPhone,
                                                       String email);
 
@@ -547,15 +570,7 @@ public interface DemographicDao {
 
     public List<Demographic> getActiveDemographicAfter(Date afterDatetimeExclusive);
 
-    public List<Demographic> findByLastNameAndDob(String lastName, Calendar dateOfBirth);
-
-    public List<Demographic> findByFirstAndLastName(String name, String start, String end);
-
-    public List<Demographic> findByDob(Calendar dateOfBirth, String start, int numToReturn);
-
     public List<Demographic> findByPhone(String phone, String start, int numToReturn);
-
-    public List<Demographic> findByHin(String hin, String start, int numToReturn);
 
     /** Exact PHN lookup for lab matching; wildcard search is unsafe for patient linkage. */
     List<Demographic> findActiveByExactHin(String hin);

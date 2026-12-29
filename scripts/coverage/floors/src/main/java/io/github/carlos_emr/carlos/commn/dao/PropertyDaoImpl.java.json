@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PropertyDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 157,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b1309ba937d65978431a9e7a11af8a72cc9c7be4"
+    "sourceBlob": "a69abbe089e5fe5bcb04a82b732f88f7396484fb"
   },
-  "evidenceSha256": "dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94"
+  "evidenceSha256": "aa32f7f7ae44d323a80bab24c36f83d74d8f351bbe0654cc7b57b35dbf17fb90"
 }

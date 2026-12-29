@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "de5598ff2c30786d7801f124dfdb11a6a3dafac3",
+  "comparisonSha256": "c002650cea2b2df3c21e348bc852a14fe5ee44a266091784a22544da4999542b",
+  "baselineCommit": "d778f1cfc0f2c43e841eb4713e8b654d4643a2ad",
+  "baselineSourceTree": "de5598ff2c30786d7801f124dfdb11a6a3dafac3",
+  "baselineReportSha256": "6625529be7128dcc0a7b7024991dcab7ee2b6d2adf2a944810419d9db6dd42bf",
+  "baselineLane": "JDK 25 focused JDBC, shutdown, request, lock and CDS tests with H2 and MariaDB 11.8.8, JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java": {
+      "executableLines": 67,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fc47200855ec44601c2eaf31bad18177cc701f37"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 724,
+      "lines": 97.23756906077348,
+      "instructions": 97.2562943834732,
+      "branches": 90.81632653061224,
+      "sourceBlob": "b1f345e7b124d2c4ca7a831f8c62860553e70c0e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 24,
+      "lines": 95.83333333333333,
+      "instructions": 95.1219512195122,
+      "branches": 87.5,
+      "sourceBlob": "94b772bb6998bdaf8a1ba30b68d4aa36e4f6007b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbCompatibilityDriver.java": {
+      "executableLines": 482,
+      "lines": 95.64315352697095,
+      "instructions": 94.55324357405141,
+      "branches": 88.79736408566721,
+      "sourceBlob": "61eac95d820bad19cc5ccc5c17e0fe7c4f1ec622"
+    }
+  }
+}

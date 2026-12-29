@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -26,7 +26,7 @@ import java.util.Arrays;
 /**
  * Picks the page a saved multi-page form reopens on from the {@code c_lastVisited} value stored in its row.
  *
- * <p>The reopen wrappers ({@code formmentalhealth.jsp}, {@code formrourke2006.jsp}) include
+ * <p>The reopen wrapper {@code formmentalhealth.jsp} includes
  * {@code /WEB-INF/jsp/form/<prefix><page>.jsp}, where {@code <page>} is the stored value. The pages
  * used to write that value as an unquoted attribute directly before {@code />}, so the browser posted
  * {@code referral/} or {@code p1/} and the row kept the slash (issue #4595). The include then named a

@@ -1,3 +1,30 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 
@@ -63,6 +90,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <title><fmt:message key='form.bcnewborn.title'/></title>
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/form/<%=bView?"bcArStyleView.css" : "bcArStyle.css"%>">
@@ -497,7 +525,7 @@
 
                     <table width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
-                            <th><%=bView ? "<font color='yellow'><fmt:message key='form.bcnewborn.viewPage'/> </font>" : ""%>
+                            <th><% if (bView) { %><font color='yellow'><fmt:message key='form.bcnewborn.viewPage'/> </font><% } %>
                                 <fmt:message key='form.bcnewborn.recordTitlePart2'/>
                             </th>
                         </tr>
@@ -505,7 +533,7 @@
 
                     <table width="100%" border="1" cellspacing="0" cellpadding="0">
                         <tr>
-                            <td width="15%" nowrap><b>9.</b> <fmt:message key='form.bcnewborn.dateDone'/><br>
+                            <td style="width: 15%; white-space: nowrap"><fmt:message key='form.bcnewborn.dateDone'/><br>
                                 &nbsp;&nbsp;&nbsp;dd/mm/yyyy
                             </td>
                             <td rowspan="2" valign="bottom"><input type="checkbox"
@@ -886,7 +914,7 @@
                             </td>
                         </tr>
                         <tr>
-                            <td width="20%">1. <fmt:message key='form.bcnewborn.generalAppearance'/></td>
+                            <td style="width: 20%"><fmt:message key='form.bcnewborn.generalAppearance'/></td>
                             <td width="8%"><fmt:message key='form.bcnewborn.normal'/><br>
                                 <input type="checkbox" name="ar2_13Normal1"
                                         <%= props.getProperty("ar2_13Normal1", "") %> /></td>
@@ -899,7 +927,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment1", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>2. <fmt:message key='form.bcnewborn.skin'/></td>
+                            <td><fmt:message key='form.bcnewborn.skin'/></td>
                             <td><input type="checkbox" name="ar2_13Normal2"
                                     <%= props.getProperty("ar2_13Normal2", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal2"
@@ -909,7 +937,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment2", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>3. <fmt:message key='form.bcnewborn.head'/></td>
+                            <td><fmt:message key='form.bcnewborn.head'/></td>
                             <td><input type="checkbox" name="ar2_13Normal3"
                                     <%= props.getProperty("ar2_13Normal3", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal3"
@@ -919,7 +947,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment3", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>4. <fmt:message key='form.bcnewborn.eent'/></td>
+                            <td><fmt:message key='form.bcnewborn.eent'/></td>
                             <td><input type="checkbox" name="ar2_13Normal4"
                                     <%= props.getProperty("ar2_13Normal4", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal4"
@@ -929,7 +957,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment4", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>5. <fmt:message key='form.bcnewborn.respiratory'/></td>
+                            <td><fmt:message key='form.bcnewborn.respiratory'/></td>
                             <td><input type="checkbox" name="ar2_13Normal5"
                                     <%= props.getProperty("ar2_13Normal5", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal5"
@@ -939,7 +967,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment5", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>6. CVS</td>
+                            <td><fmt:message key='form.bcnewborn.cvs'/></td>
                             <td><input type="checkbox" name="ar2_13Normal6"
                                     <%= props.getProperty("ar2_13Normal6", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal6"
@@ -949,7 +977,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment6", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>7. <fmt:message key='form.bcnewborn.abdomen'/></td>
+                            <td><fmt:message key='form.bcnewborn.abdomen'/></td>
                             <td><input type="checkbox" name="ar2_13Normal7"
                                     <%= props.getProperty("ar2_13Normal7", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal7"
@@ -959,7 +987,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment7", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>8. <fmt:message key='form.bcnewborn.umbilicalCord'/></td>
+                            <td><fmt:message key='form.bcnewborn.umbilicalCord'/></td>
                             <td><input type="checkbox" name="ar2_13Normal8"
                                     <%= props.getProperty("ar2_13Normal8", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal8"
@@ -969,7 +997,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment8", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>9. <fmt:message key='form.bcnewborn.genitorectal'/></td>
+                            <td><fmt:message key='form.bcnewborn.genitorectal'/></td>
                             <td><input type="checkbox" name="ar2_13Normal9"
                                     <%= props.getProperty("ar2_13Normal9", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal9"
@@ -979,7 +1007,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment9", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>10. <fmt:message key='form.bcnewborn.musculoskeletal'/></td>
+                            <td><fmt:message key='form.bcnewborn.musculoskeletal'/></td>
                             <td><input type="checkbox" name="ar2_13Normal10"
                                     <%= props.getProperty("ar2_13Normal10", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal10"
@@ -989,7 +1017,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment10", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>11. <fmt:message key='form.bcnewborn.neurological'/></td>
+                            <td><fmt:message key='form.bcnewborn.neurological'/></td>
                             <td><input type="checkbox" name="ar2_13Normal11"
                                     <%= props.getProperty("ar2_13Normal11", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal11"
@@ -999,7 +1027,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ar2_13Comment11", "")) %>"/></td>
                         </tr>
                         <tr>
-                            <td>12. <fmt:message key='form.bcnewborn.other'/></td>
+                            <td><fmt:message key='form.bcnewborn.examOther'/></td>
                             <td><input type="checkbox" name="ar2_13Normal12"
                                     <%= props.getProperty("ar2_13Normal12", "") %> /></td>
                             <td><input type="checkbox" name="ar2_13Abnormal12"
@@ -1039,7 +1067,7 @@
                             <%= props.getProperty("ar2_15Foster", "") %> /> <fmt:message key='form.bcnewborn.fosterHome'/><br>
                     <input type="checkbox" name="ar2_15OtherHosp"
                             <%= props.getProperty("ar2_15OtherHosp", "") %> /> <span
-                            class="small8"><fmt:message key='form.bcnewborn.other'/> HOSPITAL</span><br>
+                            class="small8"><fmt:message key='form.bcnewborn.otherHospital'/></span><br>
                     &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<I>(specify)</I><br>
                     <textarea name="ar2_15OtherHospSpec" style="width: 100%" cols="15"
                               rows="2"><carlos:encode value='<%= props.getProperty("ar2_15OtherHospSpec", "") %>'/></textarea>

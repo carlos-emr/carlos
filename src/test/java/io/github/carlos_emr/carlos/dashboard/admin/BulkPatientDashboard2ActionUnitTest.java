@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.dashboard.admin;
 
 import io.github.carlos_emr.carlos.dashboard.handler.DiseaseRegistryHandler;
@@ -156,7 +156,7 @@ class BulkPatientDashboard2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         when(registry.addToDiseaseRegistry(101, "250", "4245")).thenReturn(501);
         assertThat(action.addToDiseaseRegistry()).isNull();
-        logActionMock.verify(() -> LogAction.addLog("4245", LogConst.ADD, "DX", "501", request.getRemoteAddr(), ""));
+        logActionMock.verify(() -> LogAction.addLog("4245", LogConst.ADD, "DX", "501", request.getRemoteAddr(), "101"));
         logActionMock.verifyNoMoreInteractions();
         verify(messages).notifyProvider(anyString(), argThat(text -> text.contains("[101]") && !text.contains("102")), eq("4245"), isNull());
     }

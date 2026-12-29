@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/PlanIndex.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.15254237288136,
+    "branches": 87.35632183908046,
+    "missedLines": [],
+    "missedBranchLines": [
+      78,
+      84,
+      105,
+      113,
+      208,
+      209,
+      251,
+      257,
+      259,
+      274
+    ],
+    "executableLines": 154,
+    "sourceBlob": "0d327c6fd9f9fb64f3aecce4951c80664e287112"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

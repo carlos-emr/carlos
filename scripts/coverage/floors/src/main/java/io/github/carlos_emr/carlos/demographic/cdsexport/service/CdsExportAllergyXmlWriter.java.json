@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAllergyXmlWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 125,
+    "lines": 95.09803921568627,
+    "instructions": 92.88702928870293,
+    "branches": 68.87,
+    "sourceBlob": "1e9d1309c8f2441033df72e9ab5ab4e0ee22faa6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

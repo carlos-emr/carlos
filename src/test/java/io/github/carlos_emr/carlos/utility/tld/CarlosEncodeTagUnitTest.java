@@ -1,13 +1,15 @@
 /*
  * Copyright (c) 2026 CARLOS EMR Project. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.utility.tld;
 
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.Writer;
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.owasp.encoder.Encode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -53,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 @Tag("encoding")
 @DisplayName("CarlosEncodeTag")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CarlosEncodeTagUnitTest {
 
     private CarlosEncodeTag tag;

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -199,6 +200,30 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
 
             // The selects otherwise fall to their first option, a real provider, which a Save then stores.
             assertThat(view.getDefaultBillingProvider()).isEqualTo("clinicdefault");
+            assertThat(view.getPayeeProviderNo()).isEqualTo("NONE");
+        }
+    }
+
+    @Test
+    void shouldStoreNothingAndShowNoReferralType_whenOnlyOpened() {
+        try (MockedConstruction<BillingFormData> forms = mockConstruction(BillingFormData.class, (data, context) -> {
+            when(data.getFormList()).thenReturn(new BillingFormData.BillingForm[0]);
+            when(data.getVisitType(anyString())).thenReturn(new ArrayList<>());
+        })) {
+            Provider signedIn = new Provider();
+            signedIn.setFirstName("FAKE");
+            signedIn.setLastName("Provider");
+            when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
+            ViewBillingPreferences2Action view = new ViewBillingPreferences2Action();
+
+            assertThat(view.execute()).isEqualTo("success");
+
+            // A stored record switches on a referral type for every later bill of this provider.
+            verify(preferencesDao, never()).saveUserPreferences(any());
+            verify(preferencesDao, never()).persist(any());
+            verify(propertyDao, never()).persist(any());
+            // Without a record the bill form preselects no type; 3 is "Neither".
+            assertThat(view.getReferral()).isEqualTo("3");
             assertThat(view.getPayeeProviderNo()).isEqualTo("NONE");
         }
     }

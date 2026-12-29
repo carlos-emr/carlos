@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -75,6 +75,9 @@
 </head>
 <body>
 <div class="container-fluid card card-body bg-body-tertiary">
+    <c:if test="${not empty visitsMissing}">
+        <div class="alert alert-danger" role="alert"><fmt:message key="rourkeExport.visitsMissing"><fmt:param value="${visitsMissing}"/></fmt:message></div>
+    </c:if>
     <form action="${pageContext.request.contextPath}/demographic/eRourkeExport" method="post">
 
         <h3><fmt:message key="rourkeExport.vendorInformation"/></h3>

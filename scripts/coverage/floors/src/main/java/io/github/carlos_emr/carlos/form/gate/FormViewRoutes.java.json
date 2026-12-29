@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/gate/FormViewRoutes.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 2,
+    "sourceBlob": "8dd2bf412ad1b46622e917b95fb66091887a9f2f"
+  },
+  "evidenceSha256": "ffc6ef1174cb4c8531817df3d49cc859e088ad8fbb69819de7a950ea7305a194"
+}

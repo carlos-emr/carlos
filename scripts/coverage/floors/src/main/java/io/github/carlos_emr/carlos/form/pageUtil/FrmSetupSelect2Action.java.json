@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupSelect2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 94.44,
+    "instructions": 93.59,
+    "branches": 87.5,
+    "sourceBlob": "c0023d737120d02a5009e367d7f7c7b0a468efda"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

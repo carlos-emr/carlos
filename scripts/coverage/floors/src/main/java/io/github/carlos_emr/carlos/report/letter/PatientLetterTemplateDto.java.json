@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateDto.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 4,
     "lines": 100.0,
     "instructions": 90.0,
     "branches": 50.0,
-    "sourceBlob": "888204fe8cc698dcb37968056fc2199e585070d6"
+    "sourceBlob": "28da76d619d3a626e372ffe4186ca36c67e540cc"
   },
-  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

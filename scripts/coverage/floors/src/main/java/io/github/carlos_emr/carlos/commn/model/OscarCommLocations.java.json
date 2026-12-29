@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/OscarCommLocations.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 68.42,
+    "instructions": 64.44,
+    "branches": 100.0,
+    "sourceBlob": "79d00006dd9108497b04141e783e7b4b25cd067b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

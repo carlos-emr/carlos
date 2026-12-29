@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -923,6 +924,212 @@ class CdsImportLedgerControlUnitTest {
         verify(diagnosticRows, times(4)).summary(eq("run"), anyString(), anyString(), anyString());
         verify(diagnosticRows, never())
                 .unresolvedOperationalCode(anyString(), anyString(), anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "REVIEW_REQUIRED",
+                "FAILED_BEFORE_WRITE",
+                "CANCELLED_BEFORE_WRITE",
+                "RESUME_REQUESTED",
+                "DRY_RUN_INCOMPLETE",
+                "INCOMPLETE"
+            })
+    void shouldRequestMaintenanceRelease_whenAStoppedRunThatWroteNothingIsCancelled(String state) {
+        run.setState(state);
+        run.setCancelRequested(false);
+        closedForClinicalUse(true);
+        var recorded = recordedDiagnostics();
+        ledger.cancel("run");
+        assertThat(recorded)
+                .extracting(CdsImportDiagnostic::getCode)
+                .containsExactly(
+                        "MAINTENANCE_RELEASE_PENDING", "MAINTENANCE_RELEASE_RETRY_REQUESTED");
+        // Neither is a finding of the import, so neither may ever block a later resume.
+        assertThat(recorded).noneMatch(CdsImportDiagnostic::isBlocking);
+        assertThat(recorded)
+                .allSatisfy(
+                        diagnostic ->
+                                assertThat(diagnostic.getSafeSummary())
+                                        .contains("cancelled")
+                                        .doesNotContain("completed"));
+        assertThat(ledger.maintenanceReleasePending("run")).isTrue();
+        assertThat(ledger.maintenanceReleaseRetryRequested("run")).isTrue();
+        assertThat(run.getReportState()).isEqualTo("PENDING");
+        ledger.cancel("run");
+        assertThat(recorded).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"COMMITTED", "ALREADY_COMPLETE", "HELD", "UNCERTAIN", "OPEN"})
+    void shouldNotRequestMaintenanceRelease_whenACancelledRunMayHaveWritten(String evidence) {
+        run.setState("UNCERTAIN".equals(evidence) ? "RECONCILIATION_REQUIRED" : "INCOMPLETE");
+        run.setExecutionDigest("a".repeat(64));
+        closedForClinicalUse(!"OPEN".equals(evidence));
+        if ("HELD".equals(evidence)) when(patients.heldForRun("run")).thenReturn(1L);
+        when(unitRows.countState("run", null, evidence)).thenReturn(1L);
+        var recorded = recordedDiagnostics();
+        ledger.cancel("run");
+        assertThat(recorded).isEmpty();
+        assertThat(ledger.cancelledReleaseRequested("run")).isFalse();
+        assertThat(ledger.summary("run"))
+                .containsEntry("maintenanceActive", !"OPEN".equals(evidence))
+                .containsEntry("maintenanceReleasePending", false)
+                .containsEntry(
+                        "maintenanceReleaseState",
+                        "OPEN".equals(evidence) ? "RELEASED" : "NOT_APPLICABLE");
+    }
+
+    @Test
+    void shouldKeepMaintenanceClosed_whenARunFailsWithoutACancel() {
+        run.setState("FAILED_BEFORE_WRITE");
+        run.setCancelRequested(false);
+        closedForClinicalUse(true);
+        var recorded = recordedDiagnostics();
+        assertThat(ledger.cancelledReleaseRequested("run")).isFalse();
+        assertThat(recorded).isEmpty();
+        assertThat(ledger.summary("run"))
+                .containsEntry("maintenanceActive", true)
+                .containsEntry("maintenanceReleaseState", "NOT_APPLICABLE");
+        // The cancel reached the worker while it ran; its own stop left the state behind.
+        run.setCancelRequested(true);
+        assertThat(ledger.cancelledReleaseRequested("run")).isTrue();
+        assertThat(recorded).hasSize(2);
+    }
+
+    @Test
+    void shouldAskAgainOnlyAfterAnotherCancel_whenTheReleaseWasDeferred() {
+        run.setState("CANCELLED_BEFORE_WRITE");
+        closedForClinicalUse(true);
+        var recorded = recordedDiagnostics();
+        ledger.cancel("run");
+        ledger.maintenanceReleaseDeferred("run", 7, "GLOBAL_HOLDS_REMAIN");
+        ledger.maintenanceReleaseRetryAttempted("run", 7);
+        assertThat(recorded)
+                .extracting(CdsImportDiagnostic::getCode)
+                .contains("MAINTENANCE_RELEASE_DEFERRED");
+        assertThat(ledger.cancelledReleaseRequested("run")).isFalse();
+        assertThat(ledger.maintenanceReleasePending("run")).isTrue();
+        ledger.cancel("run");
+        assertThat(ledger.cancelledReleaseRequested("run")).isTrue();
+        ledger.maintenanceReleaseReconciled("run", 7);
+        assertThat(recorded).isNotEmpty().allMatch(CdsImportDiagnostic::isResolved);
+        assertThat(ledger.maintenanceReleasePending("run")).isFalse();
+    }
+
+    @Test
+    void shouldSettleADeferredReleaseWithoutAnotherAttempt_whenCarlosIsAlreadyOpen() {
+        run.setState("CANCELLED_BEFORE_WRITE");
+        closedForClinicalUse(true);
+        var recorded = recordedDiagnostics();
+        ledger.cancel("run");
+        ledger.maintenanceReleaseFailed("run", 7, null);
+        ledger.maintenanceReleaseRetryAttempted("run", 7);
+        closedForClinicalUse(false);
+        // Another attempt takes the window first, so it would close CARLOS for everybody again.
+        ledger.cancel("run");
+        assertThat(ledger.cancelledReleaseRequested("run")).isFalse();
+        assertThat(ledger.maintenanceReleaseRetryRequested("run")).isFalse();
+        assertThat(ledger.maintenanceReleasePending("run")).isFalse();
+        assertThat(recorded).isNotEmpty().allMatch(CdsImportDiagnostic::isResolved);
+        assertThat(run.getSafeErrorCode()).isNull();
+        assertThat(run.getReportState()).isEqualTo("PENDING");
+        assertThat(ledger.summary("run"))
+                .containsEntry("maintenanceActive", false)
+                .containsEntry("maintenanceReleaseState", "RELEASED");
+    }
+
+    @Test
+    void shouldAskOnceForOneCancel_whenAnotherRunClosesCarlosAfterTheRelease() {
+        run.setState("CANCELLED_BEFORE_WRITE");
+        closedForClinicalUse(true);
+        var recorded = recordedDiagnostics();
+        recordedEvents();
+        ledger.cancel("run");
+        ledger.maintenanceReleaseReconciled("run", 7);
+        // The run's reports are still due, so it is dispatched again after the other run failed.
+        assertThat(ledger.cancelledReleaseRequested("run")).isFalse();
+        assertThat(recorded).allMatch(CdsImportDiagnostic::isResolved);
+
+        // A later cancel that reaches the run while a worker has it is a new request.
+        ledger.requestResume("run");
+        run.setResumeRequested(false);
+        run.setState("RUNNING");
+        ledger.cancel("run");
+        assertThat(ledger.cancelledReleaseRequested("run")).isFalse();
+        run.setState("FAILED_BEFORE_WRITE");
+        assertThat(ledger.cancelledReleaseRequested("run")).isTrue();
+    }
+
+    @Test
+    void shouldLetResumeWin_whenItArrivesWhileACancelledRunIsBeingReleased() {
+        run.setState("CANCELLED_BEFORE_WRITE");
+        closedForClinicalUse(true);
+        var recorded = recordedDiagnostics();
+        ledger.cancel("run");
+        ledger.requestResume("run");
+        assertThat(recorded).allMatch(CdsImportDiagnostic::isResolved);
+        assertThat(ledger.maintenanceReleasePending("run")).isFalse();
+        ledger.maintenanceReleaseReconciled("run", 7);
+        ledger.maintenanceReleaseDeferred("run", 7, "OWNER_BUSY");
+        ledger.maintenanceReleaseFailed("run", 7, null);
+        assertThat(recorded).hasSize(2);
+        assertThat(run.getState()).isEqualTo("RESUME_REQUESTED");
+        assertThat(run.isResumeRequested()).isTrue();
+        assertThat(ledger.cancelledReleaseRequested("run")).isFalse();
+    }
+
+    /** The clinic's maintenance row, as the last window left it. */
+    private void closedForClinicalUse(boolean active) {
+        var window = new CdsImportAdmission();
+        window.setId("clinical-maintenance");
+        window.setMaintenanceActive(active);
+        when(admission.get("clinical-maintenance")).thenReturn(window);
+    }
+
+    /** Keeps the diagnostics the ledger records, and answers its unresolved-code reads from them. */
+    private List<CdsImportDiagnostic> recordedDiagnostics() {
+        var recorded = new java.util.ArrayList<CdsImportDiagnostic>();
+        doAnswer(
+                        call -> {
+                            recorded.add(call.getArgument(0));
+                            return null;
+                        })
+                .when(diagnosticRows)
+                .persist(any(CdsImportDiagnostic.class));
+        when(diagnosticRows.unresolvedOperationalCode(eq("run"), anyString(), anyInt()))
+                .thenAnswer(
+                        call ->
+                                recorded.stream()
+                                        .filter(row -> row.getCode().equals(call.getArgument(1)))
+                                        .filter(row -> !row.isResolved())
+                                        .toList());
+        return recorded;
+    }
+
+    /** Numbers the events the ledger records, and answers its latest-event reads from them. */
+    private void recordedEvents() {
+        var recorded = new java.util.ArrayList<CdsImportEvent>();
+        doAnswer(
+                        call -> {
+                            CdsImportEvent event = call.getArgument(0);
+                            event.setId((long) recorded.size() + 1);
+                            recorded.add(event);
+                            return null;
+                        })
+                .when(events)
+                .persist(any(CdsImportEvent.class));
+        when(events.latest(eq("run"), anyString()))
+                .thenAnswer(
+                        call ->
+                                recorded.reversed().stream()
+                                        .filter(
+                                                event ->
+                                                        event.getEventType()
+                                                                .equals(call.getArgument(1)))
+                                        .findFirst()
+                                        .orElse(null));
     }
 
     private static CdsImportRun row(String id, String state) {

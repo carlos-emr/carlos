@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenRaSummaryDetail2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 58.82,
+    "instructions": 55.17,
+    "branches": 25.0,
+    "sourceBlob": "75970138cefcb4fce72211d9fcb0b85ba6e74e12"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

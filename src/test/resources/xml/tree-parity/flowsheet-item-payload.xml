@@ -1,0 +1,14 @@
+<item measurement_type="A1C" display_name="FAKE A1C" graphable="yes" value_name="A1C">
+  <rules>
+    <recommendation strength="warning" message="FAKE A1C overdue &amp; unreviewed">
+      <condition type="monthrange" param="" value="&gt;6" />
+      <condition type="getDataAsDouble" param="" value="&lt;7" />
+    </recommendation>
+  </rules>
+  <ruleset>
+    <rule indicationColor="HIGH">
+      <condition type="getDataAsDouble" value="&gt;7" />
+      <condition type="isMale" />
+    </rule>
+  </ruleset>
+</item>

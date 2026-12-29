@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -55,7 +55,6 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/screen.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/rx.js"></script>
 
         <title><fmt:message key="ChooseAllergy.title"/></title>
@@ -283,17 +282,23 @@
                                              cannot see, so no class link ever appeared (#6915). --%>
                                         <div class="LeftMargin">
                                             <c:choose>
+                                                <c:when test="${requestScope.allergySearchUnavailable}">
+                                                    <div role="alert"><fmt:message key="rx.allergyDialog.msgSearchUnavailable"/></div>
+                                                </c:when>
                                                 <c:when test="${empty allergies}">
                                                     Search returned no results. Revise your search and try again.
                                                 </c:when>
                                                 <c:otherwise>
+                                                    <c:if test="${requestScope.allergyClassesUnavailable}">
+                                                        <div role="alert"><fmt:message key="ChooseAllergy.classesUnavailable"/></div>
+                                                    </c:if>
                                                     <c:set var="flatResults" value="${oscarProperties.getProperty('allergies.flat_results', 'false') == 'true'}" />
 
                                                     <!-- 判断是否为平铺结果显示 -->
                                                     <c:if test="${flatResults}">
                                                         <c:forEach var="allergy" items="${flatMap}">
                                                             <a href="javascript:void(0)" data-id="${fn:escapeXml(allergy.value.drugrefId)}" data-type="${fn:escapeXml(allergy.value.typeCode)}" data-desc="${fn:escapeXml(allergy.value.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/rx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                    ${allergy.value.description}
+                                                                    ${carlos:forHtmlContent(allergy.value.description)}
                                                             </a>
 
                                                             <!-- 显示药物分类 -->
@@ -321,7 +326,7 @@
                                                                 <div id="${type}_content" style="display: ${type == 11 || type == 12 ? 'none' : 'block'}">
                                                                     <c:forEach var="allergy" items="${allergyResults[type]}">
                                                                         <a href="javascript:void(0)" data-id="${fn:escapeXml(allergy.drugrefId)}" data-type="${fn:escapeXml(allergy.typeCode)}" data-desc="${fn:escapeXml(allergy.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/rx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                                ${allergy.description}
+                                                                                ${carlos:forHtmlContent(allergy.description)}
                                                                         </a>
 
                                                                         <!-- 显示药物分类 -->

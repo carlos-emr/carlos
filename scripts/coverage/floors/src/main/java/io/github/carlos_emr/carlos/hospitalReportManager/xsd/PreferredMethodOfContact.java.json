@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PreferredMethodOfContact.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 77.78,
+    "instructions": 86.67,
+    "branches": 100.0,
+    "sourceBlob": "b68f491847c324ffa7c34a8f1688c335739cd105"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

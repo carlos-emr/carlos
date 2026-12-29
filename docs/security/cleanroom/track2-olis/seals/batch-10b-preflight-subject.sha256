@@ -1,0 +1,6 @@
+# batch=batch-10b
+# cleanBaseManifestSha256=dde53d112e840a9fa4fbf2e4bb687c36f85522c4dd882fcb11d2e196f68f2cc6
+# cleanBaseSha=946ede4d0f84ea0cfee5f141517decb85920df81
+71fa462aaf45251ddbb2547bd189fb687d3f250b689abec80dbd8c95ffd54241  cleanroom-specs/batch-10b-spec.md
+e3a04767df6e643225243931af65a72825978be501420280cc67e3ce6b98a9cd  docs/security/cleanroom/track2-olis/seals/batch-10a-postflight-subject.sha256
+6ec29af0a2327578e0baf8297ffee08d782081613da0f16c1d2741c8523390b0  src/test/java/io/github/carlos_emr/carlos/cleanroom/track2/Batch10bCharacterizationTest.java

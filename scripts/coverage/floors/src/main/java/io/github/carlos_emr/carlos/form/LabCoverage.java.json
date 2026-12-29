@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/LabCoverage.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 60,
+    "sourceBlob": "4d6a3061ea11e5d2d42b6046859c8c227dacf1e9"
+  },
+  "evidenceSha256": "ffc6ef1174cb4c8531817df3d49cc859e088ad8fbb69819de7a950ea7305a194"
+}

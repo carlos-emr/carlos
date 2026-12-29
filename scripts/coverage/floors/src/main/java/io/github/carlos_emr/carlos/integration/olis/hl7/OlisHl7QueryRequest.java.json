@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/hl7/OlisHl7QueryRequest.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 218,
+    "lines": 92.66055045871559,
+    "instructions": 89.26886792452831,
+    "branches": 71.76470588235294,
+    "sourceBlob": "723b10eae934a71b6d80b57b544b97c140677dbc"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

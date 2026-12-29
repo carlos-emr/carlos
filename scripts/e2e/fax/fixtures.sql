@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 -- Minimal fixtures for the fax outbound E2E tests. Contains NO credentials.
 -- Idempotent-ish: safe to run on a fresh test database.
 

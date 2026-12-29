@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Double click the actual final Save control. The UI and committed data must
 // agree: one medication, one prescription, no stranded draft or duplicate print.
 const h=require('./lib/playwright-harness');

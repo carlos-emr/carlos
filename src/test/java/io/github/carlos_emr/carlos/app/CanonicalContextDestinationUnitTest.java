@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -219,8 +220,10 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "POST", "/carlos/login");
         request.setContextPath("//evil.example");
 
+        assertThat(Login2Action.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
+                .isEqualTo("/carlos/loginfailed?errorCode=login.errorAccountLocked");
         assertThat(Login2Action.loginFailedRedirectUrl(request, "Invalid"))
-                .isEqualTo("/carlos/loginfailed?errormsg=Invalid");
+                .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
     }
 
     @Test
@@ -271,10 +274,9 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         RequestToken token = mock(RequestToken.class);
         when(provider.getRequestToken("tok-1")).thenReturn(token);
 
-        AuthorizeResource resource = new AuthorizeResource();
+        AuthorizeResource resource = new AuthorizeResource(provider, null, null);
         setField(resource, "request", request);
         setField(resource, "response", response);
-        setField(resource, "provider", provider);
 
         resource.showConsent("tok-1");
 
@@ -307,7 +309,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
 
         String html = response.getContentAsString();
         assertThat(html)
-                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"",
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js?v=", "data-context-path=\"/carlos\"",
                         "integrity=\"sha384-")
                 .doesNotContain("evil.example");
 
@@ -322,7 +324,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             httpResp.getWriter().write("<html><body>ok</body></html>");
         });
         assertThat(mismatchResp.getContentAsString())
-                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"");
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js?v=", "data-context-path=\"/carlos\"");
     }
 
     @Test

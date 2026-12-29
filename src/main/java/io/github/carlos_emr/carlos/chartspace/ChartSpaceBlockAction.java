@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -205,6 +205,10 @@ public class ChartSpaceBlockAction extends ActionSupport {
         if (gate.isPresent() && !roles.canReadNavbarModule(validated.loggedInInfo(), gate.get(),
                 validated.demographicNo())) {
             return Optional.of(new BlockDto(null, new RowBlockDto(BlockStatus.NO_ACCESS, List.of())));
+        }
+
+        if (loader.get() instanceof CppNoteBlockLoader) {
+            validator.requireNotesInProgramDomain(validated);
         }
 
         // The chart's program, as the legacy chart window would use it: the program captured for this

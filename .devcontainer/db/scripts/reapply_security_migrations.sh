@@ -1,4 +1,7 @@
 #!/usr/bin/env sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+
 # Re-apply every forward Flyway migration that touches the sec* security tables.
 #
 # development.sql truncate-reloads those tables, wiping security objects added by

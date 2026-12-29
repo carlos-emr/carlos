@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,7 +10,8 @@ const targets = [
   '/billing/CA/BC/reprocessBill?demographicNo=42&lastName=O%27Neil%26Co',
   '/billing?demographic_no=42',
   '/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=42',
-  '/rx/choosePatient?demographicNo=42', '/encounter/IncomingEncounter?demographicNo=42',
+  '/rx/choosePatient?demographicNo=42', '/carlosrx/prescribe?demographicNo=42',
+  '/encounter/IncomingEncounter?demographicNo=42',
   '/prevention/ViewPreventionIndex?demographic_no=42', '/tickler/ViewTicklerMain?demoview=42',
   '/form/forwardshortcutname?formname=AR1&demographic_no=42',
   '/form/forwardshortcutname?formname=AR2&demographic_no=42',

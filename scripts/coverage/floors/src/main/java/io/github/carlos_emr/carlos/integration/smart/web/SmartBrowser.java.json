@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SmartBrowser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 76.92,
+    "instructions": 81.09,
+    "branches": 46.77,
+    "sourceBlob": "e496f96f08dfe2100b651aa1d56e46465ad3d198"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

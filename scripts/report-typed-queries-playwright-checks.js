@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Qualifies typed report configuration, legacy billed-provider projections and CSV dispatch on Ontario.
 const h = require('./lib/playwright-harness');
+const { resultTable } = require('./lib/results-table');
 const { runWorkflow } = require('./lib/workflow-session');
 async function workflow(s) {
   const {sql, marker, provider, patient} = s;
@@ -71,14 +72,47 @@ async function workflow(s) {
     h.assert(field, 'Allowed empty-table metadata did not expose a configurable field');
     const fieldName=field.split('|')[1].trim();
     await page.locator('select[name="selField"]').selectOption(field);
-    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('input[type="submit"][value="Add"]').click()]);
+    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('button[name="submit"][value="Add"]').click()]);
     h.assert(sql.value(`SELECT COUNT(*) FROM reportConfig WHERE report_id=${reportId} AND name=${q(fieldName)} AND order_no=1`) === '1', 'Configuration write/order did not commit');
     const chosen = await page.locator('select[name="selConfig"] option').first().getAttribute('value');
     await page.locator('select[name="selConfig"]').selectOption(chosen);
-    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('input[type="submit"][value="Delete"]').click()]);
+    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('button[name="submit"][value="Delete"]').click()]);
     h.assert(sql.value(`SELECT COUNT(*) FROM reportConfig WHERE report_id=${reportId}`) === '0', 'Configuration delete did not commit');
     await page.goto(`${base}/report/ViewReportFilter?id=${reportId}`);
     await h.assertNotErrorPage(page, 'typed report filter list');
+  });
+  await s.step('configured results sort numbers and dates while preserving codes and escaped text', async () => {
+    s.cleanup(() => {
+      sql.execute('DELETE FROM formAlpha WHERE demographic_no=?', [patient]);
+      h.assert(sql.value('SELECT COUNT(*) FROM formAlpha WHERE demographic_no=?', [patient]) === '0', 'Owned report rows remain');
+    });
+    const caption = 'Name <b>&"';
+    const text = '<b>FAKE & "quoted"</b>';
+    for (const [index, [field, title]] of [['pName', caption], ['socialSupport', 'Amount'],
+      ['lifeEvents', 'Date'], ['prenatalCare', 'Code']].entries()) {
+      sql.execute("INSERT INTO reportConfig (report_id,name,caption,order_no,table_name) VALUES (?,?,?,?,'formAlpha')",
+        [reportId, field, title, index + 1]);
+    }
+    for (const [index, [amount, date, code]] of [['10', '02/01/2026', '02'], ['2', '31/12/2025', '00123'],
+      ['', '', '100'], ['\u00a0', null, '200']].entries()) {
+      sql.execute('INSERT INTO formAlpha (demographic_no,formCreated,pName,socialSupport,lifeEvents,prenatalCare) VALUES (?,?,?,?,?,?)',
+        [patient, `2026-01-0${index + 1}`, text, amount, date, code]);
+    }
+    storeFilter(1, `formAlpha.demographic_no=${patient}`);
+    await page.goto(`${base}/report/ViewReportResult?id=${reportId}&filter_1=on`);
+    await h.assertNotErrorPage(page, 'configured results');
+    const table = await resultTable(page);
+    const column = index => table.locator(`tbody td:nth-child(${index})`).evaluateAll(cells => cells.map(cell => cell.textContent.trim()));
+    h.assert(await table.locator('th').first().innerText() === caption && await table.locator('b, th[aria-sort]').count() === 0,
+      'The configured caption became markup or the report was pre-sorted');
+    const names = await column(1);
+    h.assert(names.length === 4 && names.every(name => name === text), 'Configured text or row count changed');
+    for (const [title, index, expected] of [['Amount', 2, ',,2,10'], ['Date', 3, ',,31/12/2025,02/01/2026'], ['Code', 4, '00123,02,100,200']]) {
+      await table.getByRole('button', {name: title, exact: true}).click();
+      h.assert((await column(index)).join(',') === expected, `Incorrect ${title} ordering`);
+    }
+    sql.execute('DELETE FROM reportConfig WHERE report_id=?', [reportId]);
+    sql.execute('DELETE FROM reportFilter WHERE report_id=?', [reportId]);
   });
   await s.step('Move here retains configured fields through downward, upward, unchanged and legacy NULL moves', async () => {
     await page.goto(`${base}/report/ViewReportFormConfig?id=${reportId}&tableName=formAlpha`);
@@ -88,7 +122,7 @@ async function workflow(s) {
     for (const field of fields) {
       await page.locator('select[name="selField"]').selectOption(field);
       await Promise.all([page.waitForEvent('framenavigated', {predicate: frame => frame === page.mainFrame()}),
-        page.locator('input[type="submit"][value="Add"]').click()]);
+        page.locator('button[name="submit"][value="Add"]').click()]);
     }
     const rows = () => sql.rows(`SELECT id,name,caption,order_no,table_name,save FROM reportConfig
       WHERE report_id=? ORDER BY order_no,id`, [reportId]);

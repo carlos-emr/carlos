@@ -1,3 +1,27 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2024. Magenta Health. All Rights Reserved.
+#
+# This software is published under the GPL GNU General Public License.
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation; either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+#
+# This software was written for
+# Magenta Health
+# Toronto, Ontario, Canada
+#
+# Modifications by CARLOS Contributors, 2026.
+
 # Default: treat all files as text with LF line endings
 * text=auto eol=lf
 
@@ -55,7 +79,6 @@ dependencies-lock-modern.json -diff linguist-generated
 *.min.css linguist-vendored
 
 # Generated documentation — exclude from language stats
-docs/static/javadoc/** linguist-generated
 .docusaurus/** linguist-generated
 
 # Database SQL — exclude from language stats (large reference data, not application code)
@@ -69,3 +92,6 @@ database/** linguist-vendored
 Makefile text eol=lf
 src/main/webapp/library/eforms/pdf/vendor/** -text -diff linguist-vendored
 src/main/webapp/library/eforms/pdf/vendor/manifest.json text diff -linguist-vendored
+
+# XML text frozen from JDOM output, byte for byte, including CRLF (#5482).
+src/test/resources/xml/tree-parity/** -text

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/Startup.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 31,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e557c5f7d24fffc09bbf929dd52f1402d34b0e5c"
+    "sourceBlob": "c4a551503a963c79fc043153872eb8fb0aba5ca6"
   },
-  "evidenceSha256": "51eb9370e3ebf3e60c1ffcf636a3e6fc80afa4233306e481fc981615a50b2050"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

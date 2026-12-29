@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -93,6 +93,32 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
     }
 
     @Override
+    public void persistBatch(List<OscarLog> oscarLogs) {
+        insertEntries(oscarLogs);
+    }
+
+    // One REQUIRES_NEW transaction for the full batch collapses N checkouts and N commit fsyncs into one.
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void persistBatchInNewTransaction(List<OscarLog> oscarLogs) {
+        insertEntries(oscarLogs);
+    }
+
+    private void insertEntries(List<OscarLog> oscarLogs) {
+        if (oscarLogs == null || oscarLogs.isEmpty()) {
+            return;
+        }
+        try {
+            for (OscarLog oscarLog : oscarLogs) {
+                entityManager.persist(oscarLog);
+            }
+        } catch (RuntimeException failure) {
+            // IDENTITY inserts run here. Escaping the method rolls back this batch.
+            throw new BatchInsertException(failure);
+        }
+    }
+
+    @Override
     public List<OscarLog> findByDemographicId(Integer demographicId) {
 
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.demographicId=?1";
@@ -152,19 +178,15 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
 
     @Override
     public boolean hasRead(String providerNo, String content, String contentId) {
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.action = 'read' and  x.providerNo=?1 and x.content = ?2 and x.contentId = ?3";
+        String sqlCommand = "select x.id from " + modelClass.getSimpleName()
+                + " x where x.action = 'read' and x.providerNo = ?1 and x.content = ?2 and x.contentId = ?3";
         Query query = entityManager.createQuery(sqlCommand);
         query.setParameter(1, providerNo);
         query.setParameter(2, content);
         query.setParameter(3, contentId);
+        query.setMaxResults(1);
 
-        @SuppressWarnings("unchecked")
-        List<OscarLog> results = query.getResultList();
-        if (results.size() == 0) {
-            return false;
-        }
-
-        return true;
+        return !query.getResultList().isEmpty();
     }
 
     @Override
@@ -205,22 +227,6 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
         List<OscarLog> results = query.getResultList();
 
         return results;
-    }
-
-    @Override
-    public List<OscarLog> findByActionContentAndDemographicId(String action, String content, Integer demographicId) {
-
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.action=?1 and x.content = ?2 and x.demographicId=?3 order by x.created desc";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, action);
-        query.setParameter(2, content);
-        query.setParameter(3, demographicId);
-
-        @SuppressWarnings("unchecked")
-        List<OscarLog> results = query.getResultList();
-
-        return (results);
     }
 
     @Override
@@ -320,30 +326,35 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
         // so the hint is only emitted against MySQL/MariaDB connections.
         //
         // When a specific provider is supplied the caller (LogReport2Action) has already verified
-        // that it falls within the site-allowed set, so the provider_no IN (?4) clause would be
+        // that it falls within the site-allowed set, so the provider_no IN clause would be
         // redundant and is omitted.
-        String fromClause = isMySqlFamilyDatabase()
-                ? "from log force index (datetime)"
-                : "from log";
-
-        String sql;
-        if (providerNo != null) {
-            sql = "select * " + fromClause + " where dateTime < ?1 and dateTime >= ?2 and content like ?3 and provider_no = ?4 order by dateTime desc";
-        } else if (siteProviderNos != null) {
-            sql = "select * " + fromClause + " where dateTime < ?1 and dateTime >= ?2 and content like ?3 and provider_no in (?4) order by dateTime desc";
-        } else {
-            sql = "select * " + fromClause + " where dateTime < ?1 and dateTime >= ?2 and content like ?3 order by dateTime desc";
+        //
+        // Many audited actions store no content, and NULL LIKE '%' is not true: asking for every
+        // content must therefore not mention the column at all.
+        boolean everyContent = content == null || "%".equals(content);
+        StringBuilder sql = new StringBuilder("select * ")
+                .append(isMySqlFamilyDatabase() ? "from log force index (datetime)" : "from log")
+                .append(" where dateTime < :endDateExclusive and dateTime >= :startDate");
+        if (!everyContent) {
+            sql.append(" and content like :content");
         }
-
-        Query query = entityManager.createNativeQuery(sql, OscarLog.class);
-        query.setParameter(1, endDateExclusive);
-        query.setParameter(2, startDate);
-        query.setParameter(3, content);
-
         if (providerNo != null) {
-            query.setParameter(4, providerNo);
+            sql.append(" and provider_no = :providerNo");
         } else if (siteProviderNos != null) {
-            query.setParameter(4, siteProviderNos);
+            sql.append(" and provider_no in (:siteProviderNos)");
+        }
+        sql.append(" order by dateTime desc");
+
+        Query query = entityManager.createNativeQuery(sql.toString(), OscarLog.class);
+        query.setParameter("endDateExclusive", endDateExclusive);
+        query.setParameter("startDate", startDate);
+        if (!everyContent) {
+            query.setParameter("content", content);
+        }
+        if (providerNo != null) {
+            query.setParameter("providerNo", providerNo);
+        } else if (siteProviderNos != null) {
+            query.setParameter("siteProviderNos", siteProviderNos);
         }
 
         @SuppressWarnings("unchecked")
@@ -371,21 +382,6 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
             mysqlFamilyCache = false;
             return mysqlFamilyCache;
         }
-    }
-
-    /*
-     * Warning. Don't use this. It's only for the log purging feature.
-     */
-    @Override
-    public int purgeLogEntries(Date maxDateToRemove) {
-        String sqlCommand = "delete from " + modelClass.getSimpleName() + " WHERE created <= ?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, maxDateToRemove);
-        int ret = query.executeUpdate();
-
-        return ret;
-
     }
 
     @Override

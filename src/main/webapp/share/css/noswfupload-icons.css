@@ -5,147 +5,150 @@
      * @blog            webreflection.blogspot.com
      * @license         Mit Style License
      */
+/* The icons are Font Awesome Free glyphs, so the page must also load css/fontawesome-all.min.css. */
 div.noswfupload li {
-    background-image: url(../noswfupload_icons/unknown.gif);
-    background-repeat: no-repeat;
-    background-position: left;
+    position: relative;
 }
 
-div.noswfupload li.as {
-    background-image: url(../noswfupload_icons/as.gif);
+/* file-lines: txt and any type not listed below */
+div.noswfupload li::before {
+    position: absolute;
+    left: 0;
+    width: 16px;
+    color: #334e68;
+    content: "\f15c";
+    font: 900 14px/16px "Font Awesome 6 Free";
+    text-align: center;
 }
 
-div.noswfupload li.avi {
-    background-image: url(../noswfupload_icons/avi.gif);
+/* file-pdf */
+div.noswfupload li.pdf::before {
+    content: "\f1c1";
 }
 
-div.noswfupload li.bmp {
-    background-image: url(../noswfupload_icons/bmp.gif);
+/* file-word */
+div.noswfupload li.doc::before,
+div.noswfupload li.docx::before,
+div.noswfupload li.odt::before,
+div.noswfupload li.rtf::before {
+    content: "\f1c2";
 }
 
-div.noswfupload li.c {
-    background-image: url(../noswfupload_icons/c.gif);
+/* file-excel */
+div.noswfupload li.xls::before,
+div.noswfupload li.xlsx::before,
+div.noswfupload li.xsl::before,
+div.noswfupload li.csv::before {
+    content: "\f1c3";
 }
 
-div.noswfupload li.cf {
-    background-image: url(../noswfupload_icons/cf.gif);
+/* file-powerpoint */
+div.noswfupload li.ppt::before,
+div.noswfupload li.pptx::before {
+    content: "\f1c4";
 }
 
-div.noswfupload li.cpp {
-    background-image: url(../noswfupload_icons/cpp.gif);
+/* file-image */
+div.noswfupload li.gif::before,
+div.noswfupload li.jpg::before,
+div.noswfupload li.jpeg::before,
+div.noswfupload li.png::before,
+div.noswfupload li.bmp::before,
+div.noswfupload li.tif::before,
+div.noswfupload li.tiff::before {
+    content: "\f1c5";
 }
 
-div.noswfupload li.cs {
-    background-image: url(../noswfupload_icons/cs.gif);
+/* envelope */
+div.noswfupload li.eml::before {
+    content: "\f0e0";
 }
 
-div.noswfupload li.doc, div.noswfupload li.odt, div.noswfupload li.rtf {
-    background-image: url(../noswfupload_icons/doc.gif);
+/* file-zipper */
+div.noswfupload li.zip::before,
+div.noswfupload li.rar::before,
+div.noswfupload li.gz::before,
+div.noswfupload li.tar::before,
+div.noswfupload li.\37 z::before {
+    content: "\f1c6";
 }
 
-div.noswfupload li.eml {
-    background-image: url(../noswfupload_icons/eml.gif);
+/* file-audio */
+div.noswfupload li.mp3::before,
+div.noswfupload li.wav::before,
+div.noswfupload li.wave::before {
+    content: "\f1c7";
 }
 
-div.noswfupload li.exe {
-    background-image: url(../noswfupload_icons/exe.gif);
+/* file-video */
+div.noswfupload li.mp4::before,
+div.noswfupload li.avi::before {
+    content: "\f1c8";
 }
 
-div.noswfupload li.fh {
-    background-image: url(../noswfupload_icons/fh.gif);
+/* file-code */
+div.noswfupload li.htm::before,
+div.noswfupload li.html::before,
+div.noswfupload li.xhtml::before,
+div.noswfupload li.shtml::before,
+div.noswfupload li.tpl::before,
+div.noswfupload li.xml::before,
+div.noswfupload li.js::before,
+div.noswfupload li.py::before,
+div.noswfupload li.php::before,
+div.noswfupload li.rb::before,
+div.noswfupload li.jar::before,
+div.noswfupload li.java::before,
+div.noswfupload li.c::before,
+div.noswfupload li.cpp::before,
+div.noswfupload li.cs::before,
+div.noswfupload li.cf::before,
+div.noswfupload li.as::before,
+div.noswfupload li.sln::before {
+    content: "\f1c9";
 }
 
-div.noswfupload li.fla {
-    background-image: url(../noswfupload_icons/fla.gif);
+/* database */
+div.noswfupload li.sql::before {
+    content: "\f1c0";
 }
 
-div.noswfupload li.tft {
-    background-image: url(../noswfupload_icons/font.gif);
+/* film */
+div.noswfupload li.fla::before {
+    content: "\f008";
 }
 
-div.noswfupload li.htm, div.noswfupload li.html {
-    background-image: url(../noswfupload_icons/html.gif);
+/* pen-nib */
+div.noswfupload li.fh::before {
+    content: "\f5ad";
 }
 
-div.noswfupload li.gif, div.noswfupload li.jpg, div.noswfupload li.jpeg, div.noswfupload li.png {
-    background-image: url(../noswfupload_icons/img.gif);
+/* font */
+div.noswfupload li.ttf::before {
+    content: "\f031";
 }
 
-div.noswfupload li.iso {
-    background-image: url(../noswfupload_icons/iso.gif);
+/* compact-disc */
+div.noswfupload li.iso::before {
+    content: "\f51f";
 }
 
-div.noswfupload li.jar, div.noswfupload li.java {
-    background-image: url(../noswfupload_icons/jar.gif);
+/* window-maximize */
+div.noswfupload li.exe::before {
+    content: "\f2d0";
 }
 
-div.noswfupload li.js, div.noswfupload li.py {
-    background-image: url(../noswfupload_icons/js.gif);
+/* box */
+div.noswfupload li.rpm::before {
+    content: "\f466";
 }
 
-div.noswfupload li.xhtml, div.noswfupload li.shtml, div.noswfupload li.tpl {
-    background-image: url(../noswfupload_icons/layout.gif);
+/* map */
+div.noswfupload li.map::before {
+    content: "\f279";
 }
 
-div.noswfupload li.map {
-    background-image: url(../noswfupload_icons/map.gif);
-}
-
-div.noswfupload li.mp4 {
-    background-image: url(../noswfupload_icons/mp4.gif);
-}
-
-div.noswfupload li.pdf {
-    background-image: url(../noswfupload_icons/pdf.gif);
-}
-
-div.noswfupload li.php {
-    background-image: url(../noswfupload_icons/php.gif);
-}
-
-div.noswfupload li.ppt {
-    background-image: url(../noswfupload_icons/ppt.gif);
-}
-
-div.noswfupload li.rpm {
-    background-image: url(../noswfupload_icons/rpm.gif);
-}
-
-div.noswfupload li.rss {
-    background-image: url(../noswfupload_icons/rss.gif);
-}
-
-div.noswfupload li.rb {
-    background-image: url(../noswfupload_icons/ruby.gif);
-}
-
-div.noswfupload li.sln {
-    background-image: url(../noswfupload_icons/sln.gif);
-}
-
-div.noswfupload li.sql {
-    background-image: url(../noswfupload_icons/sql.gif);
-}
-
-div.noswfupload li.txt {
-    background-image: url(../noswfupload_icons/unknown.gif);
-}
-
-div.noswfupload li.mp3, div.noswfupload li.wav, div.noswfupload li.wave {
-    background-image: url(../noswfupload_icons/wav.gif);
-}
-
-div.noswfupload li.xml {
-    background-image: url(../noswfupload_icons/xml.gif);
-}
-
-div.noswfupload li.xsl, div.noswfupload li.csv {
-    background-image: url(../noswfupload_icons/xsl.gif);
-}
-
-div.noswfupload li.zip, div.noswfupload li.rar, div.noswfupload li.gz, div.noswfupload li.tar, div.noswfupload li
-
-.7
-z {
-    background-image: url(../noswfupload_icons/zip.gif);
+/* square-rss */
+div.noswfupload li.rss::before {
+    content: "\f143";
 }

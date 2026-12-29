@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CountryCodeDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 41.67,
+    "instructions": 40.23,
+    "branches": 16.67,
+    "sourceBlob": "77166b8ffc5878dfe516928cf66b36c462f643c6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

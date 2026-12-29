@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Integration check of the installed Rx page and its real DrugRef endpoint.
 // INACTIVE_DRUG_DIN and INACTIVE_DRUG_DATE must describe a known inactive entry
 // in the deployed reference dataset. This does not create or save a prescription.

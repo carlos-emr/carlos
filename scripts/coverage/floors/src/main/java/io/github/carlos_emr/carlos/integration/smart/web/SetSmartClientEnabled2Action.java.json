@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SetSmartClientEnabled2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.85714285714286,
+    "instructions": 94.79166666666667,
+    "branches": 75.0,
+    "sourceBlob": "eaa92dfa9879ff2b533040aa814524ff9449f458"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

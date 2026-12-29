@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollLockDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 59,
+    "lines": 89.83050847457628,
+    "instructions": 91.66666666666667,
+    "branches": 60.60606060606061,
+    "sourceBlob": "5c0a7d83d0ae24a306782764e8b4cbaa15c007bd"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

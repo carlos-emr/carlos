@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionSubmissionGuard.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 96.15,
+    "instructions": 96.77,
+    "branches": 86.05,
+    "sourceBlob": "33d6935cc108947ca7659446b49efa22ad5fa478"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

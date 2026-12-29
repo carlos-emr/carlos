@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "16504a5acc34a949e27fe5e480c5e06678b97891",
+  "comparisonSha256": "59f817533e5641f4f1fe1927a4323ca9c6992cb9cf6b9171629a5d7778a80523",
+  "baselineCommit": "7918a9e508e7455b5a3f7e631bcc32697532f384",
+  "baselineSourceTree": "16504a5acc34a949e27fe5e480c5e06678b97891",
+  "baselineReportSha256": "1359f39196a1f5520ab143c291a40c1f55e2eb65d9539f8823dfab491c9d3479",
+  "baselineLane": "Local JaCoCo run at 7918a9e508 (OpenJDK 25.0.3): Three passing Maven Surefire batches (jacoco:prepare-agent surefire:test) for RxUniquePrescriptionsUnitTest and EmailComposeManager*Test, consultation and email workflows, and an expanded RxUniquePrescriptionsUnitTest. Matching application bytecode throughout. JaCoCo 0.8.16 XML for both source files and nested classes from the combined execution data. Focused run for #7596 across 23 test classes. Counts and hashes retain only the latest full report per class (1 superseded reports). No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 313,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.email.action.EmailCompose2ActionUnitTest",
+    "io.github.carlos_emr.carlos.email.action.EmailSend2ActionComposeWindowUnitTest",
+    "io.github.carlos_emr.carlos.email.action.EmailSend2ActionUnitTest",
+    "io.github.carlos_emr.carlos.email.admin.ManageEmails2ActionResendUnitTest",
+    "io.github.carlos_emr.carlos.email.admin.ManageEmails2ActionUnitTest",
+    "io.github.carlos_emr.carlos.email.helpers.EmailDeliveryOutcomeUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalData2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationMedicationImportIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerAttachmentPatientUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerConsentUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerDocumentAttachmentUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerPasswordUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerResendUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerWiringUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailManagerChartNoteUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailManagerConsentUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailManagerEncryptionUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailManagerFieldLengthUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailManagerOutboxUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailManagerStatusUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxUniquePrescriptionsIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxUniquePrescriptionsUnitTest"
+  ],
+  "baselineTestReportsSha256": "6e115b9c6e2bfe8456caff3cb2debb0fe8781f07e22ef761e5d96165a3779319",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/EmailComposeManager.java": {
+      "lines": 93.90243902439025,
+      "instructions": 95.7983193277311,
+      "branches": 86.53846153846153,
+      "sourceBlob": "42a390537b32b3b8c8b26a4be08c8af15d6c0bac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1592d3516c8e4d194a5898f3fda083dcfd7920ed"
+    }
+  }
+}

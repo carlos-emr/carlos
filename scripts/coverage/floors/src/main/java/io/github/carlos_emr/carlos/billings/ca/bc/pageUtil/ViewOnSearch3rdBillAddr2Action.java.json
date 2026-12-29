@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewOnSearch3rdBillAddr2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "7ac7dbaa8ff1830d00d4d32f3f9eaa579c4e156e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

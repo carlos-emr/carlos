@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -34,10 +34,10 @@ import java.io.InputStream;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
@@ -59,52 +59,52 @@ public class ImportMeasurementTypes {
 
 
     public void importMeasurements(InputStream is) throws Exception {
-        SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-        Document doc = parser.build(is);
-        Element root = doc.getRootElement();
+        XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+        XmlDocument doc = parser.parse(is);
+        XmlElement root = doc.getRootElement();
         importMeasurements(root);
 
     }
 
-    public void importMeasurements(Element root) {
+    public void importMeasurements(XmlElement root) {
 
-        boolean measurementReInitNeeded = false;
-        //MAKE SURE ALL MEASUREMENTS HAVE BEEN INITIALIZED
-        List meas = root.getChildren("measurement");
-
-        log.debug("measurement size " + meas.size());
-        for (int i = 0; i < meas.size(); i++) {
-            Element e = (Element) meas.get(i);
-            EctMeasurementTypesBean mtb = new EctMeasurementTypesBean();
-            mtb.setType(e.getAttributeValue("type"));
-            mtb.setTypeDesc(e.getAttributeValue("typeDesc"));
-            mtb.setTypeDisplayName(e.getAttributeValue("typeDisplayName"));
-            mtb.setMeasuringInstrc(e.getAttributeValue("measuringInstrc"));
-            Element v = e.getChild("validationRule");
-            EctValidationsBean vb = new EctValidationsBean();
-            vb.setName(v.getAttributeValue("name"));
-            vb.setMaxValue(v.getAttributeValue("maxValue"));
-            vb.setMinValue(v.getAttributeValue("minValue"));
-            vb.setIsDate(v.getAttributeValue("isDate"));
-            vb.setIsNumeric(v.getAttributeValue("isNumeric"));
-            vb.setRegularExp(v.getAttributeValue("regularExp"));
-            vb.setMaxLength(v.getAttributeValue("maxLength"));
-            vb.setMinLength(v.getAttributeValue("minLength"));
-            mtb.addValidationRule(vb);
-            if (!EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(mtb)) {
-                log.debug("Needed to add" + mtb.getType());
-                EctFindMeasurementTypeUtil.addMeasurementType(mtb, "");
-                measurementReInitNeeded = true;
-            } else {
-                log.debug("Didn't Need to add" + mtb.getType());
+        List<XmlElement> measurements = root.getChildren("measurement");
+        boolean added = false;
+        try {
+            for (XmlElement element : measurements) {
+                EctMeasurementTypesBean type = readType(element);
+                if (!EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(type)) {
+                    log.debug("Adding measurement type {}", type.getType());
+                    EctFindMeasurementTypeUtil.addMeasurementType(type, "");
+                    added = true;
+                }
             }
-            //TODO: check about isTrue
-
+        } finally {
+            // Earlier rows can already be committed when a later lookup fails.
+            // Retrying the import would skip them as existing types.
+            if (added) {
+                MeasurementTypes.getInstance().reInit();
+            }
         }
-        if (measurementReInitNeeded) {
-            MeasurementTypes.getInstance().reInit();
-        }
-        //return measurementReInitNeeded;
     }
 
+    private static EctMeasurementTypesBean readType(XmlElement e) {
+        EctMeasurementTypesBean mtb = new EctMeasurementTypesBean();
+        mtb.setType(e.getAttributeValue("type"));
+        mtb.setTypeDesc(e.getAttributeValue("typeDesc"));
+        mtb.setTypeDisplayName(e.getAttributeValue("typeDisplayName"));
+        mtb.setMeasuringInstrc(e.getAttributeValue("measuringInstrc"));
+        XmlElement v = e.getChild("validationRule");
+        EctValidationsBean vb = new EctValidationsBean();
+        vb.setName(v.getAttributeValue("name"));
+        vb.setMaxValue(v.getAttributeValue("maxValue"));
+        vb.setMinValue(v.getAttributeValue("minValue"));
+        vb.setIsDate(v.getAttributeValue("isDate"));
+        vb.setIsNumeric(v.getAttributeValue("isNumeric"));
+        vb.setRegularExp(v.getAttributeValue("regularExp"));
+        vb.setMaxLength(v.getAttributeValue("maxLength"));
+        vb.setMinLength(v.getAttributeValue("minLength"));
+        mtb.addValidationRule(vb);
+        return mtb;
+    }
 }

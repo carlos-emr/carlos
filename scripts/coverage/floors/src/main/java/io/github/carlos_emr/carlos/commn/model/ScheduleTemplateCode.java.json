@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ScheduleTemplateCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 96.97,
+    "instructions": 94.12,
+    "branches": 100.0,
+    "sourceBlob": "078193ff017095e0f4aef1544098ce6988b35f38"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

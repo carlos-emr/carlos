@@ -1,8 +1,9 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.ca.all;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -54,6 +56,7 @@ import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
@@ -63,8 +66,10 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -78,6 +83,9 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     private final java.util.concurrent.atomic.AtomicInteger storedIds = new java.util.concurrent.atomic.AtomicInteger();
     /** Whether the one result {@code fileResult} reads is a blocked test result. */
     private boolean blockedResult;
+    /** What the report {@code fileResult} reads gives as its own date, and as the time of its one order. */
+    private String reportDate;
+    private String orderTime;
 
     @ParameterizedTest
     @CsvSource({"CML,100", "MDS,101"})
@@ -212,14 +220,105 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(measurement.getDateObserved()).isEqualTo(inDefaultTimeZone(LocalDateTime.parse(expected)));
     }
 
+    @ParameterizedTest(name = "a result timed {0} is filed under the report date")
+    @NullAndEmptySource
+    @ValueSource(strings = {"not-a-date", "2026"})
+    void shouldFileUnderTheReportDate_whenTheResultHasNoReadableTime(String timestamp) {
+        reportDate = "2026-10-08 07:45:00";
+
+        Measurement measurement = populateMeasurement(timestamp, LocalDateTime.parse("2026-10-13T10:05:19"));
+
+        assertThat(measurement.getDateObserved())
+                .isEqualTo(inDefaultTimeZone(LocalDateTime.parse("2026-10-08T07:45:00")));
+    }
+
     @Test
-    void shouldFileAsObservedNow_whenObservationTimeUnparseable() {
-        LocalDateTime entered = LocalDateTime.parse("2026-10-13T10:05:19");
-        Date before = new Date();
+    void shouldNotFileTheResult_whenNoTimeCanBeRead() {
+        // Filed under the moment of the upload, an old value would look new on flowsheets and graphs.
+        reportDate = "not-a-date";
 
-        Measurement measurement = populateMeasurement("not-a-date", entered);
+        try (LogCapture log = LogCapture.forLogger(Hl7textResultsData.class)) {
+            assertThat(fileResult("6.1", ".*", "", LocalDateTime.parse("2026-10-13T10:05:19"))).isNull();
 
-        assertThat(measurement.getDateObserved()).isBetween(before, new Date(System.currentTimeMillis() + 1000));
+            assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("lab 4616", "OBX 0-0").doesNotContain("6.1", "not-a-date"));
+        }
+        verify(measurementDao, never()).persist(any(Measurement.class));
+    }
+
+    @ParameterizedTest(name = "OBR-7 {0} and OBX-14 {1} are filed as {2}")
+    @CsvSource({"2026-10-06 08:00:00, 2026-10-09 11:20:29, 2026-10-06T08:00:00",
+            "'',                       2026-10-09 11:20:29, 2026-10-09T11:20:29",
+            "2026,                     2026-10-09 11:20:29, 2026-10-09T11:20:29"})
+    void shouldPreferTheCollectionTimeOfTheOrder_forExcellerisReports(String ordered, String own, String expected) {
+        for (Class<? extends MessageHandler> feed : List.of(PATHL7Handler.class, ExcellerisOntarioHandler.class)) {
+            org.mockito.Mockito.clearInvocations(measurementDao);
+            orderTime = ordered;
+            assertThat(fileResult(feed, "6.1", ".*", own, LocalDateTime.parse("2026-10-13T10:05:19")).getDateObserved())
+                    .as(feed.getSimpleName()).isEqualTo(inDefaultTimeZone(LocalDateTime.parse(expected)));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CLS", "CML", "EPSILON", "ExcellerisON", "HHSEMR",
+            "HL7", "IHAPOI", "MDS", "MEDITECH", "PATHL7", "Spire", "TRUENORTH"})
+    void shouldFileUnderTheTimeThatWasSent_whenItHasAnOffsetOrAFraction(String feed) throws Exception {
+        LocalDateTime collected = LocalDateTime.parse("2026-03-10T08:00:00");
+        String here = ZoneId.systemDefault().getRules().getOffset(collected).getId().replace("Z", "+0000").replace(":", "");
+        for (String sent : List.of("20260310080000" + here, "20260310080000.123" + here, "20260310080000.1", "202603100800" + here)) {
+            // The envelope has another day: the date of the transmission must not stand in for the time of the result.
+            MessageHandler report = Factory.getHandler(feed, String.join("\r",
+                    "MSH|^~\\&|SYNTHETIC|QALAB^QAFACILITY^ISO|CARLOS|TEST|20260401120000||ORU^R01|TIMES-1-1|P|"
+                            + ("ExcellerisON".equals(feed) ? "2.3.1" : "2.3") + "|||ER|AL",
+                    "PID|1|9999999999|9999999999||FAKE^RESULT||19800102|F",
+                    "ORC|RE||TEST1||||||||||||" + sent,
+                    "OBR|1|TEST1|TEST1|CHEM^Synthetic panel||" + sent + "|" + sent + "|||||||" + sent
+                            + "||99999^FAKE-DOCTOR||||||" + sent + "||LAB|F",
+                    "OBX|1|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F|||" + sent) + "\r");
+
+            assertThat(Hl7textResultsData.buildFiledMeasurements(report, "4616", "42")).as(sent).singleElement()
+                    .satisfies(filed -> assertThat(filed.measurement().getDateObserved())
+                            .isEqualTo(inDefaultTimeZone(collected)));
+        }
+    }
+
+    @Test
+    void shouldKeepNumbersSeparate_whenFilingACmlNoteWithACustomBreakEscape() {
+        MessageHandler report = Factory.getHandler("CML", String.join("\r",
+                "MSH|^~!&|SYNTHETIC|LAB|CARLOS|TEST|20260401120000||ORU^R01|NOTE-1|P|2.3",
+                "PID|1|9999999999|9999999999||FAKE^RESULT||19800102|F",
+                "OBR|1|TEST1|TEST1|CHEM^Synthetic panel|||20260310080000",
+                "OBX|1|NM|K^Potassium||4.2|mmol/L|3.5-5.0|N|||F|||20260310080000",
+                "NTE|1|L|Prior value 5!.br!10 days earlier") + "\r");
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("Prior value 5<br />10 days earlier");
+        assertThat(Hl7textResultsData.buildFiledMeasurements(report, "4616", "42")).singleElement()
+                .satisfies(filed -> assertThat(filed.measurement().getComments())
+                        .isEqualTo("Prior value 5\n10 days earlier"));
+    }
+
+    private static Stream<Arguments> notesNearColumnLimit() {
+        return Stream.of(
+                Arguments.of("A".repeat(243) + ".", "\nPrior: 120"),
+                Arguments.of("A".repeat(244) + ".", "\nPrior: \u2026"),
+                Arguments.of("\uD835\uDFCF".repeat(244) + ".", "\nPrior: \u2026"),
+                Arguments.of("A".repeat(253) + ".", "\u2026"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("notesNearColumnLimit")
+    void shouldAvoidClippingANumber_whenPreservingTheBreakNearTheLimit(String firstLine, String suffix) {
+        MessageHandler report = Factory.getHandler("CML", String.join("\r",
+                "MSH|^~\\&|SYNTHETIC|LAB|CARLOS|TEST|20260401120000||ORU^R01|NOTE-2|P|2.3",
+                "PID|1|9999999999|9999999999||FAKE^RESULT||19800102|F",
+                "OBR|1|TEST1|TEST1|CHEM^Synthetic panel|||20260310080000",
+                "OBX|1|NM|K^Potassium||4.2|mmol/L|3.5-5.0|N|||F|||20260310080000",
+                "NTE|1|L|" + firstLine + "\\.br\\Prior: 120") + "\r");
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo(firstLine + "<br />Prior: 120");
+        assertThat(Hl7textResultsData.buildFiledMeasurements(report, "4616", "42")).singleElement()
+                .satisfies(filed -> assertThat(filed.measurement().getComments())
+                        .isEqualTo(firstLine + suffix));
     }
 
     @Test
@@ -340,6 +439,45 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveSingleReportOrdering_whenSourceSpellingVariesInLegacyRows() {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var infos = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var types = Map.of(51, "olis_hl7", 52, "Gdml ", 53, "EXCELLERISON");
+        when(messages.findTypesByIds(types.keySet())).thenReturn(types);
+        var first = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        first.setLabNumber(51);
+        first.setObrDate("2026-12-01 09:00:00");
+        var second = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        second.setLabNumber(54);
+        second.setObrDate(first.getObrDate());
+        when(infos.findByLabIdViaMagic(51)).thenReturn(List.of(new Object[]{first, first}, new Object[]{second, first}));
+
+        var listing = Hl7textResultsData.preloadListingVersions(types.keySet());
+        assertThat(listing.specializedTypes()).containsExactlyInAnyOrderEntriesOf(types);
+        assertThat(listing.history("51")).isEqualTo("51,54");
+        verify(infos, never()).findVersionCandidatesByLabIds(any());
+        verify(messages, never()).findVersionSourceById(any());
+    }
+
+    @Test
+    void shouldLeaveSpecializedAndMissingSourcesForTheSingleReportResolver_whenPreloadingListingVersions() {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var infos = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var ids = Set.of(10, 11, 12, 13, 14, 15, 16, 17);
+        when(messages.findTypesByIds(ids)).thenReturn(Map.of(
+                10, "CML", 11, "CLS", 12, "GDML", 13, "ExcellerisON", 14, "OLIS_HL7", 15, " ", 16, "MDS"));
+
+        var versions = Hl7textResultsData.preloadListingVersions(ids);
+        assertThat(versions.ordinary()).containsOnlyKeys(16);
+        assertThat(versions.ordinaryIds(16)).containsExactly(16);
+        assertThat(versions.specializedTypes()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                10, "CML", 11, "CLS", 12, "GDML", 13, "ExcellerisON", 14, "OLIS_HL7"));
+        verify(infos).findVersionCandidatesByLabIds(Set.of(16));
+        verify(messages, never()).find(anyInt());
+        verify(messages, never()).findVersionSourceById(anyInt());
+    }
+
+    @Test
     @DisplayName("should list every version of a CLS report found by accession, in order, without the filler lookup")
     void shouldListEveryVersionInOrder_whenAClsReportHasSeveralVersions() {
         var infos = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao) mockedBeans.get(
@@ -393,9 +531,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
-        message.setType("CLS");
-        when(messages.find(20)).thenReturn(message);
+        when(messages.findVersionSourceById(20)).thenReturn(new Hl7TextMessageDao.VersionSource("CLS", null));
         var selected = infoOf(20, "GTT-1");
         selected.setHealthNumber("9123456781AB");
         var sibling = infoOf(21, "GTT-1");
@@ -438,21 +574,20 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        var clsMessage = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
-        clsMessage.setType("CLS");
-        when(messages.find(20)).thenReturn(clsMessage);
+        when(messages.findVersionSourceById(20)).thenReturn(new Hl7TextMessageDao.VersionSource("CLS", null));
         when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.Collections.singletonList(
                 new Object[]{infoOf(20, "F1"), infoOf(20, "F1")}));
         when(infos.findByFillerOrderNumber("F1")).thenReturn(java.util.List.of(infoOf(20, "F1")));
 
-        // A CLS report is routed to the CLS reader after the stored message is read from SpringUtils.
+        // A CLS report is routed to the CLS reader after the stored message type is read from SpringUtils.
         String chain = Hl7textResultsData.getMatchingLabs("20");
         // What this test is about: the chain is exactly the report 20, read from the registered DAOs.
         assertThat(new java.util.TreeSet<>(java.util.Arrays.asList(chain.split(",")))).containsExactly("20");
         // KNOWN ISSUE (existing behaviour, not fixed here): the same repeat as in the CLS case above.
         assertThat(chain).isEqualTo("20,20");
         verifyNoInteractions(staleInfo);
-        verify(messages).find(20);
+        verify(messages).findVersionSourceById(20);
+        verify(messages, never()).find(anyInt());
     }
 
     @Test
@@ -465,9 +600,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20");
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
-        message.setType("CLS");
-        when(messages.find(20)).thenReturn(message);
+        when(messages.findVersionSourceById(20)).thenReturn(new Hl7TextMessageDao.VersionSource("CLS", null));
         assertThat(Hl7textResultsData.getMatchingLabs("20", version -> false)).isEmpty();
     }
 
@@ -506,8 +639,37 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 .contains("blocked");
     }
 
+    /** A result that the report shows under its code belongs in the chart; one without a code names no test. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CDL", "GDML", "PATHL7", "ExcellerisON", "MEDITECH"})
+    void shouldFileTheResult_whenItHasACodeWithoutAName(String type) {
+        MessageHandler handler = Factory.getHandler(type, LabReportPages.unnamedResults(type));
+
+        assertThat(Hl7textResultsData.buildFiledMeasurements(handler, "4616", "42"))
+                .extracting(filed -> filed.extensions().get("identifier"), filed -> filed.extensions().get("name"),
+                        filed -> filed.measurement().getDataField())
+                .containsExactly(tuple("K", "Potassium", "4.1"), tuple("ZQ7", "", "88.8"));
+    }
+
+    @Test
+    void shouldNotFileTheComment_whenGdmlSendsItAsAnUnnamedRow() {
+        MessageHandler handler = Factory.getHandler("GDML", LabReportPages.hiddenRows("GDML"));
+
+        assertThat(Hl7textResultsData.buildFiledMeasurements(handler, "4616", "42"))
+                .extracting(filed -> filed.extensions().get("identifier")).containsExactly("K");
+    }
+
     private static Date inDefaultTimeZone(LocalDateTime timestamp) {
         return Date.from(timestamp.atZone(ZoneId.systemDefault()).toInstant());
+    }
+
+    @Test
+    void shouldSeparateTheLinesOfAResult_whenTheFilterTakesAllOfIt() {
+        Measurement measurement = fileResult("Low sodium<br />repeat within 24 h.<br /><br />FAKE call", ".*",
+                "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
+
+        assertThat(measurement.getDataField().split("\\s+"))
+                .containsExactly("Low", "sodium", "repeat", "within", "24", "h.", "FAKE", "call");
     }
 
     private Measurement populateMeasurement(String observationTimestamp, LocalDateTime entryTimestamp) {
@@ -897,6 +1059,12 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(handler.getOBXReferenceRange(0, 0)).thenReturn("");
         when(handler.isTestResultBlocked(0, 0)).thenReturn(blockedResult);
         when(handler.getTimeStamp(0, 0)).thenReturn(observationTimestamp);
+        when(handler.getServiceDate()).thenReturn(reportDate);
+        if (handler instanceof PATHL7Handler excelleris) {
+            when(excelleris.getObservationDate(0)).thenReturn(orderTime);
+        } else if (handler instanceof ExcellerisOntarioHandler ontario) {
+            when(ontario.getObservationDate(0)).thenReturn(orderTime);
+        }
 
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).thenReturn(filter);
@@ -983,6 +1151,17 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 "<br /> -5.2  | -5.2",
                 "<br />112.5  | 112.5",
                 "<br />negative | negative",
+                // A further line of the result starts a new word: it neither lengthens the number nor hides the finding.
+                "Negative<br />repeat in 2 weeks | Negative",
+                "5.5<br />6.1  | 5.5",
+                "2+<br />confirmed | 2+",
+                "1+<br />-    | 1+",
+                "5.<br />-6   | 5.",
+                "Screen<br />negative | Screen negative",
+                "+<br />3 specimens received | +",
+                "-<br />2 weeks until the repeat | -",
+                "2026-03-11<br />collected 2026-03-10 | 2026-03-11",
+                "Last dose 2026-03-11<br />as reported by the patient | 2026-03-11",
                 // A signed qualitative result keeps its sign, as it did before (#4613 review).
                 "+ve          | +",
                 "-ve          | -"})
@@ -994,7 +1173,15 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest(name = "[{0}] is not filed")
-        @CsvSource(delimiter = '|', value = {"see report", "Comment to follow", "(see below)", "Pending"})
+        @CsvSource(delimiter = '|', value = {"see report", "Comment to follow", "(see below)", "Pending",
+                // A date in a remark on a later line is not the result.
+                "See comment<br />Recollected 2026-03-11",
+                "Specimen haemolysed<br />new sample 2026-03-11 requested",
+                "Specimen haemolysed<br /><br />2026-03-11",
+                // Half a finding is no value either.
+                "Screen<br />negative<br />see note",
+                "Not<br />reported<br />see note",
+                "Sent to<br />BCCDC<br />see note"})
         void shouldNotFileMeasurement_whenShippedFilterRejectsResult(String result) throws IOException {
             assertThat(fileResult(result, shippedFilter(), OBSERVED, ENTERED)).isNull();
             verify(measurementDao, never()).persist(any(Measurement.class));

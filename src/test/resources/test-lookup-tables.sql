@@ -1,3 +1,27 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (c) 2025. Magenta Health. All Rights Reserved.
+--
+-- This software is published under the GPL GNU General Public License.
+-- This program is free software; you can redistribute it and/or
+-- modify it under the terms of the GNU General Public License
+-- as published by the Free Software Foundation; either version 3
+-- of the License, or (at your option) any later version.
+--
+-- This program is distributed in the hope that it will be useful,
+-- but WITHOUT ANY WARRANTY; without even the implied warranty of
+-- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-- GNU General Public License for more details.
+--
+-- You should have received a copy of the GNU General Public License
+-- along with this program; if not, write to the Free Software
+-- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+--
+-- This software was written for
+-- Magenta Health
+-- Toronto, Ontario, Canada
+--
+-- Modifications by CARLOS Contributors, 2026.
+
 -- Test lookup tables for reference data
 -- These tables are referenced by formula annotations or native SQL but do not have dedicated entity classes
 
@@ -8,10 +32,6 @@ ALTER TABLE hl7TextMessage MODIFY COLUMN message LONGTEXT;
 
 -- Failed lab cleanup archives complete row XML; the production baseline uses TEXT.
 ALTER TABLE recyclebin MODIFY COLUMN table_content TEXT;
-
--- eForm templates and saved instances store full HTML documents; the production V1 baseline uses MEDIUMTEXT.
-ALTER TABLE eform MODIFY COLUMN form_html MEDIUMTEXT;
-ALTER TABLE eform_data MODIFY COLUMN form_data MEDIUMTEXT;
 
 -- ichppccode table: hbm2ddl cannot auto-create because @GeneratedValue(IDENTITY)
 -- is incompatible with String-typed PK in H2

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSignedMessage.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 96.15384615384616,
+    "instructions": 92.6509186351706,
+    "branches": 76.66666666666667,
+    "sourceBlob": "e13ae2f4b17f3d213147b3147c23b767dc45f728"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

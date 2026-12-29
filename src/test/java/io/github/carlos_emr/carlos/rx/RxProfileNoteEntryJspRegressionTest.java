@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 package io.github.carlos_emr.carlos.rx;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -29,7 +32,7 @@ class RxProfileNoteEntryJspRegressionTest {
 
     private static final Path LIST_DRUGS_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp");
     private static final String NOTE_ROW = "boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());";
-    private static final String HREF_GUARD = "<% if (!noteRow) { %>";
+    private static final String HREF_GUARD = "<% if (localRow && !noteRow) { %>";
     private static final String GUARD_END = "<% } %>";
     private static final String STATIC_SCRIPT = "<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo="
             + "<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context=\"uriComponent\"/>"
@@ -37,7 +40,7 @@ class RxProfileNoteEntryJspRegressionTest {
             + "&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context=\"uriComponent\"/>"
             + "&amp;bn=<carlos:encode value='<%= bn %>' context=\"uriComponent\"/>";
     private static final String ATC = "&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context=\"uriComponent\"/>";
-    private static final String TEXT = "<carlos:encode value='<%= RxPrescriptionData.getFullOutLine(prescriptDrug.getSpecial()).replaceAll(\";\", \" \") %>'/>";
+    private static final String TEXT = "<carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(\";\", \" \") %>'/>";
 
     /** The row's three cells that open the static script: the href each had before, and the element it is now. */
     enum Cell {
@@ -70,10 +73,10 @@ class RxProfileNoteEntryJspRegressionTest {
         return source.substring(start, source.indexOf("</a>", start) + "</a>".length());
     }
 
-    /** The part of the element that only rows other than a Note's render. */
+    /** The part of the element that only local medication rows render. */
     private static String guardedPart(String element) {
         int guard = element.indexOf(HREF_GUARD);
-        assertThat(guard).as("the href is rendered only for rows other than a Note's").isPositive();
+        assertThat(guard).as("the href is rendered only for local medication rows").isPositive();
         int from = guard + HREF_GUARD.length();
         return element.substring(from, element.indexOf(GUARD_END, from));
     }
@@ -97,7 +100,7 @@ class RxProfileNoteEntryJspRegressionTest {
 
     @ParameterizedTest
     @EnumSource(Cell.class)
-    @DisplayName("should keep every other row's link to its drug's static script unchanged")
+    @DisplayName("should keep the local medication link to its static script unchanged")
     void shouldKeepHrefUnchanged_onOtherRows(Cell cell) {
         assertThat(guardedPart(rendered(cell))).isEqualTo(cell.href);
     }

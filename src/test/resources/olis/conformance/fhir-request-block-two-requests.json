@@ -1,0 +1,248 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "p1",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "JHN"
+                }
+              ]
+            },
+            "value": "9999999911"
+          }
+        ],
+        "name": [
+          {
+            "family": "FAKE-COPY",
+            "given": [
+              "FAKE-PAT"
+            ]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1980-02-03"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Organization",
+        "id": "rep",
+        "name": "FAKE Reporting Lab"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Organization",
+        "id": "perf",
+        "name": "FAKE Performing Lab"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Organization",
+        "id": "coll",
+        "name": "FAKE Collection Centre"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Specimen",
+        "id": "sp",
+        "type": {
+          "text": "Whole Blood"
+        },
+        "collection": {
+          "collector": {
+            "reference": "Organization/coll"
+          },
+          "collectedDateTime": "2026-12-18T09:00:00-05:00",
+          "bodySite": {
+            "text": "Left arm"
+          }
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "r1",
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "FILL"
+                }
+              ]
+            },
+            "value": "FAKE-FILL-1"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "TR10481-0",
+              "display": "Hemoglobin"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "r2",
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "extension": [
+          {
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block",
+            "valueBoolean": true
+          }
+        ],
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "FILL"
+                }
+              ]
+            },
+            "value": "FAKE-FILL-2"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "TR10186-5",
+              "display": "Ferritin"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o1",
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/r1"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "718-7",
+              "display": "Hemoglobin"
+            }
+          ]
+        },
+        "valueQuantity": {
+          "value": 135,
+          "unit": "g/L"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o2",
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/r2"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2276-4",
+              "display": "Ferritin"
+            }
+          ]
+        },
+        "valueQuantity": {
+          "value": 88,
+          "unit": "ug/L"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "dr",
+        "status": "final",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "ACSN"
+                }
+              ]
+            },
+            "value": "FAKE-ACC-COPY"
+          }
+        ],
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/r1"
+          },
+          {
+            "reference": "ServiceRequest/r2"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "code": {
+          "text": "Lab"
+        },
+        "issued": "2026-12-18T12:00:00-05:00",
+        "specimen": [
+          {
+            "reference": "Specimen/sp"
+          }
+        ],
+        "performer": [
+          {
+            "reference": "Organization/rep"
+          },
+          {
+            "reference": "Organization/perf"
+          }
+        ],
+        "result": [
+          {
+            "reference": "Observation/o1"
+          },
+          {
+            "reference": "Observation/o2"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -39,13 +39,13 @@ import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class FrmLabReqRecord extends FrmRecord {
+    private static final String COMMENTS_COLUMN = "comments";
 
     private ClinicDAO clinicDao = (ClinicDAO) SpringUtils.getBean(ClinicDAO.class);
 
@@ -59,32 +59,28 @@ public class FrmLabReqRecord extends FrmRecord {
                     + "sex, address, city, province, postal, hin, ver, "
                     + "phone, year_of_birth, month_of_birth, date_of_birth, provider_no  "
                     + "FROM demographic WHERE demographic_no = ?";
-            ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo);
+            try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
+                if (rs.next()) {
+                    props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
+                    props.setProperty("patientName", Misc.getString(rs, "patientName"));
+                    props.setProperty("healthNumber", Misc.getString(rs, "hin"));
+                    props.setProperty("version", Misc.getString(rs, "ver"));
+                    props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
+                            "yyyy/MM/dd"));
+                    //props.setProperty("formEdited",
+                    // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
+                    props.setProperty("birthDate", LegacyLabOrder.birthDate(rs.getString("year_of_birth"), rs.getString("month_of_birth"), rs.getString("date_of_birth")));
+                    props.setProperty("phoneNumber", patientPhone(rs, "phone"));
+                    props.setProperty("patientAddress", Misc.getString(rs, "address"));
+                    props.setProperty("patientCity", Misc.getString(rs, "city"));
+                    props.setProperty("patientPC", Misc.getString(rs, "postal"));
+                    props.setProperty("province", Misc.getString(rs, "province"));
+                    props.setProperty("sex", Misc.getString(rs, "sex"));
+                    props.setProperty("demoProvider", Misc.getString(rs, "provider_no"));
 
-            if (rs.next()) {
-                java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), rs
-                        .getString("month_of_birth"), Misc.getString(rs, "date_of_birth"));
-
-                props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
-                props.setProperty("patientName", Misc.getString(rs, "patientName"));
-                props.setProperty("healthNumber", Misc.getString(rs, "hin"));
-                props.setProperty("version", Misc.getString(rs, "ver"));
-                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
-                        "yyyy/MM/dd"));
-                //props.setProperty("formEdited",
-                // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                props.setProperty("phoneNumber", patientPhone(rs, "phone"));
-                props.setProperty("patientAddress", Misc.getString(rs, "address"));
-                props.setProperty("patientCity", Misc.getString(rs, "city"));
-                props.setProperty("patientPC", Misc.getString(rs, "postal"));
-                props.setProperty("province", Misc.getString(rs, "province"));
-                props.setProperty("sex", Misc.getString(rs, "sex"));
-                props.setProperty("demoProvider", Misc.getString(rs, "provider_no"));
-
-                demoProvider = Misc.getString(rs, "provider_no");
+                    demoProvider = Misc.getString(rs, "provider_no");
+                }
             }
-            rs.close();
 
             //get local clinic information
             Clinic clinic = clinicDao.getClinic();
@@ -99,16 +95,28 @@ public class FrmLabReqRecord extends FrmRecord {
 
         } else {
             String sql = "SELECT * FROM formLabReq WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
+            props = new FrmRecordHelp(java.util.Set.of("aci", "otherTest")).getFormRecord(sql, demographicNo, existingID);
         }
 
         return props;
     }
 
+    private static String extractSpecialtyCode(String specialty) {
+        if (specialty.isEmpty()) {
+            return "00";
+        }
+        int startTag = specialty.indexOf("<xml_p_specialty_code>");
+        if (startTag < 0) {
+            return "00";
+        }
+        int st = startTag + 22;
+        int end = specialty.indexOf("</xml_p_specialty_code>", st);
+        return end < st ? "00" : specialty.substring(st, end);
+    }
+
     public Properties getFormCustRecord(Properties props, int provNo) throws SQLException {
         String demoProvider = props.getProperty("demoProvider", "");
 
-        ResultSet rs = null;
         String sql = null;
 
         if (!demoProvider.equals("")) {
@@ -117,72 +125,43 @@ public class FrmLabReqRecord extends FrmRecord {
                 // from provider table
                 sql = "SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no, comments "
                         + "FROM provider WHERE provider_no = ?";
-                rs = LegacyJdbcQuery.getPreparedResultSet(sql, provNo);
-
-                if (rs.next()) {
-                    String num = Misc.getString(rs, "ohip_no");
-
-                    String sp, specialty;
-                    specialty = Misc.getString(rs, "comments");
-                    MiscUtils.getLogger().debug("specialty: " + specialty);
-                    MiscUtils.getLogger().debug("specialty index : " + specialty.indexOf("<xml_p_specialty_code>"));
-                    if (specialty.equals("") || specialty == null || specialty.indexOf("<xml_p_specialty_code>") < 0) {
-                        sp = "00";
-                    } else {
-                        int st = specialty.indexOf("<xml_p_specialty_code>") + 22;
-                        int end = specialty.indexOf("</xml_p_specialty_code>");
-                        sp = specialty.substring(st, end);
+                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, provNo)) {
+                    if (rs.next()) {
+                        String num = Misc.getString(rs, "ohip_no");
+                        String specialty = Misc.getString(rs, COMMENTS_COLUMN);
+                        String sp = extractSpecialtyCode(specialty);
+                        props.setProperty("reqProvName", Misc.getString(rs, "provName"));
+                        props.setProperty("provName", Misc.getString(rs, "provName"));
+                        props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, sp));
                     }
-                    props.setProperty("reqProvName", Misc.getString(rs, "provName"));
-                    props.setProperty("provName", Misc.getString(rs, "provName"));
-                    props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, sp));
                 }
-                rs.close();
             } else {
                 // from provider table
                 sql = "SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no, comments FROM provider WHERE provider_no = ?";
-                rs = LegacyJdbcQuery.getPreparedResultSet(sql, provNo);
-
                 String num = "";
-                if (rs.next()) {
-                    String sp, specialty;
-                    specialty = Misc.getString(rs, "comments");
-                    if (specialty.equals("") || specialty == null || specialty.indexOf("<xml_p_specialty_code>") < 0) {
-                        sp = "00";
-                    } else {
-                        int st = specialty.indexOf("<xml_p_specialty_code>") + 22;
-                        int end = specialty.indexOf("</xml_p_specialty_code>");
-                        sp = specialty.substring(st, end);
+                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, provNo)) {
+                    if (rs.next()) {
+                        String specialty = Misc.getString(rs, COMMENTS_COLUMN);
+                        String sp = extractSpecialtyCode(specialty);
+                        num = Misc.getString(rs, "ohip_no");
+                        props.setProperty("reqProvName", Misc.getString(rs, "provName"));
+                        props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, sp));
                     }
-                    num = Misc.getString(rs, "ohip_no");
-                    props.setProperty("reqProvName", Misc.getString(rs, "provName"));
-                    props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, sp));
                 }
-                rs.close();
 
                 // from provider table
                 sql = "SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no, comments FROM provider WHERE provider_no = ?";
-                rs = LegacyJdbcQuery.getPreparedResultSet(sql, demoProvider);
-
-                if (rs.next()) {
-                    String sp, specialty;
-                    specialty = Misc.getString(rs, "comments");
-                    if (specialty.equals("") || specialty == null || specialty.indexOf("<xml_p_specialty_code>") < 0) {
-                        sp = "00";
-                    } else {
-
-                        int st = specialty.indexOf("<xml_p_specialty_code>") + 22;
-                        int end = specialty.indexOf("</xml_p_specialty_code>");
-                        sp = specialty.substring(st, end);
+                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demoProvider)) {
+                    if (rs.next()) {
+                        String specialty = Misc.getString(rs, COMMENTS_COLUMN);
+                        String sp = extractSpecialtyCode(specialty);
+                        if (num.equals("")) {
+                            num = Misc.getString(rs, "ohip_no");
+                            props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, sp));
+                        }
+                        props.setProperty("provName", Misc.getString(rs, "provName"));
                     }
-                    if (num.equals("")) {
-                        num = Misc.getString(rs, "ohip_no");
-                        props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, sp));
-                    }
-                    props.setProperty("provName", Misc.getString(rs, "provName"));
-
                 }
-                rs.close();
             }
         }
         //get local clinic information
@@ -207,7 +186,7 @@ public class FrmLabReqRecord extends FrmRecord {
 
     public Properties getPrintRecord(int demographicNo, int existingID) throws SQLException {
         String sql = "SELECT * FROM formLabReq WHERE demographic_no = ? AND ID = ?";
-        return ((new FrmRecordHelp()).getPrintRecord(sql, demographicNo, existingID));
+        return (new FrmRecordHelp(java.util.Set.of("aci", "otherTest")).getPrintRecord(sql, demographicNo, existingID));
     }
 
     public String findActionValue(String submit) throws SQLException {

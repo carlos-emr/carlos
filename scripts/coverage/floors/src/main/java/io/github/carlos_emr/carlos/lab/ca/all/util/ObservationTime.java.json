@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/ObservationTime.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 100.0,
+    "instructions": 98.98477157360406,
+    "branches": 92.85714285714286,
+    "sourceBlob": "279a1d506fbf51127521cef97dc7b5affbba204a"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

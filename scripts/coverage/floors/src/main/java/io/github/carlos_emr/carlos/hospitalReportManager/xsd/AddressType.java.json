@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/AddressType.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 80.0,
+    "instructions": 85.71,
+    "branches": 100.0,
+    "sourceBlob": "b184f6b63fcfdf2f278c826d0472e66decc2e443"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

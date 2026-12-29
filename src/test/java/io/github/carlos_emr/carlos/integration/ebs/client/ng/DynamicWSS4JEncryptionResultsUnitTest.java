@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -30,8 +31,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
@@ -48,7 +47,6 @@ import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.engine.WSSConfig;
 import org.apache.wss4j.dom.engine.WSSecurityEngine;
 import org.apache.wss4j.dom.engine.WSSecurityEngineResult;
-import org.apache.wss4j.dom.handler.WSHandler;
 import org.apache.wss4j.dom.message.WSSecEncrypt;
 import org.apache.wss4j.dom.message.WSSecHeader;
 import org.apache.wss4j.dom.message.WSSecSignature;
@@ -202,7 +200,7 @@ class DynamicWSS4JEncryptionResultsUnitTest {
         signature.build(crypto);
         StringWriter wire = new StringWriter();
         TransformerFactory.newInstance().newTransformer().transform(new DOMSource(doc), new StreamResult(wire));
-        var prediction = DynamicWSS4JInInterceptor.scanEnvelope(
+        var prediction = EbsEnvelope.scanEnvelope(
                 new ByteArrayInputStream(wire.toString().getBytes(StandardCharsets.UTF_8)));
 
         var results = new WSSecurityEngine().processSecurityHeader(doc, null, callbacks -> {
@@ -218,20 +216,7 @@ class DynamicWSS4JEncryptionResultsUnitTest {
         assertThat(doc.getElementsByTagNameNS(FIXTURE_NS, "header").item(0).getTextContent()).isEqualTo("synthetic header");
         assertThat(doc.getElementsByTagNameNS(FIXTURE_NS, "body").item(0).getTextContent()).isEqualTo("synthetic body");
         assertThat(prediction.encryptCount).isEqualTo(expectedEncryptions);
-        assertThat(new ActionChecker().matches(results, prediction.encryptCount)).isTrue();
+        assertThat(new EbsEnvelope().matches(results, prediction.encryptCount)).isTrue();
     }
 
-    private static final class ActionChecker extends WSHandler {
-        private boolean matches(List<WSSecurityEngineResult> results, int encryptions) {
-            var actions = new ArrayList<Integer>(List.of(WSConstants.TS, WSConstants.SIGN));
-            actions.addAll(Collections.nCopies(encryptions, WSConstants.ENCR));
-            return checkReceiverResultsAnyOrder(results, actions);
-        }
-
-        @Override public Object getOption(String key) { return null; }
-        @Override public Object getProperty(Object context, String key) { return null; }
-        @Override public void setProperty(Object context, String key, Object value) { }
-        @Override public String getPassword(Object context) { return null; }
-        @Override public void setPassword(Object context, String value) { }
-    }
 }

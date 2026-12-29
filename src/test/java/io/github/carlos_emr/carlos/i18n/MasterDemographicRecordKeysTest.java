@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -31,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -116,6 +118,32 @@ class MasterDemographicRecordKeysTest {
                                     + "these render as ???key??? for users with a %s browser",
                             locale, locale)
                     .isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should format each consent status with its date in every locale")
+    void shouldFormatConsentStatusWithDate_inEveryLocale() throws IOException {
+        for (String locale : LOCALES) {
+            Properties bundle = loadBundle(locale);
+            for (String key : new String[]{"demographic.demographiceditdemographic.consentStatusConsented",
+                    "demographic.demographiceditdemographic.consentStatusOptedOut"}) {
+                assertThat(bundle).as(locale).containsKey(key);
+                assertThat(new MessageFormat(bundle.getProperty(key)).format(new Object[]{"2026-10-05"}))
+                        .as("%s in %s", key, locale)
+                        .endsWith(": 2026-10-05")
+                        .doesNotContain("{");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should offer the refusal of a consent by the same words on the add and edit forms")
+    void shouldNameTheRefusalOfConsent_inPolishAndPortuguese() throws IOException {
+        for (String page : new String[]{"demographicaddrecordhtm", "demographiceditdemographic"}) {
+            assertThat(loadBundle("pl").getProperty("demographic." + page + ".optOut")).isEqualTo("Odmowa zgody");
+            assertThat(loadBundle("pt_BR").getProperty("demographic." + page + ".optOut")).isEqualTo("Recusar");
+            assertThat(loadBundle("pt_BR").getProperty("demographic." + page + ".optIn")).isEqualTo("Aceitar");
         }
     }
 

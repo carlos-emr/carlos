@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  * <p>
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  * <p>
@@ -37,6 +38,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -52,6 +56,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
@@ -184,6 +189,60 @@ class KeyPairGenCreateClientKeysIntegrationTest {
         } finally {
             em.close();
         }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "FAKE not a key")
+    void shouldPreserveClientName_whenTheStoredServerPrivateKeyIsNoKey(String privateKey) {
+        verifyDamageRefusesClientKey(key -> key.setPrivateKey(privateKey));
+    }
+
+    @Test
+    void shouldPreserveClientName_whenTheStoredServerPublicKeyIsTruncated() {
+        verifyDamageRefusesClientKey(key -> key.setPublicKey(key.getPublicKey().substring(0, 16)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"?", "\r\n"})
+    void shouldReturnCanonicalServerPublicKey_whenStoredTextContainsExtraCharacters(String separator) {
+        assertThat(KeyPairGen.createKeys("oscar", null)).isEqualTo("success");
+        String canonicalPublicKey = KeyPairGen.getPublic();
+        var em = factory.createEntityManager();
+        try {
+            em.getTransaction().begin();
+            em.find(OscarKey.class, "oscar").setPublicKey(
+                    canonicalPublicKey.substring(0, 16) + separator + canonicalPublicKey.substring(16));
+            em.getTransaction().commit();
+        } finally {
+            em.close();
+        }
+
+        ClientKeys result = KeyPairGen.createClientKeys(SERVICE, "CML");
+
+        assertThat(result.status()).isEqualTo(ClientKeyStatus.CREATED);
+        assertThat(result.carlosPublicKey()).isEqualTo(canonicalPublicKey);
+        assertThat(clientKeyRows()).isOne();
+    }
+
+    private void verifyDamageRefusesClientKey(Consumer<OscarKey> damage) {
+        assertThat(KeyPairGen.createKeys("oscar", null)).isEqualTo("success");
+        var em = factory.createEntityManager();
+        try {
+            em.getTransaction().begin();
+            damage.accept(em.find(OscarKey.class, "oscar"));
+            em.getTransaction().commit();
+        } finally {
+            em.close();
+        }
+
+        ClientKeys result = KeyPairGen.createClientKeys(SERVICE, "CML");
+
+        assertThat(result.status()).isEqualTo(ClientKeyStatus.FAILED);
+        assertThat(result.clientPrivateKey()).isNull();
+        assertThat(result.carlosPublicKey()).isNull();
+        assertThat(KeyPairGen.checkName(SERVICE)).isFalse();
+        assertThat(clientKeyRows()).isZero();
     }
 
     @Test

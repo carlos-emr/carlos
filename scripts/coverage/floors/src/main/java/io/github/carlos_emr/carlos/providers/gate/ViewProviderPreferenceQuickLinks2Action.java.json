@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderPreferenceQuickLinks2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "d3899ea5a577576e2e656cd709a89fb03e512fc6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

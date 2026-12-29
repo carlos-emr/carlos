@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Hand-curated properties-manifest overlay for the OSCAR 19 importer.
 
@@ -27,9 +27,6 @@ A `carry` entry may also carry {"rewrite": "bundle"}: its value holds
 rewrites the ones CARLOS renamed (BUNDLE_PREFIX_RENAMES, below) before
 carrying it.
 """
-
-# Keep the shared manifest generation token with the schema conversion rules.
-PROPS_MAP_VERSION = "o19map-11"
 
 KEYS = {
     # --- clinic identity / billing (carry) --------------------------------
@@ -200,6 +197,7 @@ KEYS = {
     "db_type": {"d": "deploy-owned"},
     "db_name": {"d": "deploy-owned"},
     "db_max_active": {"d": "deploy-owned"},
+    "db_report_max_active": {"d": "deploy-owned"},
     "db_max_idle": {"d": "deploy-owned"},
     "db_max_wait": {"d": "deploy-owned"},
     "db_validationQuery": {"d": "deploy-owned"},
@@ -235,7 +233,6 @@ KEYS = {
     # the AES key for fax credentials, MFA secrets and signature images:
     # generated once per host by config.py and escrowed with the backup
     "encryption.util.secret.key": {"d": "deploy-owned"},
-    "log.purge.outputdir": {"d": "deploy-owned"},
     "buildDateTime": {"d": "deploy-owned"},
     "version": {"d": "deploy-owned"},
     "versionDate": {"d": "deploy-owned"},
@@ -246,7 +243,9 @@ KEYS = {
     # a clinic-chosen link target on the provider menu, still read by CARLOS
     # (validated as a plain http(s) URL: the JSPs place it in a JS string)
     "resource_base_url": {"d": "carry", "validate": "url"},
-    "log.purge.mysqldump": {"d": "deploy-owned"},
+    # CARLOS has no audit log purge, so its dump program, output directory and age limit have no reader
+    "log.purge.mysqldump": {"d": "dropped-flag"},
+    "log.purge.outputdir": {"d": "dropped-flag"},
     # --- fax ---------------------------------------------------------
     # CARLOS kept fax (SRFax transport); only the OLD MIDDLEWARE
     # TRANSPORT'S settings are gone. The per-feature switches and the
@@ -305,10 +304,10 @@ KEYS = {
     "HL7_A04_GENERATION": {"d": "carry"},
     "HL7_A04_TRANSPORT_ADDR": {"d": "dropped-flag", "advisory": "misc"},
     "HL7_A04_TRANSPORT_PORT": {"d": "dropped-flag", "advisory": "misc"},
-    # deployment-owned on the deb host (binaries, log retention)
+    # deployment-owned on the deb host (binaries)
     "WKHTMLTOPDF_COMMAND": {"d": "deploy-owned"},
     "WKHTMLTOPDF_ARGS": {"d": "deploy-owned"},
-    "log.purge.minDays": {"d": "deploy-owned"},
+    "log.purge.minDays": {"d": "dropped-flag"},
     # OMD HRM SFTP connection: CARLOS's HRM transport is configured in
     # Administration, not through these keys (the user name is a credential
     # and is never printed)
@@ -408,6 +407,8 @@ PREFIX_RULES = [
     ("label.", {"d": "carry"}),
     ("password_", {"d": "carry"}),
     ("password.", {"d": "carry"}),
+    # CARLOS sends no tickler e-mail; every other tickler setting is carried
+    ("tickler_email_", {"d": "dropped-flag"}),
     ("tickler", {"d": "carry"}),
     ("caisi.", {"d": "carry"}),
     ("pmm.", {"d": "carry"}),

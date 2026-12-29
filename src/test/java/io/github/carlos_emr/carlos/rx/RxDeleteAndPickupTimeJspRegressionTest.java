@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.rx;
 
 import org.junit.jupiter.api.DisplayName;
@@ -28,7 +28,7 @@ class RxDeleteAndPickupTimeJspRegressionTest {
 
     private static final Path SEARCH_DRUG_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp");
     private static final Path STATIC_SCRIPT_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/StaticScript2.jsp");
-    private static final Path RX_RECORD_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp");
+    private static final Path RX_RECORD_JSP = Path.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf");
     private static final String KEY = "SearchDrug.js.deleteRefused";
 
     @Test

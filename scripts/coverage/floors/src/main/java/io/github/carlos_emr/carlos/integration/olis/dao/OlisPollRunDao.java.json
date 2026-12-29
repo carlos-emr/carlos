@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPollRunDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 83.33333333333333,
+    "instructions": 79.12087912087912,
+    "branches": 100.0,
+    "sourceBlob": "5502ab35fd5a6a981d30df2c8bdc248965f3fc27"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

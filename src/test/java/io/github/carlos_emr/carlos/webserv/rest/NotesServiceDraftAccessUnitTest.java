@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -24,6 +25,7 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
@@ -31,13 +33,15 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteExtTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -64,6 +68,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
+        registerMock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession().setAttribute("userrole", "doctor");
         Provider provider = new Provider();
@@ -110,9 +116,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     }
 
     private void refused(Runnable request, int status) {
-        WebApplicationException error = catchThrowableOfType(request::run, WebApplicationException.class);
+        RestHttpException error = catchThrowableOfType(request::run, RestHttpException.class);
         assertThat(error).isNotNull();
-        assertThat(error.getResponse().getStatus()).isEqualTo(status);
+        assertThat(error.getStatus()).isEqualTo(status);
     }
 
     @ParameterizedTest
@@ -167,9 +173,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
 
         refused(() -> service.getNotesWithFilter(101, 20, 0, JSON.createObjectNode()), 403);
         assertThatThrownBy(() -> service.saveNote(101, JSON.createObjectNode().put("note", "Test note")))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         verifyNoInteractions(manager, noteRows);
     }
 
@@ -195,9 +201,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         var request = JSON.createObjectNode().put("noteId", 501).put("note", "Rejected text");
 
         assertThatThrownBy(() -> service.saveNote(101, request))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         verify(manager, never()).getCPP(anyString());
         verify(manager, never()).saveCaseIssue(any());
         verifyNoInteractions(noteRows);
@@ -208,7 +214,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         original.setDemographic_no("202");
         var request = JSON.createObjectNode().put("uuid", "revision-501").put("note", "Rejected text");
         assertThatThrownBy(() -> service.saveNote(101, request))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         verifyNoInteractions(manager);
     }
 
@@ -232,8 +238,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnConflictBeforeWriting_whenTheClientRevisionIsStale() {
         var request = JSON.createObjectNode().put("uuid", "revision-501").put("revision", "2").put("note", "Stale update");
-        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
-                error -> assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(RestHttpException.class,
+                error -> assertThat(error.getStatus()).isEqualTo(409));
         verify(manager, never()).getCPP(anyString());
     }
 
@@ -244,8 +250,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new org.hibernate.exception.GenericJDBCException("Locking read failed", concurrentUpdate));
         var request = JSON.createObjectNode().put("noteId", 501).put("note", "Stale update");
 
-        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
-                error -> assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(RestHttpException.class,
+                error -> assertThat(error.getStatus()).isEqualTo(409));
         verify(manager, never()).getCPP(anyString());
     }
 
@@ -254,10 +260,10 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "0")).thenReturn(true);
         refused(() -> service.tmpSaveNote(101, draft(501, "Unsaved note text")), 403);
         var request = JSON.createObjectNode().put("noteId", 501).put("note", "Unsaved note text");
-        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
-                error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
-        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501))).isInstanceOfSatisfying(WebApplicationException.class,
-                error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(RestHttpException.class,
+                error -> assertThat(error.getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501))).isInstanceOfSatisfying(RestHttpException.class,
+                error -> assertThat(error.getStatus()).isEqualTo(403));
         verify(manager, never()).getCPP(anyString());
         verify(manager, never()).replaceTmpSave(anyString(), anyString(), anyString(), anyString(), anyString());
     }
@@ -286,7 +292,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
             return "";
         });
 
-        assertThat(service.saveIssueNote(101, envelope).getStatus()).isEqualTo(200);
+        assertThat(service.saveIssueNote(101, envelope).getStatusCode().value()).isEqualTo(200);
         var fields = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt.class);
         verify(manager, times(2)).saveNoteExt(fields.capture());
         assertThat(fields.getAllValues())
@@ -295,24 +301,111 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         assertThat(fields.getAllValues()).allSatisfy(field -> assertThat(field.getNoteId()).isEqualTo(502L));
     }
 
+    /** The chart editor stores the first day of a typed year or month, and the precision beside it. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "2020-03-15, '', 2020-03-15",
+            "2022-07-08, null, 2022-07-08",
+            "2021-06-01, YYYY-MM, 2021-06",
+            "2020-01-01, YYYY, 2020",
+            "null, '', ''"})
+    void shouldReturnEachDateAsItWasEntered_byBothExtensionLookups(String stored, String precision, String expected) {
+        var rows = new java.util.ArrayList<CaseManagementNoteExt>();
+        for (String key : java.util.List.of("Start Date", "Resolution Date", "Procedure Date")) {
+            var row = new CaseManagementNoteExt();
+            row.setKeyVal(key);
+            row.setValue(precision);
+            if (stored != null) row.setDateValue(stored);
+            rows.add(row);
+        }
+        when(manager.getExtByNote(501L)).thenReturn(rows);
+        registerMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class,
+                mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class));
+
+        NoteExtTo1 extensions = service.getGroupNoteExt(501L);
+        NoteExtTo1 item = service.getIssueNote(501).getGroupNoteExt();
+
+        assertThat(new String[] {extensions.getStartDate(), extensions.getResolutionDate(),
+                extensions.getProcedureDate()}).as("getGroupNoteExt").containsOnly(expected);
+        assertThat(new String[] {item.getStartDate(), item.getResolutionDate(), item.getProcedureDate()})
+                .as("getIssueNote").containsOnly(expected);
+    }
+
+    /** A client that reads an item and saves it again must not turn a month into its first day. */
+    @Test
+    void shouldReturnTheSamePartialDates_afterSavingThem() throws Exception {
+        var summary = summaryIssue();
+        when(manager.getIssueByIssueCode("101", "MedHistory")).thenReturn(summary);
+        registerMock(ProgramManager.class, mock(ProgramManager.class));
+        registerMock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class,
+                mock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
+        when(manager.saveNote(any(), any(), eq("999998"), anyString(), isNull(), isNull())).thenAnswer(call -> {
+            call.getArgument(1, CaseManagementNote.class).setId(502L);
+            return "";
+        });
+        var envelope = issueNote(501);
+        envelope.getGroupNoteExt().setStartDate("2021-06");
+        envelope.getGroupNoteExt().setResolutionDate("2022");
+        envelope.getGroupNoteExt().setProcedureDate("2022-07-08");
+
+        assertThat(service.saveIssueNote(101, envelope).getStatusCode().value()).isEqualTo(200);
+
+        var rows = ArgumentCaptor.forClass(CaseManagementNoteExt.class);
+        verify(manager, times(3)).saveNoteExt(rows.capture());
+        assertThat(rows.getAllValues()).extracting(CaseManagementNoteExt::getDateValueStr)
+                .containsExactly("2021-06-01", "2022-01-01", "2022-07-08");
+        when(manager.getExtByNote(501L)).thenReturn(rows.getAllValues());
+        NoteExtTo1 answer = service.getGroupNoteExt(501L);
+        assertThat(answer.getStartDate()).isEqualTo("2021-06");
+        assertThat(answer.getResolutionDate()).isEqualTo("2022");
+        assertThat(answer.getProcedureDate()).isEqualTo("2022-07-08");
+    }
+
     @Test
     void shouldRefuseIssueSave_whenItWouldRepositionAnInvisibleNote() {
         summaryIssue();
+        var visible = new CaseManagementNote();
+        visible.setId(502L);
+        visible.setDemographic_no("101");
+        visible.setPosition(1);
         var hidden = new CaseManagementNote();
         hidden.setId(503L);
         hidden.setDemographic_no("101");
         hidden.setProgram_no("33");
-        hidden.setPosition(1);
-        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(java.util.List.of(hidden));
-        when(manager.filterNotes(login, "999998", java.util.List.of(hidden), "0")).thenReturn(java.util.List.of());
+        hidden.setPosition(2);
+        var peers = java.util.List.of(visible, hidden);
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(peers);
+        when(manager.filterNotes(login, "999998", peers, "0")).thenReturn(java.util.List.of(visible));
 
-        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
-                .isInstanceOfSatisfying(WebApplicationException.class,
-                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
-        assertThat(hidden.getPosition()).isEqualTo(1);
+        var submitted = issueNote(501);
+        assertThatThrownBy(() -> service.saveIssueNote(101, submitted))
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(403));
+        verify(manager).filterNotes(login, "999998", peers, "0");
+        assertThat(visible.getPosition()).isEqualTo(1);
+        assertThat(hidden.getPosition()).isEqualTo(2);
         verify(manager, never()).getCPP(anyString());
         verify(manager, never()).updateNote(any());
         verify(manager, never()).saveCaseIssue(any());
+    }
+
+    @Test
+    void shouldRefuseIssueSave_whenAShiftedPeerBelongsToAnotherPatient() {
+        summaryIssue();
+        var peer = new CaseManagementNote();
+        peer.setId(504L);
+        peer.setDemographic_no("202");
+        peer.setPosition(1);
+        var peers = java.util.List.of(peer);
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(peers);
+        var submitted = issueNote(501);
+        assertThatThrownBy(() -> service.saveIssueNote(101, submitted))
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(403));
+        verify(manager, never()).filterNotes(login, "999998", peers, "0");
+        verify(manager, never()).updateNote(any());
     }
 
     private io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue summaryIssue() {

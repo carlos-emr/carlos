@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeDateMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 80.77,
+    "instructions": 87.70491803278688,
+    "branches": 75.0,
+    "sourceBlob": "6ac173bfac43ba226fa418fdf5db15ea5e59ae0c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

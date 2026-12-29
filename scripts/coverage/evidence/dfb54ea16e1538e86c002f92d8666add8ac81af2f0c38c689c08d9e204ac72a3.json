@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fde8b21ed8b8271757ef849db46aee56c61b9a58",
+  "comparisonSha256": "06425413290da3fa364cf501412a632d5bb2dfa957eeed44f2f39b8581026ec2",
+  "baselineCommit": "a7895b0942f3e6f7bf27591eab5562aaa97978ce",
+  "baselineSourceTree": "fde8b21ed8b8271757ef849db46aee56c61b9a58",
+  "baselineReportSha256": "4a661184507b7b50f292c253797657a8edf32e78cadb8f57f5f80a1aaea46c08",
+  "baselineLane": "Focused local JaCoCo run at a7895b0942f3 (JDK 25): the 10 test classes that name CarlosCsrfGuardFilter, 713 cases, 0 failures, 0 skips; changed lines against the comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "executableLines": 115,
+      "lines": 86.95652173913044,
+      "instructions": 90.35532994923858,
+      "branches": 95.16129032258064,
+      "sourceBlob": "02a13fc2a6aaaac0f0486b5e831d9ce5b4176832"
+    }
+  }
+}

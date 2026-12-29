@@ -1,0 +1,395 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "03ff90b7c137431c60767a24150ef9618ca2a8f4",
+  "comparisonSha256": "14009f43bdc9fb67728dc01960590aecd3112a7fba5e534e11fd947fbfedf201",
+  "baselineCommit": "c8e631d3542a7df44e2f457d754e9656e8f4c2d8",
+  "baselineSourceTree": "03ff90b7c137431c60767a24150ef9618ca2a8f4",
+  "baselineReportSha256": "9eedb39993f80a226fc783eedac5e8441b72f1439fcb3c6f34d9206010510981",
+  "baselineLane": "Java 25 and JaCoCo 0.8.16, attachment, clinical mapping, draft, history and source inventory tests with H2 and MariaDB 11.8. Prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "b02b9b4f7e5bdff496973c71af0a4a41d891f98b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManagerImpl.java": {
+      "lines": 94.18604651162791,
+      "instructions": 96.22641509433963,
+      "branches": 93.87755102040816,
+      "missedLines": [
+        711,
+        712,
+        876,
+        877,
+        1345
+      ],
+      "missedBranchLines": [
+        291,
+        293,
+        294,
+        299,
+        348
+      ],
+      "executableLines": 86,
+      "sourceBlob": "90b959ce17937b0c39067d8ccb34994ad978370c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/TicklerAttachmentService.java": {
+      "lines": 94.44444444444444,
+      "instructions": 93.77990430622009,
+      "branches": 70.0,
+      "missedLines": [
+        523,
+        524
+      ],
+      "missedBranchLines": [
+        381,
+        382,
+        457,
+        458,
+        521,
+        613,
+        686,
+        767
+      ],
+      "executableLines": 36,
+      "sourceBlob": "afcdb1337b07ca4016252883e7f94968fccc927b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 97.33333333333333,
+      "branches": 50.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        49
+      ],
+      "executableLines": 11,
+      "sourceBlob": "e40ed8a1060a523e7e1b3c26d2ea0a03a8de209d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 98.86363636363636,
+      "instructions": 98.74213836477988,
+      "branches": 90.38461538461539,
+      "missedLines": [
+        682
+      ],
+      "missedBranchLines": [
+        392,
+        399,
+        431,
+        432
+      ],
+      "executableLines": 88,
+      "sourceBlob": "4a3305e4c3deaf5ec4cb4ea78f92b119f71bd7e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/contract/MeasurementUnits.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.45454545454545,
+      "missedLines": [],
+      "missedBranchLines": [
+        102,
+        109,
+        117,
+        122
+      ],
+      "executableLines": 54,
+      "sourceBlob": "d2ff94c9ce68b80d406198852dd330945e559464"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartHistory.java": {
+      "lines": 99.58847736625515,
+      "instructions": 98.32572298325724,
+      "branches": 93.77431906614785,
+      "missedLines": [
+        88
+      ],
+      "missedBranchLines": [
+        254,
+        292,
+        306,
+        315,
+        327,
+        337,
+        343,
+        347,
+        355,
+        395,
+        428,
+        429,
+        441
+      ],
+      "executableLines": 243,
+      "sourceBlob": "70ecffa00a43acbf54d4beebe9f023c919bb9abb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/DraftService.java": {
+      "lines": 97.38562091503267,
+      "instructions": 95.06172839506173,
+      "branches": 88.33333333333333,
+      "missedLines": [
+        152,
+        153,
+        157,
+        301
+      ],
+      "missedBranchLines": [
+        101,
+        104,
+        151,
+        156,
+        186,
+        222,
+        223,
+        224,
+        226,
+        252,
+        271,
+        277,
+        281,
+        299,
+        300,
+        310,
+        312
+      ],
+      "executableLines": 153,
+      "sourceBlob": "19cbebf3ade2f534d113157bda50ad27191cc5ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/RecordOpener.java": {
+      "lines": 96.7948717948718,
+      "instructions": 91.15241635687732,
+      "branches": 81.9484240687679,
+      "missedLines": [
+        162,
+        246,
+        247,
+        255,
+        257,
+        422,
+        423,
+        508,
+        523,
+        524
+      ],
+      "missedBranchLines": [
+        129,
+        134,
+        150,
+        152,
+        153,
+        157,
+        159,
+        161,
+        176,
+        184,
+        195,
+        203,
+        209,
+        230,
+        232,
+        245,
+        252,
+        351,
+        352,
+        358,
+        365,
+        378,
+        382,
+        384,
+        391,
+        421,
+        427,
+        446,
+        454,
+        477,
+        480,
+        482,
+        483,
+        496,
+        506,
+        507,
+        521,
+        523,
+        532,
+        533,
+        534,
+        544,
+        549
+      ],
+      "executableLines": 312,
+      "sourceBlob": "e8bb33550b87fbb3126e4091f9bec6204eb6b14b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/SourceInventory.java": {
+      "lines": 96.68508287292818,
+      "instructions": 93.35199440167949,
+      "branches": 84.55882352941177,
+      "missedLines": [
+        137,
+        174,
+        199,
+        200,
+        390,
+        392
+      ],
+      "missedBranchLines": [
+        112,
+        173,
+        200,
+        214,
+        260,
+        261,
+        270,
+        283,
+        308,
+        323,
+        340,
+        368
+      ],
+      "executableLines": 181,
+      "sourceBlob": "1c893495cc12bdd05ee3bf376bc1a91ed3c9b02c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/StoreRefusal.java": {
+      "lines": 93.10344827586206,
+      "instructions": 88.47926267281106,
+      "branches": 58.333333333333336,
+      "missedLines": [
+        97,
+        105
+      ],
+      "missedBranchLines": [
+        91,
+        97
+      ],
+      "executableLines": 29,
+      "sourceBlob": "6b60353a3fe07eba1bd347eb64877bdd10081a2b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/FormPageAssembler.java": {
+      "lines": 95.23809523809524,
+      "instructions": 96.16352201257861,
+      "branches": 84.40366972477064,
+      "missedLines": [
+        267,
+        268,
+        308,
+        310,
+        313,
+        314,
+        315,
+        317,
+        347,
+        348
+      ],
+      "missedBranchLines": [
+        101,
+        239,
+        265,
+        275,
+        286,
+        287,
+        294,
+        296,
+        307,
+        380
+      ],
+      "executableLines": 210,
+      "sourceBlob": "a47c4393588c70cf1f0b30101109052ef42fb45f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/FormUrls.java": {
+      "lines": 88.23529411764706,
+      "instructions": 96.20253164556962,
+      "branches": 100.0,
+      "missedLines": [
+        39,
+        40
+      ],
+      "missedBranchLines": [],
+      "executableLines": 17,
+      "sourceBlob": "b65f63a42fda36bd29632477b8a133812404dfb6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/HistoryPageAssembler.java": {
+      "lines": 94.44444444444444,
+      "instructions": 95.82309582309583,
+      "branches": 78.57142857142857,
+      "missedLines": [
+        122,
+        123,
+        124
+      ],
+      "missedBranchLines": [
+        79,
+        87,
+        93,
+        100,
+        110,
+        111,
+        130,
+        132,
+        144
+      ],
+      "executableLines": 54,
+      "sourceBlob": "94124381547ff4b792ed0e238d9ee8c0cd3ef15b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormSave2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 44,
+      "sourceBlob": "7232afaf97ca84fd2ca983a0b6445eb1ad8ceacc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/nativeforms/NativeFormSource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 34,
+      "sourceBlob": "8769c595da5aaf96cc34b5ad962041f10dd293e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FormsManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "0d5cd95d25b90832773ea8bf3018378622ac4e86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FormsManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 92.90220820189275,
+      "branches": 74.03846153846153,
+      "missedLines": [],
+      "missedBranchLines": [
+        209,
+        234,
+        235,
+        304,
+        309,
+        310,
+        313,
+        314,
+        348,
+        368,
+        375,
+        376,
+        378,
+        380,
+        383,
+        388,
+        395,
+        396,
+        397,
+        399,
+        402
+      ],
+      "executableLines": 89,
+      "sourceBlob": "34b52ad7dd4d2dd59f812eacf5bf96e82a6e1b66"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

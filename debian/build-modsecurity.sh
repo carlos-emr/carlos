@@ -1,6 +1,6 @@
 #!/bin/bash
 # Copyright (C) 2026 CARLOS Contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Build the ModSecurity backport with Ubuntu's compiler and library dependencies.
 set -euo pipefail
 

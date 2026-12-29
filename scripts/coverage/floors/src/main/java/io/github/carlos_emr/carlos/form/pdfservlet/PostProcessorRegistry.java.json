@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/PostProcessorRegistry.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 20.0,
+    "instructions": 8.57,
+    "branches": 0.0,
+    "sourceBlob": "46e9daef1d3d2a10e849bbb7495b365d42f4fe79"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

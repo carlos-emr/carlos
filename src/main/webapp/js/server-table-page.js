@@ -1,3 +1,7 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 /* Preserve surrounding drafts while navigating a server-paged result table. */
 (function () {
     'use strict';

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -649,6 +649,11 @@
     </script>
     <body class="BodyStyle" vlink="#0000FF"
           onload="window.focus();window.resizeTo(680,760); initialize();">
+    <c:if test="${not empty requestScope.fluShotHistoryWarning}">
+        <div class="alert alert-warning" role="alert">
+            <strong><carlos:encode value="${requestScope.fluShotHistoryWarning}"/></strong>
+        </div>
+    </c:if>
     <div id="vt-form-values" hidden>
         <c:forEach var="field" items="${requestScope.formValues}">
             <span data-field="${carlos:forHtmlAttribute(field.key)}"

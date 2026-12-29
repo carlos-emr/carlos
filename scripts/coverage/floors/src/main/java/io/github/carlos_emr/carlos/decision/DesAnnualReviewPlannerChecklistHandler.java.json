@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerChecklistHandler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 87,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      209
-    ],
-    "executableLines": 12,
-    "sourceBlob": "c09634c4277274728447082a888f639cd4e32240"
+    "sourceBlob": "9fecaf78f4aea5e23fbdcc30ae0084020fcf0973"
   },
-  "evidenceSha256": "fecdefdd94c8c7bd7c36340a7cd1ffd865a3d78f995da9a95a5a1a60a688ab86"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

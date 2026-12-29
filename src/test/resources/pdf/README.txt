@@ -1,3 +1,6 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Copyright (C) 2026 CARLOS Contributors
+
 unicode-clinical-print.pdf is a synthetic three-page reader fixture generated with
 OpenPDF 3.0.3 and embedded DejaVu Sans, using the CARLOS PdfFonts factory.
 Its pages contain ASCII form markers, Vietnamese/Polish/Turkish letters, mathematical

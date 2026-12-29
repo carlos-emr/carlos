@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/MdsMSH.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 21.21,
+    "instructions": 21.52,
+    "branches": 100.0,
+    "sourceBlob": "310c56119dcd77311d075d21cd5f62542d8e2efd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

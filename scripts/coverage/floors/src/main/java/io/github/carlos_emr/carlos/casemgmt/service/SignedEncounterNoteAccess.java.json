@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/SignedEncounterNoteAccess.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 6,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 75.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      26
-    ],
-    "executableLines": 6,
-    "sourceBlob": "42fe5c25615d0004d00f660fd10ec83d448fdfea"
+    "sourceBlob": "4d0d7936d0a6debe530b0accd92c687556578bbb"
   },
-  "evidenceSha256": "8a2a59c92238543665ffc25ca0cc6e826d2a325fa39b1ee42df41c211255134e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

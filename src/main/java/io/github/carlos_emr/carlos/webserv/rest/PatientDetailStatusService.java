@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,14 +30,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.util.List;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
-
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.mchcv.HCValidationFactory;
@@ -51,13 +43,19 @@ import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PatientDetailStatusTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ValidateHCRequestTo1;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.CarlosProperties;
 
 
-@Path("/patientDetailStatusService")
-@Produces({MediaType.APPLICATION_JSON})
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/patientDetailStatusService",
+        produces = MediaType.APPLICATION_JSON_VALUE,
+        consumes = MediaType.APPLICATION_JSON_VALUE)
 public class PatientDetailStatusService extends AbstractServiceImpl {
     @Autowired
     private DemographicManager demographicManager;
@@ -69,9 +67,9 @@ public class PatientDetailStatusService extends AbstractServiceImpl {
     private Logger logger = MiscUtils.getLogger();
 
 
-    @GET
-    @Path("/getStatus")
-    public PatientDetailStatusTo1 getStatus(@QueryParam("demographicNo") Integer demographicNo) {
+    @GetMapping("/getStatus")
+    public PatientDetailStatusTo1 getStatus(
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -89,9 +87,8 @@ public class PatientDetailStatusService extends AbstractServiceImpl {
         return status;
     }
 
-    @POST
-    @Path("/validateHC")
-    public HCValidationResult validateHC(ValidateHCRequestTo1 request) {
+    @PostMapping("/validateHC")
+    public HCValidationResult validateHC(@RequestBody(required = false) ValidateHCRequestTo1 request) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -121,16 +118,19 @@ public class PatientDetailStatusService extends AbstractServiceImpl {
             }
         }
 
-        if (result != null && result.getResponseDescription() == null) {
-            if (result.isValid()) result.setResponseDescription("Valid Health Card Number");
+        if (result == null) result = new HCValidationResult();
+        if (result.getResponseDescription() == null) {
+            if (!result.isChecked()) result.setResponseDescription("Health card could not be checked");
+            else if (result.isValid()) result.setResponseDescription("Valid Health Card Number");
             else result.setResponseDescription("Invalid Health Card Number");
         }
         return result;
     }
 
-    @GET
-    @Path("/isUniqueHC")
-    public RestResponse<String> isUniqueHC(@QueryParam("hin") String healthCardNo, @QueryParam("demographicNo") Integer demographicNo) {
+    @GetMapping("/isUniqueHC")
+    public RestResponse<String> isUniqueHC(
+            @RequestParam(value = "hin", required = false) String healthCardNo,
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }

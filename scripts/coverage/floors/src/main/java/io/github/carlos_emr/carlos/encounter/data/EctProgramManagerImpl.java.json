@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgramManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 91,
+    "lines": 25.27,
+    "instructions": 20.78,
+    "branches": 15.71,
+    "sourceBlob": "6a2f681a83b3ec2e8b2777cfb29d71286215a17f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

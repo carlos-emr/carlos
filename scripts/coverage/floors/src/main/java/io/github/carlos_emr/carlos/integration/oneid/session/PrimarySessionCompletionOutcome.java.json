@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/PrimarySessionCompletionOutcome.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 88.0,
+    "instructions": 85.37,
+    "branches": 50.0,
+    "sourceBlob": "9f98e811bd16fc57bb1dd8d6e311826763dd08ae"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/FamilyDoctorColumn.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 5,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 5,
-    "sourceBlob": "7211a7048ec241c7043caa800c3ae43caef6f17e"
+    "sourceBlob": "3bae5982e57018af9bd4cc21d628c318c9710510"
   },
-  "evidenceSha256": "e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

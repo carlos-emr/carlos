@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EChartRevisionPersister.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 100.0,
+    "instructions": 98.32,
+    "branches": 95.0,
+    "sourceBlob": "3c5238316b66b756b76b2b2fb6e7bf3656106be9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

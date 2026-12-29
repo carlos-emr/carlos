@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -174,6 +175,22 @@ class HealthTrackerMeasurementPersisterUnitTest {
         assertThat(outcome.valid()).isFalse();
         assertThat(outcome.failures()).extracting(
                 HealthTrackerMeasurementPersister.ValidationFailure::messageKey).contains("errors.invalidDate");
+        verify(measurementDao, never()).persist(any(Measurement.class));
+    }
+
+    @Test
+    @DisplayName("should reject the entry when the observation date has not come yet")
+    void shouldRejectEntry_whenDateIsInTheFuture() {
+        EctValidation realChecks = org.mockito.Mockito.spy(new EctValidation());
+        org.mockito.Mockito.doReturn(List.of()).when(realChecks).getValidationType(anyString(), anyString());
+        when(measurementDao.findMatching(any(Measurement.class))).thenReturn(List.of());
+        String nextYear = java.time.LocalDate.now().plusYears(1).toString();
+
+        EntryOutcome outcome = new HealthTrackerMeasurementPersister(measurementDao, realChecks)
+                .persist(entry("82.5", "", nextYear), 111, "999998", 0);
+
+        assertThat(outcome.failures()).extracting(
+                HealthTrackerMeasurementPersister.ValidationFailure::messageKey).containsExactly("errors.futureDate");
         verify(measurementDao, never()).persist(any(Measurement.class));
     }
 

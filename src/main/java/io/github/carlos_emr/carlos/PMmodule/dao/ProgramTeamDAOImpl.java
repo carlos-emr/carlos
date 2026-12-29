@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -35,7 +35,9 @@ import java.util.List;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramTeam;
+import io.github.carlos_emr.carlos.config.CacheConfig;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.dao.EmptyResultDataAccessException;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
@@ -134,6 +136,7 @@ public class ProgramTeamDAOImpl extends AbstractJpaDao implements ProgramTeamDAO
      *
      * @see io.github.carlos_emr.carlos.daos.PMmodule.ProgramTeamDAO#saveProgramTeam(io.github.carlos_emr.carlos.model.PMmodule.ProgramTeam)
      */
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
     @Override
     public void saveProgramTeam(ProgramTeam team) {
         if (team == null) {
@@ -156,6 +159,7 @@ public class ProgramTeamDAOImpl extends AbstractJpaDao implements ProgramTeamDAO
      *
      * @see io.github.carlos_emr.carlos.daos.PMmodule.ProgramTeamDAO#deleteProgramTeam(java.lang.Integer)
      */
+    @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true)
     @Override
     public void deleteProgramTeam(Integer id) {
         if (id == null || id.intValue() <= 0) {

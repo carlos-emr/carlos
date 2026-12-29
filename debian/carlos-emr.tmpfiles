@@ -1,4 +1,5 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
 # Runtime and state directories for CARLOS EMR.
 #
 # Declaring them here rather than creating them in postinst means they are also
@@ -59,6 +60,11 @@ d /var/lib/carlos-emr/acme                        0755 root          root   -
 d /var/lib/carlos-emr/acme/.well-known            0755 root          root   -
 d /var/lib/carlos-emr/acme/.well-known/acme-challenge 0755 root      root   -
 
+# Form packages, written only by `carlos-ctl forms`. Root owns them and the
+# application reads them: a form decides what is asked and stored, so the
+# service must not be able to change one. carlos-backup reads through the group.
+d /var/lib/carlos-emr/native-forms                0750 root          carlos -
+
 # --- logs -------------------------------------------------------------------
 # Same root-owned-parent rule: the container is root's, and the two writers own
 # a subdirectory each. Group adm so the standard log-reading group can follow
@@ -107,6 +113,13 @@ R! /var/backups/carlos-emr/work
 # The private key is 0640 root:www-data. nginx reads it as root before dropping
 # privileges; the application uid has no path to it at all.
 d /etc/carlos-emr/tls                             0750 root          www-data -
+
+# The packaged place for Ontario ONE ID private keystores (signing, JWE
+# decryption, gateway mTLS): point oneid.keystore.dir here. The ONE ID
+# administration page writes keystores into it, so carlos-emr.service grants
+# write access to it, and the nightly `files` snapshot carries it. Nothing
+# else in the service may write under /etc.
+d /etc/carlos-emr/oneid-keystores                 0700 carlos        carlos -
 
 # --- OSCAR 19 clinic import (experimental) ----------------------------------
 # 0700, not 0750: the import state dir holds the carry-secret properties

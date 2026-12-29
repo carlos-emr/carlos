@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7cb7f55af44e41339fbd9ac819f7ec254b87c54c",
+  "comparisonSha256": "cc40d62692a54377977633e99a5aac12eac7b2100264b263a79b5d0553139bf9",
+  "baselineCommit": "ed62cfc2ee010a7124a6dd6cc4d839584a814da2",
+  "baselineSourceTree": "7cb7f55af44e41339fbd9ac819f7ec254b87c54c",
+  "baselineReportSha256": "2fa3ad1299eb05625fa2a4bfe07df89c628be5b44b068965155c97a338633f77",
+  "baselineLane": "Focused local JDK 25.0.3 Maven Surefire run of 101 selected classes covering SOAP, REST, OAuth, Ontario, and related integrations. 1,590 tests passed without skips. Production and test changes compiled with javac -g -parameters --release 25 against the built application. JaCoCo 0.8.16 XML for the seven updated production sources. Separate from the full release union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "executableLines": 77,
+      "lines": 92.20779220779221,
+      "instructions": 90.65817409766454,
+      "branches": 83.33333333333333,
+      "sourceBlob": "45483c3e6572e1215bd17b0fd9f954b3b31b7a14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+      "executableLines": 210,
+      "lines": 93.33333333333333,
+      "instructions": 92.1165381319623,
+      "branches": 73.75,
+      "sourceBlob": "dd324a3d2fea8a4af5fdcebbcc4c02d970a38925"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/CompatibilityJaxbProvider.java": {
+      "executableLines": 151,
+      "lines": 97.35099337748345,
+      "instructions": 97.66297662976629,
+      "branches": 95.1048951048951,
+      "sourceBlob": "9f7d41abebb380f2895938bd7ceda70575a61d08"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 132,
+      "lines": 93.93939393939394,
+      "instructions": 94.45324881141046,
+      "branches": 82.85714285714286,
+      "sourceBlob": "d79342079de090dc1091ab9c84cf9f2c0f09bae1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestBody.java": {
+      "executableLines": 24,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dd2cac2ec8e1c09286fc15324196e7f128d5aa2d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AbstractServiceImpl.java": {
+      "executableLines": 12,
+      "lines": 83.33333333333333,
+      "instructions": 85.71428571428571,
+      "branches": 100.0,
+      "sourceBlob": "557c28770731485864e707376f431b61e7e7cc8e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/AbstractServiceImpl.java": {
+      "executableLines": 17,
+      "lines": 94.11764705882354,
+      "instructions": 92.06349206349206,
+      "branches": 100.0,
+      "sourceBlob": "fa7bca3f230427bf73459ae47a4541eb4a400123"
+    }
+  }
+}

@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -204,6 +204,10 @@
     <%
         String allProviderLabel = (String) pageContext.findAttribute("allProviderLabel");
     %>
+    <c:if test="${reportFailed}">
+    <div class="alert alert-danger" role="alert"><fmt:message key="admin.logReport.reportFailed"/></div>
+    </c:if>
+    <c:if test="${not reportFailed}">
     <h4><%
         if (propName.getProperty(providerNo, "").equals("")) {
             out.print(allProviderLabel);
@@ -255,6 +259,7 @@ for (int i = 0; i < vec.size(); i++) {
         </tr>
 
                 <% } %>
+    </c:if>
 
         <script type="text/javascript">
             flatpickr("#startDate1", {dateFormat: "Y-m-d", allowInput: true});

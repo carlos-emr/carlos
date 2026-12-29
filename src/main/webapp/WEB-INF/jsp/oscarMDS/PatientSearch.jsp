@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -111,7 +111,8 @@
             labPatientFirstName = StringUtils.noNull(labHandler.getFirstName());
             labPatientLastName  = StringUtils.noNull(labHandler.getLastName());
             String dob = StringUtils.noNull(labHandler.getDOB());
-            if (dob.length() == 10) {
+            // A report can also carry a birth date that is no date; its text does not belong in these fields.
+            if (dob.matches("\\d{4}\\D\\d{2}\\D\\d{2}")) {
                 labPatientDobYear  = dob.substring(0, 4);
                 labPatientDobMonth = dob.substring(5, 7);
                 labPatientDobDay   = dob.substring(8, 10);

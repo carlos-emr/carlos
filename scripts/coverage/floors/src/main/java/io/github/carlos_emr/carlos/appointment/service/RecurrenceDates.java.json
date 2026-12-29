@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/service/RecurrenceDates.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 95.24,
+    "instructions": 95.65,
+    "branches": 84.0,
+    "sourceBlob": "7aa5c369b3f33a2f0a059fa0effb2eaf89eead7a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

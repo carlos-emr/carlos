@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/LabTestResults.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 46,
+    "lines": 78.26,
+    "instructions": 75.93,
+    "branches": 100.0,
+    "sourceBlob": "5b95cab5eb624dea050f114940360b9b06dea4db"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

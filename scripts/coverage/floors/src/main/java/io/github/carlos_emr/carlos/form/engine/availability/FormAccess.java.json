@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/availability/FormAccess.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.875,
+    "missedLines": [],
+    "missedBranchLines": [
+      68,
+      122,
+      132,
+      158
+    ],
+    "executableLines": 42,
+    "sourceBlob": "fb6a4e0a5a534cb5d095930678c2dde9837a14f4"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

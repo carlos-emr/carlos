@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/manager/OscarFhirConfigurationManager.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 80.0,
+    "instructions": 87.32,
+    "branches": 50.0,
+    "sourceBlob": "797d1336278a006ea6d101858b3e85722ac47397"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

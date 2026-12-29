@@ -1,0 +1,1162 @@
+{
+  "data": "Isolated synthetic records. Excluded from stock installation results. Repeated observations of the same rows must not be added to the original sample.",
+  "bcHistorical": {
+    "source": "OSCAR EMR 19.5036 with three historical BC tables present before patching. Three seeded records, nine OSCAR saves.",
+    "upstream": "a7900d569d3faf741993e5e1da8c14021bbefede",
+    "sourceChecksums": {
+      "OLIS.sql": "6e646ab4031006485668016ba259c33455913aed2a9c94614614cca4dae9e683",
+      "OscarBC19.sql": "dc8f1b0f180418d15c0bc3871ceb5ad4673c5824a06063aeccc260475ce228fa",
+      "demo.sql": "3e96e10933c39a486045dbd396db59061001779206e4ab5d772bc3672d47975e",
+      "patch.sql": "0badc7adef438887fad55fec4770288a13b4eb64c41da773569c5b44cba2cc89",
+      "5036.war": "0caf2a0cbfd2a34d6224677115de9c737068dcd82fe5dc6d086abe205828da17",
+      "oscarinit_bc.sql": "a612ff2552659cee711f76474ed5b421d11493db0402590fa294945516a0306d",
+      "oscardata_bc.sql": "93f8eea662863b977eaaead4db25518c264c35890169464a106ea08d90af8506",
+      "update-2008-12-16.sql": "4cf7860e92637b360b9765f5436074b2de51022c0aa40a597f9fba770e970920",
+      "legacy.sql": "e1f0525c1866f61d25dbc395a5e5759a289bcd51744d5cadc9cff43eeed32507"
+    },
+    "runs": {
+      "partial": {
+        "sha256": "efc93d84287e45e2ea82d5cc70c6be5865a6cdf2cad36ede62f5bcf9b1c05b24",
+        "modes": {
+          "imported": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "update": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "reopen": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "prior-0": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          }
+        },
+        "initialCellsChecked": 2350,
+        "initialRowsChecked": 3,
+        "appendedCellsChecked": 7050,
+        "transfer": {
+          "Upgraded legacy fixture before OSCAR saves": {
+            "rows": 3,
+            "cells": 2350,
+            "nulls": 2264,
+            "empty": 0
+          },
+          "same": true,
+          "manifest": "o19map-11+ee974299",
+          "profile": "bc",
+          "p7": {
+            "rows": {
+              "ok": 3,
+              "bad": 0,
+              "unchecked": 0
+            },
+            "values": {
+              "ok": 3,
+              "bad": 0,
+              "unchecked": 0
+            },
+            "preserved": {
+              "ok": 0,
+              "bad": 0,
+              "unchecked": 0
+            },
+            "archived_columns": {
+              "ok": 0,
+              "bad": 0,
+              "unchecked": 0
+            }
+          }
+        }
+      },
+      "target": {
+        "sha256": "f2c33d1572224d2b544f2fc57833956352ad8ef96daa28382044d6c81f24e3ce",
+        "modes": {
+          "imported": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "update": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "reopen": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "prior-0": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "prior-1": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "prior-2": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "prior-3": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 0
+          },
+          "readonly": {
+            "views": 9,
+            "controls": 8199,
+            "consoleMessages": 0,
+            "pdfs": 26
+          }
+        },
+        "initialCellsChecked": 9400,
+        "initialRowsChecked": 12,
+        "appendedCellsChecked": 7050,
+        "transfer": {
+          "Legacy upgrade + OSCAR saves": {
+            "rows": 12,
+            "cells": 9400,
+            "nulls": 2707,
+            "empty": 4692
+          },
+          "same": true,
+          "manifest": "o19map-11+ee974299",
+          "profile": "bc",
+          "p7": {
+            "rows": {
+              "ok": 3,
+              "bad": 0,
+              "unchecked": 0
+            },
+            "values": {
+              "ok": 3,
+              "bad": 0,
+              "unchecked": 0
+            },
+            "preserved": {
+              "ok": 0,
+              "bad": 0,
+              "unchecked": 0
+            },
+            "archived_columns": {
+              "ok": 0,
+              "bad": 0,
+              "unchecked": 0
+            }
+          }
+        },
+        "tables": {
+          "bc-ar": {
+            "sourceRows": 4,
+            "newRows": 3,
+            "cellsPerRow": 695,
+            "sourceSha256": "eff76a25fc3407ae0ef1e8c115dc7a37548920dccfaf4541b2b85f33452f5ba5"
+          },
+          "bc-ar-2007": {
+            "sourceRows": 4,
+            "newRows": 8,
+            "cellsPerRow": 815,
+            "sourceSha256": "68cd98b31105514f7ae7841ef64c9ccd2cd8fdc792f26ed0e2ff8386d3084f80"
+          },
+          "bc-ar-2012": {
+            "sourceRows": 4,
+            "newRows": 8,
+            "cellsPerRow": 840,
+            "sourceSha256": "bc60534be9a2d92d46a791b9908f89f54cd1dfc5f87f8675daba092762d92c9b"
+          }
+        }
+      }
+    },
+    "completeHistoryAfterPrint": {
+      "sourceCellsChecked": 9400,
+      "newCellsChecked": 15325,
+      "totalNewRows": 19
+    },
+    "screeningUpdates": {
+      "bc-ar-2007": [
+        {
+          "step": "zero-No",
+          "saveStatus": 302,
+          "tweak": "0",
+          "epds": "0",
+          "epdsMissing": 9
+        },
+        {
+          "step": "preserve-incomplete",
+          "saveStatus": 302,
+          "tweak": "0",
+          "epds": "0",
+          "epdsMissing": 9
+        },
+        {
+          "step": "all-empty",
+          "saveStatus": 302,
+          "tweak": "",
+          "epds": null,
+          "epdsMissing": 10
+        },
+        {
+          "step": "zero-number",
+          "saveStatus": 302,
+          "tweak": "0",
+          "epds": "0",
+          "epdsMissing": 9
+        },
+        {
+          "step": "cleared-again",
+          "saveStatus": 302,
+          "tweak": "",
+          "epds": null,
+          "epdsMissing": 10
+        }
+      ],
+      "bc-ar-2012": [
+        {
+          "step": "zero-No",
+          "saveStatus": 302,
+          "tweak": "0",
+          "epds": "0",
+          "epdsMissing": 9
+        },
+        {
+          "step": "preserve-incomplete",
+          "saveStatus": 302,
+          "tweak": "0",
+          "epds": "0",
+          "epdsMissing": 9
+        },
+        {
+          "step": "all-empty",
+          "saveStatus": 302,
+          "tweak": "",
+          "epds": null,
+          "epdsMissing": 10
+        },
+        {
+          "step": "zero-number",
+          "saveStatus": 302,
+          "tweak": "0",
+          "epds": "0",
+          "epdsMissing": 9
+        },
+        {
+          "step": "cleared-again",
+          "saveStatus": 302,
+          "tweak": "",
+          "epds": null,
+          "epdsMissing": 10
+        }
+      ]
+    },
+    "comparisons": {
+      "prior-editions": "Same historical revision across builds 1133dccf9c and 63b89203ff, read-only.",
+      "oscar-latest": "Editable latest OSCAR revision and corresponding record opened by CARLOS. Layout differences are present."
+    },
+    "screens": {
+      "prior-editions": {
+        "bc-ar": {
+          "viewport": {
+            "left_sha256": "75c3f17f3f3d36edfcbb130aa6a31b5542a979438b4a921e07f9e2a806361122",
+            "right_sha256": "75c3f17f3f3d36edfcbb130aa6a31b5542a979438b4a921e07f9e2a806361122",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "ea1419d24143573bc7a6bd19263db2342268cdfe498c05b2fe7e264a6be16d3a",
+            "right_sha256": "ea1419d24143573bc7a6bd19263db2342268cdfe498c05b2fe7e264a6be16d3a",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        },
+        "bc-ar--p2": {
+          "viewport": {
+            "left_sha256": "837cf1761aa7709f9139c537d557d0ee9fb5f6f74a2ff406a58a68ba46a7c7c6",
+            "right_sha256": "837cf1761aa7709f9139c537d557d0ee9fb5f6f74a2ff406a58a68ba46a7c7c6",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "d68a5a9a0f8052ceb69b5a2fba94387cfdd23e67cf32c730c8d7f180e253404f",
+            "right_sha256": "d68a5a9a0f8052ceb69b5a2fba94387cfdd23e67cf32c730c8d7f180e253404f",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        },
+        "bc-ar--p3": {
+          "viewport": {
+            "left_sha256": "ba1e57a0cb882b41d9e9e85ccfc91d2a4a89debdcef5f908202e7fa3890c97c2",
+            "right_sha256": "ba1e57a0cb882b41d9e9e85ccfc91d2a4a89debdcef5f908202e7fa3890c97c2",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "04d41ab9243e689426afd3c18b6c5b80c13ef3597fa0733b7f8e0cf3a5d0e682",
+            "right_sha256": "04d41ab9243e689426afd3c18b6c5b80c13ef3597fa0733b7f8e0cf3a5d0e682",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        },
+        "bc-ar-2007": {
+          "viewport": {
+            "left_sha256": "28831b47c8c69a3180f41dbbd41d4200df51b609ac9817eaff9e9a665c2d4413",
+            "right_sha256": "28831b47c8c69a3180f41dbbd41d4200df51b609ac9817eaff9e9a665c2d4413",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "5f7fb010af1091fea57740f14ed3f42451856bc905e1e831e30b10d41707ce00",
+            "right_sha256": "5f7fb010af1091fea57740f14ed3f42451856bc905e1e831e30b10d41707ce00",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        },
+        "bc-ar-2007--p2": {
+          "viewport": {
+            "left_sha256": "1e9e7adfb1b3d46444a5fb6754492251af41380448c6c369f7812d49ca68f420",
+            "right_sha256": "1e9e7adfb1b3d46444a5fb6754492251af41380448c6c369f7812d49ca68f420",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "45e8a723011469db5b039f56fe698275a6e55bc8708e93841713242838f7b501",
+            "right_sha256": "45e8a723011469db5b039f56fe698275a6e55bc8708e93841713242838f7b501",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        },
+        "bc-ar-2007--p3": {
+          "viewport": {
+            "left_sha256": "143f796677c313221f5be4777b65513b5b557b5b3e87111a9ea19162c2f3f7bd",
+            "right_sha256": "143f796677c313221f5be4777b65513b5b557b5b3e87111a9ea19162c2f3f7bd",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "6f6bde8853b00a3f347b7785906e477044bc08b8c73dc9cefce548778021a891",
+            "right_sha256": "6f6bde8853b00a3f347b7785906e477044bc08b8c73dc9cefce548778021a891",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        },
+        "bc-ar-2012": {
+          "viewport": {
+            "left_sha256": "98dc6930c405ec16d6477cf11be3787b393661da4af61d7d08cb5cd9e2760adb",
+            "right_sha256": "98dc6930c405ec16d6477cf11be3787b393661da4af61d7d08cb5cd9e2760adb",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "4ad839327cd301be749e6d420f9f50d74d94e18a044b113c5cf53b781593d754",
+            "right_sha256": "4ad839327cd301be749e6d420f9f50d74d94e18a044b113c5cf53b781593d754",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        },
+        "bc-ar-2012--p2": {
+          "viewport": {
+            "left_sha256": "e451bdb7575330a7bd072a4cef0534355e57627b7006d53e45d1cf99adcca8c5",
+            "right_sha256": "e451bdb7575330a7bd072a4cef0534355e57627b7006d53e45d1cf99adcca8c5",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "bff603e684f04a019f88a78f9fe7e7444280457a9f1dfcbd5a9de1a036d0cc72",
+            "right_sha256": "bff603e684f04a019f88a78f9fe7e7444280457a9f1dfcbd5a9de1a036d0cc72",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        },
+        "bc-ar-2012--p3": {
+          "viewport": {
+            "left_sha256": "00a327f37a660acddfdbea851e601414bb60bbd175d08ef7a2ed815b950381d5",
+            "right_sha256": "00a327f37a660acddfdbea851e601414bb60bbd175d08ef7a2ed815b950381d5",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          },
+          "full": {
+            "left_sha256": "693d2b109b35034a268f6b6b0655729f35259e78d1f9075590d36148b41daf62",
+            "right_sha256": "693d2b109b35034a268f6b6b0655729f35259e78d1f9075590d36148b41daf62",
+            "pixels_different_in_overlap": 0,
+            "outside_overlap": 0,
+            "exact": true
+          }
+        }
+      },
+      "oscar-latest": {
+        "bc-ar": {
+          "viewport": {
+            "left_sha256": "613987435fdc8691d5a3795502b86f2d8493b484046fc50959cbcc0d57300ee5",
+            "right_sha256": "7a8ef98e6f2d281a73e3228a8e2ee7f0f17a686d3072617d48dcb1a0e3af0353",
+            "pixels_different_in_overlap": 1757,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "bf13ee3a6c217c4bf74896ac282ff3cf17b2e7c7974ed42b128994f4bb96b231",
+            "right_sha256": "bdb154c991e9a36c359fad124e969d192094f4434a9df829298990e330a2d54f",
+            "pixels_different_in_overlap": 2393,
+            "outside_overlap": 0,
+            "exact": false
+          }
+        },
+        "bc-ar--p2": {
+          "viewport": {
+            "left_sha256": "b752c916579ee45450dad0949ae55fa1606d8f746ee579b839644b74824bb5bd",
+            "right_sha256": "9967a4f9a09de77001c3a95e49f59ae32e7322dbf9ddecd1101893ca281869e3",
+            "pixels_different_in_overlap": 53578,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "481dbede0a4e01fbc95a5120ee54544a348434a1b6a66399d237eb18fd8838ac",
+            "right_sha256": "a39b2cb4ebb296561c2a9079250a9f642e2a22710c03b6cc8fc898e4780a0aff",
+            "pixels_different_in_overlap": 54214,
+            "outside_overlap": 0,
+            "exact": false
+          }
+        },
+        "bc-ar--p3": {
+          "viewport": {
+            "left_sha256": "dfa4a6f66bab5141d6695d56f665003876630667f451ed38000ef4402ebd3a6c",
+            "right_sha256": "f690f81a7f2b023fb8fd363759055994ae0f057b2a4352651c14b9f1f5e1a62b",
+            "pixels_different_in_overlap": 53578,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "cdec52be237725c92113a0a981f5977f6ad573a17b96aea53c34c67772ae44a3",
+            "right_sha256": "5bc77e6928457ae7898e89d66ffb6babbc628bddec69f3e737a5624b1895bc8f",
+            "pixels_different_in_overlap": 54214,
+            "outside_overlap": 0,
+            "exact": false
+          }
+        },
+        "bc-ar-2007": {
+          "viewport": {
+            "left_sha256": "4051c9b74d1e7cb6d7694ae5b630a5030d418700690a028cdb1049194f4de7f5",
+            "right_sha256": "f9170a6669a8de8d930e53c98a1322c59b1396fab95c4c288822e1f630cc8b10",
+            "pixels_different_in_overlap": 482426,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "7ba7581e0b360658a52d0688e3631dedc8bcf936b3067b103c090b6590dedc49",
+            "right_sha256": "19a887d8e5931150d994a7a999c99c3a8b895684db1b66946b43fe959a2a945d",
+            "pixels_different_in_overlap": 782901,
+            "outside_overlap": 40960,
+            "exact": false
+          }
+        },
+        "bc-ar-2007--p2": {
+          "viewport": {
+            "left_sha256": "5ac6fa5e3640b557eebcb9a2a30f75a5100019c22efb6e2943cf9fea117b7102",
+            "right_sha256": "943753a4bcac4eef689855095bdbf7eb3c6964672911dd2d3ddd2140a8332092",
+            "pixels_different_in_overlap": 415198,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "b351c70c039bd04758cd22f73b893846fd8273ee9651fcd8f011525b548dd898",
+            "right_sha256": "7203f7457688cbd1d1fd5b796bf06fb5959ac9be0531ed1c9cb8353c8d8ce8af",
+            "pixels_different_in_overlap": 761501,
+            "outside_overlap": 30720,
+            "exact": false
+          }
+        },
+        "bc-ar-2007--p3": {
+          "viewport": {
+            "left_sha256": "f1bb1e3fb155d8c86bfe7f48279a9ab3bd1d4d69a55985b36a43767dc25e9357",
+            "right_sha256": "20a3c3586ab9cbf6efe24ee7f4235e7e94890e44575c2bb1cbfbac0417a550cb",
+            "pixels_different_in_overlap": 412295,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "804cfed9d3a54380313bce9571ad321a4432dcdc58c50864e56c8d9c2490d7db",
+            "right_sha256": "5d5f049417e7c2abef4b449e65e0ef6f93ea3559083d061474fdb4d6920824ee",
+            "pixels_different_in_overlap": 569180,
+            "outside_overlap": 29440,
+            "exact": false
+          }
+        },
+        "bc-ar-2012": {
+          "viewport": {
+            "left_sha256": "19106a25761de3a9c25a43b87694e1d4065a6963336a53839c20a3b377c4e66d",
+            "right_sha256": "0922a70b413f1f31dcf311c8dd94bde9106ba0f490ba14056d4acdf76c8b7229",
+            "pixels_different_in_overlap": 540779,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "3a9cba2cb3c275ae8655e80dc1e34a8bf0cc59c562705c49006cc3d196b0947f",
+            "right_sha256": "b51b20ed695b0d33d363f2c5dfbb6aef7a5aa421619afe664de06068a46bc227",
+            "pixels_different_in_overlap": 869938,
+            "outside_overlap": 57600,
+            "exact": false
+          }
+        },
+        "bc-ar-2012--p2": {
+          "viewport": {
+            "left_sha256": "47fc57af6ecbb099cf09b0935084bf81abe1a3803a18df317fba0965363c75e5",
+            "right_sha256": "196f7c328fa57e38aeeb6ffb5dfb9691b156e25bb9532d5ab88754af6cc9a16c",
+            "pixels_different_in_overlap": 455124,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "8de8b266083967fa48394e5a5b7118034f6374acae3b8a1dd2c457d917af3f0d",
+            "right_sha256": "4de6c62739ae7c3a6b50ba10fe10b8cdf07e9df1a4d1da7c1a5e2783102850d1",
+            "pixels_different_in_overlap": 847409,
+            "outside_overlap": 43520,
+            "exact": false
+          }
+        },
+        "bc-ar-2012--p3": {
+          "viewport": {
+            "left_sha256": "99ea1bedf8486fa1c8116b9f176f8167413e88321725262ea9965992756e0120",
+            "right_sha256": "66ba19fc84908d4961b2455f0810d4a1f1504a123089818ea55d25ca0728b10d",
+            "pixels_different_in_overlap": 435557,
+            "outside_overlap": 0,
+            "exact": false
+          },
+          "full": {
+            "left_sha256": "d8086c759f28a1f3346b373f2e7c97b6d6a369436eda24142f8429a94dd2bc22",
+            "right_sha256": "c17be30144438b46ecf76f892bbc183276a446104a2857ef2633c906854b89e8",
+            "pixels_different_in_overlap": 606102,
+            "outside_overlap": 35840,
+            "exact": false
+          }
+        }
+      }
+    },
+    "readOnlyExports": {
+      "bc-ar--p2--page.pdf": {
+        "pages": 1,
+        "sha256": "1d58cc31ec67d1eed776f79daa9af49cc18dacae93f615b3831e5f71b088a3e1"
+      },
+      "bc-ar--p3--page.pdf": {
+        "pages": 1,
+        "sha256": "8123bfc60462f16e70e51a8775518a1bb4f9d5956c8bec77b465b323f649b680"
+      },
+      "bc-ar--page.pdf": {
+        "pages": 1,
+        "sha256": "ac5ee053bf3f7b96b85d620af574e734ff5ed6cb9b28432b4abe8c496674c242"
+      },
+      "bc-ar--risk.pdf": {
+        "pages": 1,
+        "sha256": "be199b7c8e8e1f4503f373385244c1ab4620a6360edb55a32421b17a1869f208"
+      },
+      "bc-ar-2007--all.pdf": {
+        "pages": 5,
+        "sha256": "ab4a23de52404cc9275beb34257d77f5a6fbb971ffd6fb4d5f930b4b0d8b024c"
+      },
+      "bc-ar-2007--p2--all.pdf": {
+        "pages": 5,
+        "sha256": "93f460ca76081a0b9f2b2e485d5d6fe8c6162158cbea332d5aa44324df62659f"
+      },
+      "bc-ar-2007--p2--page.pdf": {
+        "pages": 1,
+        "sha256": "c3cdd4928b8c9b6db3abb6e96917461fee844100a3a0ba8a8a2b5765f9d9722b"
+      },
+      "bc-ar-2007--p2--pair.pdf": {
+        "pages": 3,
+        "sha256": "432913ac35bcd58b571a38d1805cd558a159e10862b72555bdcd68b94928cfc9"
+      },
+      "bc-ar-2007--p2--scores.pdf": {
+        "pages": 1,
+        "sha256": "915fc6c6763988bef19457a37d343c7569ddd9cc57909df3df47d0e33bba343b"
+      },
+      "bc-ar-2007--p3--all.pdf": {
+        "pages": 5,
+        "sha256": "857f8ce2628c265ff17c4316f32430a9a4d18b09d767f45dabd01b4f96cf8651"
+      },
+      "bc-ar-2007--p3--page.pdf": {
+        "pages": 1,
+        "sha256": "da0844b8d221758f3d269634af8c156e1b760e45bcf25a006166bbb436b83fe4"
+      },
+      "bc-ar-2007--p3--pair.pdf": {
+        "pages": 3,
+        "sha256": "ea65940754c96b344088a20360bb24f4336a9b09b1306f9fb1c3f7963809ffc4"
+      },
+      "bc-ar-2007--page.pdf": {
+        "pages": 1,
+        "sha256": "7d4ae7ada36d373a8a99f6e3fcc7e0f5bf9bbcd2ce39f5f465058b10ae2117c4"
+      },
+      "bc-ar-2007--pair.pdf": {
+        "pages": 3,
+        "sha256": "7ed3583fd6578022b8c8474779eefc45306de81d6335d5c0af03c8d4cf75d910"
+      },
+      "bc-ar-2007--risk.pdf": {
+        "pages": 1,
+        "sha256": "75cb80f99dbde67edd7c0146ac0749e7ca09077ebbc6578fd1fad4ae04aa257d"
+      },
+      "bc-ar-2012--all.pdf": {
+        "pages": 6,
+        "sha256": "648b16e72002b69447711455d9cad673871f7000b3603c09f01ea8d9b880b5df"
+      },
+      "bc-ar-2012--p2--all.pdf": {
+        "pages": 6,
+        "sha256": "a0c394c0ed7ae896f1148b09ef6d8d5ab2bb7f105ee25c39614f78d05f87a54c"
+      },
+      "bc-ar-2012--p2--page.pdf": {
+        "pages": 1,
+        "sha256": "18f9f572397620d4b0aa331ccd9a288e6d0258f9c1363ab54685fc560c4557d3"
+      },
+      "bc-ar-2012--p2--pair.pdf": {
+        "pages": 4,
+        "sha256": "f2aa414df1a75079d863bad7953c414767d6add29243158bc614b08985213108"
+      },
+      "bc-ar-2012--p2--scores.pdf": {
+        "pages": 1,
+        "sha256": "9c05f875058d1eb4cd1f4f22d3293a562f5b36b60bab800e76adcc5b8a38ca35"
+      },
+      "bc-ar-2012--p3--all.pdf": {
+        "pages": 6,
+        "sha256": "a8c3331cbb40bb1f263f6dbfb07174439338e759bae6ce9fd83f6b0380a4815f"
+      },
+      "bc-ar-2012--p3--page.pdf": {
+        "pages": 1,
+        "sha256": "be2d4847a45f906c362ca6adce7e715c67026bc188c757714bff696d1aee5787"
+      },
+      "bc-ar-2012--p3--pair.pdf": {
+        "pages": 4,
+        "sha256": "d76f8e69cae2b16ceaff51c0d5d888a55ad270ebc9dfe425c19665931af9bd2c"
+      },
+      "bc-ar-2012--page.pdf": {
+        "pages": 2,
+        "sha256": "d0e96bc08122274ca9a5a0fb254ed7ac91cb2d909fddd1dfd21ba231183a0f02"
+      },
+      "bc-ar-2012--pair.pdf": {
+        "pages": 4,
+        "sha256": "7b1384d444c1bf9adb3eb51c6ceac80e93724652e7d15eb4b796f9bb4b126333"
+      },
+      "bc-ar-2012--risk.pdf": {
+        "pages": 1,
+        "sha256": "bacab8eb13971bb332db05077acbb52f84bf0bef1b19b3fd76c2366a80d955da"
+      },
+      "bc-ar-2007--zero-No--scores.pdf": {
+        "pages": 1,
+        "sha256": "b964f5c0968b7c7ad6f8c52228927b53bb596cc2edf94bc0f60af0a33ae98f04",
+        "extras": [
+          [
+            372,
+            567,
+            "0"
+          ],
+          [
+            486,
+            176,
+            "No"
+          ],
+          [
+            365,
+            555,
+            "0"
+          ],
+          [
+            32,
+            80,
+            "0"
+          ]
+        ]
+      },
+      "bc-ar-2007--all-empty--scores.pdf": {
+        "pages": 1,
+        "sha256": "df2d363cb419ef5adc30c36bf9e38397a531808f72160ebd4b207c3ae1c9f32e",
+        "extras": []
+      },
+      "bc-ar-2007--zero-number--scores.pdf": {
+        "pages": 1,
+        "sha256": "744a3a00c0a9ba1634ef1eb3e2d9f3f97bf224007b860b4a925bbd20cec76e9a",
+        "extras": [
+          [
+            372,
+            567,
+            "0"
+          ],
+          [
+            486,
+            114,
+            "0"
+          ],
+          [
+            365,
+            555,
+            "0"
+          ],
+          [
+            32,
+            80,
+            "0"
+          ]
+        ]
+      },
+      "bc-ar-2012--zero-No--scores.pdf": {
+        "pages": 1,
+        "sha256": "f35fcbd54fe341496c96974ce211827bad5cb0f4b0c76081b99b25aa2ceec473",
+        "extras": [
+          [
+            372,
+            567,
+            "0"
+          ],
+          [
+            486,
+            176,
+            "No"
+          ],
+          [
+            365,
+            555,
+            "0"
+          ],
+          [
+            32,
+            80,
+            "0"
+          ]
+        ]
+      },
+      "bc-ar-2012--all-empty--scores.pdf": {
+        "pages": 1,
+        "sha256": "038fdd7f893001685c43a72a928f24573570dbcbcf0aa3ed53d79df91702eab5",
+        "extras": []
+      },
+      "bc-ar-2012--zero-number--scores.pdf": {
+        "pages": 1,
+        "sha256": "6dc3d2560d6278edd0ddbf89b16503b290b72b57183bbcf027efbbfaf16733a2",
+        "extras": [
+          [
+            372,
+            567,
+            "0"
+          ],
+          [
+            486,
+            114,
+            "0"
+          ],
+          [
+            365,
+            555,
+            "0"
+          ],
+          [
+            32,
+            80,
+            "0"
+          ]
+        ]
+      }
+    }
+  },
+  "supervisedInvoice": {
+    "source": "OSCAR 19.5036 ON, stock schema had no formInvoice, supplemental table reconstructed from matching original JSP annotations",
+    "sourceDigest": "55d3263b489cd2f5489dc88d3f7d390d6dde723ba4d3959a59214247c143f601",
+    "sourceEntered": 16,
+    "sourceSaved": 21,
+    "sourceReopenedDisplayDifferences": [
+      "c_phone",
+      "comments"
+    ],
+    "sourceError": [
+      "Cannot read properties of undefined (reading 'value')"
+    ],
+    "importMode": "P4 unknown archive / P7 row count / independent exact cell comparison / manual transfer into isolated CARLOS",
+    "manualTransfer": true,
+    "allSourceCellsEqual": true,
+    "war": "efc93d84287e45e2ea82d5cc70c6be5865a6cdf2cad36ede62f5bcf9b1c05b24",
+    "clinicalViews": 7,
+    "changed": [
+      "ID",
+      "formEdited",
+      "date_service",
+      "amountBilled"
+    ],
+    "ledger": {
+      "record": "2",
+      "source": "1"
+    },
+    "images": {
+      "OSCAR supplemental": {
+        "viewport": {
+          "pixels": 353,
+          "bbox": [
+            128,
+            209,
+            234,
+            517
+          ],
+          "maxDelta": 255
+        },
+        "full": {
+          "pixels": 352,
+          "bbox": [
+            178,
+            508,
+            234,
+            517
+          ],
+          "maxDelta": 255
+        }
+      },
+      "OSCAR stock": {
+        "viewport": {
+          "pixels": 353,
+          "bbox": [
+            128,
+            209,
+            234,
+            517
+          ],
+          "maxDelta": 255
+        },
+        "full": {
+          "pixels": 352,
+          "bbox": [
+            178,
+            508,
+            234,
+            517
+          ],
+          "maxDelta": 255
+        }
+      },
+      "CARLOS stock": {
+        "viewport": {
+          "pixels": 1,
+          "bbox": [
+            128,
+            209,
+            129,
+            210
+          ],
+          "maxDelta": 1
+        },
+        "full": {
+          "pixels": 0,
+          "bbox": null,
+          "maxDelta": 0
+        }
+      }
+    },
+    "billingWrites": 0
+  },
+  "isolatedOntarioPilot": {
+    "host": "22480cd1ecb894717012d60e6d3b1fb6f9f0cf75",
+    "war": "122e0f095105176a0105f023357382a5bd91da458595d74dd60d124f265b6945",
+    "acceptance": "d2846b0059bdf1b2410a2148978f9f6ef054b3dcd79784263dba73e57431f7af",
+    "manifest": "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0",
+    "catalog": "7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e",
+    "database": "MariaDB 11.8.10 ON V87, isolated tmpfs",
+    "source": {
+      "record": 734001,
+      "columns": 1227,
+      "null": 14,
+      "empty": 124,
+      "sha256": "e5ab85bd97a1c060e71d7a25cdbc2e41b7f33911afe1b4abe1c8beb842e46276"
+    },
+    "allSRI": 21,
+    "states": 14,
+    "totalRenderedAnswers": 14604,
+    "guard": {
+      "wrong": 403,
+      "unavailable": 503,
+      "restored": 200
+    },
+    "saves": [
+      302,
+      409,
+      302,
+      302
+    ],
+    "reports": {
+      "11": 5,
+      "3": 2,
+      "2": 2,
+      "1": 2
+    }
+  },
+  "healthPassportRecheck": {
+    "war": "502eff80b52ba716bca90ed40b9f12905c3c0a0a48e8039373aa64cad3c12af1",
+    "manifest": "124049fa18d31363a5508fd272e6898b60dd2c1fc83a08f7830f3ecc9cc77439",
+    "successfulBrowserChecks": 42,
+    "controlsEach": 259,
+    "successfulSaves": 6,
+    "pdf": {
+      "history": {
+        "pdfs": 4,
+        "pages": 2,
+        "text": "10088cb0efb84cfc3cd8c6eac5348ac7db0bb2e23b9028db300dfb52a97d1305"
+      },
+      "mixed": {
+        "pdfs": 2,
+        "pages": 2,
+        "text": "1c900b33eb7cd9fe39fab06814a1d1e12859c6386d058cea0c65fdf2d1ddebaf"
+      },
+      "fraction": {
+        "pdfs": 2,
+        "pages": 2,
+        "text": "12deb6eaaed6f32d884fde44c9735145cc97d6cdf484895a1175a746f2251770"
+      }
+    },
+    "historical": {
+      "health-passport": {
+        "source": "OSCAR 19.5036 GUI",
+        "columns": 265,
+        "controls": 259,
+        "pages": 2,
+        "saved": [
+          "732301",
+          "732302",
+          "732303"
+        ],
+        "historicalUnchanged": true,
+        "offpagePreserved": true,
+        "changes": [
+          [
+            "ID",
+            "formEdited",
+            "pg1_formDate",
+            "pg1_asthma",
+            "pg1_date2",
+            "pg1_medName14",
+            "pg1_reason14"
+          ],
+          [
+            "ID",
+            "formEdited",
+            "c_lastVisited",
+            "pg2_date2",
+            "pg2_medName14",
+            "pg2_reason14",
+            "pg2_other5Date7"
+          ]
+        ],
+        "edits": [
+          [
+            "pg1_formDate",
+            "pg1_asthma",
+            "pg1_date2",
+            "pg1_medName14",
+            "pg1_reason14"
+          ],
+          [
+            "pg2_other5Date7",
+            "pg2_date2",
+            "pg2_medName14",
+            "pg2_reason14"
+          ]
+        ],
+        "unchangedWrongProvider": false,
+        "verifiedLedgerBindings": 2
+      }
+    },
+    "untouched": {
+      "drugs": {
+        "rows": 21,
+        "columns": 69,
+        "cells": 1449,
+        "nulls": 928,
+        "empty": 22,
+        "sha256": "9d60f803bfdcb84c5c29f16c83702ffd0170e4b6532d3e20b1ea46c707dd1fff"
+      },
+      "preventions": {
+        "rows": 44,
+        "columns": 16,
+        "cells": 704,
+        "nulls": 220,
+        "empty": 0,
+        "sha256": "04d234411466c7df1784eb0eb80b8ec139dcab180ffe7e9b5bb27787a00e5781"
+      }
+    },
+    "baseline": {
+      "health-passport": {
+        "full": {
+          "stock": {
+            "baseline": [
+              1280,
+              1076
+            ],
+            "candidate": [
+              1280,
+              1076
+            ],
+            "changed": 0,
+            "total": 1377280,
+            "bbox": null,
+            "exact": true
+          },
+          "oscar": {
+            "baseline": [
+              1280,
+              1076
+            ],
+            "candidate": [
+              1280,
+              1076
+            ],
+            "changed": 2255,
+            "total": 1377280,
+            "bbox": [
+              67,
+              56,
+              1014,
+              364
+            ],
+            "exact": false
+          }
+        },
+        "viewport": {
+          "stock": {
+            "baseline": [
+              1280,
+              960
+            ],
+            "candidate": [
+              1280,
+              960
+            ],
+            "changed": 0,
+            "total": 1228800,
+            "bbox": null,
+            "exact": true
+          },
+          "oscar": {
+            "baseline": [
+              1280,
+              960
+            ],
+            "candidate": [
+              1280,
+              960
+            ],
+            "changed": 2255,
+            "total": 1228800,
+            "bbox": [
+              67,
+              56,
+              1014,
+              364
+            ],
+            "exact": false
+          }
+        }
+      },
+      "health-passport--p2": {
+        "full": {
+          "stock": {
+            "baseline": [
+              1280,
+              960
+            ],
+            "candidate": [
+              1280,
+              960
+            ],
+            "changed": 0,
+            "total": 1228800,
+            "bbox": null,
+            "exact": true
+          },
+          "oscar": {
+            "baseline": [
+              1280,
+              960
+            ],
+            "candidate": [
+              1280,
+              960
+            ],
+            "changed": 1457,
+            "total": 1228800,
+            "bbox": [
+              67,
+              56,
+              282,
+              68
+            ],
+            "exact": false
+          }
+        },
+        "viewport": {
+          "stock": {
+            "baseline": [
+              1280,
+              960
+            ],
+            "candidate": [
+              1280,
+              960
+            ],
+            "changed": 0,
+            "total": 1228800,
+            "bbox": null,
+            "exact": true
+          },
+          "oscar": {
+            "baseline": [
+              1280,
+              960
+            ],
+            "candidate": [
+              1280,
+              960
+            ],
+            "changed": 1457,
+            "total": 1228800,
+            "bbox": [
+              67,
+              56,
+              282,
+              68
+            ],
+            "exact": false
+          }
+        }
+      }
+    },
+    "scope": "Six synthetic charts. The 265-cell imported Health Passport is already counted in the initial trial. The landing route reopens the last visited page. Original estimates of the landing page were corrected and both page routes were verified.",
+    "hostFaviconNotFound": 4
+  }
+}

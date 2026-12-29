@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Age calculation on the day of a birthday in the Age-Sex Report (wave 6, boundary values, Part 2).
  * User path: Schedule > Administration > Reports > Age-Sex Report (regenerates the reportagesex cache, then
@@ -114,7 +114,7 @@ async function workflow(s) {
     const stored = sql.rows(`SELECT age FROM reportagesex WHERE demographic_no IN (${ids.join(',')}) ORDER BY demographic_no`).map(row => Number(row[0]));
     h.assert(wrong.length === 0, `Age-Sex Report buckets are off on the day of a birthday: ${wrong.join('; ')}. The cached ages of the birthday-today patients `
       + `(born 5, 10 ... 90 years ago) are [${stored.slice(0, ages.length).join(',')}]; `
-      + 'ReportAgeSexDaoImpl.populateAll computes FLOOR(DATEDIFF(CURRENT_DATE, dob) / 365.25), which is one year short on the birthday itself');
+      + 'ReportAgeSexDaoImpl.rebuild must count completed years, and a year is complete on the birthday itself');
   });
 }
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ObjectFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 28.57,
+    "instructions": 29.6,
+    "branches": 100.0,
+    "sourceBlob": "e51699619258395b24712536e2744577541b73a8"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

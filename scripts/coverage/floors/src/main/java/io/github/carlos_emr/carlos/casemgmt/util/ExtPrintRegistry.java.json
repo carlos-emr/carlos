@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/util/ExtPrintRegistry.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 94.44,
+    "instructions": 96.25,
+    "branches": 100.0,
+    "sourceBlob": "a8662e13a2ccfdf622628ffe0743989c6cb9f1e2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

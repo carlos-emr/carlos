@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -88,7 +88,8 @@ public class MspErrorCodes extends Properties {
     }
 
 
-    public void save() {
+    /** Writes the codes to the clinic's file. Answers whether they were written; a failure is logged. */
+    public boolean save() {
         try {
             File file;
             if (CarlosProperties.getInstance().getProperty("msp_error_codes") != null) {
@@ -102,8 +103,10 @@ public class MspErrorCodes extends Properties {
             try (FileOutputStream fos = new FileOutputStream(file)) {
                 store(fos, "Written on " + new Date());
             }
+            return true;
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
+            return false;
         }
 
     }

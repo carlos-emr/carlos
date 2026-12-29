@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/utils/EnumMappingUtil.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 20.0,
+    "instructions": 24.49,
+    "branches": 10.0,
+    "sourceBlob": "4b7a393a1863e290fd23d43eb7da64062018db15"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

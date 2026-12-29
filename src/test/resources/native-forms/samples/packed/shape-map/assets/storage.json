@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "backend": "mapped",
+  "source": "fakeShapes",
+  "record": {
+    "id": "ID",
+    "patient": "demographic_no",
+    "author": {"column": "provider_no", "set": "revision"},
+    "created": {"column": "formCreated", "codec": "date", "set": "create"},
+    "edited": {"column": "formEdited", "codec": "timestamp", "set": "revision"}
+  },
+  "children": {
+    "marks": {"kind": "flags", "owner": "shape_id", "match": {"form_class": "FakeShapes"}, "key": ["field_name"], "value": "val"},
+    "cells": {"kind": "cells", "owner": "shape_id", "key": ["page_no", "row_no", "col_no"], "value": "content", "limit": {"characters": 60}}
+  },
+  "fields": {
+    "measuredOn": {"column": "measured_on", "codec": "date"},
+    "circleSeen": {"child": "marks", "key": ["circle"], "codec": "flag"},
+    "squareSeen": {"child": "marks", "key": ["square"], "codec": "flag"},
+    "shapeSize": {"column": "shape_size", "codec": "code", "cleared": "null"},
+    "outline": {"column": "outline", "codec": "flag", "cleared": "zero", "unset": "zero"},
+    "edgeTop": {"child": "cells", "key": [1, 1, 1], "codec": "text"},
+    "edgeLeft": {"child": "cells", "key": [1, 1, 2], "codec": "text"},
+    "edgeSum": {"column": "edge_sum", "codec": "text", "unset": "blank"},
+    "area": {"column": "area", "codec": "decimal"},
+    "remark": {"column": "remark", "codec": "text", "cleared": "blank", "unset": "blank"}
+  },
+  "columns": {"layout_version": {"set": "create", "value": "2", "codec": "text"}},
+  "retained": [{"column": "old_label", "label": "Earlier label"}]
+}

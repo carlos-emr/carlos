@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -40,7 +41,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -70,7 +71,7 @@ class CdsExportMedicationReasonReadMariaDbIntegrationTest {
     @EnableTransactionManagement(proxyTargetClass = true)
     static class Config {}
 
-    private BasicDataSource source;
+    private CarlosDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
     private TransactionTemplate read;
@@ -97,7 +98,7 @@ class CdsExportMedicationReasonReadMariaDbIntegrationTest {
                 || !settings.getProperty("jdbcUrl", "")
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?"))
             throw new IllegalArgumentException("Owned disposable medication database required");
-        source = new BasicDataSource();
+        source = new CarlosDataSource();
         source.setMaxTotal(4);
         source.setUrl(settings.getProperty("jdbcUrl"));
         source.setUsername(settings.getProperty("jdbcUser"));

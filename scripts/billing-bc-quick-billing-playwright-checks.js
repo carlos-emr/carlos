@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Administration ▸ Billing ▸ BC MSP Quick Billing: a batch of MSP bills for one billing physician,
  * service location and day, one line per patient, saved together. No browser check drove this page.
@@ -169,8 +169,10 @@ async function workflow(s) {
     await frame.locator('#billingCode').fill(code);
     await frame.locator('#dxCode1').fill(DX);
     const navigated = navigation();
-    const [response] = await Promise.all([reloaded(ROUTE, 'data'), frame.locator('#addDemo').click()]);
+    const [response] = await Promise.all([reloaded(ROUTE), frame.locator('#addDemo').click()]);
     await settle(response, navigated, label);
+    // The browser keeps this address in its history, so it must not hold the patient's line.
+    h.assert(new URL(response.url()).search === '', `${label} put its line in the address`);
   };
   const lineFor = (firstName) => lines().filter({ hasText: `${marker}, ${firstName}` });
 

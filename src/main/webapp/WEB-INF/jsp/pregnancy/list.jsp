@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
 <%-- Read-only pregnancy history, forwarded only after patient and module authorization.
      Required action attributes: demographicNo, episodes and canWrite. saved=true marks the
      POST/redirect/GET confirmation and triggers only a same-patient opener navbar refresh. --%>

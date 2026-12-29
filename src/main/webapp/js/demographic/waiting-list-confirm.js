@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 const waitingListConfirmData = document.currentScript.dataset;
 
 var add2List = confirm("The patient already has an appointment, do you still want to add him/her to the waiting list?");

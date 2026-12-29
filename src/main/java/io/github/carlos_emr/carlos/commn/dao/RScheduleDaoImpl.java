@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -89,30 +89,6 @@ public class RScheduleDaoImpl extends AbstractDaoImpl<RSchedule> implements RSch
         query.setParameter(3, d2);
 
         Long results = (Long) query.getSingleResult();
-        return results;
-    }
-
-    @Override
-    public RSchedule search_rschedule_current(String providerNo, String available, Date sdate) {
-        Query query = entityManager.createQuery("select s from RSchedule s where s.providerNo=?1 and s.available=?2 and s.sDate <= ?3 and s.status='A' order by s.sDate desc");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, available);
-        query.setParameter(3, sdate);
-        query.setMaxResults(1);
-
-        RSchedule result = this.getSingleResultOrNull(query);
-        return result;
-    }
-
-    @Override
-    public List<RSchedule> search_rschedule_future(String providerNo, String available, Date sdate) {
-        Query query = entityManager.createQuery("select s from RSchedule s where s.providerNo=?1 and s.available=?2 and s.sDate > ?3 and s.status='A' order by s.sDate");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, available);
-        query.setParameter(3, sdate);
-
-        @SuppressWarnings("unchecked")
-        List<RSchedule> results = query.getResultList();
         return results;
     }
 

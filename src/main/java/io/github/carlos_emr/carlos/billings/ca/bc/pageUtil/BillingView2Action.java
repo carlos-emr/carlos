@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -27,11 +27,13 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -138,7 +140,7 @@ public final class BillingView2Action
         bean.setPatientAddress2(demo.getCity());
         bean.setPatientPostal(demo.getPostal());
         bean.setPatientSex(demo.getSex());
-        bean.setPatientPHN(demo.getHin() + demo.getVer());
+        bean.setPatientPHN(Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""));
         bean.setPatientHCType(demo.getHcType());
         bean.setPatientAge(demo.getAge());
         this.setBillingNo(bean.getBillingNo());
@@ -152,7 +154,7 @@ public final class BillingView2Action
             this.setRecipientCity(rec.getCity());
             this.setRecipientName(rec.getName());
             this.setRecipientPostal(rec.getPostal());
-            this.setRecipientProvince(rec.getProvince());
+            this.setRecipientProvince(ISO36612.forAddress(rec.getProvince()));
             this.setBillPatient("0");
         } else {
             log.debug("Filling recep with demo details");
@@ -160,7 +162,7 @@ public final class BillingView2Action
             this.setRecipientCity(demo.getCity());
             this.setRecipientAddress(demo.getAddress());
             this.setRecipientPostal(demo.getPostal());
-            this.setRecipientProvince(demo.getProvince());
+            this.setRecipientProvince(ISO36612.forAddress(demo.getProvince()));
             this.setBillPatient("1");
         }
         this.setMessageNotes(bean.getMessageNotes());

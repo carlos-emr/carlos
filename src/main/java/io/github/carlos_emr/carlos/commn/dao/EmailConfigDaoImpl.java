@@ -1,8 +1,28 @@
+/**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2024. Magenta Health. All Rights Reserved.
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Collections;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
@@ -136,6 +156,22 @@ public class EmailConfigDaoImpl extends AbstractDaoImpl<EmailConfig> implements 
             emailConfigs = Collections.emptyList();
         }
         return emailConfigs;
+    }
+
+    @Override
+    @Transactional
+    public void encryptCredentials(int id) {
+        // The lock keeps a password that an administrator is entering at this moment.
+        EmailConfig emailConfig = entityManager.find(EmailConfig.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (emailConfig != null) {
+            emailConfig.encryptCredentials();
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Integer> findAllIds() {
+        return entityManager.createQuery("SELECT e.id FROM EmailConfig e", Integer.class).getResultList();
     }
 
 }

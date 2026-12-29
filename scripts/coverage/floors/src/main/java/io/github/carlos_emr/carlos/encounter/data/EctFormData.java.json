@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctFormData.java",
   "kind": "floor",
   "floor": {
-    "sourceBlob": "b54e228bf49386ffeeea5f4ac504836c652b32d4",
-    "lines": 92.10526315789474,
+    "lines": 98.82352941176471,
     "instructions": 95.23809523809524,
-    "branches": 95.0
+    "branches": 95.0,
+    "executableLines": 109,
+    "sourceBlob": "877db2252982760a5f18b4bebe173638b9052778"
   },
-  "evidenceSha256": "ce3c70f52bbe79f3e809ef8309dd07958fffcca676c9ec4c4f8d1509061c5bd3"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }

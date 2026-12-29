@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/EchartDisplaySettings2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 65,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "afc43812da3195033f6e4e6b46383be9366e2879"
+    "sourceBlob": "0f3381f74f4348003e8efa20ea54e0636d21263b"
   },
-  "evidenceSha256": "cf3ff9aa7d9fd10121da7975886f7ce5128f263b20eb03d56a0a846927d55ab6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

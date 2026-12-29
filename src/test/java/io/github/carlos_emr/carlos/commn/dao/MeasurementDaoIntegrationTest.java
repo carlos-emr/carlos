@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -106,6 +106,33 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
         cal.setTime(today);
         cal.add(Calendar.DAY_OF_MONTH, 7);
         nextWeek = cal.getTime();
+    }
+
+    @Test
+    void shouldReturnLatestReadingUnderCatalogueCode_whenStorageSpellingDiffers() {
+        String code = "QFAK";
+        MeasurementType definition = new MeasurementType();
+        definition.setType(code);
+        definition.setTypeDisplayName("FAKE measurement");
+        definition.setTypeDescription("FAKE test description");
+        definition.setMeasuringInstruction("FAKE instruction");
+        definition.setValidation("1");
+        entityManager.persist(definition);
+
+        // H2 uses exact matching. Both MariaDB lanes exercise the actual column collation.
+        String stored = "true".equals(System.getenv("CARLOS_TEST_MARIADB_DAO")) ? "qfák" : code;
+        createAndPersistWithCreateDate(DEMO_NO, code, "old", yesterday, today);
+        createAndPersistWithCreateDate(DEMO_NO, code, "first", today, today);
+        Measurement winner = createAndPersistWithCreateDate(DEMO_NO, stored, "second", today, today);
+        createAndPersistWithCreateDate(DEMO_NO_2, stored, "other patient", tomorrow, tomorrow);
+        entityManager.flush();
+        entityManager.clear();
+
+        var latest = measurementDao.findLatestByDemographicId(DEMO_NO);
+        assertThat(latest).containsKey(code);
+        assertThat(latest.get(code).getId()).isEqualTo(winner.getId());
+        assertThat(measurementDao.findHistoryPage(DEMO_NO, code, 0, 1))
+                .extracting(Measurement::getId).containsExactly(winner.getId());
     }
 
     @Test

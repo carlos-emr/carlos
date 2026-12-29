@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/RxSourceVersionValidator.java",
   "kind": "floor",
   "floor": {
-    "branches": 66.66666666666667,
-    "instructions": 91.00719424460432,
-    "lines": 91.66666666666667,
-    "sourceBlob": "5f3d1c45fc9e56ab7f0a1b55ff59b898e1bc7228"
+    "executableLines": 69,
+    "lines": 96.67,
+    "instructions": 93.88,
+    "branches": 74.07,
+    "sourceBlob": "4afe8692e76ec8812c12666b8734ee01cab93116"
   },
-  "evidenceSha256": "4e192b19bd2151f17d3659e35073fa76e7033da6b04f570829784ea903d85ff3"
+  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
 }

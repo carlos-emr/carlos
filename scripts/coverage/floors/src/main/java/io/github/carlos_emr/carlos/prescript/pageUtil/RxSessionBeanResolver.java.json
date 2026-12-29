@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSessionBeanResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 147,
+    "lines": 95.24,
+    "instructions": 95.88,
+    "branches": 81.58,
+    "sourceBlob": "10a30abf86c98f7869b0448146487673bbe9dac4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

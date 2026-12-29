@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/ReportConfigurationService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 63,
     "lines": 69.84126984126983,
-    "instructions": 79.28994082840237,
+    "instructions": 79.29,
     "branches": 75.0,
-    "sourceBlob": "06d5c72d04b51521c50d611cbdeb2b23b4b6e468"
+    "sourceBlob": "8aac0700446643feebc17765876f71ab2dbe7815"
   },
-  "evidenceSha256": "741e675860e324ba74906527b0fa1f75030d12dcfd1b55d45c02da72c68992ec"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -101,14 +101,20 @@ public class HealthTrackerSubmissionService {
                                                 String defaultDateObserved) {
 
         String providerNo = actor.getLoggedInProviderNo();
-        List<HealthTrackerEntry> entries = parser.parse(flowSheet, parameters, defaultDateObserved);
+        var rows = parser.parseRows(flowSheet, parameters, defaultDateObserved);
 
         List<HealthTrackerEntry> accepted = new ArrayList<>();
         List<String> rejected = new ArrayList<>();
         List<ValidationFailure> failures = new ArrayList<>();
         int persistedCount = 0;
 
-        for (HealthTrackerEntry entry : entries) {
+        for (var row : rows) {
+            if (row.rejection() != null) {
+                rejected.add(row.rejection());
+                failures.add(new ValidationFailure("oscarEncounter.healthTracker.definitionChanged", List.of()));
+                continue;
+            }
+            HealthTrackerEntry entry = row.entry();
             EntryOutcome outcome = persister.persist(entry, demographicNo, providerNo, appointmentNo);
             if (outcome.valid()) {
                 // Only a row that was actually written earns a note. A duplicate is

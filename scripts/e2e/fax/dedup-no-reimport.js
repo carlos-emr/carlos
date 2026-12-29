@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Inbound-fax de-duplication test: proves the account-scoped dedup hardening
 // holds against a live deployment. After the scheduler has imported inbound
 // faxes (run backbone-loopback.js first), it verifies:

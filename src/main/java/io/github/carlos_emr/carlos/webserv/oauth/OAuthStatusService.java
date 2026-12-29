@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -63,27 +63,22 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.HttpHeaders;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-
-import io.github.carlos_emr.carlos.utility.JsDateSerializer;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
-import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
-import org.springframework.beans.factory.annotation.Autowired;
-
-import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
 
-@Path("/oauth")
+@RequestMapping("/oauth")
 public class OAuthStatusService extends AbstractServiceImpl {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -93,20 +88,12 @@ public class OAuthStatusService extends AbstractServiceImpl {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    static {
-        SimpleModule module = new SimpleModule();
-        module.addSerializer(java.sql.Date.class, new JsDateSerializer());
-        objectMapper.registerModule(module);
-    }
-
     /**
-     * Returns JSON containing the authenticated providers's details
+     * Returns JSON containing the authenticated provider's number, name and type
      * and the list of scopes/roles they granted when authorizing this token.
      */
-    @GET
-    @Path("/info")
-    @Produces("application/json")
-    public String oauthInfo(@Context HttpHeaders headers) {
+    @GetMapping(value = "/info", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String oauthInfo(@RequestHeader HttpHeaders headers) {
         try {
             // 1) grab the LoggedInInfo (set earlier by your interceptor)
             LoggedInInfo loggedInInfo = getLoggedInInfo();
@@ -114,7 +101,7 @@ public class OAuthStatusService extends AbstractServiceImpl {
 
             // 2) extract the raw oauth_token from the Authorization header
             //    e.g. "OAuth oauth_consumer_key=…, oauth_token=XYZ, …"
-            String authz = headers.getHeaderString("Authorization");
+            String authz = headers == null ? null : headers.getFirst("Authorization");
             String token = extractOAuthParam(authz, "oauth_token");
 
             // 3) lookup the persisted ServiceAccessToken so we can rehydrate scopes
@@ -127,10 +114,18 @@ public class OAuthStatusService extends AbstractServiceImpl {
                 }
             }
 
-            // 4) build JSON exactly as before
+            // 4) name the provider by number, name and type only: every valid token may call this
+            //    route, whatever its scopes, so nothing else of the record may be sent. Clients
+            //    read the "providers" key, so it keeps its name.
 
             ObjectNode obj = objectMapper.createObjectNode();
-            obj.set("providers", objectMapper.valueToTree(provider));
+            ObjectNode shown = obj.putObject("providers");
+            shown.put("providerNo", provider.getProviderNo());
+            shown.put("firstName", provider.getFirstName());
+            shown.put("lastName", provider.getLastName());
+            shown.put("fullName", provider.getFullName());
+            shown.put("formattedName", provider.getFormattedName());
+            shown.put("providerType", provider.getProviderType());
             obj.put("login", provider.getProviderNo());
             obj.set("roles", objectMapper.valueToTree(roles));
 

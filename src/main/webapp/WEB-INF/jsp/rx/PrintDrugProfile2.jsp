@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -28,6 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -37,11 +38,15 @@
 
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@page import="java.util.List" %>
 
 <%@page import="java.util.ArrayList, java.util.*, io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.commn.dao.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxMedicationReview" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.MedicationTimeline" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DrugDao" %>
@@ -83,7 +88,7 @@
     String firstName = patient.getFirstName();
     String address = patient.getAddress();
     String city = patient.getCity();
-    String province = patient.getProvince();
+    String province = ISO36612.forAddress(patient.getProvince());
     String postal = patient.getPostal();
 
     String userfirstname = (String) session.getAttribute("userfirstname");
@@ -99,6 +104,25 @@
         }
     }
 
+    // Apply the legacy Current or All query to every chart in the profile before filtering by ID.
+    boolean showall = "all".equals(request.getParameter("show"));
+    DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
+    java.util.function.IntFunction<List<Drug>> lookup = chart -> showall
+            ? drugDao.getPrescriptions(Integer.toString(chart), true)
+            : drugDao.findByDemographicIdOrderByPosition(chart, false);
+    List<Drug> prescriptDrugs = RxMedicationReview.complete(
+            LoggedInInfo.getLoggedInInfoFromSession(request), bean.getDemographicNo(),
+            lookup.apply(bean.getDemographicNo()), lookup);
+    boolean omittedSelection = false;
+    List<Drug> validOrders = new ArrayList<>();
+    for (Drug order : prescriptDrugs) {
+        if (MedicationTimeline.isVoidedOrSuperseded(order)) {
+            if (idFilter != null && idFilter.contains(order.getId())) omittedSelection = true;
+        } else {
+            validOrders.add(order);
+        }
+    }
+    prescriptDrugs = showall ? validOrders : UniqueMedicationList.legacyProfile(validOrders);
 %>
 
 <% RxPharmacyData pharmacyData = new RxPharmacyData();
@@ -122,15 +146,6 @@
 
     </head>
 
-    <%
-        boolean showall = false;
-
-        if (request.getParameter("show") != null) {
-            if (request.getParameter("show").equals("all")) {
-                showall = true;
-            }
-        }
-    %>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
     <table border="0" cellpadding="0" cellspacing="0"
            style="border-collapse: collapse" bordercolor="#111111" width="100%"
@@ -201,10 +216,11 @@
 
                                             <%
 
-                                                DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
-                                                List<Drug> prescriptDrugs = drugDao.getPrescriptions(profileDemographicNo, showall);
-
-
+                                                if (omittedSelection) {
+                                            %>
+                                            <tr><td colspan="2" role="alert"><fmt:message key="carlosrx.print.omittedSelection"/></td></tr>
+                                            <%
+                                                }
                                                 for (Drug drug : prescriptDrugs) {
 
                                                     if (idFilter != null && !idFilter.contains(drug.getId())) {

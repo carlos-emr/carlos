@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEpisode2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 31,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4d1aa550f83b672fab2c88d056c0a9f0dc364a9e"
+    "sourceBlob": "0c83f377d6d876884f3bbf56c8dd52ebc4c4dcc6"
   },
-  "evidenceSha256": "183ccf1a44c9eaeb7974adae699271000b38df3f1cef30159826221ce045a437"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

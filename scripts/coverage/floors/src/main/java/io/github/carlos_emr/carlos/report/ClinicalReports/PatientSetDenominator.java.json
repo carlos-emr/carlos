@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PatientSetDenominator.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 33,
     "lines": 100.0,
-    "instructions": 93.33333333333333,
+    "instructions": 95.33,
     "branches": 75.0,
-    "sourceBlob": "9b120d20c18d8cf675d145bd9f18fd01126c3b09"
+    "sourceBlob": "1b8ad4b7cd4a923462cb54eee830d6405d4bd907"
   },
-  "evidenceSha256": "2a33ceec5a72d0ecac6bceef8eaf5fd9609ff897b1ffa7822b8a1ff4edf6ba20"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

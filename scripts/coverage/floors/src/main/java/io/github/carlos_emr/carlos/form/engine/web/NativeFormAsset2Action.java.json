@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormAsset2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.63013698630137,
+    "branches": 81.25,
+    "missedLines": [],
+    "missedBranchLines": [
+      52,
+      56
+    ],
+    "executableLines": 30,
+    "sourceBlob": "3b59441941417b35dc1f49002c34d46eb358d939"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

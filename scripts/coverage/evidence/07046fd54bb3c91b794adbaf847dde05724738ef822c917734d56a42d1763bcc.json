@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "60033e9009d16e148940dbc13388f7a5136f0ad7",
+  "comparisonSha256": "b1b29864b3db34442c03bacf6df1fde3ab44e2fa1252404fd2dad21f357e2334",
+  "baselineCommit": "6ae5bcd5221b5893c33b8e411b08c87846581645",
+  "baselineSourceTree": "60033e9009d16e148940dbc13388f7a5136f0ad7",
+  "baselineReportSha256": "ddbdb3f4f602f056af997c9caa124aaf50cf1afe2ea45a8a2687234c970badc9",
+  "baselineLane": "JDK 25 focused H2/unit JaCoCo suite (2,098 passing tests, 0 failures)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f295a2746091223d6fef91b7f816ebbab6a4e24c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq07Record.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "85450f0cff372a79b6872f28fc7b2c1900536468"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq10Record.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d0262c346be6f1a6e88f2673ab6f0c6dfa4b8a29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmchfRecord.java": {
+      "executableLines": 29,
+      "lines": 96.55172413793103,
+      "instructions": 98.59154929577464,
+      "branches": 76.47058823529412,
+      "sourceBlob": "d94b071740c767714965373a8d07267762526981"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LabCoverage.java": {
+      "executableLines": 69,
+      "lines": 100.0,
+      "instructions": 99.2084432717678,
+      "branches": 98.07692307692308,
+      "sourceBlob": "40f3fbc3b4274d9e304d5cbf48192c204dba2a7a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java": {
+      "executableLines": 140,
+      "lines": 99.28571428571429,
+      "instructions": 98.41269841269842,
+      "branches": 94.51219512195122,
+      "sourceBlob": "80df525582f1e3165227dd5ba3740dc5caa5268c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java": {
+      "executableLines": 90,
+      "lines": 96.66666666666667,
+      "instructions": 97.36147757255937,
+      "branches": 88.57142857142857,
+      "sourceBlob": "583ba586597fc344f7d65df6cfd9263e8936cb83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java": {
+      "executableLines": 11,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ad408b765bec42199034b0d628716588e5af32cf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java": {
+      "executableLines": 52,
+      "lines": 78.84615384615384,
+      "instructions": 83.6734693877551,
+      "branches": 100.0,
+      "sourceBlob": "92a878fc9fb81fa47911e510061c5ac2447493eb"
+    }
+  }
+}

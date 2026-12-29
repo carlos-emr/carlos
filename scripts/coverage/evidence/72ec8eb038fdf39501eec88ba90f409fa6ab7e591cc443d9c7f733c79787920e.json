@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c4b80f375dab67a938a2b109f75ac16668790a05",
+  "comparisonSha256": "2c2f087baa6af7451d68a8fde2e144471a6b821e1f54ce030b0da39038f7b77d",
+  "baselineCommit": "0fce10bedc9acc516ff7a03e9511629eb31160ca",
+  "baselineSourceTree": "c4b80f375dab67a938a2b109f75ac16668790a05",
+  "baselineReportSha256": "7887e2d394a0d68e60d3bde4fb5d8967b11b500d537c3477a5ca51b52e091807",
+  "baselineLane": "Focused local SOAP contract run at 0fce10bedc9 on Temurin 25.0.3. Recompiled the selected production sources and tests with javac -g against the built application in an isolated checkout. Ran Maven 3.9.11 offline with JaCoCo 0.8.16 prepare-agent, Surefire 3.5.6 test (the selected classes, one fork), and JaCoCo report. This run measures the 15 changed SOAP-related sources and does not qualify the release coverage union.",
+  "baselineTestCounts": {
+    "tests": 347,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentListAccessUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.soap.OlisHl7AndSoapUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransportIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.AbstractWsPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AllergyWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.AuthenticationInWSS4JInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.BookingWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.CdsDocumentWsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.DemographicWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.DocumentListContentEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.DocumentListProfileUnitTest",
+    "io.github.carlos_emr.carlos.webserv.LabUploadWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.MeasurementWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.PrescriptionWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.PreventionWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ProgramWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ProviderWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.PublishedSoapWireIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.PublishedWsdlContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleLegacySyncEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleSyncEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleSyncSelectionUnitTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.SoapInboundHardeningIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.SoapOperationAccessContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapRequestGuardInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SystemInfoWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.WsdlModelContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.XmlWireProfileIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.XmlWireProfileSoapIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "286fc24a6ad9545c9b9c8414cb2a227735b549486aa32a2158d9d287cf55ba1f",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionService.java": {
+      "lines": 88.88888888888889,
+      "instructions": 95.45454545454545,
+      "branches": 100.0,
+      "executableLines": 9,
+      "sourceBlob": "9015f4f7aa3232c88f3363660ad164c000a4d4f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/CxfOlisSoapClient.java": {
+      "lines": 67.88617886178862,
+      "instructions": 68.64014801110083,
+      "branches": 40.21739130434783,
+      "executableLines": 246,
+      "sourceBlob": "66979aaf3430ec67e808d2f8307599ec71d5e0ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlWireProfile.java": {
+      "lines": 100.0,
+      "instructions": 98.3739837398374,
+      "branches": 85.71428571428571,
+      "executableLines": 21,
+      "sourceBlob": "473b9b6d94d61d788ff001cd4259da19134d118c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/AbstractWs.java": {
+      "lines": 86.04651162790698,
+      "instructions": 83.57487922705315,
+      "branches": 73.33333333333333,
+      "executableLines": 43,
+      "sourceBlob": "95cf0b5b3dd76cead34a12ade1b0516720eb6961"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/AuthenticationInWSS4JInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 18,
+      "sourceBlob": "8923cc6c1119c0d6affa7096b9ab312c60659a1a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentListProfile.java": {
+      "lines": 100.0,
+      "instructions": 97.1590909090909,
+      "branches": 80.0,
+      "executableLines": 34,
+      "sourceBlob": "6cb8b431f42eb5a24f6bbbe6513fe09d264be42a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentWs.java": {
+      "lines": 94.28571428571429,
+      "instructions": 94.36619718309859,
+      "branches": 50.0,
+      "executableLines": 35,
+      "sourceBlob": "4ff127ee2050fefed5da4a55e8251773b1e112c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/OscarUsernameTokenValidator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 4,
+      "sourceBlob": "45e1056874a3fe53bd01fc4f8bafe3f7c7e4bd2e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncHeaders.java": {
+      "lines": 92.5925925925926,
+      "instructions": 92.66770670826833,
+      "branches": 69.16666666666667,
+      "executableLines": 81,
+      "sourceBlob": "d1aa6ad71b5bd240cdd6fe4ffe4a57d9af69f29f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleWs.java": {
+      "lines": 57.47126436781609,
+      "instructions": 63.24435318275154,
+      "branches": 40.0,
+      "executableLines": 87,
+      "sourceBlob": "2dfc8a00ae929235de8ef94864a1076fe96cbcb0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAuthentication.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 47,
+      "sourceBlob": "155e2379cbab3775744269040d3b8e3d651adc86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapPatientAccess.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.42857142857143,
+      "executableLines": 19,
+      "sourceBlob": "42cf70bcd4ef906c138edd8cef416f8e1af02ed5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestContext.java": {
+      "lines": 75.0,
+      "instructions": 57.89473684210526,
+      "branches": 50.0,
+      "executableLines": 4,
+      "sourceBlob": "5e844fac0f3112f403c6026b24099947c8b35750"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServiceFaults.java": {
+      "lines": 66.66666666666667,
+      "instructions": 57.142857142857146,
+      "branches": 66.66666666666667,
+      "executableLines": 9,
+      "sourceBlob": "32d7eb389c6c71aa673c950769a10ddbea9c5aaf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/DocumentTransfer.java": {
+      "lines": 91.66666666666667,
+      "instructions": 89.36170212765957,
+      "branches": 100.0,
+      "executableLines": 12,
+      "sourceBlob": "16aac401fe1fe7ee48336ae5954dfc45528da929"
+    }
+  }
+}

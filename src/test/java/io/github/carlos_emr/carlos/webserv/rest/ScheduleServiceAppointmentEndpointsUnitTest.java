@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -29,11 +30,12 @@ import java.time.LocalTime;
 import java.time.Month;
 import java.util.Date;
 
-import jakarta.ws.rs.POST;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentTo1;
 
@@ -42,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Regression guards for the appointment endpoints repaired under issue #2957:
- * the missing {@code @POST} on {@code updateAppointmentUrgency} (routed as 404), and the
+ * the missing HTTP POST mapping on {@code updateAppointmentUrgency} (routed as 404), and the
  * JDBC value coercion in {@code fetchDays} (java.time / String values that previously threw
  * ClassCastException).
  *
@@ -54,14 +56,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ScheduleServiceAppointmentEndpointsUnitTest {
 
     @Test
-    @DisplayName("should annotate updateAppointmentUrgency with @POST so JAX-RS can route it")
+    @DisplayName("should map updateAppointmentUrgency to POST so Spring WebMVC can route it")
     void shouldAnnotateUpdateUrgency_withPost() throws Exception {
         Method method = ScheduleService.class.getMethod(
                 "updateAppointmentUrgency", Integer.class, AppointmentTo1.class);
+        RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
 
-        assertThat(method.isAnnotationPresent(POST.class))
-                .as("updateAppointmentUrgency must be a @POST endpoint")
-                .isTrue();
+        assertThat(mapping)
+                .as("updateAppointmentUrgency must declare a Spring request mapping")
+                .isNotNull();
+        assertThat(mapping.method())
+                .as("updateAppointmentUrgency must be a POST endpoint")
+                .contains(RequestMethod.POST);
     }
 
     @Test

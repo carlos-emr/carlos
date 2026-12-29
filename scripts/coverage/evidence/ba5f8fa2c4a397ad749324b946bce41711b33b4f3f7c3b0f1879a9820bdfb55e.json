@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "89d38ba24278863c099e81cb55869e7d95d37023",
+  "comparisonSha256": "cc5b9446d1c63875754f1ec92f59238a38fcd64f6946ce1fec857743190f3165",
+  "baselineCommit": "9732223c59a50e0a17e460235beab97c3dd421e6",
+  "baselineSourceTree": "89d38ba24278863c099e81cb55869e7d95d37023",
+  "baselineReportSha256": "2c4853085f25fbaadd16bd901156c1182b564feebcf147fbe301c6d374f3485b",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 554,
+      "lines": 89.35018050541517,
+      "instructions": 86.61636219221604,
+      "branches": 81.64556962025317,
+      "sourceBlob": "fddd18852d707b297f3e0e5c77258eb37b2c00c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMoveValidator.java": {
+      "executableLines": 116,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.33333333333333,
+      "sourceBlob": "ed5e670a7e92da8154f7cf383e41a42ef7107538"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleResourceResolver.java": {
+      "executableLines": 180,
+      "lines": 99.44444444444444,
+      "instructions": 99.69574036511156,
+      "branches": 93.37349397590361,
+      "sourceBlob": "b3ab8eceab42a117eb16e1493e4beb1d31bd1632"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleViewContextLoader.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "967577d93212ebad6e9ac8282adc9fc8811a01c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceContextAction.java": {
+      "executableLines": 97,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.83720930232558,
+      "sourceBlob": "e9b6e247094896f8f94acbb6213b63c738c36a56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceStatusAction.java": {
+      "executableLines": 69,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.67441860465117,
+      "sourceBlob": "e4768ef0f5ce401f90eb855e63c16a649b631973"
+    }
+  }
+}

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -61,9 +61,7 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler" %>
 
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean" %>
@@ -141,7 +139,8 @@
     MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
 
     List<FlowSheetCustomization> custList = flowSheetCustomizationDao.getFlowSheetCustomizations(temp, loggedInInfo.getLoggedInProviderNo(), Integer.parseInt(demographic_no));
-    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp,custList);
+    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(
+            temp, loggedInInfo.getLoggedInProviderNo(), Integer.valueOf(demographic_no), custList);
 
     if (mFlowsheet == null) {
         request.setAttribute("errorMessage", temp + "Flowsheet not found");
@@ -149,15 +148,14 @@
     }
 
     MeasurementInfo mi = new MeasurementInfo(demographic_no);
-    List<String> measurementLs = mFlowsheet.getVisibleMeasurementList();
-    ArrayList<String> measurements = new ArrayList(measurementLs);
     long startTimeToGetM = System.currentTimeMillis();
 
     // Decision support reads every item, hidden ones included: a ds_rules file and the item
     // recommendations still cover an item a customization hides, and without its readings an
     // up-to-date hidden item would be reported as never recorded (#4433). Display uses the
-    // visible list.
+    // displayed list.
     mi.getMeasurements(new ArrayList<String>(mFlowsheet.getMeasurementList()));
+    mi.getPreventions(loggedInInfo, mFlowsheet);
 
     try{
     	mFlowsheet.getMessages(mi);
@@ -165,6 +163,8 @@
     	MiscUtils.getLogger().error("Error getting messages for flowsheet ",e);
     }
 
+    // Which rows apply to this patient is only known once the rules have run.
+    List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi);
     ArrayList recList = mi.getList();
 
 
@@ -324,19 +324,13 @@ div.headPrevention p {
         }
 
 
-        //get selected elements
-        var selectedItems = [];
-        let elements = document.getElementsByName("selected_item");
-
-        for (var i = 0, len = elements.length; i < len; i++) {
-            if(elements[i].checked) {
-                selectedItems.push(elements[i].value);
-            }
-        }
+        // Submit stable measurement codes, even when the catalog label is temporarily unavailable.
         var selectedItemsStr = "";
-
-        if(selectedItems.length>0) {
-        	selectedItemsStr = "&selectedItems=" + encodeURIComponent(selectedItems.join(','));
+        var elements = document.getElementsByName("selected_item");
+        for (var i = 0; i < elements.length; i++) {
+            if (elements[i].checked) {
+                selectedItemsStr += "&selectedMeasurement=" + encodeURIComponent(elements[i].value);
+            }
         }
 
         var url = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=<carlos:encode value='<%= safeDemoNoUri %>' context="javaScript"/>&template=<carlos:encode value='<%= safeTempUri %>' context="javaScript"/>';
@@ -359,7 +353,7 @@ div.headPrevention p {
     	<%
     		if(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                         securityInfoManager, loggedInInfo,
-                        "_flowsheet", "_flowsheet." + mFlowsheet.getName(), SecurityInfoManager.WRITE, demographic_no)) {
+                        "_flowsheet", "_flowsheet." + temp, SecurityInfoManager.WRITE, demographic_no)) {
     	%>
 
 	var measurementPopup = popup(width,height,url,windowName);
@@ -615,9 +609,8 @@ div.recommendations ul{
             <div class="wrapper" id="rxFullListing"  >
 
                 <%
-                    RxPrescriptionData prescriptData = new RxPrescriptionData();
-                    RxPrescriptionData.Prescription [] arr = {};
-                    arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demographic_no));
+                    RxPrescriptionData.Prescription[] arr = new RxPrescriptionData()
+                            .getCurrentUniquePrescriptionsByPatient(Integer.parseInt(demographic_no));
                     // Drugs are linked by ATC code. A drug already linked to this flowsheet is shown as linked, like
                     // a linked diagnosis, rather than offered again; one without an ATC code has nothing to link by.
                     Set<String> linkedAtcCodes = new HashSet<>();
@@ -627,13 +620,10 @@ div.recommendations ul{
                     if (arr.length > 0){%>
                 <ul>
                     <%for (int i = 0; i < arr.length; i++){
-                        String rxD = arr[i].getRxDate().toString();
-                        //String rxP = arr[i].getRxDisplay();
-                        String rxP = arr[i].getFullOutLine().replaceAll(";"," ");
-                        rxP = rxP + "   " + arr[i].getEndDate();
-                        String styleColor = "";
-                        if(arr[i].isCurrent()){
-                            String rxAtc = arr[i].getAtcCode();
+                        String rxD = java.util.Objects.toString(arr[i].getRxDate(), "");
+                        String rxP = arr[i].getFullOutLine().replace(';', ' ');
+                        if (arr[i].getEndDate() != null) rxP += "   " + arr[i].getEndDate();
+                        String rxAtc = arr[i].getAtcCode();
                     %>
                     <li title="<carlos:encode value='<%= rxD %>' context="htmlAttribute"/> - <carlos:encode value='<%= rxP %>' context="htmlAttribute"/>">
                         <% if (rxAtc != null && linkedAtcCodes.contains(rxAtc)) { %>
@@ -652,8 +642,7 @@ div.recommendations ul{
                             </form>
                         <% } %>
                     </li>
-                    <%  }
-                    }%>
+                    <% } %>
                 </ul>
                 <%}%>
 
@@ -729,9 +718,14 @@ div.recommendations ul{
 	String[] addAllLink = new String[measurements.size()];
 	int mCount=0;
 
-    EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
+    String[] selected = request.getParameterValues("selectedMeasurement");
+    List<String> selectedCodes = selected == null ? null : Arrays.asList(selected);
+    // Older links use a comma-separated list of catalog labels.
+    String legacy = request.getParameter("selectedItems");
+    List<String> selectedLabels = legacy == null ? null : Arrays.asList(legacy.split(","));
     long startTimeToLoopAndPrint = System.currentTimeMillis();
-    for (String measure:measurements){
+    for (MeasurementFlowSheet.DisplayedItem displayed : measurements) {
+        String measure = displayed.id();
         Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(measure);
         FlowSheetItem item =  mFlowsheet.getFlowSheetItem(measure);
 
@@ -742,17 +736,8 @@ div.recommendations ul{
 
 
         if (h2.get("measurement_type") != null ){
-            Hashtable h = new Hashtable();
-            EctMeasurementTypesBean mtypeBean = mType.getMeasurementType(measure);//mFlowsheet.getMeasurementInfo(measure);
-
-            if(mtypeBean!=null) {
-                h.put("name",mtypeBean.getTypeDisplayName());
-                h.put("desc",mtypeBean.getTypeDesc());
-
-
-
-            }
-            String prevName = (String) h.get("name");
+            String prevName = displayed.displayName();
+            String rowHeading = displayed.rowHeading(item);
             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
             String extraColour = "";
             if(mi.hasRecommendation(measure)){
@@ -765,13 +750,9 @@ div.recommendations ul{
                 hidden= "display:none;";
             }
 
-            if(request.getParameter("selectedItems") !=null) {
-            	String selectedItems = request.getParameter("selectedItems");
-            	List<String> selectedItemsArray = Arrays.asList(selectedItems.split(","));
-            	if(!selectedItemsArray.contains(prevName)) {
-            		 hidden= "display:none;";
-            	}
-
+            if (selectedCodes != null ? !selectedCodes.contains(measure)
+                    : selectedLabels != null && !selectedLabels.contains(prevName)) {
+                hidden = "display:none;";
             }
 
             //measurement_type="EDGI"
@@ -783,7 +764,7 @@ div.recommendations ul{
 <div class="preventionSection" id="<%=measure%>"  style="overflow: auto;<%=hidden%>" >
     <div class="headPrevention">
 
-        <p class="noborder" <%=extraColour%> data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String) h2.get("display_name")) %>] body=[<%=wrapWithSpanIfNotNull(mi.getWarning(measure),"red")%><%=wrapWithSpanIfNotNull(mi.getRecommendation(measure),"red")%><%= SafeEncode.forTooltipText((String) h2.get("guideline")) %>]"   >
+        <p class="noborder" <%=extraColour%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(rowHeading) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>"   >
         <%
             String safeMeasureUri = SafeEncode.forUriComponent(io.github.carlos_emr.carlos.util.StringUtils.noNull(measure));
             String safeGraphMeasurementUrl = SafeEncode.forJavaScriptAttribute(
@@ -793,7 +774,7 @@ div.recommendations ul{
                             + "&demographic_no=" + safeDemoNoUri + "&template=" + safeTempUri);
         %>
         <input type="checkbox" name="selected_item"                
-value="<%= h.get("name")%>"/>
+value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
             <%if(h2.get("graphable") != null && ((String) h2.get("graphable")).equals("yes")){%>
             <%if (alist != null && alist.size() > 1) { %>
                <img class="DoNotPrint" src="img/chart.gif" alt="Plot"  onclick="window.open('<%= safeGraphMeasurementUrl %>');"/>
@@ -803,9 +784,9 @@ value="<%= h.get("name")%>"/>
            <%}%>
 
 		   <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
-            <a class="noborder" href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(760,670,'<%= safeAddMeasurementUrl %>','addMeasurementData<%=Math.abs( ((String) h.get("name")).hashCode() ) %>')">
+            <a class="noborder" href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(760,670,'<%= safeAddMeasurementUrl %>','addMeasurementData<%=Math.abs(prevName.hashCode()) %>')">
            </security:oscarSec>
-                <span  class="noborder" style="font-weight:bold;"><carlos:encode value='<%= (String) h2.get("display_name") %>' context="html"/></span>
+                <span  class="noborder" style="font-weight:bold;"><carlos:encode value='<%= rowHeading %>' context="html"/></span>
 
            <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
             </a>
@@ -868,7 +849,7 @@ value="<%= h.get("name")%>"/>
     <div class="preventionProcedure" <%=hider%>
     onclick="javascript:fsPopup(760,670,'<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewAddMeasurementData?measurement=<carlos:encode value='${__enc_3}' context="javaScriptAttribute"/>&amp;id=<carlos:encode value='<%= String.valueOf(hdata.get("id")) %>' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>&amp;template=<%= safeTempJsUri %>','addMeasurementData')"
     >
-        <p <%=indColour%> data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>&lt;br/&gt;Entered By:<%= SafeEncode.forTooltipText(mdb.getProviderFirstName()) %> <%= SafeEncode.forTooltipText(mdb.getProviderLastName()) %>]"><carlos:encode value='<%= String.valueOf(h2.get("value_name")) %>' context="html"/>: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
+        <p <%=indColour%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>&#10;Entered By:<%= SafeEncode.forHtmlAttribute(mdb.getProviderFirstName()) %> <%= SafeEncode.forHtmlAttribute(mdb.getProviderLastName()) %>"><carlos:encode value='<%= String.valueOf(h2.get("value_name")) %>' context="html"/>: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
             <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>&nbsp;<%=mdb.getNumMonthSinceObserved()%>M
             <%if (comb) {%>
             <span class="footnote"><%=comments.size()%></span>
@@ -914,7 +895,7 @@ value="<%= h.get("name")%>"/>
 <div class="preventionSection" style="<%=hidden%>" >
     <div class="headPrevention">
         <c:set var="__enc_4"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(prevType) %>' context="uriComponent"/></c:set>
-        <p data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String) h2.get("display_name")) %>] body=[<%=wrapWithSpanIfNotNull(mi.getWarning(measure),"red")%><%=wrapWithSpanIfNotNull(mi.getRecommendation(measure),"red")%><%= SafeEncode.forTooltipText((String) h2.get("guideline")) %>]">
+        <p data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String) h2.get("display_name")) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>">
             <a href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?prevention=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData<%=Math.abs( prevType.hashCode() ) %>')">
                 <span title="<carlos:encode value='<%= (String) h2.get("guideline") %>' context="htmlAttribute"/>" style="font-weight:bold;"><carlos:encode value='<%= (String) h2.get("display_name") %>' context="html"/></span>
             </a>
@@ -973,7 +954,7 @@ value="<%= h.get("name")%>"/>
             }
     %>
     <div class="preventionProcedure" <%=hider%> onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?id=<carlos:encode value='<%= String.valueOf(hdata.get("id")) %>' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData')" >
-        <p <%=r(hdata.get("refused"))%> data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]" >Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
+        <p <%=r(hdata.get("refused"))%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>" >Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
             <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
             <%if (comb) {%>
             <span class="footnote"><%=comments.size()%></span>
@@ -1130,7 +1111,7 @@ if(temp.equals("diab2") || temp.equals("chf")) {
     </td>
 </tr>
 </table>
-<script type="text/javascript" src="${ pageContext.request.contextPath }/share/javascript/boxover.js"></script>
+<script type="text/javascript" src="${ pageContext.request.contextPath }/share/javascript/carlos-tooltip.js"></script>
 
 <script>
 function idExists(id) {
@@ -1171,12 +1152,18 @@ if(idExists("WT") && idExists("HT" ) && idExists("BMI")){
         }
         return ret;
     }
-    String wrapWithSpanIfNotNull(String s,String colour){
-        String ret = "";
-        if (s != null){
-            ret = "<span style='color:"+colour+"'>"+SafeEncode.forTooltipText(s)+"</span><br/>";
+    String joinTooltipWarnings(String warning, String recommendation){
+        StringBuilder sb = new StringBuilder();
+        if (warning != null && !warning.isEmpty()){
+            sb.append(warning);
         }
-        return ret;
+        if (recommendation != null && !recommendation.isEmpty()){
+            if (sb.length() > 0){
+                sb.append('\n');
+            }
+            sb.append(recommendation);
+        }
+        return sb.toString();
     }
 
 

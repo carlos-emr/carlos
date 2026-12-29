@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -135,13 +136,13 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectMissingBody_whenUploadIsNull() {
-        assertThat(service.uploadHl7Lab(null, new MockHttpServletRequest()).getStatus()).isEqualTo(400);
+        assertThat(service.uploadHl7Lab(null, new MockHttpServletRequest()).getStatusCode().value()).isEqualTo(400);
     }
 
     @Test
     void shouldRejectMalformedEncoding_whenBase64IsInvalid() {
         upload.setBase64EncodedeMessage("%invalid%");
-        assertThat(service.uploadHl7Lab(upload, new MockHttpServletRequest()).getStatus()).isEqualTo(400);
+        assertThat(service.uploadHl7Lab(upload, new MockHttpServletRequest()).getStatusCode().value()).isEqualTo(400);
         verifyNoInteractions(dao);
     }
 
@@ -150,16 +151,16 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
         upload.setType("ExcellerisON");
         when(handler.getRejectionReason()).thenReturn("ExcellerisON message 2 could not be imported.");
         var response = uploadResponse();
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(((java.util.Map<?, ?>) response.getEntity()).get("message")).isEqualTo("ExcellerisON message 2 could not be imported.");
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(((java.util.Map<?, ?>) response.getBody()).get("message")).isEqualTo("ExcellerisON message 2 could not be imported.");
         assertThat(transactions.rollbacks).isEqualTo(1);
     }
 
     private int upload() throws Exception {
-        return uploadResponse().getStatus();
+        return uploadResponse().getStatusCode().value();
     }
 
-    private jakarta.ws.rs.core.Response uploadResponse() throws Exception {
+    private org.springframework.http.ResponseEntity<?> uploadResponse() throws Exception {
         Path file = Files.writeString(root.resolve("synthetic.hl7"), "SYNTHETIC");
         try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
                 MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);

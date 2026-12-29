@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -31,7 +32,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -83,7 +84,7 @@ class RestAuthorizationMappingEndpointTest extends CarlosRestTestBase {
     void shouldAnswer403_whenSummaryGuardThrowsSecurityException() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), anyInt())).thenReturn(false);
 
-        Response response = request().path("/recordUX/123/getAllergies").get();
+        RestTestResponse response = request().path("/recordUX/123/getAllergies").get();
 
         assertThat(response.getStatus()).isEqualTo(403);
     }
@@ -94,7 +95,7 @@ class RestAuthorizationMappingEndpointTest extends CarlosRestTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq(123))).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
 
-        try (Response response = request().path("/recordUX/123/fullSummary/nosuchsummary").get()) {
+        try (RestTestResponse response = request().path("/recordUX/123/fullSummary/nosuchsummary").get()) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
     }

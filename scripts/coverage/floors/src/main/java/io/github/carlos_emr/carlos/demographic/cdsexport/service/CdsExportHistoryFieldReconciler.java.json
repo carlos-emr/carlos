@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryFieldReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 469,
+    "lines": 90.8315565031983,
+    "instructions": 92.4967090829311,
+    "branches": 68.96551724137932,
+    "sourceBlob": "53f707de96b4be14ad0c4566e5271aafbb4cf680"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d95b2b73e335f7bc54194400b1e14ae854de74ff",
+  "comparisonSha256": "597c3a0d2cfadf6c80675f3a0e2ed9cd9c8d15f7821e9472593e19d7a4a27895",
+  "baselineCommit": "a661e31cf04ddc212f8a52b6bd62cc58d7157bd1",
+  "baselineSourceTree": "d95b2b73e335f7bc54194400b1e14ae854de74ff",
+  "baselineReportSha256": "32ef854dc66e7a8c04bc44b74c25e888847d63f45ef728c36ac37c17776946ba",
+  "baselineLane": "Focused JDK 25 JaCoCo run after recovery identifier review. All 386 Maven storage, captured report and CDS composer cases and all 315 MariaDB 11.8.8 mapped store cases passed with no skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedLayout.java": {
+      "executableLines": 253,
+      "lines": 92.4901185770751,
+      "instructions": 88.46153846153847,
+      "branches": 74.80314960629921,
+      "sourceBlob": "01435d1869335628fd449daa82a448b4f1da691a"
+    }
+  }
+}

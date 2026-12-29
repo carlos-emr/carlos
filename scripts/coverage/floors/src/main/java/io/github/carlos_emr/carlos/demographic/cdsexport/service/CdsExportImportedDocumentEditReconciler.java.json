@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImportedDocumentEditReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 280,
+    "lines": 88.21428571428571,
+    "instructions": 90.12426422498365,
+    "branches": 64.71,
+    "sourceBlob": "b450b448d226bf337d5b6d0d8996238b301d35f3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

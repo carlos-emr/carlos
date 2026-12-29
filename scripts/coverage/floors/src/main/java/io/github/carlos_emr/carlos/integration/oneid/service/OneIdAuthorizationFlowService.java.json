@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdAuthorizationFlowService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 706,
+    "lines": 75.92067988668555,
+    "instructions": 73.70879120879121,
+    "branches": 58.24175824175824,
+    "sourceBlob": "10e9dcf5a0151af7898d7d6b0445f90c5a2cbdda"
+  },
+  "evidenceSha256": "e66b29b598d6ae6176af988d20ce74ea030b51890eb2cb241af4190cad37135d"
+}

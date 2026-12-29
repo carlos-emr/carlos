@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -759,10 +759,20 @@
                     </tr>
                 </c:if>
 
-                <c:if test="${not empty allForms }">
+                <c:if test="${not empty allForms or not empty formsUnavailableWarning}">
                     <tr>
                         <td><h2><fmt:message key="encounter.oscarConsultationRequest.AttachDocPopup.formsCurrentOnly"/></h2></td>
                     </tr>
+                    <c:if test="${not empty formsUnavailableWarning}">
+                        <tr>
+                            <td>
+                                <div class="alert alert-warning" role="alert">
+                                    <carlos:encode value="${formsUnavailableWarning}"/>
+                                </div>
+                            </td>
+                        </tr>
+                    </c:if>
+                    <c:if test="${not empty allForms}">
                     <tr>
                         <td>
                             <ul id="formList" style="list-style-type: none;padding:0;">
@@ -795,6 +805,7 @@
                             </ul>
                         </td>
                     </tr>
+                    </c:if>
                 </c:if>
             </table>
         </div>

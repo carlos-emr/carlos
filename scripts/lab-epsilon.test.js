@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Pins the synthetic Epsilon feed that lab-epsilon-playwright-checks.js uploads (#4124): the
 // row indices it asserts on a live deployment must keep pointing at the PDF and non-PDF payloads.
 const test = require('node:test');

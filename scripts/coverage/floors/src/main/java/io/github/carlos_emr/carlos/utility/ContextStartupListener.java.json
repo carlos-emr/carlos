@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ContextStartupListener.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 128,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 37,
-    "sourceBlob": "49ba5798d20ef897635480e646c57b26681c051a"
+    "sourceBlob": "ad31f213b6ba40b55b01f773155929c7f0558625"
   },
-  "evidenceSha256": "3513f72ce2aef069043185fc7a95619999d048f844259eb68f35ab3f9aad6881"
+  "evidenceSha256": "bd1477c136cf974f36b79fefa8977388c22c3e4eb2845543fc6f8d0edcb5c159"
 }

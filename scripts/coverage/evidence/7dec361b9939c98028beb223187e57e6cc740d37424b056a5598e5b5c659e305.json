@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e74bbd29e3e0b225109a00b8afab9ced5c85aae7",
+  "comparisonSha256": "a6248e68864be5fe45311656004d6130ddc3af667ae9b6e9812d132243d0fdcc",
+  "baselineCommit": "c7098d4b016c9cfebe7a4c47973e96fbf7224002",
+  "baselineSourceTree": "e74bbd29e3e0b225109a00b8afab9ced5c85aae7",
+  "baselineReportSha256": "27fc992a564ceb3f437fe1b31b1fa5033fab274d3951686976be83fe7bd59436",
+  "baselineLane": "Focused local JaCoCo run at c7098d4b016c (JDK 25): PATHHL7HandlerIntegrationTest, ExcellerisOntarioUploadUnitTest, LabPDFCreatorIntegrationTest, CdsExportNativeLaboratoryFeedUnitTest, LabPatientReadSecurityUnitTest, LabVersionComparatorUnitTest, LabDisplayJspRegressionTest, ReturningSectionHeadingUnitTest, LabTextLineBreakRenderingUnitTest, FactoryUnitTest, ExcellerisOntarioTimesUnitTest, RepeatedObservationValueUnitTest, EmbeddedDocumentHandlersUnitTest, RepeatedAbnormalFlagsUnitTest, EdObservationValueUnitTest, OlisHl7DisplayHandlerUnitTest, LabPdfUnicodeIntegrationTest, LabPDFCreatorEmbeddedDocumentsUnitTest, LabPDFCreatorTextSectionUnitTest, LabPDFCreatorPageIdentifierUnitTest, LabPDFCreatorPatientRemarkUnitTest, LabPDFCreatorObrCommentUnitTest, LabPDFCreatorUnnamedResultUnitTest, LabPDFCreatorReferenceRangeUnitTest, AlphaAndCdlUploadIntegrationTest, LabPDFCreatorEmbeddedDocumentPrintUnitTest, Hl7textResultsDataUnitTest, ExcellerisOntarioCorrectionFilingIntegrationTest, LabManagerUnitTest, NoteLockAndHandlerFactoryUnitTest, CaseManagementPrintLabsUnitTest, ExcellerisOntarioMappingIntegrationTest, PdfWriterFactoryUnitTest, LaboratoryTimesUnitTest, ReferenceRangeUnitTest, 1150 cases, 0 failures, 0 skips; changed lines against the comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/ExcellerisOntarioHandler.java": {
+      "executableLines": 401,
+      "lines": 66.08478802992519,
+      "instructions": 73.49806201550388,
+      "branches": 70.55837563451777,
+      "sourceBlob": "09bafbd1fcdbc4b1decd930bdd1daa6312f2b268"
+    }
+  }
+}

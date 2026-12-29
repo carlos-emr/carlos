@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -39,6 +40,7 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
 import org.apache.tomcat.util.http.InvalidParameterException;
@@ -81,6 +83,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class HttpMethodGuardFilter implements Filter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HttpMethodGuardFilter.class);
+    private static final Pattern PATH_PARAM_PATTERN = Pattern.compile(";[^/]*");
+    private static final Pattern REPEATED_SLASH_PATTERN = Pattern.compile("/+");
 
     /**
      * Action name prefixes that indicate mutator operations (case-insensitive).
@@ -150,7 +154,11 @@ public class HttpMethodGuardFilter implements Filter {
             // refuses non-POST itself as well.
             "billinginvoiceprint",
             "billinginvoicelistprint",
-            "billinginvoice"
+            "billinginvoice",
+            // OntarioMD HRM v4.3 POST-only mutators whose names do not start with a generic verb prefix.
+            "fetchreports",
+            "triggerhrmpoll",
+            "acknowledgehrmalert"
     );
 
     /**
@@ -198,8 +206,8 @@ public class HttpMethodGuardFilter implements Filter {
      * bare GET (opening the page, filtering a list) still passes.</p>
      */
     public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
-            Map.entry("/admin/AuditLogPurge", Set.of("dateBegin")),
             Map.entry("/rx/favoriteGroups", Set.of("command")),
+            Map.entry("/carlosrx/favoriteGroups", Set.of("command")),
             // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
             Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
             // providerRole.jsp: submit (a localized Add or Delete), buttonUpdate and
@@ -216,6 +224,11 @@ public class HttpMethodGuardFilter implements Filter {
             // Key Manager Create Key: createKey.jsp creates a key pair for any request that names a
             // service; the Create New Key button opens the form without it (#6321).
             Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
+            // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
+            // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
+            Map.entry("/oneId/linkConfirm", Set.of("decision")),
+            Map.entry("/oneId/directChallenge", Set.of("localPassword", "newPassword", "pin", "mfaCode", "auaAccepted")),
+            Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi")),
             // Dashboard administration renders on GET; operation is present only on its mutation forms.
             Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
             Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
@@ -438,12 +451,69 @@ public class HttpMethodGuardFilter implements Filter {
             "/report/reportDownload",
             "/form/createpdf",
             "/form/createcustomedpdf",
+            "/carlosrx/createcustomedpdf",
             "/eform/createpdf",
-            "/eformViewForPdfGenerationServlet",
             "/EFormViewForPdfGenerationServlet",
             "/EFormSignatureViewForPdfGenerationServlet",
             "/EFormImageViewForPdfGenerationServlet",
             "/EFormApCacheForPdfGenerationServlet"
+    );
+
+    private static final Set<String> NON_STRUTS_PREFIXES_LOWER = NON_STRUTS_PREFIXES.stream()
+            .map(prefix -> prefix.toLowerCase(Locale.ROOT))
+            .collect(Collectors.toUnmodifiableSet());
+
+    /**
+     * Normalized lowercased paths for dedicated POST-only slash-named mutators whose names
+     * do not carry a standard mutator prefix.
+     */
+    private static final Set<String> POST_ONLY_MUTATOR_PATHS = Set.of(
+            "/oneid/login",
+            "/oneid/connect",
+            "/oneid/linkstart",
+            "/oneid/disconnect",
+            "/oneid/unlink",
+            "/oneid/backchannellogout",
+            // DHDR (issue #3983): each logs a transaction, prints a patient's history or
+            // saves a preference, and none of their names starts with a mutator prefix.
+            "/dhdr/search",
+            "/dhdr/print",
+            "/dhdr/searchdefault",
+            // DHDR consent override: the first four record a decision, an attempt or an
+            // outcome and may send context messages to the province; the session check
+            // writes nothing but is POST only so that all five share one request form.
+            "/dhdr/consentdecision",
+            "/dhdr/consentcontext",
+            "/dhdr/viewletattempt",
+            "/dhdr/viewletoutcome",
+            "/dhdr/consentsession",
+            // DHDR administration: saving the settings.
+            "/admin/dhdr/settings/save",
+            // OntarioMD OLIS v4.4 POST-only clinician and admin mutators.
+            "/olis/query",
+            "/olis/import",
+            "/olis/consentdecision",
+            "/olis/consentcontext",
+            "/olis/viewletattempt",
+            "/olis/viewletoutcome",
+            "/admin/olis/settings/save",
+            "/admin/olis/pollnow",
+            "/admin/olis/nomenclature/upload",
+            // Ontario SMART-on-FHIR & eReferral/eConsult POST-only clinician and admin mutators.
+            "/ereferral/sendmessage",
+            "/ereferral/revokerequest",
+            "/ereferral/reconcilecorrection",
+            "/ereferral/converttoreferral",
+            "/admin/ereferral/savesettings",
+            "/admin/ereferral/requeuemessage",
+            "/admin/smart/saveclient",
+            "/admin/smart/rotatekey",
+            "/admin/olis/alert/acknowledge",
+            "/smart/launch",
+            "/admin/smart/saveconfig",
+            "/admin/smart/withdrawkey",
+            "/admin/smart/setclientenabled",
+            "/admin/smart/revokegrants"
     );
 
     /**
@@ -568,6 +638,12 @@ public class HttpMethodGuardFilter implements Filter {
             return false;
         }
 
+        // Check exact normalized route paths for dedicated POST-only slash-named mutators
+        String normalizedPathLower = path.toLowerCase(Locale.ROOT);
+        if (POST_ONLY_MUTATOR_PATHS.contains(normalizedPathLower)) {
+            return true;
+        }
+
         // Check action name against explicit mutator action names
         if (MUTATOR_ACTION_NAMES.contains(actionNameLower)) {
             return true;
@@ -583,14 +659,14 @@ public class HttpMethodGuardFilter implements Filter {
         // Check the 'method' request parameter for mixed-method actions
         String methodParam = request.getParameter("method");
         if (methodParam != null && !methodParam.isEmpty()) {
-            Set<String> routeMethods = MUTATOR_METHOD_LOOKUP.getOrDefault(path.toLowerCase(Locale.ROOT), Set.of());
+            Set<String> routeMethods = MUTATOR_METHOD_LOOKUP.getOrDefault(normalizedPathLower, Set.of());
             if (isMutatorMethod(methodParam) || routeMethods.contains(methodParam.toLowerCase(Locale.ROOT))) {
                 return true;
             }
         }
 
         // Routes that dispatch their writes on another parameter name
-        return findMutationIntentParam(path, request) != null;
+        return findMutationIntentParamNormalized(normalizedPathLower, request) != null;
     }
 
     /**
@@ -607,7 +683,11 @@ public class HttpMethodGuardFilter implements Filter {
         if (path == null) {
             return null;
         }
-        Set<String> intentParams = MUTATION_INTENT_LOOKUP.get(path.toLowerCase(Locale.ROOT));
+        return findMutationIntentParamNormalized(path.toLowerCase(Locale.ROOT), request);
+    }
+
+    private static String findMutationIntentParamNormalized(String normalizedPathLower, HttpServletRequest request) {
+        Set<String> intentParams = MUTATION_INTENT_LOOKUP.get(normalizedPathLower);
         if (intentParams == null) {
             return null;
         }
@@ -740,8 +820,8 @@ public class HttpMethodGuardFilter implements Filter {
             return false;
         }
         String normalized = path.toLowerCase(Locale.ROOT);
-        for (String prefix : NON_STRUTS_PREFIXES) {
-            if (normalized.startsWith(prefix.toLowerCase(Locale.ROOT))) {
+        for (String prefix : NON_STRUTS_PREFIXES_LOWER) {
+            if (normalized.startsWith(prefix)) {
                 return false;
             }
         }
@@ -805,13 +885,20 @@ public class HttpMethodGuardFilter implements Filter {
         if (path == null || path.isEmpty()) {
             return path;
         }
+        if (path.charAt(0) == '/'
+                && (path.length() == 1 || path.charAt(path.length() - 1) != '/')
+                && path.indexOf(';') < 0
+                && path.indexOf("//") < 0
+                && path.indexOf("/.") < 0) {
+            return path;
+        }
 
         // Strip path parameters segment-by-segment; truncating at the first semicolon can hide
         // later mutator action names from the guard while Tomcat still routes the full path.
-        String normalizedPath = path.replaceAll(";[^/]*", "");
+        String normalizedPath = PATH_PARAM_PATTERN.matcher(path).replaceAll("");
 
         // Collapse consecutive slashes (e.g., //admin///mutator.jsp)
-        normalizedPath = normalizedPath.replaceAll("/+", "/");
+        normalizedPath = REPEATED_SLASH_PATTERN.matcher(normalizedPath).replaceAll("/");
 
         // Resolve . and .. segments
         String[] segments = normalizedPath.split("/");
@@ -828,15 +915,7 @@ public class HttpMethodGuardFilter implements Filter {
             }
         }
 
-        StringBuilder normalized = new StringBuilder("/");
-        java.util.Iterator<String> it = stack.iterator();
-        while (it.hasNext()) {
-            normalized.append(it.next());
-            if (it.hasNext()) {
-                normalized.append('/');
-            }
-        }
-        return normalized.toString();
+        return "/" + String.join("/", stack);
     }
 
     @Override

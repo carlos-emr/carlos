@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AssociateCodes2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 42.857142857142854,
+    "instructions": 40.298507462686565,
+    "branches": 50.0,
+    "sourceBlob": "76085ceaa71970d5e3d754b72a61abd5994bf254"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

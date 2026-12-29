@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 99,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "807d5e09da70f9dbc50a2a27264d55a5230e0c2c"
+  },
+  "evidenceSha256": "365e1beb6afe105b09240a4af4404642a34e5601259c90df1ba70647039c920d"
+}

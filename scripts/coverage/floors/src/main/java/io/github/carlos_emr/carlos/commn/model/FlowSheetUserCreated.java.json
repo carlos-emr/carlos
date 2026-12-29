@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/FlowSheetUserCreated.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 46,
+    "lines": 73.91,
+    "instructions": 74.79,
+    "branches": 100.0,
+    "sourceBlob": "c01083450df828aa7d4556e243a5ee8dc2207ffe"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

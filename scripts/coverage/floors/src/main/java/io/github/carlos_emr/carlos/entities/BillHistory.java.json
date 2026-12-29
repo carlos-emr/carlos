@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/entities/BillHistory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 46,
+    "lines": 100.0,
+    "instructions": 94.5945945945946,
+    "branches": 83.33333333333333,
+    "sourceBlob": "2cefc6f3cb176ef97aa2d5f6d914daeeaea942bc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

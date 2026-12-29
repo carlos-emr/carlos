@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/BillingProviderDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 65.0,
+    "instructions": 63.83,
+    "branches": 100.0,
+    "sourceBlob": "ea03624511efc3c4a8ea7e72b783d83153b01362"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

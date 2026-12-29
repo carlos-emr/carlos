@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -34,6 +34,8 @@
 
 
 
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -145,12 +147,17 @@
                                 }
                                 var $tr = jQuery('<tr>');
                                 var $removeLink = jQuery('<a>')
-                                    .attr('href', 'javascript:void(0)')
+                                    .attr({
+                                        href: 'javascript:void(0)',
+                                        title: 'Remove',
+                                        'aria-label': 'Remove'
+                                    })
                                     .on('click', function () { removeWarning(rule.hash); })
-                                    .append(jQuery('<img>').attr({
-                                        src: '<%=request.getContextPath()%>/images/icons/101.png',
-                                        border: '0'
-                                    }));
+                                    .append(
+                                        '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color:#dc3545;vertical-align:middle;">' +
+                                        '<path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>' +
+                                        '</svg>'
+                                    );
                                 $tr.append(jQuery('<td>').append($removeLink));
                                 $tr.append(jQuery('<td>').text(rule.strength != null ? rule.strength : ''));
                                 $tr.append(jQuery('<td>').text(rule.type != null ? rule.type : ''));
@@ -178,12 +185,17 @@
                                 }
                                 var $tr = jQuery('<tr>');
                                 var $removeLink = jQuery('<a>')
-                                    .attr('href', 'javascript:void(0)')
+                                    .attr({
+                                        href: 'javascript:void(0)',
+                                        title: 'Remove',
+                                        'aria-label': 'Remove'
+                                    })
                                     .on('click', function () { removeTarget(rule.hash); })
-                                    .append(jQuery('<img>').attr({
-                                        src: '<%=request.getContextPath()%>/images/icons/101.png',
-                                        border: '0'
-                                    }));
+                                    .append(
+                                        '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color:#dc3545;vertical-align:middle;">' +
+                                        '<path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>' +
+                                        '</svg>'
+                                    );
                                 $tr.append(jQuery('<td>').append($removeLink));
                                 $tr.append(jQuery('<td>').text(rule.indicator != null ? rule.indicator : ''));
                                 $tr.append(jQuery('<td>').text(rule.type != null ? rule.type : ''));
@@ -201,6 +213,8 @@
                     function (data) {
                         <c:set var="__enc_7"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                         location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetEditor?id=<carlos:encode value='${__enc_7}' context="javaScript"/>';
+                    }).fail(function () {
+                        document.getElementById('save-error').hidden = false;
                     });
             }
 
@@ -252,6 +266,7 @@
     <body>
     <h2>Flowsheet Item Editor</h2>
     <br/>
+    <p id="save-error" role="alert" hidden><fmt:message key="flowsheet.itemSaveError"/></p>
     <form name="theForm" id="theForm">
         <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>
@@ -284,6 +299,7 @@
                     <select id="validations" name="validations">
                         <option value="">Select Below</option>
                     </select>
+                    <br/><small><fmt:message key="flowsheet.validationNote"/></small>
                 </td>
             </tr>
             <tr>

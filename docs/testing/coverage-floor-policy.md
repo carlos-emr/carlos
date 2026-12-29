@@ -83,8 +83,14 @@ For legacy exclusions without explicit blob fields, it also writes an immutable
 companion binding to the original run. Exclusion records must match that binding
 even when the measured Git commit is no longer available.
 It keeps higher active metric floors and all required refusal checks; it does
-not copy unrelated rows from the input. New zero-floor review metadata must be
-explicitly present in the input and refer to the measured source blob. An active
+not copy unrelated rows from the input. Floors are recorded unrounded, because
+the ratchet compares them unrounded. Older floors were rounded to two decimals
+and can be above the share they were measured from (91.67 for 11 of 12). The
+importer keeps such a floor too, and says so: 90 can just as well be exact, and
+one new gap in thousands of instructions rounds to it. Once you have checked
+that the source has no new gap, `--correct-rounded-floors` lets the exact share
+replace a floor that is only its rounding. A floor of 100 is never replaced.
+New zero-floor review metadata must be explicitly present in the input and refer to the measured source blob. An active
 review persists when reimporting the same zero-floor source blob, retaining its
 original immutable evidence reference. A changed source blob cannot inherit
 that review; a floor raised above zero retires the no-longer-needed waiver.
@@ -114,7 +120,13 @@ to different source bytes.
 
 If a source is deleted or restored exactly to the reviewed comparison base,
 add a source record at its normal path with `schemaVersion: 1`, its `path` and
-`kind: "remove"`. Removal of a still-changed source fails as a missing floor.
+`kind: "remove"` (via `python3 scripts/coverage/manage-coverage-floors.py --remove --source <path>`).
+Removal of a still-changed source fails as a missing floor. For clean-room
+rewrites under the attested Clean-Room v2 protocol where a Tier B source file is
+replaced from scratch without referencing legacy line numbers, pass
+`--allow-cleanroom-rebaseline` with `--import-from` to establish fresh measured
+floors and fresh `requiredRefusalLines` for the new source blob while leaving
+all unrelated sources unchanged.
 For exclusion updates, import the path with a documented nonexecutable
 `exclusions` entry; its measured source tree must be available to resolve the
 blob, or the input must explicitly retain it in `exclusionSourceBlobs`.
@@ -1543,3 +1555,41 @@ changed lines or branches unexecuted. Its floor stays at 100% on all three
 metrics, now bound to this source, which has 202 changed executable lines. No
 floor was lowered and no waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/7c4b747c556c05b9ea071910036b12e4c6fef5731178d8531a7198351db05ba4.json)
+
+PR #7327 (the `prescript.sig` direction parser, `StagedSig` / `RxDraftVersion`
+consolidation, prescribing editors and downstream medication callers) was
+measured at `ba46e75bc`, with `release/2026.08` (`e20ad5883`) merged in, on
+OpenJDK 25 in Ubuntu 24.04 using a focused H2 Surefire + JaCoCo 0.8.16 run
+(`io.github.carlos_emr.carlos.prescript.**.*Test` plus
+`CdsExportMedicationMapperUnitTest`, `EctDisplayRx2ActionTitleUnitTest`,
+`MedicationBlockLoaderUnitTest`, `BundledDatabaseApSqlUnitTest`,
+`MutatorActionGetRejectionContractUnitTest`, and
+`OscarResourcesBundleParseTest`): 7,648 test cases with zero failures, errors
+or skips. The importer binds all 113 PR-changed Java sources to their final
+blobs (`100` added sources: 99 executable sources given their initial floors at
+measured values plus `prescript/sig/package-info.java` recorded as a documented
+nonexecutable exclusion; `13` pre-existing modified sources), removes the
+orphaned draft tombstone `SigClause.java.json`, and prunes 20 unreferenced
+intermediate PR-draft evidence files. Against `origin/release/2026.08`, floors
+are raised for `RxChooseDrug2Action` (70.15% lines, 67.05% instructions, 56.25%
+branches), `RxInstructionPolicy` (98.99% lines, 99.27% instructions, 96.15%
+branches whole-file; 100% across all 66 changed lines), and
+`RxViewScript2Action` (91.40% instructions), while higher pre-existing floors
+are retained on `MedicationBlockLoader`, `CdsExportMedicationMapper`,
+`EctDisplayRx2Action`, `RxPrescriptionData`, `UniqueMedicationList`,
+`RxAddFavorite2Action`, `RxSessionBean`, `RxWriteScript2Action`,
+`PrescriptionDispensingFooter`, and `RxUtil`, which the release-lane union must
+still meet. No `origin/release/2026.08` floor is lowered, no waiver is added,
+and the 529 unreviewed zero floors are unchanged. This focused measurement does
+not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa.json)
+
+The dispensing and renewal follow-up for PR #7327 at `2a8b79a591b` updates
+nine Java source records. The focused Java 25 and JaCoCo 0.8.16 measurement
+combines 996 parser and corpus cases, 657 supporting parser cases, 21 text
+cases and 1,183 prescribing and JSP cases. All 2,857 passed without skips.
+The tests executed all 153 executable Java lines added or replaced since
+`e0a0bc2487e`. Some branches remain untested. The importer retained higher
+existing floors and added no waivers. Release qualification still requires
+the full coverage run.
+[Measured evidence](../../scripts/coverage/evidence/7a78c499e5913f469217e619c9d02e7751e085ed8784f463a62ee82d692e2576.json)

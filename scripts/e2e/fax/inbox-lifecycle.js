@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Inbound fax inbox lifecycle test: takes an inbound fax that the scheduler
 // has imported and left UNCLAIMED (see backbone-loopback.js, which must run
 // first to produce one), then drives the real provider workflow through the
@@ -73,7 +74,7 @@ async function main({cancellation}={}) {
     // STEP 2 + 3: file the document to the patient and route it to the provider.
     const r1 = await postForm(p, c.base + '/documentManager/ManageDocument', {
       method: 'documentUpdateAjax', documentId: doc, docType: 'Received Fax',
-      documentDescription: 'E2E inbound fax', observationDate: '', demog: demo, flagproviders: provider,
+      documentDescription: 'E2E inbound fax', observationDate: '2026-01-20', demog: demo, flagproviders: provider,
     });
     cancellation?.throwIfCancelled();
     must(r1.status === 200, `documentUpdateAjax returned HTTP ${r1.status} (expected 200)`);

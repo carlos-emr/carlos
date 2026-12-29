@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -51,6 +51,17 @@ public interface SecurityDao extends AbstractDao<Security> {
      */
     MfaAttempt recordMfaAttempt(Security expected, Long matchedStep);
 
+    /**
+     * As {@link #recordMfaAttempt}, for a sign-in that saves a pending forced password reset in the
+     * same step. A login with a pending reset is not live, so the ordinary method blocks its code;
+     * here the pending reset alone does not. Only for a caller that has just checked the current
+     * password and saves the new one after the code is accepted.
+     * @param expected credential state used for verification
+     * @param matchedStep matched counter, or null for an invalid code
+     * @return account-wide result committed before the new password can be saved
+     */
+    MfaAttempt recordMfaAttemptBeforeForcedReset(Security expected, Long matchedStep);
+
     /** Clear the retired authenticator's step inside a locked administrative reset. */
     void clearTotpStepForReset(Integer securityNo);
     List<Security> findAllOrderBy(String columnName);
@@ -62,8 +73,6 @@ public interface SecurityDao extends AbstractDao<Security> {
     List<Security> findByUserName(String userName);
 
     List<Security> findByOneIdKey(String ssoKey);
-
-    void updateOneIdKey(Security securityRecord);
 
     List<Security> findByLikeUserName(String userName);
 

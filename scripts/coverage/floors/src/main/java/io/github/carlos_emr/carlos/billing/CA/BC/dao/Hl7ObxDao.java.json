@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/Hl7ObxDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 66.67,
+    "instructions": 63.64,
+    "branches": 100.0,
+    "sourceBlob": "2f824246f63ef52e6a77194ca6b47692726d96d4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

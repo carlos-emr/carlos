@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderCapacityResponse.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 96.15,
+    "instructions": 94.81,
+    "branches": 77.27,
+    "sourceBlob": "fb40353a6587261e7d3040bd4e911da87368940b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

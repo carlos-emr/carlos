@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/BilledProviderReportDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 6.122448979591836,
+    "instructions": 37.59,
+    "branches": 0.0,
+    "sourceBlob": "de77dd8b8fffd208945db145bfd9d20c253d1d5f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

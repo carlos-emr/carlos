@@ -286,8 +286,8 @@ stored file that is not a readable HRM message is attached exactly as stored (`x
 unusual link holds the patient: a link whose chart or report number is spelled other than
 CARLOS writes it (`CDS_EXPORT_HRM_REPORT_LINK_REQUIRES_REVIEW`) or a sign-off state CARLOS never
 writes (`CDS_EXPORT_HRM_SIGN_OFF_STATUS_REQUIRES_REVIEW`). A message that holds several reports
-is exported as one report for each (CARLOS shows the first; the Notes of each say which one it
-is). A report, document or embedded laboratory document whose comments and reviews are longer
+is exported as one report for each (CARLOS shows the first and says that the file holds more; the
+Notes of each say which one it is). A report, document or embedded laboratory document whose comments and reviews are longer
 than Notes can carry (32,000 characters) is exported with a second report beside it, subclass
 "CARLOS context of a report", that holds the complete text; the first report's Notes name the
 reference that both carry. HRM files are read from `DOCUMENT_DIR` under the
@@ -415,7 +415,8 @@ display reads it; before this release every such report held its patient with
 for eGFR, or a titre "1:20") is the result text with its unit. An embedded document (the PDF
 pathology, cytology and histology reports LifeLabs sends through Excelleris) is a Lab Report
 under Reports, attached as the decoded file, with the report's accession number in its Notes
-and the report's inbox acknowledgements as its reviewers; without Reports the chart is still
+and the report's inbox acknowledgements as its reviewers; a document the patient or the
+laboratory blocked says so in its Notes; without Reports the chart is still
 exported and the document is listed in the ReadMe as not exported. A time the laboratory sent
 only to the minute or hour is exported as its date (CDS requires seconds, which are never
 invented); the exact time is in the NewCategory record. An ordered test with no result yet (a
@@ -937,7 +938,12 @@ populated must-be-empty table with no patient link) stops the whole job with
 row in a patient-linked must-be-empty table holds only that patient
 (`CDS_EXPORT_CLINICAL_SOURCE_UNREVIEWED`). Either way the blocking table names
 are printed on the technical channel (CLI standard error, web application log)
-as `CDS_EXPORT_SOURCE: {"code":...,"tables":[...]}`, with no row values.
+as `CDS_EXPORT_SOURCE: {"code":...,"tables":[...],"more":0,"columns":[...],"moreColumns":0}`,
+with no row values. `columns` names, as `table.column`, the columns of a changed
+table that the reviewed structure does not have; `more` and `moreColumns` count
+the names left out after the first twenty. The columns an OSCAR 19 import keeps
+beside CARLOS's own (`import_archived_...`) are not a change when the import
+manifest names them: the export runs and leaves them out.
 
 Chart records that CDS 5.2 has no element for (encounter forms, eForms,
 consultations and the earlier versions CARLOS keeps of each edited consultation request, ticklers, e-mails, faxes, messages, consents, the cumulative
@@ -959,17 +965,20 @@ entry beside their data summary (which stays the complete record):
 - each consultation request: the consultation letter CARLOS prints (Report class
   Other Letter, SubClass "Consultation request letter", the referral date and the
   referring provider);
-- the current (latest saved) Rourke Baby Record 2017 or 2020 revision: its four
-  printed pages (Report class Medical Records Report, SubClass "Rourke Baby Record
-  2017"/"2020", the form date and the form's provider). Earlier revisions stay data
-  summaries only.
+- the latest eligible Rourke Baby Record revision in each of 2017 and 2020. Each
+  edition gets at most one printed PDF with guides 1–4, plus continuation pages
+  when needed, without growth charts (Report class Medical Records Report,
+  SubClass "Rourke Baby Record 2017"/"2020", the form date and the form's provider).
+  The guides come only from an approved Rourke package installed at the site. Without one the
+  visit is exported as its data summary. Earlier revisions keep their data summaries. See [Rourke package rollout and recovery](#rourke-package-rollout-and-recovery).
 
 The printed entry is made only when the exporting provider (and the operator, for a
 delegated export) holds read rights on consultations (`_con`) or forms (`_form`) for
 the patient; without them the record still travels as its data summary. A printed
 form that cannot be produced never holds the patient: the data summary's Notes say
-"could not be produced" with a reason category (`NOT_AUTHORIZED`, `TEXT_OVERFLOW`,
-`UNSUPPORTED_CHARACTER`, `FONT_UNAVAILABLE`, `FORM_MAPPING_MISMATCH`,
+"could not be produced" with a reason category (`NOT_AUTHORIZED`,
+`FORM_PACKAGE_NOT_INSTALLED`, `FORM_ENGINE_NOT_RUNNING`, `FORM_RELEASE_MISSING`,
+`FORM_RELEASE_UNAVAILABLE`, `FORM_REPORT_REFUSED`, `FORM_MAPPING_MISMATCH`,
 `CONSULTANT_CONTACT_UNAVAILABLE`, `RENDER_FAILED`), never a value. A consultation
 letter whose stored signature image or installed clinic logo
 (`faxLogoInConsultation`) cannot be read is still exported, without it, and both
@@ -984,11 +993,7 @@ showed the title of an unrelated directory specialist with the same number, or c
 the letter at all; both the chart and the export are corrected.) A personal contact cannot be
 chosen as a consultant. When the contact link was removed from the database or is damaged (it
 names a contact that no longer exists or one that is not professional), the request travels as
-its data summary with `CONSULTANT_CONTACT_UNAVAILABLE`; the patient is not held. The
-Rourke pages print in the bundled DejaVu fonts, but the Java runtime still needs
-its font libraries (freetype and fontconfig) and at least one installed system font
-to load them; a server image without fonts exports these records as data summaries
-with `FONT_UNAVAILABLE`. When Reports is not selected these records are
+its data summary with `CONSULTANT_CONTACT_UNAVAILABLE`; the patient is not held. When Reports is not selected these records are
 not exported, like any other unselected category. Long form histories (years of
 Rourke visits, for example) export in full. No number or size of such records
 holds a chart: a single record too large for one PDF (more than 400,000 fields of
@@ -1083,6 +1088,58 @@ table, a local backup copy) do not block an export. They are listed by name and
 estimated row count in the package ReadMe and in a protected log line
 (`CDS_EXPORT_UNREVIEWED_LOCAL_TABLES`), and their contents are not exported. The
 package-created `_carlos_demo_seed_complete` marker is ruled local operational.
+
+### Rourke package rollout and recovery
+
+The Rourke Baby Record guides are licensed work. The export prints them only with the
+layout, wording and artwork of an approved installed package. CARLOS never substitutes
+pages of its own. Install and approve the Rourke packages before an upgrade if the clinic
+needs the printed guides in its exports. Without a package, each eligible revision
+keeps its data summary. For the latest revision, check the summary's Notes.
+A legacy visit with no configured reader gives `FORM_PACKAGE_NOT_INSTALLED`.
+A missing saved release gives `FORM_RELEASE_MISSING`. A process without the form
+engine gives `FORM_ENGINE_NOT_RUNNING`.
+
+Use the same [approved form installation](native-forms/spec/runtime.md#installed-generation)
+for the web server and command line. Check that both processes can read
+`carlos.forms.root` (default `/var/lib/carlos-emr/native-forms`), including
+`CURRENT`, the selected generation, its policy, inventory and licensed assets.
+Check the clinic's `billregion` in both configurations. Load the generation in
+CARLOS first and verify the source inventory there. The CLI checks the existing
+inventory and cannot install it. If the CLI sees the new generation before
+CARLOS applies its inventory, it checks the pending mismatch again on the next
+catalogue access after five seconds. A refusal already recorded in a capture
+stays with it. Start a fresh export after confirming the inventory.
+
+Test both exports with synthetic visits after an upgrade or restore. Compare
+the saved identity, ticks and notes against the data summary. There is no need
+to reopen or save a visit to export it.
+
+For a visit saved before package tracking, a single approved reader for its
+table and edition supplies the layout. The captured 2017 immunization notes print
+on their respective guides. A known package release requires its original approval
+or a permitted presenter. A missing, revoked, damaged, ambiguous or incompatible
+package refuses the PDF. Check the summary's Notes for
+`FORM_PACKAGE_NOT_INSTALLED`, `FORM_RELEASE_MISSING`, `FORM_RELEASE_UNAVAILABLE`,
+`FORM_ENGINE_NOT_RUNNING`, `FORM_MAPPING_MISMATCH` or `FORM_REPORT_REFUSED`. Check
+the grants, source inventory and the package's `print` report with selection `all`
+before retrying.
+
+For rollback, stop affected exports, restore the last verified generation by
+atomically switching `CURRENT`, then check the inventory and access rules in
+CARLOS. Retain approved historical releases for visits saved since that
+generation. Never change a visit or ledger entry to force a print. Start a
+fresh export after changing the installation and check the resulting summaries.
+A resumed export reads the records again and may refuse the printed attachment
+if its package no longer matches.
+
+The export no longer reads the templates and artwork in `oscar/form/rourke2017` and
+`oscar/form/rourke2020`. The print buttons of the original form pages still do. These
+files are licensed work and are to be removed from CARLOS once those pages print from
+the installed package. Before removing them, verify chart printing after upgrade, restore
+and installation without packages. Separately test standalone growth charts and
+[OSCAR 19 eForms](eform-oscar19-compatibility.md). The 2009 XML export and
+optional eForm imports are independent.
 
 ### eForm rendering
 

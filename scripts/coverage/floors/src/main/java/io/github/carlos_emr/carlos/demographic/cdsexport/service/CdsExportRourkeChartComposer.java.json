@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 96.42857142857143,
+    "instructions": 99.08256880733946,
+    "branches": 90.38461538461539,
+    "sourceBlob": "9d1f4a206731b9f57f11599b3ad720519045ffbd"
+  },
+  "evidenceSha256": "ddb8abbd9509dbb4d340fd3677f0280845aa2f6d279e03a9ad1120e675feb0c8"
+}

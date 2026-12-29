@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -99,25 +99,23 @@
 
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
 
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/share/css/niftyCorners.css"/>
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/share/css/niftyPrint.css" media="print"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/nifty.js"></script>
-        <script type="text/javascript">
-            window.onload = function () {
-                if (!NiftyCheck())
-                    return;
-
-//Rounded("div.news","all","transparent","#FFF","small border #999");
-                Rounded("div.headPrevention", "all", "#CCF", "#efeadc", "small border blue");
-                Rounded("div.preventionProcedure", "all", "transparent", "#F0F0E7", "small border #999");
-
-                Rounded("div.leftBox", "top", "transparent", "#CCCCFF", "small border #ccccff");
-                Rounded("div.leftBox", "bottom", "transparent", "#EEEEFF", "small border #ccccff");
-
+        <style type="text/css">
+            div.leftBox {
+                border: 1px solid #ccccff;
+                border-radius: 4px;
+                overflow: hidden;
             }
-        </script>
+            div.headPrevention {
+                border: 1px solid #999;
+                border-radius: 4px;
+                overflow: hidden;
+            }
+            div.preventionProcedure {
+                border: 1px solid #999;
+                border-radius: 4px;
+                overflow: hidden;
+            }
+        </style>
 
 
         <script type="text/javascript">
@@ -189,12 +187,6 @@
                     evalScripts: true
                 });
             }
-
-            function reRound() {
-                Rounded("div.headPrevention", "all", "#CCF", "#efeadc", "small border blue");
-                Rounded("div.preventionProcedure", "all", "transparent", "#F0F0E7", "small border #999");
-            }
-
 
             function addLabToList(req) {
                 var newText = document.createTextNode(req.responseText);
@@ -279,30 +271,6 @@
             <td class="MainTableBottomRowRightColumn" valign="top">&nbsp;</td>
         </tr>
     </table>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/boxover.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-tooltip.js"></script>
     </body>
 </html>
-<%!
-    String refused(Object re) {
-        String ret = "Given";
-        if (re instanceof java.lang.String) {
-
-            if (re != null && re.equals("1")) {
-                ret = "Refused";
-            }
-        }
-        return ret;
-    }
-
-    String r(Object re) {
-        String ret = "";
-        if (re instanceof java.lang.String) {
-            if (re != null && re.equals("1")) {
-                ret = "style=\"background: #FFDDDD;\"";
-            } else if (re != null && re.equals("2")) {
-                ret = "style=\"background: #FFCC24;\"";
-            }
-        }
-        return ret;
-    }
-%>

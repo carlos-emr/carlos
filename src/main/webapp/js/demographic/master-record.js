@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 (() => {
     'use strict';
 
@@ -8,9 +8,10 @@
         shortcuts.setAttribute('aria-expanded', String(shortcuts.getAttribute('aria-expanded') !== 'true'));
     });
 
+    // A user without the right to search patients has neither the button nor the search.
     const search = document.getElementById('masterRecordSearch');
     const searchRow = document.getElementById('searchTable');
-    search.addEventListener('click', () => {
+    search?.addEventListener('click', () => {
         const expanded = searchRow.classList.toggle('show-search');
         search.setAttribute('aria-expanded', String(expanded));
         if (expanded) {

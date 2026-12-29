@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 177,
+    "lines": 88.70056497175142,
+    "instructions": 89.08,
+    "branches": 71.27659574468085,
+    "sourceBlob": "8753813e2c869cd3ee90ae578ea7a2279eb65ad1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,37 +1,52 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+--%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.*,io.github.carlos_emr.carlos.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
+<%@ page import="java.util.List" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Property" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
 <%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
     PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     Provider provider = loggedInInfo.getLoggedInProvider();
     BillingPreferencesDAO billingPreferencesDAO = SpringUtils.getBean(BillingPreferencesDAO.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    BcPayeeAndClinicDisplayResolver payeeAndClinicResolver = SpringUtils.getBean(BcPayeeAndClinicDisplayResolver.class);
     BillingPreference billingPreference = billingPreferencesDAO.getUserBillingPreference(provider.getProviderNo());
     boolean autoPopulateRefer = propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.auto_populate_refer, provider.getProviderNo());
-    // Displayed under the payee unless the provider has turned it off (no row means on).
-    boolean invoicePayeeDisplayClinicInfo = propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.invoice_payee_display_clinic, provider.getProviderNo()).isEmpty()
-            || propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.invoice_payee_display_clinic, provider.getProviderNo());
-
+    String examplePayeeInfo = payeeAndClinicResolver.resolvePayeeInfo(billingPreference, provider.getProviderNo(), false);
+    boolean invoicePayeeDisplayClinicInfo = payeeAndClinicResolver.shouldDisplayClinicInfo(provider.getProviderNo());
+    BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock clinicBlock =
+            invoicePayeeDisplayClinicInfo ? payeeAndClinicResolver.resolveClinicDisplay(new ClinicData()) : null;
 %>
 <!DOCTYPE HTML>
 <html>
@@ -51,6 +66,9 @@
                 width: 100%;
             }
 
+            .payee-preline {
+                white-space: pre-line;
+            }
         </style>
     </head>
     <body class="BodyStyle">
@@ -179,84 +197,33 @@
                             invoices)
                         </div>
                         <table class="table-sm" style="border:thin solid grey;">
-                            <%
-                                Provider payeeProvider = providerDao.getProvider(billingPreference != null ? "" + billingPreference.getDefaultPayeeNo() : null);
-                                String payeeInfo;
-                                if (billingPreference == null || "NONE".equals(billingPreference.getDefaultPayeeNo())) {
-                                    payeeInfo = "";
-                                } else {
-                                    if ("CUSTOM".equals(billingPreference.getDefaultPayeeNo())) {
-                                        List<Property> propList = propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.invoice_payee_info, provider.getProviderNo());
-                                        payeeInfo = !propList.isEmpty() ? propList.get(0).getValue() : "";
-                                    } else {
-                                        payeeInfo = (payeeProvider != null ? (payeeProvider.getFirstName() + " " + payeeProvider.getLastName()) : "");
-                                    }
-                                }
-
-                                ClinicData clinic = new ClinicData();
-
-                                String strPhones = clinic.getClinicDelimPhone();
-                                if (strPhones == null) {
-                                    strPhones = "";
-                                }
-                                String strFaxes = clinic.getClinicDelimFax();
-                                if (strFaxes == null) {
-                                    strFaxes = "";
-                                }
-                                Vector vecPhones = new Vector();
-                                Vector vecFaxes = new Vector();
-                                StringTokenizer st = new StringTokenizer(strPhones, "|");
-                                while (st.hasMoreTokens()) {
-                                    vecPhones.add(st.nextToken());
-                                }
-                                st = new StringTokenizer(strFaxes, "|");
-                                while (st.hasMoreTokens()) {
-                                    vecFaxes.add(st.nextToken());
-                                }
-
-                            %>
-
-                            <tr class="secHead">
-                                <td height="14">Please Make Cheque Payable To:</td>
+                            <tr class="table-light">
+                                <th scope="col">Please Make Cheque Payable To:</th>
                             </tr>
-                            <% if (!StringUtils.isNullOrEmpty(payeeInfo)) { %>
+                            <% if (examplePayeeInfo != null && !examplePayeeInfo.isEmpty()) { %>
                             <tr>
-                                <td class="title4 payeeInfo"><carlos:encode value='<%= payeeInfo %>' context="html"/>
-                                </td>
+                                <td class="payee-preline"><carlos:encode value='<%= examplePayeeInfo %>' context="html"/></td>
                             </tr>
-                            <% }
-                                //Default to true when not found
-                                if (propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.invoice_payee_display_clinic, provider.getProviderNo()).isEmpty() || propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.invoice_payee_display_clinic, provider.getProviderNo())) {
-                            %>
-
+                            <% } %>
+                            <% if (invoicePayeeDisplayClinicInfo && clinicBlock != null) { %>
+                                <% if (clinicBlock.custom()) { %>
                             <tr>
-                                <% SystemPreferences useCustomInvoiceClinicInfo = systemPreferencesDao.findPreferenceByName(SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_use_custom_clinic_info);
-                                    if (useCustomInvoiceClinicInfo == null || StringUtils.isNullOrEmpty(useCustomInvoiceClinicInfo.getValue())) { %>
-                                <td class="title4">
-                                    <carlos:encode value='<%= clinic.getClinicName() %>' context="html"/>
-                                </td>
+                                <td class="payee-preline"><carlos:encode value='<%= clinicBlock.customText() %>' context="html"/></td>
+                            </tr>
+                                <% } else { %>
+                            <tr>
+                                <td><carlos:encode value='<%= clinicBlock.clinicName() %>' context="html"/></td>
                             </tr>
                             <tr>
-                                <td class="address"><carlos:encode value='<%= clinic.getClinicAddress() + ", " + clinic.getClinicCity() + ", " + clinic.getClinicProvince() + " " + clinic.getClinicPostal() %>' context="html"/>
-                                </td>
+                                <td><carlos:encode value='<%= clinicBlock.addressLine() %>' context="html"/></td>
                             </tr>
                             <tr>
-                                <td class="address" id="clinicPhone">
-                                    Telephone: <%=vecPhones.size() >= 1 ? vecPhones.elementAt(0) : SafeEncode.forHtml(clinic.getClinicPhone())%>
-                                </td>
+                                <td>Telephone: <carlos:encode value='<%= clinicBlock.phone() %>' context="html"/></td>
                             </tr>
                             <tr>
-                                <td class="address" id="clinicFax">
-                                    Fax: <%=vecFaxes.size() >= 1 ? vecFaxes.elementAt(0) : SafeEncode.forHtml(clinic.getClinicFax())%>
-                                </td>
-                                <% } else {
-                                    SystemPreferences customInvoiceClinicInfo = systemPreferencesDao.findPreferenceByName(SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_custom_clinic_info);
-                                %>
-                                <td class="payeeInfo"><carlos:encode value='<%= customInvoiceClinicInfo.getValue() %>' context="html"/>
-                                </td>
-
+                                <td>Fax: <carlos:encode value='<%= clinicBlock.fax() %>' context="html"/></td>
+                            </tr>
                                 <% } %>
-                            </tr>
                             <% } %>
                         </table>
                     </td>

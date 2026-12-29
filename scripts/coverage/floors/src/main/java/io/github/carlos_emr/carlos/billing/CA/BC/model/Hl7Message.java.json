@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/Hl7Message.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 80.0,
+    "instructions": 83.33,
+    "branches": 100.0,
+    "sourceBlob": "970022e72f621d93c838854396e1e188f6fb1d8d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

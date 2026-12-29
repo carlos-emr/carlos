@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/model/rehab/FormSelfAdministered.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 39,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "394617f30835d0e981a3d439a1c619d3c8ce4bf1"
+    "sourceBlob": "8c98d77c6cd9b6c7befa4a1d6821cbb7e735acdd"
   },
-  "evidenceSha256": "adaaab45a70f5bda8eeccf055524a91cf74ac6a15433bee9236539eb7e58401f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -86,6 +87,63 @@ class FrmLabReq07RecordUnitTest extends CarlosUnitTestBase {
             props.setProperty("practitionerNo", "0000--00");
 
             assertThat(render(props, "", "").getProperty("practitionerNo")).doesNotContain("--");
+        }
+
+        @Test
+        @DisplayName("should load demographic provider name and fallback billing number when providers differ")
+        void shouldLoadDemographicProvider_whenDifferentFromOrderingProvider() throws Exception {
+            registerMock(DemographicManager.class, mock(DemographicManager.class));
+            registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
+            registerMock(ClinicDAO.class, mock(ClinicDAO.class));
+
+            ResultSet orderingMissingNum = mock(ResultSet.class);
+            when(orderingMissingNum.next()).thenReturn(true);
+            when(orderingMissingNum.getString("provName")).thenReturn("Ordering, Doc");
+            when(orderingMissingNum.getString("ohip_no")).thenReturn("");
+            when(orderingMissingNum.getString("comments")).thenReturn("");
+
+            ResultSet mrpWithNum = mock(ResultSet.class);
+            when(mrpWithNum.next()).thenReturn(true);
+            when(mrpWithNum.getString("provName")).thenReturn("Family, Doc");
+            when(mrpWithNum.getString("ohip_no")).thenReturn("654321");
+
+            ResultSet orderingWithNum = mock(ResultSet.class);
+            when(orderingWithNum.next()).thenReturn(true);
+            when(orderingWithNum.getString("provName")).thenReturn("Ordering, Doc");
+            when(orderingWithNum.getString("ohip_no")).thenReturn("111222");
+            when(orderingWithNum.getString("comments")).thenReturn("<xml_p_specialty_code>07</xml_p_specialty_code>");
+
+            ResultSet missingMrp = mock(ResultSet.class);
+            when(missingMrp.next()).thenReturn(false);
+
+            try (MockedStatic<LegacyJdbcQuery> legacyJdbcQuery = mockStatic(LegacyJdbcQuery.class)) {
+                legacyJdbcQuery.when(() -> LegacyJdbcQuery.getPreparedResultSet(contains("provider"), org.mockito.ArgumentMatchers.eq(PROVIDER_NO)))
+                        .thenReturn(orderingMissingNum);
+                legacyJdbcQuery.when(() -> LegacyJdbcQuery.getPreparedResultSet(contains("provider"), org.mockito.ArgumentMatchers.eq("888888")))
+                        .thenReturn(mrpWithNum);
+                Properties fallback = new Properties();
+                fallback.setProperty("demoProvider", "888888");
+                new FrmLabReq07Record().getFormCustRecord(null, fallback, PROVIDER_NO);
+                assertThat(fallback.getProperty("provName")).isEqualTo("Family, Doc");
+                assertThat(fallback.getProperty("practitionerNo")).isEqualTo("0000-654321-00");
+
+                legacyJdbcQuery.when(() -> LegacyJdbcQuery.getPreparedResultSet(contains("provider"), org.mockito.ArgumentMatchers.eq(PROVIDER_NO)))
+                        .thenReturn(orderingWithNum);
+                legacyJdbcQuery.when(() -> LegacyJdbcQuery.getPreparedResultSet(contains("provider"), org.mockito.ArgumentMatchers.eq("888888")))
+                        .thenReturn(mrpWithNum);
+                Properties keptOrdering = new Properties();
+                keptOrdering.setProperty("demoProvider", "888888");
+                new FrmLabReq07Record().getFormCustRecord(null, keptOrdering, PROVIDER_NO);
+                assertThat(keptOrdering.getProperty("provName")).isEqualTo("Family, Doc");
+                assertThat(keptOrdering.getProperty("practitionerNo")).isEqualTo("0000-111222-07");
+
+                legacyJdbcQuery.when(() -> LegacyJdbcQuery.getPreparedResultSet(contains("provider"), org.mockito.ArgumentMatchers.eq("777777")))
+                        .thenReturn(missingMrp);
+                Properties absentMrp = new Properties();
+                absentMrp.setProperty("demoProvider", "777777");
+                new FrmLabReq07Record().getFormCustRecord(null, absentMrp, PROVIDER_NO);
+                assertThat(absentMrp.getProperty("provName")).isNull();
+            }
         }
 
         private Properties renderWith(String ohipNo, String comments) throws Exception {

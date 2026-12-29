@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ConsultationServices.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 92.86,
+    "instructions": 88.37,
+    "branches": 50.0,
+    "sourceBlob": "764752ccee15abc1432d2a0a012e47eef98da183"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,5 @@
+oneid-6440-preflight-v1
+slice=a
+slice_base_sha=67312eb1f14632188c211f83354196ffb296c142
+315272636ed9b061a68417927dd307518b72579c9617aee5d8bd07d9fbf50bbb  docs/security/cleanroom/oneid-6440/cleanroom-manifest.json
+432ddbd5ec8a16d52b764495274b9dec18be43f3cf33dc3b15316b049f439f5b  docs/security/cleanroom/oneid-6440/sessions/slice-a-workspace-isolation.txt

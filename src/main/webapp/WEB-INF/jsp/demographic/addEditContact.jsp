@@ -1,10 +1,10 @@
 <%--
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -41,7 +41,7 @@
 * This software is published under the GPL GNU General Public License.
 * This program is free software; you can redistribute it and/or
 * modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
+* as published by the Free Software Foundation; either version 3
 * of the License, or (at your option) any later version. *
 * This program is distributed in the hope that it will be useful,
 * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -65,9 +65,9 @@
     <head>
         <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
         <title><fmt:message key="demographic.contactForm.title"/></title>
-        <script src="${pageContext.request.contextPath}/js/demographic/contact-editor.js" integrity="sha384-Va4yClxR+xyYunPM4JgCZkuUU01pquDNrsDIl/ev3RzFBZf/BxBsi/hY5/hACh2B"
+        <script src="${pageContext.request.contextPath}/js/demographic/contact-editor.js" integrity="sha384-DIz+4X4sFBNKa0f+4z9r1HSFJhN1/qnHyiwo0r+69mE7FJbwd8ZpdX4iQBHI2nDv"
                 data-contact-last-name-required="${carlos:forHtmlAttribute(contactLastNameRequired)}"
                 data-contact-first-name-required="${carlos:forHtmlAttribute(contactFirstNameRequired)}"></script>
     </head>

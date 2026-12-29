@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/EmbeddedCaseManagementIssueTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 96.15384615384616,
+    "instructions": 97.8021978021978,
+    "branches": 100.0,
+    "sourceBlob": "709b3f0a0f1760a58bcbe54f4aadea1a1be409a5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

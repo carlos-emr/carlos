@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -26,7 +27,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -78,7 +79,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
             when(mockBillingManager.getUniqueServiceTypes(any(LoggedInInfo.class)))
                 .thenReturn(java.util.List.of(new io.github.carlos_emr.carlos.managers.model.ServiceType("MSP", "Medical Services")));
 
-            Response response = request().path("/billing/uniqueServiceTypes").get();
+            RestTestResponse response = request().path("/billing/uniqueServiceTypes").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -95,7 +96,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
             when(mockBillingManager.getUniqueServiceTypes(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq("MSP")))
                 .thenReturn(java.util.List.of(new io.github.carlos_emr.carlos.managers.model.ServiceType("MSP", "Medical Services")));
 
-            Response response = request().path("/billing/uniqueServiceTypes")
+            RestTestResponse response = request().path("/billing/uniqueServiceTypes")
                 .query("type", "MSP")
                 .get();
 
@@ -118,7 +119,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200_whenBillingRegionConfigured() {
             when(mockCarlosProperties.getProperty("billregion", "")).thenReturn("BC");
 
-            Response response = request().path("/billing/billingRegion").get();
+            RestTestResponse response = request().path("/billing/billingRegion").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -131,7 +132,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithError_whenRegionNotConfigured() {
             when(mockCarlosProperties.getProperty("billregion", "")).thenReturn("");
 
-            Response response = request().path("/billing/billingRegion").get();
+            RestTestResponse response = request().path("/billing/billingRegion").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -149,7 +150,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200_whenDefaultViewConfigured() {
             when(mockCarlosProperties.getProperty("default_view", "")).thenReturn("summary");
 
-            Response response = request().path("/billing/defaultView").get();
+            RestTestResponse response = request().path("/billing/defaultView").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -162,7 +163,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithError_whenViewNotConfigured() {
             when(mockCarlosProperties.getProperty("default_view", "")).thenReturn("");
 
-            Response response = request().path("/billing/defaultView").get();
+            RestTestResponse response = request().path("/billing/defaultView").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

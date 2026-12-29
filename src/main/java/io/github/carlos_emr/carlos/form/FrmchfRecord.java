@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,63 +30,65 @@
 
 package io.github.carlos_emr.carlos.form;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.Date;
-import java.util.Properties;
-
-import io.github.carlos_emr.Misc;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.SQLException;
+import java.util.Locale;
 
-public class FrmchfRecord extends FrmRecord {
-    public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) throws SQLException {
-        Properties props = new Properties();
+/**
+ * JPA-backed form record for the Congestive Heart Failure (CHF) clinical form ({@code formchf}),
+ * retaining the static sex-verification helpers referenced directly by {@code formchf.jsp}.
+ */
+public class FrmchfRecord extends ClinicalForm {
+    /** Non-persisted property carrying the patient's current chart sex for eGFR verification. */
+    public static final String CHART_SEX_PROPERTY = "chartSex";
 
-        if (existingID <= 0) {
-
-
-            String sql = "SELECT demographic_no, CONCAT(last_name, ', ', first_name) AS pName, "
-                    + "sex, year_of_birth, month_of_birth, date_of_birth "
-                    + "FROM demographic WHERE demographic_no = ?";
-            ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo);
-
-            if (rs.next()) {
-                java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), rs
-                        .getString("month_of_birth"), Misc.getString(rs, "date_of_birth"));
-
-                props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
-                props.setProperty("pName", Misc.getString(rs, "pName"));
-                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
-                        "yyyy/MM/dd"));
-                //props.setProperty("formEdited",
-                // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                props.setProperty("sex", Misc.getString(rs, "sex"));
-
-            }
-            rs.close();
-        } else {
-            String sql = "SELECT * FROM formchf WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
-        }
-
-        return props;
+    public FrmchfRecord() {
+        super(ClinicalForms.CHF);
     }
 
-    public int saveFormRecord(Properties props) throws SQLException {
-        String demographic_no = props.getProperty("demographic_no");
-        //
-        String sql = "SELECT * FROM formchf WHERE demographic_no=? AND ID=0";
+    FrmchfRecord(ClinicalFormService service) {
+        super(ClinicalForms.CHF, service);
+    }
 
-        return ((new FrmRecordHelp()).saveFormRecord(props, sql, demographic_no));
+    /**
+     * Normalizes a sex code to {@code "M"}, {@code "F"}, or {@code ""} when unrecognized.
+     *
+     * @param sex String raw demographic or form sex value
+     * @return String normalized code ({@code "M"}, {@code "F"}, or empty string)
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    public static String normalizeSex(String sex) {
+        if (sex == null) {
+            return "";
+        }
+        return switch (sex.strip().toUpperCase(Locale.ROOT)) {
+            case "M", "MALE" -> "M";
+            case "F", "FEMALE" -> "F";
+            default -> "";
+        };
+    }
+
+    /**
+     * Returns {@code true} when a reopened CHF record's stored sex disagrees with or lacks the
+     * patient's valid chart sex ({@code M} or {@code F}), such as legacy records corrupted by the
+     * historical {@code sex.value = "F"} assignment bug.
+     *
+     * @param recordSex String the sex stored on the CHF form row
+     * @param chartSex  String the current chart sex from {@code demographic.sex}
+     * @return boolean {@code true} if clinician verification is required before recalculating eGFR
+     */
+    public static boolean needsSexVerification(String recordSex, String chartSex) {
+        String normalizedChart = normalizeSex(chartSex);
+        if (normalizedChart.isEmpty()) {
+            return false;
+        }
+        return !normalizedChart.equals(normalizeSex(recordSex));
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public String findActionValue(String submit) throws SQLException {
         if (submit != null && submit.equalsIgnoreCase("print")) {
             return "print";
@@ -101,24 +103,14 @@ public class FrmchfRecord extends FrmRecord {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public String createActionURL(String where, String action, String demoId, String formId) throws SQLException {
-        String temp = null;
-
         if (action.equalsIgnoreCase("print")) {
-            temp = where + "?demoNo=" + demoId + "&formId=" + formId; // + "&study_no=" + studyId +
-            // "&study_link" + studyLink;
+            return where + "?demoNo=" + demoId + "&formId=" + formId;
         } else if (action.equalsIgnoreCase("save")) {
-            temp = where + "?demographic_no=" + demoId + "&formId=" + formId; // "&study_no=" +
-            // studyId +
-            // "&study_link" +
-            // studyLink; //+
-        } else if (action.equalsIgnoreCase("exit")) {
-            temp = where;
+            return where + "?demographic_no=" + demoId + "&formId=" + formId;
         } else {
-            temp = where;
+            return where;
         }
-
-        return temp;
     }
-
 }

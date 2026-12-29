@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -60,6 +60,14 @@ public class HCValidationResult {
     public HCValidationResult() {
     }
 
+    /**
+     * Whether the card was checked at all. The Ministry gives every card it checks a response code. A service that
+     * refuses the clinic's login or cannot be reached gives none, and that says nothing about the card.
+     */
+    public boolean isChecked() {
+        return responseCode != null;
+    }
+
     public boolean isValid() {
 
         if (responseCode == null) {
@@ -72,6 +80,8 @@ public class HCValidationResult {
     /**
      * A two character representation of the validation response code for given health number and/or version code
      * Response code is mandatory field and is returned for each validation request submitted.
+     *
+     * @return the code, or null when the card was not checked
      */
     public String getResponseCode() {
         return responseCode;

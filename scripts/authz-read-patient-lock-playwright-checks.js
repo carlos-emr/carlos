@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Patient lock (|o| on _demographic$N / _eChart$N) against READ routes that take a patient or a
  * record id (coverage-plan area: authorization, "authz-read" sweep).

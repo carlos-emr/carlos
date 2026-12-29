@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ec7980d0b625a3697689b1298d368c0554186fc0",
+  "comparisonSha256": "9d5b6a57a8b3755dab3863f42174153cded58d7388322802716f18a0f9c954da",
+  "baselineCommit": "2350b09bdc433e9b70ff4810698273f96d43446a",
+  "baselineSourceTree": "ec7980d0b625a3697689b1298d368c0554186fc0",
+  "baselineReportSha256": "b414944056577a9baeaa1dd48537ea70c6589b8cee44394b9efcb42db0202c11",
+  "baselineLane": "JDK 25 focused Maven suites, 562 distinct unit cases and 162 generated-schema MariaDB 11.8.9 cases passed, JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 536,
+      "lines": 84.32835820895522,
+      "instructions": 82.3674042852125,
+      "branches": 65.28776978417267,
+      "sourceBlob": "2c32e5e68fe1db32156a93153d8ee752486425da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java": {
+      "executableLines": 90,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "024b60e641dc3ec923a7322aafb327d8715bf29c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 722,
+      "lines": 97.22991689750693,
+      "instructions": 97.21141374837873,
+      "branches": 90.15544041450777,
+      "sourceBlob": "0ac3a4da4e2f59e0bf08e5e2ae50c3bcca53c3e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 271,
+      "lines": 98.5239852398524,
+      "instructions": 99.11894273127753,
+      "branches": 96.47887323943662,
+      "sourceBlob": "0e603e40958b20083e06400771cb84526584da90"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 248,
+    "lines": 99.59677419354838,
+    "instructions": 98.92787524366472,
+    "branches": 87.73584905660377,
+    "sourceBlob": "171d63b94db4588787d6ea135bd8bd26655d509d"
+  },
+  "evidenceSha256": "5d4c22f24e19d618d6899e462bfa3dfc7e2e691bb36c2ceed0c2e3addb54f4c9"
+}

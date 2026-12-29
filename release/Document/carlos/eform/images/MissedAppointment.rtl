@@ -30,6 +30,6 @@ body {font-size: 1em; font-family:"Times New Roman", Times, serif; background-co
 
 <p>Yours Sincerely</p>
 <p>&nbsp;</p>
-<p>##provider_name_first_init##, MD</p>
+<p>##_ProviderNameWithCredential##</p>
 </body>
 </html>

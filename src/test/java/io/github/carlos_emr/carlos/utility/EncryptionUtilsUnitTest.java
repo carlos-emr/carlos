@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -250,6 +251,24 @@ class EncryptionUtilsUnitTest {
             String encrypted1 = EncryptionUtils.encrypt("same text");
             String encrypted2 = EncryptionUtils.encrypt("same text");
             assertThat(encrypted1).isNotEqualTo(encrypted2);
+        }
+
+        @Test
+        @DisplayName("should enforce optional AES-GCM AAD domain separation on byte overloads")
+        void shouldEnforceAadDomainSeparation_onByteOverloads() throws Exception {
+            byte[] plain = "FAKE-aad-payload".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] aad = "FAKE-domain:1".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] wrongAad = "FAKE-domain:2".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+            // Empty AAD behaves identically to null AAD (covers aad != null && aad.length == 0 branches).
+            byte[] emptyAadCipher = EncryptionUtils.encrypt(plain, new byte[0]);
+            assertThat(EncryptionUtils.decrypt(emptyAadCipher, new byte[0])).isEqualTo(plain);
+
+            // Non-empty AAD round-trips with matching AAD and fails authentication with mismatched AAD.
+            byte[] boundCipher = EncryptionUtils.encrypt(plain, aad);
+            assertThat(EncryptionUtils.decrypt(boundCipher, aad)).isEqualTo(plain);
+            assertThatThrownBy(() -> EncryptionUtils.decrypt(boundCipher, wrongAad))
+                    .isInstanceOf(javax.crypto.AEADBadTagException.class);
         }
     }
 

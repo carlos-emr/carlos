@@ -270,6 +270,11 @@ $(document).ready(function () {
 									<td>Peter Hutten-Czapski<br></td>
 								</tr>
 								<tr>
+									<td>current_user_fname_lname_credentials</td>
+									<td>logged in user with the credential of current_user_credentials; the name alone when there is none<br></td>
+									<td>FAKE Provider, MD<br></td>
+								</tr>
+								<tr>
 									<td>current_user_ohip_no<br></td>
 									<td>OHIP provider No<br></td>
 									<td>150692<br></td>
@@ -288,6 +293,11 @@ $(document).ready(function () {
 									<td>current_user_cpsid</td>
 									<td>College Registration<br></td>
 									<td>54345<br></td>
+								</tr>
+								<tr>
+									<td>current_user_credentials</td>
+									<td>Credential for a letter, from the College Type in the provider record; empty when that does not say one<br></td>
+									<td>MD, NP, RN, RPN or RM<br></td>
 								</tr>
 								<tr>
 									<td>current_user_id</td>
@@ -778,9 +788,9 @@ $(document).ready(function () {
 									<td>druglist_generic</td>
 									<td>Generic drug list one per line<br></td>
 									<td>ACETYLSALICYLIC ACID 25.0 MG DIPYRIDAMOLE
-									200.0 MG 1 BID<br>ACETYLCYSTEINE 0 TID<br>SALBUTAMOL
-									(SALBUTAMOL SULFATE) 0 QID prn<br>IPRATROPIUM
-									BROMIDE 0 Q6H<br>SALBUTAMOL (SALBUTAMOL SULFATE)
+									200.0 MG 1 BID<br>ACETYLCYSTEINE TID<br>SALBUTAMOL
+									(SALBUTAMOL SULFATE) QID prn<br>IPRATROPIUM
+									BROMIDE Q6H<br>SALBUTAMOL (SALBUTAMOL SULFATE)
 									1 qid<br>BETAHISTINE HYDROCHLORIDE 16.0 MG 1
 									TID<br>FUROSEMIDE 20.0 MG 1 OD<br></td>
 								</tr>
@@ -798,10 +808,10 @@ $(document).ready(function () {
 									<td>druglist_line</td>
 									<td>the shortest druglist mixed case comma delineated<br>
 									</td>
-									<td>Aggrenox 1 BID, Mucomyst inj 200mg/ml 0
+									<td>Aggrenox 1 BID, Mucomyst inj 200mg/ml
 									TID, Salbutamol&nbsp; 100mcg metered-dose aerosol
-									0 QID prn, Ipratropium bromide .25mg solution
-									0 Q6H, Salbutamol&nbsp; 1mg liquid 1 qid, Novo-betahistine
+									QID prn, Ipratropium bromide .25mg solution
+									Q6H, Salbutamol&nbsp; 1mg liquid 1 qid, Novo-betahistine
 									16mg 1 TID, Furosemide 20 tab 1 OD<br></td>
 								</tr>
 								<tr>
@@ -906,6 +916,11 @@ $(document).ready(function () {
 									<td>doctor_cpsid</td>
 									<td>Their CPSID<br></td>
 									<td>54345</td>
+								</tr>
+								<tr>
+									<td>doctor_credentials</td>
+									<td>Their credential for a letter, from the College Type in the provider record; empty when that does not say one<br></td>
+									<td>MD, NP, RN, RPN or RM<br></td>
 								</tr>
 								<tr>
 									<td>doctor_title</td>

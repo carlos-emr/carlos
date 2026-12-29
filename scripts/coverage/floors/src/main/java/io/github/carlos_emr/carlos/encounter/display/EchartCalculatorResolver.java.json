@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartCalculatorResolver.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 11,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5651625dadcd91506fe3a5e1f5cb8d9bf2b87556"
+    "sourceBlob": "65f0a11b6e394e6ecdaa57a95a6e192a21b4e4dc"
   },
-  "evidenceSha256": "4a6d358c5a44d18536a8d5c304030e2559bd976ecb87bb6f7f39bbe0c952c621"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

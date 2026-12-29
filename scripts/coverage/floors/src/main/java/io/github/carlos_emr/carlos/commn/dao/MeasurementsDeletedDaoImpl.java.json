@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsDeletedDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 75.0,
+    "instructions": 69.56521739130434,
+    "branches": 100.0,
+    "sourceBlob": "34da2cd0fea6d0933ea3309289f1c8a1568811bd"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

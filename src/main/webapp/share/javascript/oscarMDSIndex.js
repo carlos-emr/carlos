@@ -3,7 +3,7 @@
  *  This software is published under the GPL GNU General Public License.
  *  This program is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License
- *  as published by the Free Software Foundation; either version 2
+ *  as published by the Free Software Foundation; either version 3
  *  of the License, or (at your option) any later version. *
  *  This program is distributed in the hope that it will be useful,
  *  but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -921,21 +921,21 @@ function bulkInboxAction(url, filelabs) {
 // 4xx, which it gives before it writes anything. No answer at all (a dropped connection, a
 // timeout) and an error page from the server or something in front of it say nothing about
 // whether the work was done, so the user is sent to look at the inbox first.
+//
+// A 403 is about the user's rights only when the action itself gave it. An ended session, an
+// expired security token and a proxy answer 403 as well, and a refresh is what helps there.
 function bulkInboxFailureMessage(url, xhr) {
     const done = url.includes("FileLabs") ? "filed" : "forwarded";
     const reply = xhr && xhr.responseJSON ? xhr.responseJSON : null;
     if (reply && reply.accepted === true) {
         return "Some of the selected items may have been " + done + ". Refresh the inbox before trying again.";
     }
-    // Only the action's own JSON answer says the account lacks access. A bare 403 comes from
-    // before the action: a stale CSRF token, or a filter or proxy in front of the application.
-    if (xhr && xhr.status === 403 && reply !== null) {
+    if (xhr && xhr.status === 403) {
+        if (!reply || reply.success !== false) {
+            return "The selected items were not " + done + ". Refresh the inbox and try again.";
+        }
         return "The selected items were not " + done + ". Your account does not have access to one or more of them."
             + " Hospital reports need HRM write access.";
-    }
-    if (xhr && xhr.status === 403) {
-        return "The selected items were not " + done + ". The request was blocked."
-            + " Refresh the inbox before trying again.";
     }
     const refused = reply !== null || (xhr && xhr.status >= 400 && xhr.status < 500);
     if (!refused) {
@@ -1055,9 +1055,12 @@ function un_bold(ele) {
 }
 
 function re_bold(id) {
-    const el = document.getElementById(id);
-    if (id && el != null) {
-        el.style.fontWeight = 'bold';
+    if (!id) {
+        return;
+    }
+    const ele = document.getElementById(id);
+    if (ele) {
+        ele.style.fontWeight = 'bold';
     }
 }
 
@@ -1630,7 +1633,8 @@ function showThisPatientDocs(patientId, keepPrevious) {
 }
 
 function popupConsultation(segmentId) {
-    const page = contextpath + '/encounter/ViewRequest?segmentId=' + segmentId;
+    // A received referral is an HL7 message, not a consultation of this clinic: only the HL7 viewer shows it.
+    const page = contextpath + '/lab/CA/ALL/ViewLabDisplay?segmentID=' + encodeURIComponent(segmentId);
     const windowprops = "height=960,width=700,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
     // msgConsReq was never defined here, so this threw before the window opened.
     const popup = window.open(page, 'consultationRequest', windowprops);
@@ -1910,20 +1914,24 @@ function focusFirstDocLab() {
     }
 }
 
-/***methos for showDocument.jsp***/
 function updateGlobalDataAndSideNav(doclabid, patientId) {
-    doclabid = doclabid.replace(/\s/g, '');
-
-    if (doclabid.length > 0 && typeof patientDocs !== 'undefined') {
-        //delete doclabid from not assigned list
-        const na = patientDocs['-1'];
-        const index = na.indexOf(doclabid);
-        if (index !== -1) {
-            na.splice(index, 1);
-            addIdToPatient(doclabid, patientId);//add to patient
-        }
-        return true;
+    const trimmedId = doclabid == null ? '' : String(doclabid).replace(/\s/g, '');
+    if (!trimmedId) {
+        return false;
     }
+    if (typeof patientDocs !== 'undefined' && patientDocs) {
+        const unmatched = patientDocs['-1'];
+        if (Array.isArray(unmatched)) {
+            const idx = unmatched.indexOf(trimmedId);
+            if (idx !== -1) {
+                unmatched.splice(idx, 1);
+            }
+        }
+        if (patientId !== null && patientId !== undefined && typeof addIdToPatient === 'function') {
+            addIdToPatient(trimmedId, patientId);
+        }
+    }
+    return true;
 }
 
 function updatePatientDocLabNav(num, patientId) {
@@ -2107,6 +2115,7 @@ function confirmedDocumentMetadata(json, num, next) {
             const input = document.getElementById('autocompletedemo' + num);
             if (input) input.disabled = true;
         }
+        refreshClassicInbox();
     }
 }
 
@@ -2158,6 +2167,12 @@ function checkObservationDate(formid) {
     // year value between 1902 and 2015
     if (regs[0] < 1902 || regs[0] > (new Date()).getFullYear()) {
         alert("Invalid value for year: " + regs[0] + " - must be between 1902 and " + (new Date()).getFullYear());
+        form.elements["observationDate"].focus();
+        return false;
+    }
+    // Date() carries a day past the end of the month into the next month
+    if (new Date(regs[0], regs[1] - 1, regs[2]).getDate() !== Number(regs[2])) {
+        alert("Invalid value for day: " + regs[2]);
         form.elements["observationDate"].focus();
         return false;
     }
@@ -2302,6 +2317,12 @@ function confirmedLabAcknowledgement(responseBody) {
     }
 }
 
+// An item handled in a preview of the classic inbox changes its counts and the pages still to be
+// loaded. The other pages that use this file have no such function.
+function refreshClassicInbox() {
+    if (typeof refreshCategoryList === 'function') refreshCategoryList();
+}
+
 function updateStatus(formid, requireConfirmation) {//acknowledge
     const num = formid.split("_");
     const doclabid = num[1];
@@ -2361,7 +2382,10 @@ function updateStatus(formid, requireConfirmation) {//acknowledge
                     //Hide document
                     labDocumentRows(doclabid, data.labType).slideUp();
                     if (data.labType === 'HL7' && !chain) refreshView();
-                    else updateGlobalDataAndSideNav(doclabid, null);
+                    else {
+                        updateGlobalDataAndSideNav(doclabid, null);
+                        refreshClassicInbox();
+                    }
                 }
             }
             if (data.labType === 'DOC') return window.CarlosDocumentMetadata.acknowledge(formid, acknowledged);
@@ -2387,7 +2411,10 @@ function fileDoc(docId) {
         if (typeof _in_window !== 'undefined' && _in_window) {
             if (self.opener && typeof self.opener.removeReport === 'function') self.opener.removeReport(docId, 'DOC');
             window.close();
-        } else labDocumentRows(docId, 'DOC').slideUp();
+        } else {
+            labDocumentRows(docId, 'DOC').slideUp();
+            refreshClassicInbox();
+        }
     });
 }
 
@@ -2420,24 +2447,32 @@ function refileDoc(id) {
 }
 
 function addDocToList(provNo, provName, docId) {
-    const bdoc = document.createElement('a');
-    bdoc.setAttribute("onclick", "removeProv(this);");
-    bdoc.setAttribute("style", "cursor: pointer;");
-    bdoc.appendChild(document.createTextNode(" -remove- "));
-    //oscarLog("--");
-    const adoc = document.createElement('div');
-    adoc.appendChild(document.createTextNode(provName));
-    //oscarLog("--==");
-    const idoc = document.createElement('input');
-    idoc.setAttribute("type", "hidden");
-    idoc.setAttribute("name", "flagproviders");
-    idoc.setAttribute("value", provNo);
+    const container = document.getElementById('providerList' + docId);
+    if (!container) {
+        return;
+    }
+    const row = document.createElement('div');
+    row.appendChild(document.createTextNode(String(provName == null ? '' : provName) + ' '));
 
-    adoc.appendChild(idoc);
+    const hiddenInput = document.createElement('input');
+    hiddenInput.type = 'hidden';
+    hiddenInput.name = 'flagproviders';
+    hiddenInput.value = String(provNo == null ? '' : provNo);
+    row.appendChild(hiddenInput);
 
-    adoc.appendChild(bdoc);
-    const providerList = document.getElementById('providerList' + docId);
-    if (providerList) providerList.appendChild(adoc);
+    const removeAnchor = document.createElement('a');
+    removeAnchor.href = '#';
+    removeAnchor.onclick = function (event) {
+        if (event && typeof event.preventDefault === 'function') {
+            event.preventDefault();
+        }
+        removeProv(this);
+        return false;
+    };
+    removeAnchor.appendChild(document.createTextNode('Remove'));
+    row.appendChild(removeAnchor);
+
+    container.appendChild(row);
 }
 
 function removeLink(docType, docId, providerNo, e) {
@@ -2447,88 +2482,46 @@ function removeLink(docType, docId, providerNo, e) {
 }
 
 function replaceQueryString(url, param, value) {
-    const re = new RegExp("([?|&])" + param + "=.*?(&|$)", "i");
-    if (url.match(re))
-        return url.replace(re, '$1' + param + "=" + value + '$2');
-    else
-        return url + '&' + param + "=" + value;
-}
-
-const CATEGORY_ALL = 1,
-    CATEGORY_DOCUMENTS = 2,
-    CATEGORY_HL7 = 3,
-    CATEGORY_NORMAL = 4,
-    CATEGORY_ABNORMAL = 5,
-    CATEGORY_PATIENT = 6,
-    CATEGORY_PATIENT_SUB = 7,
-    CATEGORY_TYPE_DOC = 'DOC',
-    CATEGORY_TYPE_HL7 = 'HL7';
-
-function reloadChangeView() {
-    resetCurrentFirstDocLab();
-
-    switch (selected_category) {
-        case CATEGORY_ALL:
-            showAllDocLabs();
-            un_bold(document.getElementById('totalAll'))
-            break;
-        case CATEGORY_DOCUMENTS:
-            showCategory('DOC');
-            un_bold(document.getElementById('totalDocs'));
-            break;
-        case CATEGORY_HL7:
-            showCategory('HL7');
-            un_bold(document.getElementById('totalHL7s'));
-            break;
-        case CATEGORY_NORMAL:
-            showAb_Normal('normal');
-            un_bold(document.getElementById('totalNormals'));
-            break;
-        case CATEGORY_ABNORMAL:
-            showAb_Normal('abnormal');
-            un_bold(document.getElementById('totalAbnormals'));
-            break;
-        case CATEGORY_PATIENT:
-            showThisPatientDocs(selected_category_patient);
-            un_bold(document.getElementById('patient' + selected_category_patient + 'all'));
-            break;
-        case CATEGORY_PATIENT_SUB:
-            showSubType(selected_category_patient, selected_category_type);
-            showhideSubCat('plus', selected_category_patient);
-            switch (selected_category_type) {
-                case CATEGORY_TYPE_DOC:
-                    un_bold(document.getElementById('patient' + selected_category_patient + 'docs'));
-                    break;
-                case CATEGORY_TYPE_HL7:
-                    un_bold(document.getElementById('patient' + selected_category_patient + 'hl7s'));
-                    break;
-            }
-            break;
+    const source = String(url == null ? '' : url);
+    const escaped = String(param).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp('([?&])' + escaped + '=[^&#]*');
+    if (pattern.test(source)) {
+        return source.replace(pattern, function (_, sep) {
+            return sep + param + '=' + value;
+        });
     }
-}
-
-function inSummaryView() {
-    const summaryViewEl = document.getElementById('summaryView');
-    if (!summaryViewEl) return false;
-    const computedDisplay = window.getComputedStyle(summaryViewEl).display;
-    return computedDisplay !== 'none';
+    const hashIndex = source.indexOf('#');
+    const base = hashIndex >= 0 ? source.slice(0, hashIndex) : source;
+    const hash = hashIndex >= 0 ? source.slice(hashIndex) : '';
+    return base + '&' + param + '=' + value + hash;
 }
 
 function refreshView() {
-    if (inSummaryView()) {
-        location.reload();
-    } else {
-        const cat = selected_category;
-        const patId = selected_category_patient;
-        const catType = selected_category_type;
-        const preview = inSummaryView() ? "0" : "1";
-        let search = location.search;
-        search = replaceQueryString(search, "selectedCategory", cat);
-        search = replaceQueryString(search, "selectedCategoryPatient", patId);
-        search = replaceQueryString(search, "selectedCategoryType", catType);
-        search = replaceQueryString(search, "inPreview", preview);
-        location.search = search;
+    const summaryEl = document.getElementById('summaryView');
+    let isSummaryVisible = false;
+    if (summaryEl) {
+        const computed = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+            ? window.getComputedStyle(summaryEl)
+            : null;
+        const display = computed && computed.display ? computed.display : (summaryEl.style ? summaryEl.style.display : '');
+        isSummaryVisible = display !== 'none';
     }
+    if (isSummaryVisible) {
+        location.reload();
+        return;
+    }
+    let category = null;
+    if (typeof window !== 'undefined' && window.carlosInboxState && window.carlosInboxState.category != null) {
+        category = window.carlosInboxState.category;
+    } else if (typeof URLSearchParams === 'function' && location && typeof location.search === 'string') {
+        category = new URLSearchParams(location.search).get('selectedCategory');
+    }
+    let nextUrl = String(location.href || '');
+    if (category !== null && category !== '') {
+        nextUrl = replaceQueryString(nextUrl, 'selectedCategory', category);
+    }
+    nextUrl = replaceQueryString(nextUrl, 'inPreview', '1');
+    location.href = nextUrl;
 }
 
 function getWidth() {

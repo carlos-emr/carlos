@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 -- MariaDB 11.8 maintenance, not a Flyway migration. Run in a dedicated session.
 -- Deletes at most 500 SOAP rows, at least 24 hours after their authoritative epoch expiry.
 -- Other token purposes and audit history are preserved. Output is only the removed row count.

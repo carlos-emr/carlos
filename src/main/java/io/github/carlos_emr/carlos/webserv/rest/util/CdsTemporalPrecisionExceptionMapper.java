@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,16 +22,17 @@
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import io.github.carlos_emr.carlos.commn.model.CdsTemporalPrecisionException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.ExceptionMapper;
-import jakarta.ws.rs.ext.Provider;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /** Explicit legacy protocol refusal rather than an exact-looking partial-date anchor. */
-@Provider
-public final class CdsTemporalPrecisionExceptionMapper implements ExceptionMapper<CdsTemporalPrecisionException> {
-    @Override public Response toResponse(CdsTemporalPrecisionException exception) {
-        return Response.status(Response.Status.CONFLICT).type(MediaType.TEXT_PLAIN_TYPE)
-                .entity(exception.getMessage() + "; allergy clients can use /allergies/active/precision").build();
+public final class CdsTemporalPrecisionExceptionMapper
+        implements RestExceptionMapper<CdsTemporalPrecisionException> {
+    @Override
+    public ResponseEntity<String> toResponse(CdsTemporalPrecisionException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(exception.getMessage() + "; allergy clients can use /allergies/active/precision");
     }
 }

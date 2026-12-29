@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohLReportViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 82.61,
+    "instructions": 74.68,
+    "branches": 54.17,
+    "sourceBlob": "215f5979164f1f230ae00477f89c0a230103f027"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

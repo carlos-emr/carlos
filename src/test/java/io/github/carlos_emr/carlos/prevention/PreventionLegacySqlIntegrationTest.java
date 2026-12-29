@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -30,6 +31,7 @@ import io.github.carlos_emr.carlos.report.ClinicalReports.SQLDenominator;
 import io.github.carlos_emr.carlos.report.ClinicalReports.SQLNumerator;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.CommittedReportFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.Date;
@@ -53,16 +55,19 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
     @Autowired private PartialDateDao dates;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
     private Object originalPreventions;
+    private final Prevention prevention = new Prevention();
+    private PartialDate date;
 
     @BeforeEach
     void populateNativeYearOnlyHistory() {
-        var record = new Prevention();
-        record.setDemographicId(PATIENT);
-        record.setPreventionType("Flu");
-        record.setPreventionDate(Date.valueOf("2019-01-01"));
-        record.setCreatorProviderNo("999998");
-        preventions.persist(record);
-        dates.persist(new PartialDate(4, record.getId(), 7, "YYYY"));
+        prevention.setDemographicId(PATIENT);
+        prevention.setPreventionType("Flu");
+        prevention.setPreventionDate(Date.valueOf("2019-01-01"));
+        prevention.setProviderNo("999998");
+        prevention.setCreatorProviderNo("999998");
+        preventions.persist(prevention);
+        date = new PartialDate(4, prevention.getId(), 7, "YYYY");
+        dates.persist(date);
         entityManager.flush();
         originalPreventions = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
         ReflectionTestUtils.setField(PreventionData.class, "preventionDao", preventions);
@@ -83,6 +88,10 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldEvaluateClinicalNumeratorAndDenominator_withNativeYearOnlyHistory() {
+        CommittedReportFixtures.verify(entityManager, this::verifyClinicalReport, date, prevention);
+    }
+
+    private void verifyClinicalReport() {
         var numerator = new SQLNumerator();
         numerator.setSQL("select id from preventions where demographic_no=${demographic_no} and prevention_date >= '2018-01-01'");
         assertThat(numerator.evaluate(null, Integer.toString(PATIENT))).isTrue();

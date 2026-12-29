@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Icd9.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 50.0,
+    "instructions": 50.0,
+    "branches": 0.0,
+    "sourceBlob": "be4e9dd3cbfb030598ef115bd49a7388b00da54e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

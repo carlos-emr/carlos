@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * appointment-create-new-patient — issue #6918: "Create new patient" from an appointment's patient
  * search lost the booking.
@@ -106,9 +106,9 @@ async function workflow(s) {
     await appt.locator('form#addappt #demographic_no').waitFor({ state: 'attached', timeout: TIMEOUT });
     await h.assertNotErrorPage(appt, 'add-appointment form after Add Record');
     // The "Successful Addition" hand-off page posts the booking back at once (schedule-appointment.js), so
-    // the deferred scripts it includes (record-actions.js, twice since #7212/#7271, and the logout broadcast
-    // script) can still be loading when the booking commits. Excused only now, once the booking page has
-    // replaced it, so navigatedAway() proves each abort was the browser abandoning the hand-off document.
+    // the deferred scripts it includes (record-actions.js and the logout broadcast script) can still be
+    // loading when the booking commits. Excused only now, once the booking page has replaced it, so
+    // navigatedAway() proves each abort was the browser abandoning the hand-off document.
     h.excuseAbandonedScriptLoads(s.recorder, since, 'add-appointment');
     h.assert(await appt.locator('form#addappt #demographic_no').inputValue() === ids[0],
       'The add-appointment form does not have the new patient chosen');

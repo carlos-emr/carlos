@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ServiceCodeValidationLogic.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.29629629629629,
+    "instructions": 97.05882352941177,
+    "branches": 90.9090909090909,
+    "sourceBlob": "01b01fb6dfb17049f4b4ef461b7074c6536910d1"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

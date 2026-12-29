@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/BoundedResponseReader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 66,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0aea817657efc6a3ca8b58f11578269f02d42d43"
+    "sourceBlob": "7b7c86d8826e2120731b2a14fdf6fb75fa8bd5aa"
   },
-  "evidenceSha256": "1dee05c92b59d9206482d1ec004775e90dbd3ed0a26a99ae2fa2f64244a1545b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

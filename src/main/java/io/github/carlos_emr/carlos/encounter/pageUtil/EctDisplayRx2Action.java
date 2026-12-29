@@ -1,9 +1,11 @@
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -32,6 +34,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
@@ -62,7 +65,7 @@ public class EctDisplayRx2Action extends EctDisplayAction {
 
             //set lefthand module heading and link
             String winName = "Rx" + bean.demographicNo;
-            String rxPath = request.getContextPath() + "/rx/choosePatient?providerNo=" + bean.providerNo + "&demographicNo=" + bean.demographicNo;
+            String rxPath = request.getContextPath() + RxPageResolver.prescribe(loggedInInfo) + "?providerNo=" + bean.providerNo + "&demographicNo=" + bean.demographicNo;
             String chartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
             if (chartContext != null) rxPath += "&chartContext=" + SafeEncode.forUriComponent(chartContext);
             Dao.setLeftHeading(getText("encounter.NavBar.Medications"));
@@ -106,13 +109,7 @@ public class EctDisplayRx2Action extends EctDisplayAction {
                         descr = drug.getBrandName();
                     }
 
-                    if (prefsBean != null && "on".equals(prefsBean.getMedicationStartDate())) {
-                        descr += " Start Date:" + startDateDisplay(drug, locale);
-                    }
-                    if (prefsBean != null && "on".equals(prefsBean.getMedicationEndDate()) && !drug.isLongTerm()) {
-                        descr += " End Date:" + (drug.getCdsCurrentness() != null && drug.getEndDate() == null
-                                ? "Unknown" : DateUtils.formatDate(drug.getEndDate(), locale));
-                    }
+                    descr += preferenceDates(medicationDates, drug, locale, prefsBean);
                     String tmp = "";
                     if (drug.getFullOutLine() != null)
                         tmp = drug.getFullOutLine().replaceAll(";", " ");
@@ -140,10 +137,34 @@ public class EctDisplayRx2Action extends EctDisplayAction {
         }
     }
 
-    String startDateDisplay(Prescription medication, Locale locale) {
+    private static String startDateDisplay(CdsTemporalReadService medicationDates, Prescription medication, Locale locale) {
         if (medication.getCdsCurrentness() == null) return DateUtils.formatDate(medication.getRxDate(), locale);
         return medicationDates.medicationStart(medication.getDrugId(), medication.getRxDate(),
                 medication.getStartDateUnknown()).display();
+    }
+
+    /**
+     * The dates a provider's CPP preferences add after a medication's name: {@code " Start Date:..."}
+     * and, for a medication that is not long-term, {@code " End Date:..."}. Empty when the
+     * preferences add neither. Shared with ChartSpace's Medications box (#4349).
+     *
+     * @param medicationDates the CDS-aware start date reader
+     * @param medication      the medication
+     * @param locale          the date format's locale
+     * @param prefsBean       the provider's CPP preferences; {@code null} adds nothing
+     * @return the text to append, starting with a space, or empty
+     */
+    public static String preferenceDates(CdsTemporalReadService medicationDates, Prescription medication, Locale locale,
+                                         CppPreferencesUIBean prefsBean) {
+        String dates = "";
+        if (prefsBean != null && "on".equals(prefsBean.getMedicationStartDate())) {
+            dates += " Start Date:" + startDateDisplay(medicationDates, medication, locale);
+        }
+        if (prefsBean != null && "on".equals(prefsBean.getMedicationEndDate()) && !medication.isLongTerm()) {
+            dates += " End Date:" + (medication.getCdsCurrentness() != null && medication.getEndDate() == null
+                    ? "Unknown" : DateUtils.formatDate(medication.getEndDate(), locale));
+        }
+        return dates;
     }
 
     /**
@@ -161,9 +182,8 @@ public class EctDisplayRx2Action extends EctDisplayAction {
         return "<span " + classColour + ">" + SafeEncode.forHtmlContent(storedText) + "</span>";
     }
 
-    private static String stripQtyRepeats(String text) {
-        if (text == null) return "";
-        return text.replaceFirst("Qty:.*", "").trim();
+    static String stripQtyRepeats(String text) {
+        return io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.stripSummaryFooter(text);
     }
 
     String getClassColour(Prescription drug, long referenceTime, long durationToSoon) {

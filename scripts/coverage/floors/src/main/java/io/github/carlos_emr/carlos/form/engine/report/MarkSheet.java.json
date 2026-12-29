@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/MarkSheet.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 342,
+    "lines": 98.83040935672514,
+    "instructions": 96.27054361567636,
+    "branches": 85.49382716049382,
+    "sourceBlob": "5d5f285839b5a9178f63318fcfbdc21771bc6870"
+  },
+  "evidenceSha256": "05633396ad3181dab90f6b9468f24059b3d7e4a8535a85e2906c3dfce438c455"
+}

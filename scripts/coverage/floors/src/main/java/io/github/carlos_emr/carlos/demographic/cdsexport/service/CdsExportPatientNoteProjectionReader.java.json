@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPatientNoteProjectionReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 90,
+    "lines": 90.0,
+    "instructions": 89.96,
+    "branches": 69.77,
+    "sourceBlob": "63bdd820cd47b1deaa9f270adb25145b2137a4ea"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

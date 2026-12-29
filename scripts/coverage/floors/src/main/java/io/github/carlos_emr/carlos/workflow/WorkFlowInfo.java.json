@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/workflow/WorkFlowInfo.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 90.0,
+    "instructions": 89.14,
+    "branches": 75.0,
+    "sourceBlob": "b8de66254a6e3831aee63991d37db43d334c7abf"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

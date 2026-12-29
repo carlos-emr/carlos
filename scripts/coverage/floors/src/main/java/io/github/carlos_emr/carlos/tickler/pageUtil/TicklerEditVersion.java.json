@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerEditVersion.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 84.62,
+    "instructions": 81.91489361702128,
+    "branches": 64.29,
+    "sourceBlob": "fa793dbaf47ee3dac6f6b7c480ba4dda002d06f3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 /*
  * Route tables for the authz-read-* checks. Every route listed under DENIED was observed, by the
@@ -68,6 +68,7 @@ const DENIED = {
     'documentManager/ViewHtml5AddDocuments',
     'documentManager/ViewIncomingDocs',
     'dxCodeSearchJSON',
+    'eform/searchLetterAddressee',
     'encounter/ViewAbout',
     'encounter/ViewError',
     'encounter/ViewLeftNavBarError',
@@ -159,7 +160,6 @@ const DENIED = {
     'casemgmt/ViewClientNeverInTheProgramError',
     'casemgmt/ViewExpired',
     'casemgmt/ViewGroupNoteSelectAction',
-    'casemgmt/ViewNewEncounterLayoutJs',
     'casemgmt/ViewNoteIssueList',
     'casemgmt/ViewShowHistory',
     'common/omdDiseaseList',
@@ -172,6 +172,7 @@ const DENIED = {
     'documentManager/ViewEditDocument',
     'documentManager/ViewHtml5AddDocuments',
     'documentManager/ViewIncomingDocs',
+    'eform/searchLetterAddressee',
     'encounter/IncomingConsultation',
     'encounter/ShowAllInstitutions',
     'encounter/ViewHelp',
@@ -260,6 +261,7 @@ const DENIED = {
     'documentManager/ViewHtml5AddDocuments',
     'documentManager/ViewIncomingDocs',
     'dxCodeSearchJSON',
+    'eform/searchLetterAddressee',
     'encounter/ConsultationLookup2Action',
     'encounter/CpsoSearch',
     'encounter/ShowAllServices',
@@ -343,7 +345,6 @@ const DENIED = {
     'encounter/oscarMeasurements/SetupGroupList',
     'encounter/oscarMeasurements/SetupStyleSheetList',
     'form/formXmlUpload',
-    'getProfessionalSpecialist',
     'provider/ViewProviderDisplayMyGroup',
     'report/DownloadLetter',
     'report/PreviewLetter',

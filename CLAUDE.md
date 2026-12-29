@@ -1,3 +1,29 @@
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (c) 2025. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+-->
+
 # CARLOS EMR - Healthcare Electronic Medical Records System
 
 > **⚠️ DEVCONTAINER ENVIRONMENT NOTICE**
@@ -109,8 +135,9 @@ no-script policy and the HTML injection skip attribute. Both patient form render
   save and read as a failed save. A notice names a form or a file, never a patient.
 - The floating toolbar hides a form's own buttons and presses the one NAMED `SubmitButton`; a
   script-only `type="button"` with that id and no name stays visible (`isScriptOnlySubmitButton`).
-- `EFormReleaseBundleUnitTest` imports `release/rbr2014.zip` and reads the release SQL, so keep
-  those packages loadable. See `docs/eform-oscar19-compatibility.md`.
+- `EFormReleaseBundleUnitTest` imports an eForm package and reads the release SQL, so keep that
+  SQL loadable. The Rourke eForms are licensed work and are in `carlos-forms-rourke`, never here.
+  See `docs/eform-oscar19-compatibility.md`.
 
 ## Query by Example Reporting Account
 
@@ -138,6 +165,20 @@ Both demographic query builders select SQL projections from `DemographicReportCo
 Update the report checkbox, column title, and registry together when adding a column.
 `AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
 The save and execution paths validate report criteria, including criteria loaded from existing favourites.
+
+## SIG Parser
+
+- The prescription-directions parser is `prescript.sig`. Read `docs/sig-parser.md` first (what a prescriber
+  sees, the stages, how to teach it a new wording); its rules and owner decisions are in `package-info.java`.
+- The quantity is right or there is none. Directions that can reasonably be read two ways stay blank, and every
+  word has to be used or recognised as a remark. Never count a doubtful wording because it is usually meant so.
+- New wording goes into `SigLexer`, which decides a word's class, and into the reader of that phrase: no regular
+  expressions and no second pass over the text (`SigArchitectureUnitTest` holds the layers).
+- `SigAnswerKeyUnitTest` holds the answers to the key in `src/test/resources/prescript/sig/answer-key`, and
+  `SigGateDirectionsUnitTest` checks all regression gate sets in `gate-directions.tsv` (zero wrong quantities):
+  a new wording starts with a line in the key, and no answer is edited to make the test pass. `recorded/` only
+  shows what a change does to published directions; `-Dcarlos.sig.record=true` rewrites `recorded/` for diff review.
+- Outside data there needs an entry in the folder's `REUSE.toml` and a licence that fits AGPL-3.0-or-later.
 
 ## Chart Note Edit Locks
 
@@ -213,6 +254,19 @@ The save and execution paths validate report criteria, including criteria loaded
   version. Fix a failure by managing the artifact at its family's version, then `make lock`; a
   deliberate downgrade needs a reasoned `requireUpperBoundDeps` exclude. See
   `docs/dependency-convergence.md`.
+## Pinned Maven Downloads
+
+- Release builds (WAR, SBOM, DrugRef), the CI build job and `debian/rules` refuse any Maven
+  download, plugins and imported BOMs included, whose SHA-512 is not on
+  `.mvn/checksums/checksums.sha512` (DrugRef: `debian/drugref-maven-checksums/`), via Maven
+  Resolver trusted checksums. A bump fails CI with "Missing from summaryFile trusted checksum(s)"
+  until `python3 scripts/maven_trusted_checksums.py record carlos --check-mirror` is run (JDK 25,
+  Maven 3.9). A checksum *mismatch* is never fixed by re-recording: find out which server served
+  different bytes. See `docs/maven-trusted-checksums.md`.
+- Release builds run Maven through `scripts/release-maven/mvn`, which waits out a Central 429 or
+  5xx and then uses the Google Cloud mirror, only with that list enforced. Never point a release
+  workflow at the CI wrapper (`.github/actions/dev-container/bin/mvn`), which has no such check.
+
 ## HAPI HL7 v2 Parsing
 
 - `ca.uhn.hapi` (HL7 v2, 2.6.0; not the `ca.uhn.hapi.fhir` line) reads lab and PHS/STAR messages
@@ -227,6 +281,21 @@ The save and execution paths validate report criteria, including criteria loaded
   and call `Hl7Utils.rethrowUnlessHl7AccessFailure`; do not rely on `catch (HL7Exception)`.
 - Do not look repetitions of a generic message up by HAPI's segment names (`"OBR" + n`); use
   `GenericSegmentNames`. See `docs/hapi-hl7v2-xml-hardening.md`.
+
+## XML Trees
+
+- Parse XML you will edit or write back through `XmlUtils.createSecureXmlTreeParser()` into the CARLOS
+  tree (`utility.xml.tree`: `XmlDocument`, `XmlElement`, `toXml(XmlFormat)`). It is the JDK SAX parser
+  with every `DOCTYPE` refused, no external entity or DTD, XInclude off and the JDK limits kept.
+- The writer's output is a stored-data contract (flowsheets, report templates, archived rows, exports,
+  the OntarioMD request), pinned by `XmlTreeWriterUnitTest` and the goldens in
+  `src/test/resources/xml/tree-parity/`. Never edit a golden to pass a test; fix the code. Do not use the
+  JDK DOM to write such text: it sorts attributes.
+- Tree nodes and parsers are not thread-safe: never keep an `XmlDocument`, `XmlElement` or `XmlTreeParser`
+  in a static or shared field. `JdomRemovalPolicyUnitTest` fails a one-line `private`/`protected`/`public`/`static` field (generics
+  included); reviewers check package-private (even `final`-only) fields and JSP `<%! %>` declarations. Never log XML content.
+- No JDOM: the `ban-obsolete-jdom` enforcer rule and `JdomRemovalPolicyUnitTest` (`src/main/java`, JSPs, `src/test/java`, `pom.xml`) fail the build on it.
+  See `docs/xml-tree.md`.
 
 ## Generic DAO Paging Order
 
@@ -836,7 +905,11 @@ public Example2Action(SomeManager someManager) {
 - **New Files**: Use CARLOS project header (see `docs/copyright-header-carlos.md`)
 - **Modified Files**: Preserve all existing headers; optionally add modification notice for functional changes
 - **Never Remove**: Existing copyright notices - this violates GPL
-- **Never Change GPL Version**: Preserve GPL2, GPL2+, GPL3, etc. exactly as-is in each file
+- **Never Change GPL Version**: Preserve GPL2, GPL3, GPL3+, etc. exactly as-is in each file. On
+  `release/2026.08` the former GPL-2.0-or-later notices were deliberately moved to GPL-3.0-or-later;
+  new files follow the component licence in `NOTICE.md`. The new JDBC pool infrastructure uses
+  `AGPL-3.0-or-later` while the inherited `CarlosDataSource` retains `GPL-3.0-or-later`.
+  Run `python3 scripts/legal/relicense_gpl3_headers.py --check`. Never change a GPL-2.0-only notice.
 - **Attribution**: See `NOTICE.md` for full project attribution and heritage documentation
 
 ## Healthcare Integration Standards
@@ -850,7 +923,7 @@ public Example2Action(SomeManager someManager) {
 
 **Standards & Protocols**:
 - **HL7 v2/v3**: Full message processing with MSH, PID, OBX, ORC, OBR segment handlers
-- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), Saxon-HE remains 11.6, and outbound JSON retains the legacy blank-primitive contract
+- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), JAXP uses the JDK transformer, CARLOS persists DOMs through DomXml, and outbound JSON retains the legacy blank-primitive contract
 - **SNOMED CT**: Clinical terminology with core dataset loading
 - **ICD-9/ICD-10**: Diagnosis coding systems fully integrated
 - **ATC Codes**: Anatomical Therapeutic Chemical classification for medications
@@ -862,7 +935,8 @@ public Example2Action(SomeManager someManager) {
 - **DrugRef**: Drug reference database integration
 
 **Medical Forms Integration**:
-- **Rourke Growth Charts**: Multiple versions (2006, 2009, 2017, 2020) for pediatric care
+- **Rourke Baby Record**: Editions 2000 to 2020, only as packages of the `carlos-forms-rourke` repository. The record is licensed work: never add its pages, charts, notes or wording here (`LicensedFormContentPolicyUnitTest`)
+- **Pictures and printed pages**: They travel with the package of the form (`carlos-forms`, `carlos-forms-rourke`). Never add one here. Without the package, Print says that the page is not installed (see `docs/README-form-resources.md`)
 - **BCAR Forms**: British Columbia Antenatal Record for pregnancy care
 - **Mental Health Assessments**: Standardized clinical assessment forms
 - **Laboratory Requisitions**: Province-specific lab ordering forms
@@ -894,7 +968,7 @@ public Example2Action(SomeManager someManager) {
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
-- **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
+- **MariaDB/MySQL**: Database with custom connection tracking (`CarlosDataSource`)
 
 ### Web Technologies
 - **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
@@ -1150,7 +1224,7 @@ This migration pattern allows CARLOS EMR to modernize incrementally while mainta
   - Static assets are excluded from Struts by `struts.action.excludePattern`
 - **Database Configuration**:
   - Custom MySQL dialect: `OscarMySQL5Dialect`
-  - Connection tracking: `OscarTrackingBasicDataSource`
+  - Connection tracking: `CarlosDataSource`
   - Legacy MySQL compatibility settings
 - **Security Configuration**:
   - `web.xml` - Filter chain with CSRFGuard 4.5 CSRF protection (see `docs/csrf-protection-architecture.md`)
@@ -1226,7 +1300,7 @@ build-demo.sh           # filters the dev demo dataset to the live (pruned) sche
 **Development Database**:
 - Container: `db-connect` alias → MariaDB as root user
 - Port 3306 with health checks, 2G memory limit
-- Seeded with medical forms (Rourke charts, BCAR) and reference data
+- Seeded with medical forms (BCAR, growth charts) and reference data
 - **Default login**: username `carlosdoc`, password `carlos2026`, PIN `2026`
 
 ---

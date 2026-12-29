@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/RxSubmissionReceiptService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 71,
+    "lines": 95.77464788732394,
+    "instructions": 93.89,
+    "branches": 67.65,
+    "sourceBlob": "f708f710f805a9170161e0269c3f470aa1a1456c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

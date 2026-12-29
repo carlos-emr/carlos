@@ -1,0 +1,154 @@
+{
+  "resourceType": "Bundle",
+  "id": "FAKE-BUNDLE-CHEM-001",
+  "type": "searchset",
+  "total": 1,
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:fake-patient-001",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "fake-patient-001",
+        "identifier": [
+          {
+            "system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn",
+            "value": "9999999901"
+          }
+        ],
+        "name": [
+          {
+            "family": "FAKE-TREMBLAY",
+            "given": ["FAKE-ÉLODIE"]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1984-05-14"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-org-001",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "fake-org-001",
+        "name": "FAKE-ONTARIO-REF-LAB"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-obs-glu",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fake-obs-glu",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "14749-6",
+              "display": "Glucose [Moles/volume] in Serum or Plasma"
+            }
+          ]
+        },
+        "effectiveDateTime": "2026-12-18T09:15:00Z",
+        "valueQuantity": {
+          "value": 12.8,
+          "unit": "mmol/L"
+        },
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "H"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "text": "3.6 - 6.0 mmol/L"
+          }
+        ],
+        "note": [
+          {
+            "text": "FAKE-NOTE: Fasting sample verified — Résultat confirmé / 検査結果確認"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-obs-k",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fake-obs-k",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "2823-3",
+              "display": "Potassium [Moles/volume] in Serum or Plasma"
+            }
+          ]
+        },
+        "effectiveDateTime": "2026-12-18T09:15:00Z",
+        "valueQuantity": {
+          "value": 6.9,
+          "unit": "mmol/L"
+        },
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "HH"
+              }
+            ]
+          }
+        ],
+        "referenceRange": [
+          {
+            "text": "3.5 - 5.1 mmol/L"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-dr-chem-001",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "fake-dr-chem-001",
+        "identifier": [
+          {
+            "system": "urn:oid:2.16.840.1.113883.3.59.3:9999",
+            "value": "FAKE-PGN-CHEM-001"
+          }
+        ],
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://ehealthontario.ca/fhir/CodeSystem/olis-test-request-code",
+              "code": "TR10001-1",
+              "display": "Electrolytes & Glucose Panel"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/fake-patient-001"
+        },
+        "effectiveDateTime": "2026-12-18T09:15:00Z",
+        "issued": "2026-12-18T11:30:00Z",
+        "performer": [
+          {
+            "reference": "Organization/fake-org-001",
+            "display": "FAKE-ONTARIO-REF-LAB"
+          }
+        ],
+        "result": [
+          { "reference": "Observation/fake-obs-glu" },
+          { "reference": "Observation/fake-obs-k" }
+        ]
+      }
+    }
+  ]
+}

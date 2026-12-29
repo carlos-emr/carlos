@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -64,5 +64,22 @@ public class BillingPaymentType extends AbstractModel<Integer> {
         this.paymentType = paymentType;
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source BillingPaymentType the instance to copy
+     * @return BillingPaymentType detached copy with identical field values
+     * @since 2026-12-25
+     */
+    public static BillingPaymentType copyOf(BillingPaymentType source) {
+        if (source == null) {
+            return null;
+        }
+        BillingPaymentType unproxied = org.hibernate.Hibernate.unproxy(source, BillingPaymentType.class);
+        BillingPaymentType copy = new BillingPaymentType();
+        copy.id = unproxied.id;
+        copy.paymentType = unproxied.paymentType;
+        return copy;
+    }
 
 }

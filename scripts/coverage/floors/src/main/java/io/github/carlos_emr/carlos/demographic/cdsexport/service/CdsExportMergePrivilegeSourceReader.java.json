@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergePrivilegeSourceReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 94.44444444444444,
+    "instructions": 89.86486486486487,
+    "branches": 64.28571428571429,
+    "sourceBlob": "a8c918bba1fbeea3a1ca51b56f57c9ec47934375"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

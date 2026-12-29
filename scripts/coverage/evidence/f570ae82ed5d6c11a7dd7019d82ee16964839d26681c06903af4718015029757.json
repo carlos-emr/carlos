@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "192e5430c5d0ac940f5994ac4f814e93649f3429",
+  "comparisonSha256": "59f58d678566ac026512fbe1283977cf25ca2fb87de33bd082ae44b8f4989e32",
+  "baselineCommit": "b7d4294fa0787576400682c1865aa15ebbd1d48d",
+  "baselineSourceTree": "192e5430c5d0ac940f5994ac4f814e93649f3429",
+  "baselineReportSha256": "8a95b66f942d033f90fb829f9825505ae7cf3da5226e3f3f6cafaeb64b0e911d",
+  "baselineLane": "CI run 51875167499 at b7d4294fa078, changed lines against the comparison base: complete H2 unit and integration job (4,230 classes, 71,753 cases, 0 failures, 639 explicit skips). Measured without the MariaDB lanes, whose class files for this source could not be matched to the report.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "executableLines": 896,
+      "lines": 93.30357142857143,
+      "instructions": 93.83517196625567,
+      "branches": 83.77253814147018,
+      "sourceBlob": "4eec458e0f10ac74c7063b084808b7e38be803af"
+    }
+  }
+}

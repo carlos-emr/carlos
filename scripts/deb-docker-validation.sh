@@ -1,11 +1,12 @@
 #!/bin/bash
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Modifications by CARLOS Contributors, 2026.
 #
-# This software is published under the GPL GNU General Public License.
+# This software is published under the GNU Affero General Public License.
 # This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
+# modify it under the terms of the GNU Affero General Public License
+# as published by the Free Software Foundation; either version 3
 # of the License, or (at your option) any later version.
 #
 # CARLOS EMR Project
@@ -410,7 +411,7 @@ stage_fixtures() {
     install -d -o carlos -g carlos -m 0700 /var/lib/carlos-emr/catalina/work/carlos/eform-browser-pdf-temp
     for d in /var/lib/carlos-emr/CarlosDocument/carlos/eform/images /var/lib/carlos-emr/CarlosDocument/eform/images; do
       install -d -o carlos -g carlos -m 0750 \"\$d\"
-      install -o carlos -g carlos -m 0640 /root/carlos/release/4422-84v9-1.png \"\$d/consult_sig_999998.png\"
+      install -o carlos -g carlos -m 0640 /root/carlos/scripts/fixtures/eform/consultation-stamp.png \"\$d/consult_sig_999998.png\"
     done
     install -o carlos -g carlos -m 0640 /root/carlos/release/Document/carlos/eform/images/MissedAppointment.rtl \
       /var/lib/carlos-emr/CarlosDocument/carlos/eform/images/MissedAppointment.rtl

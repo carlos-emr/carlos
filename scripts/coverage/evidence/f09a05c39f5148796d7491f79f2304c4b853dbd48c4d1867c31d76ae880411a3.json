@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "479bea31587562662fb5f93060996de99a241d0d",
+  "comparisonSha256": "98be16d4a54b8caaa5dcfd1244e794b91a2f0d9eb07bc3daf1d66b1cda098f9d",
+  "baselineCommit": "fc2d23798b650d29ca5a61b59a860b1a9a27f3ab",
+  "baselineSourceTree": "479bea31587562662fb5f93060996de99a241d0d",
+  "baselineReportSha256": "b50d0ca7684b22720cc447e1ec13b88dd45414e677a5977b61c2f3117faccecd",
+  "baselineLane": "Track 1 PR 2 clean-room JaCoCo run (703+ tests including EFormViewRoutesTest)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java": {
+      "executableLines": 149,
+      "lines": 83.22,
+      "instructions": 80.29,
+      "branches": 63.1,
+      "sourceBlob": "99f18b09feb64959c1fcb64f22e5d78ba16bb823"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/EFormViewRoutes.java": {
+      "executableLines": 35,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f2905c67937a57c763524b38abdd0e0e03efde76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/service/ApConfigLookupService.java": {
+      "executableLines": 85,
+      "lines": 76.47,
+      "instructions": 81.35,
+      "branches": 67.31,
+      "sourceBlob": "c01c4b89461ba32fd22913526d15e3ec628ecdde"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetContentType.java": {
+      "executableLines": 37,
+      "lines": 94.59,
+      "instructions": 98.1,
+      "branches": 50.0,
+      "sourceBlob": "e6756be9b9b5c2f85ce5dfc0830beaf0c5d3ceee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java": {
+      "executableLines": 127,
+      "lines": 85.04,
+      "instructions": 88.76,
+      "branches": 68.09,
+      "sourceBlob": "9bd871020f89e39cf1025662196d2aa2be860ccd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfAssetUrlRewriter.java": {
+      "executableLines": 204,
+      "lines": 83.33,
+      "instructions": 83.14,
+      "branches": 52.56,
+      "sourceBlob": "21ed8bc836edc7a9b30549c24f8d464056dbe3e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfHtmlPipeline.java": {
+      "executableLines": 63,
+      "lines": 73.02,
+      "instructions": 74.04,
+      "branches": 60.71,
+      "sourceBlob": "768f4bbbdb401dd44d66cdf487d849b674a6abb9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfPassiveViewProfile.java": {
+      "executableLines": 190,
+      "lines": 80.53,
+      "instructions": 84.24,
+      "branches": 66.95,
+      "sourceBlob": "5f728ea470db70cd3361e2003d0c218d9d3f7862"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfRenderGrantScanner.java": {
+      "executableLines": 257,
+      "lines": 78.99,
+      "instructions": 87.05,
+      "branches": 59.42,
+      "sourceBlob": "68229800e192e35a5fa313643a586ea3adc9963f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfSignatureSplicer.java": {
+      "executableLines": 306,
+      "lines": 68.95,
+      "instructions": 73.75,
+      "branches": 52.0,
+      "sourceBlob": "78b7320e8b01ea58c9dfb52f69a4669318cda20b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderAssetServlet.java": {
+      "executableLines": 76,
+      "lines": 84.21,
+      "instructions": 85.19,
+      "branches": 83.93,
+      "sourceBlob": "2675a3bf6d22e5710aa3660695bd380b24201888"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderLoopbackSupport.java": {
+      "executableLines": 72,
+      "lines": 79.17,
+      "instructions": 86.19,
+      "branches": 67.74,
+      "sourceBlob": "a470cb83d5d6ea9a06656866ee71e6cbddfad9c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "39d6278fd43d021ac64ce7e6e703860c17dacf9c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderSignatureServlet.java": {
+      "executableLines": 107,
+      "lines": 84.11,
+      "instructions": 90.95,
+      "branches": 68.18,
+      "sourceBlob": "d1768412dfbb5c2bce6b124fec2b5b1864ffaea5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRichTextLetterSanitizer.java": {
+      "executableLines": 162,
+      "lines": 80.86,
+      "instructions": 84.01,
+      "branches": 62.12,
+      "sourceBlob": "6ce401c8a4fe0c163eddcdbdfe35e2d20236fe9a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/viewmodel/ApConfigLookupViewModel.java": {
+      "executableLines": 15,
+      "lines": 86.67,
+      "instructions": 77.33,
+      "branches": 50.0,
+      "sourceBlob": "977e929d07177e1b5235839b175ecfa55a800fc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/web/ApConfigLookup2Action.java": {
+      "executableLines": 101,
+      "lines": 88.12,
+      "instructions": 91.35,
+      "branches": 68.92,
+      "sourceBlob": "d783412426fefd25ef31ff4db60460f181c30b66"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmissionInput.java": {
+      "executableLines": 38,
+      "lines": 100.0,
+      "instructions": 99.13,
+      "branches": 95.45,
+      "sourceBlob": "968ed6261e99e86c12e92c289683e725bd87c05b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmissionService.java": {
+      "executableLines": 278,
+      "lines": 69.06,
+      "instructions": 71.15,
+      "branches": 54.46,
+      "sourceBlob": "acec2c8d8413c146b483b7197fe0a3dea386ad32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2Action.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ad146a63b514b410794f1f1b5687bd02c09b9299"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterDataAssembler.java": {
+      "executableLines": 309,
+      "lines": 60.52,
+      "instructions": 61.42,
+      "branches": 39.47,
+      "sourceBlob": "acfc9939eee83859f1436f63adc83fe3a92d7fcb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterPdfRenderer.java": {
+      "executableLines": 457,
+      "lines": 83.59,
+      "instructions": 85.72,
+      "branches": 58.47,
+      "sourceBlob": "1c75e5449555d7b4846acfe0b25a2dbaf3b86bdb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9e72106391f7034dd89465aaf41252821c925cab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPacketAssemblerService.java": {
+      "executableLines": 284,
+      "lines": 21.48,
+      "instructions": 21.45,
+      "branches": 26.58,
+      "sourceBlob": "1d70ff9a5a708ddc8f10295393d9d397b4e4cd90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPrintPacket2Action.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8b45f82431e7005f8fa233f3910393a210eb4473"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java": {
+      "executableLines": 163,
+      "lines": 76.69,
+      "instructions": 76.3,
+      "branches": 58.14,
+      "sourceBlob": "3ffd440aff6d128da783a600cea9ab1f49205e47"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/library/eforms/gate/ViewSignatureControl2Action.java": {
+      "executableLines": 22,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "a94d84994e80481437ed9d110c862b5b94785125"
+    }
+  }
+}

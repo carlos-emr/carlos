@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "afe43804dad67327d1496d2b1976ac125fd5ffdd",
+  "comparisonSha256": "d1e0a0a927f3b11f95f2ec94318fc1f298edf73b8a2aaa5f7375cb865863d7a1",
+  "baselineCommit": "66f1e95d6b3d8433dea137a925e34a0c9d1b147a",
+  "baselineSourceTree": "afe43804dad67327d1496d2b1976ac125fd5ffdd",
+  "baselineReportSha256": "402f71364c04bd17a20984ca82668e6663e98cec8d944e387733f44d3274ab0a",
+  "baselineLane": "Focused local JDK 25.0.3 Maven Surefire run of 97 selected classes covering SOAP, REST, OAuth, Ontario, and related integrations. 1,408 tests passed without skips, plus an overlapping 17-test transport supplement. Production and test changes compiled with javac -g -parameters --release 25 against the built application. JaCoCo 0.8.16 XML for the three updated production sources. Separate from the full release union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "executableLines": 77,
+      "lines": 92.20779220779221,
+      "instructions": 89.40677966101696,
+      "branches": 78.57142857142857,
+      "sourceBlob": "321689470f1e4897083b373e0ffec83208804c41"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java": {
+      "executableLines": 130,
+      "lines": 86.15384615384616,
+      "instructions": 85.55377207062601,
+      "branches": 61.627906976744185,
+      "sourceBlob": "603863343fef8e225f225bb0299d228dabafa57b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdvice.java": {
+      "executableLines": 49,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3fef4199858106a320b61a609c176ee51999e667"
+    }
+  }
+}

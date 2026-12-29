@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/services/security/SecurityManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 11,
     "lines": 100.0,
-    "sourceBlob": "34b7495c9640a02e0a79ee63cda74de4bd6d18b8",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "b15dfd34e2c551e3ee042f75bcdd5a8c1e5667e1"
   },
-  "evidenceSha256": "7d6792fc7d1fdf59a39ac33b11f8fc57c897675d85560d68004aa13e74f04e3f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

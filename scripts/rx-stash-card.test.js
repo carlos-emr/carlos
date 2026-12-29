@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 // Regression checks for the staged-card helpers in SearchDrug3.jsp:
@@ -10,9 +10,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const root = path.join(__dirname, '..');
-const jsp = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
+const jsp = require('./lib/read-rx-card-page')(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
 const prescribe = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp'), 'utf8');
 
 function slice(startMarker, endMarker) {
@@ -22,7 +23,7 @@ function slice(startMarker, endMarker) {
     return jsp.slice(start, end);
 }
 
-const helpers = slice('function removeDrugFromReRxList(', 'function updateQty(');
+const helpers = slice('function removeDrugFromReRxList(', '    function addLuCode(');
 
 function card(id, drugRefId, revision = 'draft-' + id) {
     return {
@@ -46,6 +47,7 @@ function run(script, cards) {
     const context = {
         document: { getElementById(id) { return id === 'rxText' ? pane : (byId[id] || null); } },
         jQuery(selector) { return { remove() { const el = byId[selector.slice(1)]; if (el) el.remove(); } }; },
+        afterRxChecks: { beginRemoval: () => () => {} },
         CarlosAjax: { request(url, options) { requests.push({url, options}); } },
         ctx: '/carlos',
         jsMsg: { removeRefused: 'Removal failed' },
@@ -179,9 +181,10 @@ test('declining a discontinued drug keeps the card until removal succeeds and sk
     const end = prescribe.indexOf('</script>', start);
     let script = prescribe.slice(start, end)
         .replace(/<carlos:encode value='<%= archivedReason %>' context="javaScriptBlock"\/>/g, 'adverse reaction')
+        .replace(/<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"\/>/g, '30')
         .replace(/<carlos:encode value='<%= archivedDate %>' context="javaScriptBlock"\/>/g, '2026-01-01');
     const values = {isDiscontinuedLatest: 'true', customDrug: 'false', fieldSetId: 'set_901', DrugReferenceId: '4242',
-        'listRxDrugs.size()': '1', rand: '901'};
+        'listRxDrugs.size()': '1', rand: '901', carriedDirections: 'false'};
     script = script.replace(/<%=\s*(.*?)\s*%>/g, (_, key) => {
         assert.ok(Object.hasOwn(values, key), `unexpected JSP expression: ${key}`);
         return values[key];
@@ -228,7 +231,7 @@ for (const helper of ['updateQty', 'parseIntr']) {
                 throw new Error('removed card fields must not be read');
             } },
         };
-        vm.runInNewContext(slice('function updateQty(', '    function addLuCode('), context);
+        Object.assign(context, RxSigCard.create(context));
         context[helper]({id: helper === 'updateQty' ? 'quantity_901' : 'instructions_901', value: '30'});
         present = false;
         assert.doesNotThrow(() => request.onSuccess({responseText: '{"policyViolations":["retired card"]}'}));
@@ -244,6 +247,7 @@ test('complete reset keeps cards and ReRx selection until the server accepts it'
     let focused = false;
     const context = {
         ctx: '/carlos', selectedReRxIDs: [42],
+        afterRxChecks: { beginRemoval: () => () => {} },
         document: {
             getElementById(id) { return id === 'rxText' ? pane : { focus() { focused = true; } }; },
             querySelectorAll() { return [checkbox]; },
@@ -398,5 +402,31 @@ for (const phase of ['opening', 'shown', 'already dismissed']) {
         element.showing = true;
         element.emit('shown.bs.modal');
         assert.equal(element.showing, true);
+    });
+}
+
+for (const [move, direction] of [['moveDrugDown', 'down'], ['moveDrugUp', 'up']]) {
+    test(`${move} shows the new order and leaves the staged cards alone`, () => {
+        const requests = [];
+        let refreshed = 0;
+        const refused = [];
+        const context = {
+            CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
+            refreshDrugProfile() { refreshed++; },
+            reportRefusedRequest(response) { refused.push(response); },
+            resetStash() { assert.fail('the staged prescriptions are not part of the saved list'); },
+        };
+        vm.runInNewContext(slice('function moveDrug(', 'function showPreviousPrints(')
+            .replaceAll('${carlos:forJavaScript(ctx)}', '/carlos'), context);
+        context[move](41, 42, 7);
+        assert.equal(requests[0].url, '/carlos/rx/reorderDrug');
+        assert.deepEqual({ ...requests[0].options.parameters },
+            { method: 'update', direction, drugId: 41, swapDrugId: 42, demographicNo: 7 });
+        const unexpected = { status: 200, responseText: '<html>Login</html>' };
+        requests[0].options.onSuccess(unexpected);
+        assert.deepEqual(refused, [unexpected]);
+        assert.equal(refreshed, 0);
+        requests[0].options.onSuccess({ status: 200, responseText: 'ok\n' });
+        assert.equal(refreshed, 1);
     });
 }

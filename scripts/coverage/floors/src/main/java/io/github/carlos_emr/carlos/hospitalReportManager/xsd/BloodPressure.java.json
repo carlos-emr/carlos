@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/BloodPressure.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 7.69,
+    "instructions": 9.68,
+    "branches": 100.0,
+    "sourceBlob": "e45b1c6bdcde2e5c948dcb1e8e322c215cd2322c"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

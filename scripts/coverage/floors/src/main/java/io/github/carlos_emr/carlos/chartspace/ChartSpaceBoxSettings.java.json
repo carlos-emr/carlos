@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBoxSettings.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 6,
     "lines": 100.0,
     "instructions": 95.74468085106383,
     "branches": 50.0,
-    "sourceBlob": "122ab029f7d20c6280fdf41723f54fb2b6a585cd"
+    "sourceBlob": "103e7d8d57ce541fd59ba08ecf57556f5bc9544e"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

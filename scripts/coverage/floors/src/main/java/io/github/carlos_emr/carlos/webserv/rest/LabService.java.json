@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/LabService.java",
   "kind": "floor",
   "floor": {
-    "lines": 66.66666666666667,
+    "executableLines": 71,
+    "lines": 77.46478873239437,
     "instructions": 80.0,
     "branches": 100.0,
-    "sourceBlob": "eea738b9d624fbc43f2b855d11fb3113a7e58afe"
+    "sourceBlob": "89ccd161b4a3b96255fe5aa49568ac612a10ba91"
   },
-  "evidenceSha256": "f197956e3371f7b8fd02cf3cd3225743137f8885773e13a4531d7e36840cc711"
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
 }

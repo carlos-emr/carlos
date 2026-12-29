@@ -1,9 +1,11 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Only loaded in the template editor. Nothing in this module runs on a patient form.
 import { readPdf, scanImage } from './read.js';
 import { phraseFor, suggest } from './detect.js';
 
-const maxFieldName = 30; // eform_values.var_name, including the prefix and collision suffix.
+// Including the prefix and collision suffix. OSCAR 19 stores 30 characters of a field name, so a template
+// made here also works there.
+const maxFieldName = 30;
 const componentPicker = '.hasDatepicker:is([oscarDB="dob_year"],[oscarDB="dob_month"],[oscarDB="dob_day"])';
 
 const defaultHex = () =>

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/www/ClinicMessage2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 36.6412213740458,
-    "instructions": 34.90196078431372,
-    "branches": 19.17808219178082,
-    "sourceBlob": "04e9cab0bbeec5ce5215437207fc939b42a46eb5"
+    "executableLines": 131,
+    "lines": 51.15,
+    "instructions": 51.76,
+    "branches": 27.4,
+    "sourceBlob": "0632494d73e655a0dbdb4696a742f3bed8a640d5"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

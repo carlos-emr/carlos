@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -47,6 +47,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
+import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -641,8 +642,37 @@ public class MeasurementGraphAction22Action extends ActionSupport {
     }
 
     private MeasurementChart chartMeds(Integer demographicNo, String chartTitle, String[] drugs) {
-        return MeasurementChart.lines(chartTitle, "Days", "MEDS", new SeriesCollection())
-                .withMedications(getDrugDataSet(demographicNo, drugs));
+        String version = request.getParameter("timeline");
+        var chart = MeasurementChart.lines(chartTitle, "Days", "MEDS", new SeriesCollection());
+        if (version == null) return chart.withMedications(getDrugDataSet(demographicNo, drugs));
+        // The picker passes the exact checked set. No query values means the user cleared the graph.
+        var timeline = MedicationTimeline.load(LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographicNo, drugs == null ? new String[0] : drugs);
+        return chart.withMedications(timelineData(timeline, version));
+    }
+
+    static List<Map<String, Object>> timelineData(int demographicNo, String[] drugs, String version) {
+        return timelineData(MedicationTimeline.load(demographicNo, drugs == null ? new String[0] : drugs), version);
+    }
+
+    private static List<Map<String, Object>> timelineData(MedicationTimeline timeline, String version) {
+        if (!timeline.version().equals(version)) {
+            throw new IllegalArgumentException("The medication timeline changed. Reload the profile.");
+        }
+        var zone = java.time.ZoneId.systemDefault();
+        var values = new ArrayList<Map<String, Object>>();
+        int row = 0;
+        for (String key : timeline.selected()) {
+            var courses = timeline.products().get(key);
+            for (var course : courses) {
+                values.add(Map.of("row", Integer.toString(row), "name", courses.getFirst().name(),
+                        "start", course.first().atStartOfDay(zone).toInstant().toEpochMilli(),
+                        "end", course.last().atStartOfDay(zone).toInstant().toEpochMilli(),
+                        "point", course.kind() != MedicationTimeline.Kind.INTERVAL));
+            }
+            row++;
+        }
+        return values;
     }
 
     private Map<String, String> getMeasurementsExt(Integer measurementId) {

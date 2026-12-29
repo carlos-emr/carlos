@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -30,13 +30,12 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Gate action for the holiday settings page.
  * Enforces schedule admin write privilege before forwarding to the JSP.
- * Save and Delete operations require POST; GET is permitted for calendar navigation
- * (prev/next month links use GET with bFirstDisp=0).
+ * Every operation but a read-only Edit requires POST; GET is permitted for calendar navigation
+ * (prev/next month links use GET with bFirstDisp=0 and name no operation).
  *
  * @since 2026-04-05
  */
@@ -61,15 +60,13 @@ public final class ScheduleHolidaySetting2Action extends ActionSupport {
     }
 
     /**
-     * Validates schedule admin write privilege and POST-only enforcement for Save/Delete operations.
+     * Validates schedule admin write privilege and POST-only enforcement for mutations.
      *
      * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when a mutation arrived via non-POST
      * @throws SecurityException when the required privilege is missing
      * @throws Exception if writing the 405 response fails
      * @since 2026-04-05
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -80,10 +77,13 @@ public final class ScheduleHolidaySetting2Action extends ActionSupport {
         }
 
         String op = request.getParameter("dboperation");
-        op = (op == null) ? "" : op.trim();
-        boolean isMutation = "Save".equalsIgnoreCase(op) || "Delete".equalsIgnoreCase(op);
-        if (isMutation && !"POST".equalsIgnoreCase(request.getMethod())) {
-            ServletActionContext.getResponse().sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        // Opening the page and its Edit only read. Any other value may write, so it is refused by what it
+        // is not: a list of the writing words is wrong as soon as the page names one of them differently.
+        boolean reads = op == null || op.isBlank() || "Edit".equals(op);
+        if (!reads && !"POST".equals(request.getMethod())) {
+            HttpServletResponse response = ServletActionContext.getResponse();
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 

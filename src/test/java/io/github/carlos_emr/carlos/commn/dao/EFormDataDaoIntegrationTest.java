@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -126,6 +126,18 @@ public class EFormDataDaoIntegrationTest extends CarlosTestBase {
         entityManager.persist(efd);
         entityManager.flush();
         return efd;
+    }
+
+    @Test
+    void shouldPreserveEntireDocument_whenSavedHtmlExceedsDefaultStringLength() {
+        String html = "<form><textarea>" + "Follow-up note. ".repeat(40) + "</textarea></form>";
+        EFormData saved = createEFormData(DEMO_NO, FORM_ID, true, today);
+        saved.setFormData(html);
+        entityManager.persist(saved);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(eFormDataDao.find(saved.getId()).getFormData()).isEqualTo(html);
     }
 
     @Test

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -46,6 +47,44 @@ import org.junit.jupiter.api.Test;
 @Tag("cds-export")
 class CdsExportSourceSchemaValidatorUnitTest {
     private final CdsExportSourceSchemaValidator validator = new CdsExportSourceSchemaValidator();
+
+    @Test
+    void shouldBindEveryRourke2009Answer_toItsOwnProvincialSchema() throws Exception {
+        String table = "formRourke2009";
+        var registered = new CdsExportDataSummarySourceReader(
+                new CdsExportDataSummaryReadDao(), CdsExportDataSummaryReadDao.plan(table));
+        var profiles = CdsExportSourceCatalogue.current().profiles();
+        var ontario = profiles.getFirst().tables().get(table);
+        var bc = profiles.getLast().tables().get(table);
+        var onFields = registered.columns();
+        var bcFields = new HashSet<String>();
+        bc.columns().forEach(column -> bcFields.add(column.name()));
+        assertThat(onFields).hasSize(1227).doesNotContain("p1_2ndSmokeNo");
+        assertThat(bcFields).hasSize(1515).containsAll(onFields)
+                .contains("p1_2ndSmokeNo", "p4_weanPacifier18mNo");
+
+        var reader = registered.forColumns(bcFields);
+        assertThat(reader.columns()).isEqualTo(bcFields);
+        assertThat(reader.plan().keys()).containsExactly("ID");
+        assertThat(reader.categories()).isEqualTo(registered.categories());
+        assertThat(registered.columns()).isEqualTo(onFields);
+        var onHash = validator.verify(table, ontario, onFields);
+        var bcHash = validator.verify(table, bc, bcFields);
+        assertThat(onHash).isNotEqualTo(bcHash);
+        assertThat(validator.acceptedSha256(table, onFields)).containsExactly(onHash);
+        assertThat(validator.acceptedSha256(table, bcFields)).containsExactly(bcHash);
+        assertThatThrownBy(() -> validator.verify(table, bc, onFields)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> validator.verify(table, ontario, bcFields)).isInstanceOf(IOException.class);
+        var mixed = new CdsExportTableSchemaDto(table, ontario.engine(), bc.columns(), bc.primaryKeyColumns());
+        assertThatThrownBy(() -> validator.verify(table, mixed, bcFields)).isInstanceOf(IOException.class);
+
+        bcFields.remove("p1_2ndSmokeNo");
+        assertThatThrownBy(() -> registered.forColumns(bcFields)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> validator.acceptedSha256(table, bcFields)).isInstanceOf(IOException.class);
+        bcFields.add("unreviewedColumn");
+        assertThatThrownBy(() -> registered.forColumns(bcFields)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> validator.acceptedSha256(table, bcFields)).isInstanceOf(IOException.class);
+    }
 
     @Test
     void shouldReturnTheSameDigests_onEveryReadOfAScope() throws Exception {
@@ -97,16 +136,45 @@ class CdsExportSourceSchemaValidatorUnitTest {
             overreach.add(route);
             assertThatThrownBy(() -> validator.verify(imported, overreach))
                     .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
+            // The import copies the type and encoding of the clinic's own column.
+            for (var copied : List.of(
+                    new Column(route, "varchar(255)", "YES", "latin1", "latin1_swedish_ci", null),
+                    new Column(route, "varchar(10)", "YES", "latin1", "latin1_bin", null)))
+                assertThat(validator.verify(withColumn(stock, copied), fields)).isEqualTo(digest);
             for (var unreviewed : List.of(
                     location,
-                    new Column(route, "varchar(255)", "YES", "latin1", "latin1_swedish_ci", null),
+                    new Column("import_archived_clinicField", "varchar(10)", "YES", "latin1", "latin1_swedish_ci", null),
                     new Column(route, "varchar(10)", "NO", "latin1", "latin1_swedish_ci", null),
-                    new Column(route, "varchar(10)", "YES", "latin1", "latin1_bin", null),
                     new Column(route, "varchar(10)", "YES", "latin1", "latin1_swedish_ci", "displayName"))) {
                 var drift = withColumn(stock, unreviewed);
                 assertThatThrownBy(() -> validator.verify(drift, fields))
                         .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
             }
+        }
+    }
+
+    @Test
+    void shouldAcceptTheImportedRourke2017Table_forEachProvincialSchema() throws Exception {
+        for (var profile : CdsExportSourceCatalogue.current().profiles()) {
+            var form = profile.tables().get("formRourke2017");
+            var fields = Set.copyOf(CdsExportDataSummaryReadDao.plan("formRourke2017").columns());
+            var imported = withColumn(form, new Column("import_archived_ID", "int(10)", "YES", null, null, null));
+
+            var digest = validator.verify("formRourke2017", form, fields);
+            assertThat(validator.verify("formRourke2017", imported, fields)).isEqualTo(digest);
+            assertThat(validator.acceptedSha256("formRourke2017", fields)).contains(digest);
+
+            for (var unreviewed : List.of(
+                    new Column("import_archived_clinicField", "int(10)", "YES", null, null, null),
+                    new Column("import_archived_ID", "int(10)", "NO", null, null, null))) {
+                var drift = withColumn(form, unreviewed);
+                assertThatThrownBy(() -> validator.verify("formRourke2017", drift, fields))
+                        .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
+            }
+            var overreach = new HashSet<>(fields);
+            overreach.add("import_archived_ID");
+            assertThatThrownBy(() -> validator.verify("formRourke2017", imported, overreach))
+                    .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
         }
     }
 

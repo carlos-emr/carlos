@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -48,13 +49,37 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RxPatientLinkJspRegressionUnitTest {
 
     private static final Path JSP_ROOT = Path.of("src/main/webapp/WEB-INF/jsp");
-    private static final Pattern STATIC_SCRIPT_LINK = Pattern.compile("/rx/ViewStaticScript2\\?[^\"']*");
+    private static final Pattern STATIC_SCRIPT_LINK = Pattern.compile("/ViewStaticScript2\\?[^\"']*");
 
     private static final String DIRECT_BEAN_GUARD =
             "if (bean == null || !bean.isValid()) { response.sendRedirect(\"error.html\"); return; }";
 
     private static String read(String relative) throws IOException {
         return Files.readString(JSP_ROOT.resolve(relative), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void shouldKeepSearchOnThePrescribingPage_afterFollowingGenericOrClassLinks() throws IOException {
+        assertThat(read("rx/SearchDrug3.jsp")).contains("/rx/searchDrug?rx2=true&demographicNo=", "encodeURIComponent(RxPatientContext.demographicNo)");
+        String chooser = read("rx/ChooseDrug.jsp");
+        assertThat(chooser.lines().filter(line -> line.contains("/rx/searchDrug?")).toList())
+                .hasSize(3).allSatisfy(link -> assertThat(link)
+                        .contains("demographicNo=<carlos:encode", "context=\"uriComponent\"", "rx2=${rxPopup}"));
+        assertThat(chooser).contains("name=\"rx2\" value=\"true\"", "matchesDrugEditor(editor)", "editor.setSearchedDrug(");
+    }
+
+    @Test
+    void shouldRouteEveryFormerEditorResult_toThePrescribingPage() throws IOException {
+        String mappings = Files.readString(JSP_ROOT.resolve("../classes/struts-prescription.xml"));
+        assertThat(mappings).doesNotContain("/rx/WriteScript.jsp");
+        for (String route : new String[]{"chooseDrug", "WriteScript", "writeScript", "stash", "useFavorite",
+                "addFavoriteWriteScript", "rePrescribe"}) {
+            int start = mappings.indexOf("<action name=\"rx/" + route + "\"");
+            assertThat(start).as(route).isNotNegative();
+            String result = route.equalsIgnoreCase("writeScript") ? "refresh" : "success";
+            assertThat(mappings.substring(start, mappings.indexOf("</action>", start))).as(route)
+                    .contains("<result name=\"" + result + "\">/WEB-INF/jsp/rx/SearchDrug3.jsp</result>");
+        }
     }
 
     @Test
@@ -73,12 +98,51 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
+    void shouldKeepSavedPrescriptionFilters_whenSwitchingTheChartRxModule() throws IOException {
+        assertThat(read("casemgmt/ChartNotesAjax.jsp")).contains(
+                "rxModulePath = RxPageResolver.modulePath(loggedInInfo)",
+                "ChartProgramContext.token(request)",
+                "chartPatientNo.equals(String.valueOf(rx.getDemographicNo()))",
+                "url += \"&chartContext=\" + SafeEncode.forUriComponent(rxChartContext)",
+                "rxModulePath + \"/ViewStaticScript2?demographicNo=\" + SafeEncode.forUriComponent(String.valueOf(rx.getDemographicNo()))",
+                "&regionalIdentifier=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier()))",
+                "&cn=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()))");
+        assertThat(read("casemgmt/prescriptions.jsp")).contains(
+                "rxModulePath = RxPageResolver.modulePath(prescriber)",
+                "ChartProgramContext.token(request)",
+                "\"&chartContext=\" + SafeEncode.forUriComponent(rxChartContext)",
+                "SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}"
+                        + "&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}"
+                        + "&cn=${carlos:forUriComponent(prescription.customName)}<c:if test=\"${prescription.demographicId eq requestScope.demographicNo}\"><%= SafeEncode.forHtmlAttribute(rxChartQuery) %></c:if>");
+    }
+
+    @Test
+    void shouldPreserveOriginatingChart_whenUsingCarlosRxFavorites() throws IOException {
+        String groups = read("carlosrx/FavoriteGroups.jsp");
+        assertThat(groups).contains("request.getAttribute(\"favoriteGroupChartContext\")",
+                "action += \"?\" + chartParam", "prescribe += \"&\" + chartParam");
+        assertThat(groups.lines().filter(line -> line.contains("<a href=")))
+                .hasSize(3).allMatch(line -> line.contains("SafeEncode.forHtmlAttribute(prescribe)"));
+        assertThat(groups.lines().filter(line -> line.contains("<form action=")))
+                .hasSize(3).allMatch(line -> line.contains("<%= action %>"));
+        for (String name : new String[]{"EditFavorites2.jsp", "CopyFavorites2.jsp"}) {
+            String page = read("carlosrx/" + name);
+            assertThat(page).contains("/carlosrx/searchDrug?demographicNo=").doesNotContain("window.location.href=");
+            String scripts = page.contains("include file=\"TopLinks.jsp\"") ? read("carlosrx/TopLinks.jsp") : page;
+            assertThat(scripts).contains("rx-patient-context.js", "data-chart-context=", "ChartProgramContext.token(request)");
+        }
+    }
+
+    @Test
     void shouldBindTheProfileAndPrescriptionsToTheAuthorizedChart_whenPrinting() throws IOException {
         String page = read("rx/PrintDrugProfile2.jsp");
         assertThat(page).contains("RxSessionBeanResolver.resolvePatient(request, bean.getDemographicNo())",
                 "pageContext.setAttribute(\"profilePatient\", patient)",
                 "not empty pageScope.profilePatient.DOB",
-                "drugDao.getPrescriptions(profileDemographicNo, showall)");
+                "RxMedicationReview.complete(",
+                "lookup.apply(bean.getDemographicNo()), lookup",
+                "drugDao.getPrescriptions(Integer.toString(chart), true)",
+                "drugDao.findByDemographicIdOrderByPosition(chart, false)");
         assertThat(page.substring(page.indexOf("if (patient == null)"), page.indexOf("pageContext.setAttribute")))
                 .contains("response.sendRedirect(\"error.html\");", "return;");
     }
@@ -109,8 +173,16 @@ class RxPatientLinkJspRegressionUnitTest {
         String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-prescription.xml"),
                 StandardCharsets.UTF_8);
         // The shared "Patient" session attribute is gone (#3875); the action exposes the patient.
-        assertThat(struts).doesNotContain("#session.Patient")
-                .contains("/rx/showAllergy?demographicNo=${demographicNo}");
+        assertThat(struts).doesNotContain("#session.Patient");
+        for (String action : new String[]{"rx/addAllergy", "rx/addAllergy2"}) {
+            int start = struts.indexOf("<action name=\"" + action + "\"");
+            assertThat(struts.substring(start, struts.indexOf("</action>", start))).as(action)
+                    .contains("<param name=\"location\">/rx/showAllergy</param>",
+                            "<param name=\"demographicNo\">${demographicNo}</param>",
+                            "<param name=\"identifiersUnresolved\">${identifiersUnresolved}</param>",
+                            "<param name=\"chartContext\">${chartContext}</param>",
+                            "<param name=\"suppressEmptyParameters\">true</param>");
+        }
     }
 
     @Test
@@ -208,6 +280,20 @@ class RxPatientLinkJspRegressionUnitTest {
     }
 
     @Test
+    void shouldKeepTheFullHistory_butOfferWritesOnlyInTheOwningChart() throws IOException {
+        for (String workspace : new String[]{"rx", "carlosrx"}) {
+            String jsp = read(workspace + "/StaticScript2.jsp");
+            assertThat(jsp).contains("window.location.reload();")
+                    .doesNotContain("/ViewStaticScript2?regionalIdentifier=")
+                    .containsSubsequence("if (drug.isLocal && !drug.belongsTo(currentDemographicNo) && drug.ownerDemographicNo != null)",
+                            "String.valueOf(drug.ownerDemographicNo)", "carlosrx.reviewOwner",
+                            "if (hasRxWriteAccess)", "if (drug.isLocal)", "if (drug.belongsTo(currentDemographicNo)",
+                            "reRxDrugSearch3(", "addFavorite2(")
+                    .contains("drug.cdsCurrentness == null || \"CURRENT\".equals(drug.cdsCurrentness)");
+        }
+    }
+
+    @Test
     @DisplayName("should open the static-script page only for an explicitly named patient")
     void shouldRefuseFallbackPatient_onStaticScriptPage() throws IOException {
         String jsp = read("rx/StaticScript2.jsp");
@@ -244,20 +330,24 @@ class RxPatientLinkJspRegressionUnitTest {
     @Test
     @DisplayName("should encode stored allergy and favourite text for each sidebar output context")
     void shouldEncodeStoredText_whenRenderingSidebar() throws IOException {
+        String fragment = read("rx/activeAllergies.jspf");
+        assertThat(read("rx/AddReaction2.jsp")).contains("Allergy[] reviewEntries = allergies;",
+                "CarlosRxAllergyStatus.from(reviewEntries)", "java.util.Arrays.stream(allergies)");
+        assertThat(fragment).contains("CarlosRxAllergyWrite.summary(allergies)", "for (Allergy entry : sidebarAllergies)",
+                "<carlos:encode value='<%= entry.getDescription() %>' context=\"html\"/>",
+                "<carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context=\"html\"/>",
+                "<carlos:encode value='<%= entry.getReaction()", "entry.getReaction() %>' context=\"html\"/>",
+                "None recorded", "AllergyAlerts.isNoKnownDrugAllergies(entry)");
         for (String name : new String[] {"rx/SideLinksEditFavorites2.jsp", "rx/SideLinksNoEditFavorites.jsp",
                 "rx/SideLinksNoEditFavorites2.jsp"}) {
             String jsp = read(name);
             assertThat(jsp).as(name).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
-            for (String value : new String[] {"allergies[j].getDescription()", "allergies[j].getReaction()"}) {
-                assertThat(jsp).as(name + " attribute " + value)
-                        .contains("<carlos:encode value='<%= " + value + " %>' context=\"htmlAttribute\"/>");
-            }
+            assertThat(jsp).contains("CarlosRxAllergyWrite.forSidebar(", "<%@ include file=\"activeAllergies.jspf\" %>").doesNotContain("getShortDesc(");
             String[] favoriteText = name.equals("rx/SideLinksEditFavorites2.jsp")
                     ? new String[] {"favorite.name() != null && favorite.name().length() > 13 ? favorite.name().substring(0, 10) + \"...\" : favorite.name()"}
                     : new String[] {"favorites[j].getFavoriteName()", "favorites[j].getFavoriteName().substring(0, 10) + \"...\""};
             String favoriteAttribute = name.equals("rx/SideLinksEditFavorites2.jsp") ? "favorite.name()" : "favorites[j].getFavoriteName()";
             assertThat(jsp).contains("<carlos:encode value='<%= " + favoriteAttribute + " %>' context=\"htmlAttribute\"/>");
-            assertThat(jsp).contains("<carlos:encode value='<%= allergies[j].getShortDesc(13, 8, \"...\") %>' context=\"html\"/>");
             for (String value : favoriteText) {
                 assertThat(jsp).as(name + " text " + value)
                         .contains("<carlos:encode value='<%= " + value + " %>'" + (name.equals("rx/SideLinksEditFavorites2.jsp") ? "/>" : " context=\"html\"/>"));
@@ -265,6 +355,22 @@ class RxPatientLinkJspRegressionUnitTest {
             // A raw title lets persisted quotes create attributes; a raw text label permits markup.
             assertThat(jsp).doesNotContain("title=\"<%= allergies", "title=\"<%= favorites",
                     "<%=allergies[j].getShortDesc", "<%= favorites[j].getFavoriteName() %> <%}");
+        }
+    }
+
+    @Test
+    void shouldWarnWithoutOfferingAnAmendment_whenLinkedAllergiesCannotBeReviewed() throws IOException {
+        for (String module : new String[]{"rx", "carlosrx"}) {
+            assertThat(read(module + "/activeAllergies.jspf")).contains("if (!rxSidebarComplete)",
+                    "WriteScript.allergyCheck.failed", "if (rxSidebarComplete && ");
+            String form = read(module + "/AddReaction2.jsp");
+            assertThat(form).containsSubsequence("if (!rxSidebarComplete)", "WriteScript.allergyCheck.failed",
+                    "} else {", "Allergy[] reviewEntries", "id=\"RxAddAllergyForm\"", "</form>", "<% } %>");
+            for (String name : new String[]{"SideLinksEditFavorites2.jsp", "SideLinksNoEditFavorites.jsp",
+                    "SideLinksNoEditFavorites2.jsp"}) {
+                assertThat(read(module + "/" + name)).contains("CarlosRxAllergyWrite.forSidebar(",
+                        "rxSidebarReview.complete()", "rxSidebarReview.entries()");
+            }
         }
     }
 
@@ -278,13 +384,14 @@ class RxPatientLinkJspRegressionUnitTest {
                     .contains("RxSessionBean bean2 = RxRequestedPatientAccess.resolveAuthorised(request, \"_rx\", \"r\")")
                     .contains("RxSessionBean rxSidebarAllergyBean = RxRequestedPatientAccess.resolveAuthorised(request, \"_allergy\", \"r\")")
                     .contains("if (bean2 == null) bean2 = rxSidebarAllergyBean;")
-                    .contains("Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]")
+                    .contains("io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.Sidebar rxSidebarReview = rxSidebarAllergyBean == null ? null")
+                    .contains("Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries()")
                     .contains("<% if (rxSidebarAllergyBean != null) { %>")
                     .contains("rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies()");
             // Missing or unauthorized patient still stops the fragment before any data access.
             assertThat(jsp.indexOf("if (bean2 == null) {"))
                     .isGreaterThan(jsp.indexOf("if (bean2 == null) bean2 = rxSidebarAllergyBean;"))
-                    .isLessThan(jsp.indexOf("Allergy[] allergies"));
+                    .isLessThan(jsp.indexOf("io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.Sidebar rxSidebarReview"));
         }
         assertThat(read("rx/SideLinksEditFavorites2.jsp"))
                 .contains("<% if (rxSidebarMayReadRx) { %>")
@@ -297,11 +404,13 @@ class RxPatientLinkJspRegressionUnitTest {
         for (String jsp : new String[] {"rx/SideLinksEditFavorites2.jsp", "rx/SideLinksNoEditFavorites.jsp",
                 "rx/SideLinksNoEditFavorites2.jsp"}) {
             assertThat(read(jsp)).as(jsp)
-                    .contains("/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true");
+                    .contains("/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true")
+                    .contains("RxPatientContext.withPatient(target)");
         }
         assertThat(read("rx/SearchDrug3.jsp"))
                 .contains("window.location.href = RxPatientContext.withPatient(ctx + \"/rx/choosePatient\");")
-                .contains("onFailure: reportRefusedSave");
+                .contains("<%@ include file=\"/WEB-INF/jspf/rx-card-save.jspf\" %>");
+        assertThat(read("../jspf/rx-card-save.jspf")).contains("onFailure: reportRefusedSave");
     }
 
     @Test

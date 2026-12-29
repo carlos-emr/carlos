@@ -1,0 +1,63 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0a7986bfb5e0ab26f70f09e3a305ffee1ec11340",
+  "comparisonSha256": "8e657ca7619c2da021b159ff96a7ac158b81cdffff058ca2b69036becad49f7a",
+  "schemaVersion": 1,
+  "baselineCommit": "8005f33b93316446dcf9fd44ab50c1119c16049c",
+  "baselineSourceTree": "0a7986bfb5e0ab26f70f09e3a305ffee1ec11340",
+  "baselineReportSha256": "d8537ee7d5ba6b17bfd14247135366ec090580549b4817c61acf078f842faf9e",
+  "baselineLane": "Focused Maven test run on JDK 25 with JaCoCo 0.8.16 covering REST auditing, proxy wiring, cache configuration and CDS authorization, including native MariaDB 11.8.8 CLI contexts. Full-file floors. Combined the passing H2 and unit suites and the containerized native run at f6342fda089, then reran WebServiceLoggingAdviceUnitTest and ServiceBoundaryAdvisorUnitTest with additional cases on the same production classes. Test counts and manifest use the final report per suite.",
+  "baselineTestRunCommit": "8005f33b93316446dcf9fd44ab50c1119c16049c",
+  "baselineTestCounts": {
+    "tests": 212,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "46994a9f16e1af7ad27b1619aed7c22b961c6acbfe1f4194e2278bdf725c8edb",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted sha256sum lines for Surefire TEST-*.xml files using filenames only and LF endings.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/config/CacheConfig.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "60e669b0d8c074fc9b1bae1bf171f268b0c553c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/ServiceBoundaryAdvisor.java": {
+      "executableLines": 49,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.10526315789474,
+      "sourceBlob": "cb38aa732e78a1f1a1f316321cad257a611951df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/security/CdsFreshAuthorizationReadAspect.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "61dd0a09c2942197c9e19ab5f8137e88c5734964"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2202e6c48e1b5bc67d12e275d287cd2ee359c3ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fb73ab89de58c301d8cb1c8dcec0abc4d9126d6d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdvice.java": {
+      "executableLines": 50,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "13c9c1f1c39d5651c994bc77e3993bd3a8535929"
+    }
+  }
+}

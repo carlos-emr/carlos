@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -35,6 +35,9 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
+import java.util.Map;
+
+import com.google.common.collect.Lists;
 
 import io.github.carlos_emr.carlos.commn.merge.MergedDemographicTemplate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
@@ -60,21 +63,34 @@ public class PreventionMergedDemographicDaoImpl extends PreventionDaoImpl implem
                 .getResultList();
     }
 
-    // Read one level at a time. The usual merged demographic template only reads
-    // immediate children. Historical duplicate links and cycles must terminate.
     private Set<Integer> activeCharts(Integer head) {
-        Set<Integer> charts = new HashSet<>();
-        charts.add(head);
-        List<Integer> parents = List.of(head);
-        while (!parents.isEmpty()) {
-            parents = entityManager.createQuery("""
-                    select distinct m.demographicNo from DemographicMerged m
-                    where m.deleted = 0 and m.mergedTo in :parents and m.demographicNo > 0
-                    """, Integer.class)
-                    .setParameter("parents", parents)
-                    .getResultList().stream().filter(charts::add).toList();
+        return historyOwners(List.of(head)).keySet();
+    }
+
+    // Propagate each scheduled head down its active merge links. A child may itself
+    // be scheduled. Only a new (chart, head) pair requires another traversal, so
+    // cycles and duplicate links terminate without repeating any prevention.
+    @Override
+    protected Map<Integer, Set<Integer>> historyOwners(List<Integer> heads) {
+        var owners = super.historyOwners(heads);
+        Set<Integer> pending = new HashSet<>(heads);
+        while (!pending.isEmpty()) {
+            var parents = List.copyOf(pending);
+            pending.clear();
+            for (var batch : Lists.partition(parents, HISTORY_BATCH_SIZE)) {
+                var links = entityManager.createQuery("""
+                        select distinct m.mergedTo, m.demographicNo from DemographicMerged m
+                        where m.deleted = 0 and m.mergedTo in :parents and m.demographicNo > 0
+                        """, Object[].class).setParameter("parents", batch).getResultList();
+                for (Object[] link : links) {
+                    Integer child = (Integer) link[1];
+                    if (owners.computeIfAbsent(child, ignored -> new HashSet<>()).addAll(owners.get(link[0]))) {
+                        pending.add(child);
+                    }
+                }
+            }
         }
-        return charts;
+        return owners;
     }
 
     @Override

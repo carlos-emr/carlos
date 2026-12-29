@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ba367d852e42f228fabe0ba23f1ca2566fac2039",
+  "comparisonSha256": "9729af81e0a88d673440df75ee9ca4a2858a8ad3d67cb9a5089c15d000c1472a",
+  "baselineCommit": "a78bf4d12eef0510a255b7f904a757ae422d3f09",
+  "baselineSourceTree": "ba367d852e42f228fabe0ba23f1ca2566fac2039",
+  "baselineReportSha256": "6214a3d963c89ca36a88fbc9e4dc6c241ebad7cd0b2ada1ae4557ef55c445eb6",
+  "baselineLane": "Focused Rx interaction review: RxInteractionWarnings2Action, RxInteractionWarningService, RxInteractionWarningLevelResolver (JDK 25, JaCoCo 0.8.16)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarnings2Action.java": {
+      "executableLines": 73,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.83333333333333,
+      "sourceBlob": "0fee2d893727a74b5d2689e6b799147651447d81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInteractionWarningService.java": {
+      "executableLines": 126,
+      "lines": 93.65079365079364,
+      "instructions": 95.1937984496124,
+      "branches": 85.71428571428571,
+      "sourceBlob": "55beade99bd68c4da70161ec4829913ad7faa999"
+    }
+  }
+}

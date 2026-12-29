@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "42dfff765d693d9ec6b1818aa0d451219a2bf9cc",
+  "comparisonSha256": "a0a109fb94803d7306a107c27fe0e0afc53b10412db85cc16f626b659b0caffe",
+  "baselineCommit": "b65d8bab167f77e8157d9756fcdef114d565e6df",
+  "baselineSourceTree": "42dfff765d693d9ec6b1818aa0d451219a2bf9cc",
+  "baselineReportSha256": "b5d73abd35ac4ed41663e6d4805d9bb15f04e8e2ea584827a88f6060cd1672c2",
+  "baselineLane": "Local JaCoCo run at b65d8bab16 (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS FHIR, HL7, ambiguous card rejection, polling, search, ingestion, aliases, laboratory copy comparison, measurement filing and direct uploads. JaCoCo ExecFileLoader merged the passing sessions before mvn jacoco:report. Focused run for #7555 across 15 test classes. Counts and hashes retain only the latest full report per class (1 superseded reports). No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 695,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.olis.OlisOscar19HistoricalCompatibilityUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.OlisPostMergeReviewFixesUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisMeasurementFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirAndHl7ParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7ConverterUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPolledPageParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPublishedHl7ReplyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.service.OlisHl7RequesterUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.service.OlisPollingIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.service.OlisPollingOrchestratorAndNomenclatureUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisHl7SearchUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.OlisLaboratoryCopyUploadIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "4ac2260441710ea9870f271d937dff0e9bd13cd1e3011db1c064ac202acc16e7",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisLaboratoryCopy.java": {
+      "lines": 98.13084112149532,
+      "instructions": 98.27315541601256,
+      "branches": 88.46153846153847,
+      "sourceBlob": "585543d15e64d6c9743898ed57cb8bb23bf7a49c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHealthCardIdentifiers.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "88886da1c6ca01acb4a9f6aa9accd9b500155064"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisPolledPageParser.java": {
+      "lines": 98.86363636363636,
+      "instructions": 97.5609756097561,
+      "branches": 91.07142857142857,
+      "sourceBlob": "25f3e9e306940e46b4a19da112e9f19d364268fa"
+    }
+  }
+}

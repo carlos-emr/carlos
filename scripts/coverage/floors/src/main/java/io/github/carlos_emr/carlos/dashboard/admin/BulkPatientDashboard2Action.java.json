@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/BulkPatientDashboard2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.77777777777777,
-    "instructions": 99.15966386554622,
+    "executableLines": 46,
+    "lines": 97.82608695652173,
+    "instructions": 99.19028340080972,
     "branches": 95.83333333333333,
-    "missedLines": [
-      328
-    ],
-    "missedBranchLines": [
-      327
-    ],
-    "executableLines": 45,
-    "sourceBlob": "7b27e3e44cdd7145b70e6d89fbe29d236f2ab065"
+    "sourceBlob": "4a3673ae828830e25813b34bceff678a0eecf807"
   },
-  "evidenceSha256": "a37333bfe8e53ba69ec3a66936a331bd59b6631393579b2f8c6e336a6610b8f4"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

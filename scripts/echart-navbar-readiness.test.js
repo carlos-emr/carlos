@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -134,7 +134,7 @@ test('every initial and refreshed navbar request carries its own chart patient a
   first.context.requestNavbarColumn('/carlos/encounter/displayForms', 'forms', 'cmd=forms', null);
   second.context.requestNavbarColumn('/carlos/encounter/displayMeasurements', 'measurements', 'cmd=measurements', null);
   for (const [h, patient, appointment] of [[first, '101', '41'], [second, '202', '52']]) {
-    assert.equal(h.requests.length, 24);
+    assert.equal(h.requests.length, 25);
     for (const request of h.requests) {
       const body = new URLSearchParams(request.options.postBody);
       assert.equal(body.get('demographicNo'), patient);
@@ -143,9 +143,20 @@ test('every initial and refreshed navbar request carries its own chart patient a
   }
 });
 
+test('the chart asks for the eConsult box next to the consultations', () => {
+  const { requests, elements } = harness();
+  const urls = requests.map(request => request.url);
+  const econsult = urls.findIndex(url => url.startsWith('/carlos/encounter/displayEconsultation?'));
+  assert.ok(econsult > 0, 'no request for the eConsult box');
+  assert.match(urls[econsult - 1], /\/encounter\/displayConsultation\?/);
+  // The box's id and command are the action's own (EctDisplayEconsult2Action.getCmd).
+  assert.equal(new URLSearchParams(requests[econsult].options.postBody).get('cmd'), 'eConsult');
+  assert.equal(elements.eConsult.parent, elements.leftNavBar);
+});
+
 test('a slow last module retains its own column loader after other modules finish', () => {
-  const h = harness(); assert.equal(h.requests.length, 23);
-  for (let i = 1; i < 23; i++) h.complete(i);
+  const h = harness(); assert.equal(h.requests.length, 24);
+  for (let i = 1; i < 24; i++) h.complete(i);
   assert.equal(h.state().pending, 1);
   assert.equal(h.elements.leftNavBar.attrs['aria-busy'], 'true');
   assert.ok(h.elements.leftColLoader);
@@ -161,7 +172,7 @@ test('failed and legitimately empty modules both settle, while only failures rem
   const h = harness(); h.complete(0, { status: 503 }); h.complete(1, { html: '' });
   // An intentionally removed preference module may still have a request in flight.
   delete h.elements.msgs;
-  for (let i = 2; i < 23; i++) h.complete(i);
+  for (let i = 2; i < 24; i++) h.complete(i);
   assert.equal(h.state().pending, 0);
   assert.deepEqual(Array.from(h.state().failed), ['preventions']);
   assert.equal(h.state().modules.tickler.status, 'loaded');
@@ -173,37 +184,37 @@ test('failed and legitimately empty modules both settle, while only failures rem
 test('a new loader generation cannot be overwritten or completed by old responses', () => {
   const h = harness(); h.loader.load();
   assert.equal(h.state().generation, 2);
-  assert.equal(h.elements.leftNavBar.children.length, 10);
+  assert.equal(h.elements.leftNavBar.children.length, 11);
   assert.equal(h.elements.rightNavBar.children.length, 13);
-  h.complete(23, { html: 'new prevention' });
+  h.complete(24, { html: 'new prevention' });
   h.complete(0, { html: 'stale prevention' });
   h.complete(1, { status: 500 });
   assert.equal(h.elements.preventions.html, 'new prevention');
-  assert.equal(h.state().pending, 22);
+  assert.equal(h.state().pending, 23);
   assert.equal(h.state().failed.length, 0);
-  for (let i = 24; i < 46; i++) h.complete(i);
+  for (let i = 25; i < 48; i++) h.complete(i);
   assert.equal(h.state().pending, 0);
 });
 
 test('a same-module refresh supersedes its pending request and clears an earlier error', () => {
   const h = harness();
   h.context.requestNavbarColumn('/reload', 'preventions', '', null);
-  assert.equal(h.state().pending, 23);
-  h.complete(23, { status: 503 });
+  assert.equal(h.state().pending, 24);
+  h.complete(24, { status: 503 });
   assert.deepEqual(Array.from(h.state().failed), ['preventions']);
   h.context.requestNavbarColumn('/retry', 'preventions', '', null);
-  h.complete(24, { html: 'retry succeeded' });
+  h.complete(25, { html: 'retry succeeded' });
   h.complete(0, { html: 'stale initial' });
   assert.equal(h.elements.preventions.html, 'retry succeeded');
-  assert.equal(h.state().pending, 22);
+  assert.equal(h.state().pending, 23);
   assert.equal(h.state().failed.length, 0);
 });
 
 test('synchronous send failure does not prevent the remaining modules from loading', () => {
   const h = harness({ throwFirstSend: true });
-  assert.equal(h.requests.length, 23);
+  assert.equal(h.requests.length, 24);
   assert.equal(h.state().scheduled, true);
-  for (let i = 1; i < 23; i++) h.complete(i);
+  for (let i = 1; i < 24; i++) h.complete(i);
   assert.equal(h.state().pending, 0);
   assert.deepEqual(Array.from(h.state().failed), ['preventions']);
   assert.equal(h.errors.length, 1);
@@ -213,7 +224,7 @@ test('fragment exceptions and aborted XHRs settle their module without concealin
   const h = harness(); h.elements.preventions.throwRender = true;
   assert.throws(() => h.complete(0), /fragment failed/);
   h.requests[1].listeners.abort();
-  for (let i = 2; i < 23; i++) h.complete(i);
+  for (let i = 2; i < 24; i++) h.complete(i);
   assert.equal(h.state().pending, 0);
   assert.deepEqual(Array.from(h.state().failed), ['preventions', 'tickler']);
 });
@@ -223,11 +234,11 @@ test('the provider\'s Family and Referring Doctor panels load first in the left 
     { path: '/encounter/displayFamilyDoctor', id: 'fDoc' },
     { path: '/encounter/displayReferringDoctor', id: 'rDoc' },
   ] });
-  assert.equal(h.requests.length, 25);
+  assert.equal(h.requests.length, 26);
   assert.deepEqual(h.elements.leftNavBar.children.slice(0, 3).map(child => child.id), ['fDoc', 'rDoc', 'preventions']);
   assert.match(h.requests[0].url, /^\/carlos\/encounter\/displayFamilyDoctor\?hC=/);
   assert.match(h.requests[1].url, /^\/carlos\/encounter\/displayReferringDoctor\?hC=/);
-  for (let i = 0; i < 25; i++) h.complete(i);
+  for (let i = 0; i < 26; i++) h.complete(i);
   assert.equal(h.state().pending, 0);
   assert.equal(h.state().modules.fDoc.column, 'leftNavBar');
 });
@@ -240,14 +251,14 @@ test('without doctor panels the left column starts with Preventions', () => {
 
 test('a display fragment retries a network error once with the same chart context and stays busy', () => {
   const h = harness({patient: '101', appointment: 41});
-  for (let i = 1; i < 23; i++) h.complete(i);
+  for (let i = 1; i < 24; i++) h.complete(i);
   h.complete(0, {status: 0, networkError: true});
   assert.equal(h.state().pending, 1);
   assert.equal(h.elements.leftNavBar.attrs['aria-busy'], 'true');
   h.runRetry();
-  assert.equal(h.requests[23].url, h.requests[0].url);
-  assert.equal(h.requests[23].options.postBody, h.requests[0].options.postBody);
-  h.complete(23, {html: 'recovered fragment'});
+  assert.equal(h.requests[24].url, h.requests[0].url);
+  assert.equal(h.requests[24].options.postBody, h.requests[0].options.postBody);
+  h.complete(24, {html: 'recovered fragment'});
   assert.equal(h.elements.preventions.html, 'recovered fragment');
   assert.equal(h.state().modules.preventions.recovered, true);
   assert.equal(h.state().pending, 0);
@@ -258,7 +269,7 @@ test('a second network error fails the fragment and produces no further retry', 
   const h = harness();
   h.complete(0, {status: 0, networkError: true});
   h.runRetry();
-  h.complete(23, {status: 0, networkError: true});
+  h.complete(24, {status: 0, networkError: true});
   assert.equal(h.elements.preventions.textContent, 'preventions Error: 0');
   assert.deepEqual(Array.from(h.state().failed), ['preventions']);
   assert.equal(h.timers.length, 0);
@@ -269,7 +280,7 @@ test('HTTP errors, aborts, timeouts and non-display POSTs do not schedule a retr
   h.complete(0, {status: 403});
   h.requests[1].listeners.abort();
   h.requests[2].listeners.timeout();
-  h.complete(11, {status: 0, networkError: true}); // CPP list uses CaseManagementView.
+  h.complete(12, {status: 0, networkError: true}); // CPP list uses CaseManagementView.
   assert.deepEqual(Array.from(h.state().failed), ['preventions', 'tickler', 'msgs', 'FamHistory']);
   assert.equal(h.timers.length, 0);
 });
@@ -280,26 +291,26 @@ test('a new chart generation or a module refresh supersedes its queued retry', (
   h.context.demographicNo = '202';
   h.loader.load();
   h.runRetry();
-  assert.equal(h.requests.length, 46);
-  assert.equal(new URLSearchParams(h.requests[23].options.postBody).get('demographicNo'), '202');
-  h.complete(23, {status: 0, networkError: true});
+  assert.equal(h.requests.length, 48);
+  assert.equal(new URLSearchParams(h.requests[24].options.postBody).get('demographicNo'), '202');
+  h.complete(24, {status: 0, networkError: true});
   h.context.requestNavbarColumn('/carlos/encounter/displayPrevention', 'preventions', '', null);
   h.runRetry();
-  assert.equal(h.requests.length, 47);
-  h.complete(46, {html: 'fresh fragment'});
+  assert.equal(h.requests.length, 49);
+  h.complete(48, {html: 'fresh fragment'});
   assert.equal(h.elements.preventions.html, 'fresh fragment');
 });
 
 test('real CarlosAjax onerror marks transport with networkError and recovers through retry', () => {
   const h = nativeAjaxHarness({patient: '101', appointment: 41});
-  assert.equal(h.nativeRequests.length, 23);
+  assert.equal(h.nativeRequests.length, 24);
   // Verify both async and sync CarlosAjax network error paths mark transport.networkError.
   let observedTransport = null;
   h.context.CarlosAjax.request('/carlos/encounter/displayPrevention?hC=fff', {
     method: 'post', postBody: 'cmd=preventions',
     onComplete(transport) { observedTransport = transport; },
   });
-  h.nativeRequests[23].failNetwork();
+  h.nativeRequests[24].failNetwork();
   assert.equal(observedTransport.status, 0);
   assert.equal(observedTransport.networkError, true);
 
@@ -321,7 +332,7 @@ test('real CarlosAjax onerror marks transport with networkError and recovers thr
   // Pop the sync probe from nativeRequests so indices below stay clear.
   h.nativeRequests.pop();
 
-  for (let i = 1; i < 23; i++) h.nativeRequests[i].succeed();
+  for (let i = 1; i < 24; i++) h.nativeRequests[i].succeed();
   assert.equal(h.nativeRequests[0].timeout, 0);
   h.nativeRequests[0].failNetwork();
   assert.equal(h.state().pending, 1);
@@ -329,7 +340,7 @@ test('real CarlosAjax onerror marks transport with networkError and recovers thr
   assert.equal(h.timers.length, 1);
 
   h.runRetry();
-  const retry = h.nativeRequests[24];
+  const retry = h.nativeRequests[25];
   assert.equal(retry.url, h.nativeRequests[0].url);
   assert.equal(retry.body, h.nativeRequests[0].body);
   assert.deepEqual(new URLSearchParams(retry.body).getAll('CSRF-TOKEN'), ['owned-csrf']);
@@ -343,13 +354,13 @@ test('real CarlosAjax onerror marks transport with networkError and recovers thr
 
 test('a stalled retry XHR through real CarlosAjax expires via its finite timeout and clears busy state', () => {
   const h = nativeAjaxHarness();
-  for (let i = 1; i < 23; i++) h.nativeRequests[i].succeed();
+  for (let i = 1; i < 24; i++) h.nativeRequests[i].succeed();
   h.nativeRequests[0].failNetwork();
   assert.equal(h.state().pending, 1);
   assert.equal(h.elements.leftNavBar.attrs['aria-busy'], 'true');
 
   h.runRetry();
-  const retry = h.nativeRequests[23];
+  const retry = h.nativeRequests[24];
   assert.ok(Number.isFinite(retry.timeout) && retry.timeout > 0);
   retry.dispatch('timeout');
   assert.equal(h.state().modules.preventions.status, 'error');
@@ -368,7 +379,7 @@ test('real CarlosAjax HTTP errors, CSRF redirects, and second network errors do 
   h.nativeRequests[3].failNetwork();
   assert.equal(h.timers.length, 1);
   h.runRetry();
-  h.nativeRequests[23].failNetwork();
+  h.nativeRequests[24].failNetwork();
   assert.deepEqual(Array.from(h.state().failed), ['preventions', 'tickler', 'msgs', 'docs']);
   assert.equal(h.timers.length, 0);
 });
@@ -380,9 +391,9 @@ test('all read-only navbar display panels recover on a network error, including 
       { path: '/encounter/displayReferringDoctor', id: 'rDoc' },
     ],
   });
-  assert.equal(h.nativeRequests.length, 25);
+  assert.equal(h.nativeRequests.length, 26);
   const retryable = [];
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 26; i++) {
     const req = h.nativeRequests[i];
     if (req.url.includes('/encounter/display')) {
       retryable.push(i);
@@ -391,14 +402,14 @@ test('all read-only navbar display panels recover on a network error, including 
       req.succeed();
     }
   }
-  // 2 doctor panels + 11 left display panels + 9 right display panels = 22.
-  assert.equal(retryable.length, 22);
-  assert.equal(h.timers.length, 22);
-  assert.equal(h.state().pending, 22);
+  // 2 doctor panels + 11 left display panels + 10 right display panels = 23.
+  assert.equal(retryable.length, 23);
+  assert.equal(h.timers.length, 23);
+  assert.equal(h.state().pending, 23);
 
   while (h.timers.length) h.runRetry();
-  assert.equal(h.nativeRequests.length, 47);
-  for (let i = 25; i < 47; i++) {
+  assert.equal(h.nativeRequests.length, 49);
+  for (let i = 26; i < 49; i++) {
     assert.ok(h.nativeRequests[i].timeout > 0);
     h.nativeRequests[i].succeed('<a>recovered</a>');
   }
@@ -411,16 +422,16 @@ test('all read-only navbar display panels recover on a network error, including 
 
   // Also verify displayEconsultation via requestNavbarColumn.
   h.context.requestNavbarColumn('/carlos/encounter/displayEconsultation?hC=fff#top', 'consultation', 'cmd=consultation', 'leftNavBar');
-  h.nativeRequests[47].failNetwork();
+  h.nativeRequests[49].failNetwork();
   assert.equal(h.timers.length, 1);
   h.runRetry();
-  h.nativeRequests[48].succeed('<a>econsult recovered</a>');
+  h.nativeRequests[50].succeed('<a>econsult recovered</a>');
   assert.equal(h.state().modules.consultation.recovered, true);
 });
 
 test('non-display, mutating, cross-origin, and suffixed URLs never schedule a retry', () => {
   const h = nativeAjaxHarness();
-  for (let i = 0; i < 23; i++) h.nativeRequests[i].succeed();
+  for (let i = 0; i < 24; i++) h.nativeRequests[i].succeed();
   const blocked = [
     '/carlos/encounter/SaveEncounter2',
     'https://evil.example/carlos/encounter/displayPrevention?hC=fff',
@@ -437,13 +448,13 @@ test('non-display, mutating, cross-origin, and suffixed URLs never schedule a re
 
 test('stale retry timeout or post-load abort cannot clobber a settled or superseded module', () => {
   const h = nativeAjaxHarness();
-  for (let i = 1; i < 23; i++) h.nativeRequests[i].succeed();
+  for (let i = 1; i < 24; i++) h.nativeRequests[i].succeed();
   h.nativeRequests[0].failNetwork();
   h.runRetry();
-  const firstRetry = h.nativeRequests[23];
+  const firstRetry = h.nativeRequests[24];
   // Supersede with a fresh request, finish it, then fire a late timeout on the old retry.
   h.context.requestNavbarColumn('/carlos/encounter/displayPrevention?hC=fff', 'preventions', 'cmd=preventions', 'leftNavBar');
-  const fresh = h.nativeRequests[24];
+  const fresh = h.nativeRequests[25];
   fresh.succeed('<a>fresh</a>');
   firstRetry.dispatch('timeout');
   fresh.dispatch('abort');
@@ -467,21 +478,21 @@ test('onIssueUpdate loadDiv refreshes supersede queued and in-flight navbar retr
   // Start only the second timer (resolvedIssues retry) so one retry is queued and one is in flight.
   const queuedUnresolvedRetry = h.timers.shift();
   h.runRetry();
-  const inflightResolvedRetry = h.nativeRequests[23];
+  const inflightResolvedRetry = h.nativeRequests[24];
   assert.match(inflightResolvedRetry.url, /\/encounter\/displayResolvedIssues\?/);
 
   let editorReleased;
   h.context.onIssueUpdate(ok => { editorReleased = ok; });
   assert.equal(editorReleased, undefined);
-  assert.equal(h.nativeRequests.length, 26);
-  const freshUnresolved = h.nativeRequests[24];
-  const freshResolved = h.nativeRequests[25];
+  assert.equal(h.nativeRequests.length, 27);
+  const freshUnresolved = h.nativeRequests[25];
+  const freshResolved = h.nativeRequests[26];
   assert.match(freshUnresolved.url, /\/encounter\/displayIssues\?/);
   assert.match(freshResolved.url, /\/encounter\/displayResolvedIssues\?/);
 
   // The superseded queued timer must not send a stale retry.
   queuedUnresolvedRetry();
-  assert.equal(h.nativeRequests.length, 26);
+  assert.equal(h.nativeRequests.length, 27);
 
   // Complete both fresh loadDiv refreshes and verify the editor callback is released.
   freshUnresolved.succeed('<a>fresh unresolved</a>');
@@ -516,9 +527,9 @@ test('a failing onIssueUpdate loadDiv settles navbar state to error while still 
   h.context.onIssueUpdate(ok => { editorReleased = ok; });
   // Queued retry timer fires after loadDiv took ownership: must be ignored.
   h.runRetry();
-  assert.equal(h.nativeRequests.length, 25);
-  h.nativeRequests[23].respondHttp(500, 'server error');
-  h.nativeRequests[24].succeed('<a>fresh resolved</a>');
+  assert.equal(h.nativeRequests.length, 26);
+  h.nativeRequests[24].respondHttp(500, 'server error');
+  h.nativeRequests[25].succeed('<a>fresh resolved</a>');
 
   assert.equal(editorReleased, true);
   assert.deepEqual(h.alerts, ['sidebar refresh failed; saving remains available']);
@@ -535,11 +546,11 @@ test('a newer requestNavbarColumn supersedes an in-flight onIssueUpdate loadDiv 
 
   let editorReleased;
   h.context.onIssueUpdate(ok => { editorReleased = ok; });
-  const staleLoadDivUnresolved = h.nativeRequests[23];
-  const loadDivResolved = h.nativeRequests[24];
+  const staleLoadDivUnresolved = h.nativeRequests[24];
+  const loadDivResolved = h.nativeRequests[25];
 
   h.context.requestNavbarColumn('/carlos/encounter/displayIssues?hC=fff', 'unresolvedIssues', 'cmd=unresolvedIssues', 'rightNavBar');
-  const newerNavbarReq = h.nativeRequests[25];
+  const newerNavbarReq = h.nativeRequests[26];
   newerNavbarReq.succeed('<a>newer navbar unresolved</a>');
 
   staleLoadDivUnresolved.succeed('<a>stale loadDiv unresolved</a>');
@@ -770,5 +781,199 @@ test('sidebar overflow uses the height when its last module reports after a wind
     loader.display(column, column);
   }
   assert.deepEqual(adjustments, [[loader.arrLeftDivs, loader.leftDivs * 3, loader.leftDivs * 3 - 4]]);
+});
+
+test('navBarLoader skips preference-hidden sidebar panels before creating divs or firing POSTs', () => {
+  const { elements, element } = makeDom();
+  const requests = [];
+  const context = {
+    window: {},
+    document: { getElementById: id => elements[id], createElement: () => element() },
+    $: id => elements[id],
+    Element: { remove: el => { delete elements[el.id]; } },
+    Colour: new Proxy({}, { get: () => '#fff' }),
+    ctx: '/carlos',
+    echartDoctorPanels: [],
+    providerNo: '9',
+    demographicNo: '2',
+    appointmentNo: 0,
+    famHistoryLabel: 'Family',
+    oMedsLabel: 'Other',
+    riskFactorsLabel: 'Risk',
+    encounter: {
+      enable: 'on',
+      preventionsDisplay: '',
+      dxRegistryDisplay: '',
+      formsDisplay: 'on',
+      eformsDisplay: '',
+      documentsDisplay: 'on',
+      labsDisplay: 'on',
+      measurementsDisplay: '',
+      consultationsDisplay: '',
+      hrmDisplay: '',
+      allergiesDisplay: 'on',
+      medicationsDisplay: 'on',
+      otherMedsDisplay: '',
+      riskFactorsDisplay: '',
+      familyHxDisplay: '',
+      unresolvedIssuesDisplay: '',
+      resolvedIssuesDisplay: '',
+      episodesDisplay: '',
+    },
+    console: { error() {} },
+    setTimeout() {},
+    CarlosAjax: {
+      request(url, options) {
+        requests.push({ url, options });
+        return { timeout: 0, addEventListener() {} };
+      },
+    },
+  };
+  context.chartContext = '';
+  vm.createContext(context);
+  vm.runInContext(chartHelper + script, context);
+  const loader = new context.navBarLoader();
+  loader.load();
+
+  const modules = Object.keys(context.window.carlosNavbarLoadState.modules);
+  // Hidden panels must never be created or requested.
+  for (const hidden of ['preventions', 'Dx', 'eforms', 'measurements', 'consultation', 'HRM',
+    'OMeds', 'RiskFactors', 'FamHistory', 'unresolvedIssues', 'resolvedIssues', 'episode']) {
+    assert.equal(elements[hidden], undefined, hidden + ' should not have a DOM container');
+    assert.ok(!modules.includes(hidden), hidden + ' should not be in carlosNavbarLoadState');
+  }
+  // Visible + always-shown panels must still be scheduled.
+  for (const visible of ['tickler', 'msgs', 'docs', 'labs', 'forms', 'allergies', 'Rx', 'Guidelines', 'clinicalPrograms', 'pregnancy', 'contacts']) {
+    assert.ok(elements[visible], visible + ' should have a DOM container');
+    assert.ok(modules.includes(visible), visible + ' should be scheduled in carlosNavbarLoadState');
+  }
+  assert.equal(requests.length, modules.length);
+});
+
+test('reloadNav ignores hidden panels and missing reloadUrl values without calling popColumn', () => {
+  const reloadStart = chartLayout.indexOf('function reloadNav(');
+  const reloadEnd = chartLayout.indexOf('function announceChartChange(', reloadStart);
+  const reloadCode = chartLayout.slice(reloadStart, reloadEnd);
+  const popCalls = [];
+  const announced = [];
+  const elements = {
+    emptyPanel: {},
+    validPanel: { reloadUrl: '/carlos/encounter/displayLabs' },
+  };
+  const ctx = vm.createContext({
+    chartSpaceNotesOnly: false,
+    announceChartChange: name => announced.push(name),
+    document: { getElementById: id => elements[id] || null },
+    jQuery: selector => ({
+      val: () => {
+        const match = /^#(\w+) input\[name='reloadUrl'\]$/.exec(selector);
+        return match && elements[match[1]] ? elements[match[1]].reloadUrl : undefined;
+      },
+    }),
+    popColumn: (...args) => popCalls.push(args),
+  });
+  vm.runInContext(reloadCode, ctx);
+
+  ctx.reloadNav('hiddenPanel');
+  ctx.reloadNav('emptyPanel');
+  ctx.reloadNav('validPanel');
+
+  assert.deepEqual(announced, ['hiddenPanel', 'emptyPanel', 'validPanel']);
+  assert.deepEqual(popCalls, [['/carlos/encounter/displayLabs', 'validPanel', 'validPanel', null, null]]);
+});
+
+test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isolates failed panels', () => {
+  const batchStart = source.indexOf('    function loadCppPanelsBatch(');
+  const batchEnd = source.indexOf('    // --- Notes pagination state ---', batchStart);
+  assert.ok(batchStart > 0 && batchEnd > batchStart);
+  const batchScript = source.slice(batchStart, batchEnd);
+
+  const { elements, element } = makeDom();
+  for (const id of ['divR1I1', 'divR1I2', 'divR2I1', 'divR2I2']) elements[id] = element(id);
+  const requests = [];
+  const errors = [];
+  const notified = [];
+
+  const ctx = vm.createContext({
+    ctx: '/carlos',
+    chartContext: 'tok1',
+    providerNo: '9',
+    demographicNo: '101',
+    appointmentNo: 42,
+    socHistoryLabel: 'encounter.socHistory.title',
+    medHistoryLabel: 'encounter.medHistory.title',
+    onGoingLabel: 'encounter.onGoing.title',
+    remindersLabel: 'encounter.reminders.title',
+    $: id => elements[id],
+    notifyDivLoaded: id => notified.push(id),
+    showChartLoadError: (id, status) => errors.push([id, status]),
+    CarlosAjax: {
+      request(url, options) {
+        requests.push({ url, options });
+        return {};
+      },
+    },
+  });
+  vm.runInContext(chartHelper + batchScript, ctx);
+  ctx.showIssueNotes();
+
+  assert.equal(requests.length, 1);
+  const batchUrl = new URL(requests[0].url, 'https://example.invalid');
+  assert.equal(batchUrl.pathname, '/carlos/CaseManagementView');
+  assert.equal(batchUrl.searchParams.get('method'), 'listNotesBatch');
+  assert.equal(batchUrl.searchParams.get('chartContext'), 'tok1');
+  const params = new URLSearchParams(requests[0].options.postBody);
+  assert.equal(params.get('appointment_no'), '42');
+  assert.deepEqual(params.getAll('panelId'), ['divR1I1', 'divR1I2', 'divR2I1', 'divR2I2']);
+  assert.deepEqual(params.getAll('panelIssueCode'), ['SocHistory', 'MedHistory', 'Concerns', 'Reminders']);
+
+  requests[0].options.onSuccess({
+    status: 200,
+    responseText: JSON.stringify({
+      panels: [
+        { id: 'divR1I1', status: 200, html: '<p>Soc</p>' },
+        { id: 'divR1I2', status: 403 },
+        { id: 'divR2I1', status: 500 },
+        { id: 'divR2I2', status: 200, html: '<p>Rem</p>' },
+      ],
+    }),
+  });
+
+  assert.equal(elements.divR1I1.html, '<p>Soc</p>');
+  assert.equal(elements.divR2I2.html, '<p>Rem</p>');
+  assert.deepEqual(notified, ['divR1I1', 'divR2I2']);
+  assert.deepEqual(errors, [['divR1I2', 403], ['divR2I1', 500]]);
+
+  // A client-side rendering failure must also leave later quadrants usable.
+  elements.divR1I1.throwRender = true;
+  errors.length = notified.length = 0;
+  ctx.showIssueNotes();
+  requests[1].options.onSuccess({
+    status: 200,
+    responseText: JSON.stringify({
+      panels: params.getAll('panelId').map(id => ({id, status: 200, html: '<p>Updated</p>'})),
+    }),
+  });
+  assert.deepEqual(errors, [['divR1I1', 500]]);
+  assert.deepEqual(notified, ['divR1I2', 'divR2I1', 'divR2I2']);
+  assert.equal(elements.divR2I2.html, '<p>Updated</p>');
+});
+
+test('a single visible CPP panel keeps the visit on its listNotes reload URL', () => {
+  const start = source.indexOf('    function loadCppPanelsBatch(');
+  const end = source.indexOf('    // --- Notes pagination state ---', start);
+  const loads = [];
+  const ctx = vm.createContext({
+    ctx: '/carlos', chartContext: 'tok1', providerNo: '9', demographicNo: '101',
+    appointmentNo: 42, medHistoryLabel: 'encounter.medHistory.title',
+    loadDiv: (id, url) => loads.push({id, url: new URL(url, 'https://example.invalid')}),
+  });
+  vm.runInContext(chartHelper + source.slice(start, end), ctx);
+  ctx.showCustomIssueNotes('', 'R1I2', '', '');
+  assert.equal(loads.length, 1);
+  assert.equal(loads[0].id, 'divR1I2');
+  assert.equal(loads[0].url.searchParams.get('method'), 'listNotes');
+  assert.equal(loads[0].url.searchParams.get('appointment_no'), '42');
+  assert.equal(loads[0].url.searchParams.get('chartContext'), 'tok1');
 });
 

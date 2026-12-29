@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -101,6 +101,7 @@ public class MSPReconcile {
     public static final String BILLPATIENT = BcBillingConstants.BILLPATIENT;
     public static final String COLLECTION = BcBillingConstants.COLLECTION;
     public static final String PAIDPRIVATE = BcBillingConstants.PAIDPRIVATE;
+    public static final String ICBCUNSENT = BcBillingConstants.ICBCUNSENT;
 
     private static Properties negValues = new Properties();
     public static final String BILLTYPE_PRI = BcBillingConstants.BILLTYPE_PRI;
@@ -329,6 +330,8 @@ public class MSPReconcile {
             statusDesc = "COL";
         } else if (stat.equals(PAIDPRIVATE)) {
             statusDesc = "PRIV";
+        } else if (stat.equals(ICBCUNSENT)) {
+            statusDesc = "UNSENT";
         }
 
         return statusDesc;

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSchedulerJob.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 174,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "73eb5df952e0fe789de1b7448cd6cd9e1845cd88"
+    "sourceBlob": "9f527217ed23f1488bdf3a7db35dc807a0666944"
   },
-  "evidenceSha256": "1dee05c92b59d9206482d1ec004775e90dbd3ed0a26a99ae2fa2f64244a1545b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

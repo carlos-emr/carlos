@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import org.junit.jupiter.api.Tag;
@@ -15,6 +15,21 @@ class TeleplanExportErrorsUnitTest {
                 new TeleplanExportErrors.Failure(400,"WCB form and claim fee codes do not match"));
         assertThat(TeleplanExportErrors.describe(new IllegalStateException("Another Teleplan export is running; retry when it finishes")).status()).isEqualTo(409);
         assertThat(TeleplanExportErrors.describe(new java.io.IOException("Teleplan artifact changed; operator review is required")).status()).isEqualTo(503);
+    }
+
+    @Test
+    void shouldNameTheInvoiceForTheOperatorOnly_whenOneClaimStopsTheBatch() {
+        var claim = new IllegalArgumentException("Teleplan records require printable ASCII characters");
+        var failure = new IllegalStateException("transaction wrapper",
+                new TeleplanExportErrors.InvoiceFailure("4711", claim));
+        assertThat(TeleplanExportErrors.operatorMessage(failure))
+                .isEqualTo("Invoice 4711 \u2014 Teleplan records require printable ASCII characters");
+        assertThat(TeleplanExportErrors.describe(failure).message()).isEqualTo(claim.getMessage());
+        assertThat(TeleplanExportErrors.diagnostic(failure)).hasStackTraceContaining("printable ASCII")
+                .satisfies(safe -> assertThat(org.apache.commons.lang3.exception.ExceptionUtils.getStackTrace(safe))
+                        .doesNotContain("4711"));
+        assertThat(TeleplanExportErrors.operatorMessage(new IllegalStateException(TeleplanExportErrors.SEQUENCE_REQUIRED)))
+                .isEqualTo(TeleplanExportErrors.SEQUENCE_REQUIRED);
     }
 
     @Test

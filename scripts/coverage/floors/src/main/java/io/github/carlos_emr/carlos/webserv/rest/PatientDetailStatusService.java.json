@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/PatientDetailStatusService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 89.58333333333333,
+    "instructions": 90.0,
+    "branches": 59.523809523809526,
+    "sourceBlob": "0e2633b698a743c8f35fb676148d31114ba465b0"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

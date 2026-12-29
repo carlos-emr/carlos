@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -65,8 +65,8 @@ public class AdmissionDaoIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER_NO = "999001";
     private static final int DEMO_NO = 100;
-    private static final int PROGRAM_ID = 10001;
-    private static final int PROGRAM_ID_2 = 10002;
+    private static final int PROGRAM_ID = 987101;
+    private static final int PROGRAM_ID_2 = 987102;
 
     private Date today;
     private Date yesterday;
@@ -100,16 +100,13 @@ public class AdmissionDaoIntegrationTest extends CarlosTestBase {
                 "INSERT INTO demographic (demographic_no, first_name, last_name, sex) VALUES (:id, 'Test', 'Patient2', 'F')")
                 .setParameter("id", DEMO_NO + 1)
                 .executeUpdate();
-        entityManager.createNativeQuery(
-                "INSERT INTO program (id, transgender, firstNation, alcohol, physicalHealth, mentalHealth, housing) "
-                        + "VALUES (:id, false, false, false, false, false, false)")
-                .setParameter("id", PROGRAM_ID)
-                .executeUpdate();
-        entityManager.createNativeQuery(
-                "INSERT INTO program (id, transgender, firstNation, alcohol, physicalHealth, mentalHealth, housing) "
-                        + "VALUES (:id, false, false, false, false, false, false)")
-                .setParameter("id", PROGRAM_ID_2)
-                .executeUpdate();
+        for (int program : new int[]{PROGRAM_ID, PROGRAM_ID_2}) {
+            entityManager.createNativeQuery("""
+                    INSERT INTO program (id, facilityId, name, maxAllowed, programStatus, exclusiveView,
+                        ageMin, ageMax, transgender, firstNation, alcohol, physicalHealth, mentalHealth, housing)
+                    VALUES (:id, 1, :name, 10, 'active', 'no', 1, 200, false, false, false, false, false, false)
+                    """).setParameter("id", program).setParameter("name", "FAKE-" + program).executeUpdate();
+        }
         entityManager.flush();
     }
 
@@ -144,6 +141,14 @@ public class AdmissionDaoIntegrationTest extends CarlosTestBase {
         Admission loaded = admissionDao.getAdmission(id);
         assertThat(loaded.isTemporaryAdmissionFlag()).isFalse();
         assertThat(loaded.getAutomaticDischarge()).isFalse();
+        loaded.setAdmissionNotes("FAKE unrelated edit");
+        entityManager.flush();
+        assertThat((Object[]) entityManager.createNativeQuery(
+                "SELECT temporary_admission_flag, automatic_discharge FROM admission WHERE am_id=:id")
+                .setParameter("id", id).getSingleResult()).containsExactly(null, null);
+        assertThat(((Number) entityManager.createNativeQuery(
+                "SELECT count(*) FROM admission WHERE am_id=:id AND automatic_discharge=false")
+                .setParameter("id", id).getSingleResult()).intValue()).isZero();
         loaded.setTemporaryAdmissionFlag(true);
         loaded.setAutomaticDischarge(true);
         entityManager.flush();

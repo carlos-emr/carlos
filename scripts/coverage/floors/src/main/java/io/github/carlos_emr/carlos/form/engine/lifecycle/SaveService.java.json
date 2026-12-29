@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/SaveService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 348,
+    "lines": 99.42528735632185,
+    "instructions": 98.12206572769954,
+    "branches": 91.78082191780823,
+    "sourceBlob": "280b12d6ab5f43414fbed4b4c80eab62cb76720f"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

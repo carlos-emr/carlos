@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fada1bcbfd5f65667df9c2521dd61244a7b9d539",
+  "comparisonSha256": "1ff5e08767fb8e5c2d3d2a6db12e9742f0fd0085e1483dfe2e3481b0552b758d",
+  "baselineCommit": "7c89281619cfe215d70c9d56d6bcb422c45b508d",
+  "baselineSourceTree": "fada1bcbfd5f65667df9c2521dd61244a7b9d539",
+  "baselineReportSha256": "09cb5b841706a5d3c601130ff41348f4e1a73183faa380d0f208af9e3f0f83f3",
+  "baselineLane": "JDK 25 CDS export CLI bootstrap and native forms with MariaDB 11.8.8 and JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2cccda5524d32c58988b35c8c0efa3c54cb0e49e"
+    }
+  }
+}

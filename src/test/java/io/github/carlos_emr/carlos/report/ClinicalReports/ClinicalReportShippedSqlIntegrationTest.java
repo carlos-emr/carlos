@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.report.ClinicalReports;
@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.CommittedReportFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
@@ -44,38 +45,38 @@ class ClinicalReportShippedSqlIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("should count the patient who has an A1C, and not one who has none")
     void shouldCountThePatient_whenTheShippedNumeratorQuotesThePlaceholder() {
-        int withA1c = patient("FAKE-WITHA1C", PROVIDER);
-        int without = patient("FAKE-WITHOUTA1C", PROVIDER);
-        measurement(withA1c, "A1C", "7.1");
-        measurement(without, "BP", "120/80");
-        hibernateTemplate.flush();
-        entityManager.flush();
+        var withA1c = patient("FAKE-WITHA1C", PROVIDER);
+        var without = patient("FAKE-WITHOUTA1C", PROVIDER);
+        var a1c = measurement(withA1c.getId(), "A1C", "7.1");
+        var bp = measurement(without.getId(), "BP", "120/80");
 
-        Numerator hasA1c = ClinicalReportManager.getInstance().getNumeratorById("omd1");
-
-        assertThat(hasA1c).isInstanceOf(SQLNumerator.class);
-        assertThat(hasA1c.evaluate(null, Integer.toString(withA1c))).isTrue();
-        assertThat(hasA1c.evaluate(null, Integer.toString(without))).isFalse();
+        CommittedReportFixtures.verify(entityManager, () -> {
+            Numerator hasA1c = ClinicalReportManager.getInstance().getNumeratorById("omd1");
+            assertThat(hasA1c).isInstanceOf(SQLNumerator.class);
+            assertThat(hasA1c.evaluate(null, withA1c.getId().toString())).isTrue();
+            assertThat(hasA1c.evaluate(null, without.getId().toString())).isFalse();
+        }, a1c, bp, withA1c, without);
     }
 
     @Test
     @DisplayName("should list the provider's active patients, and not another provider's")
     void shouldListTheProvidersPatients_whenTheShippedDenominatorQuotesThePlaceholder() {
-        int mine = patient("FAKE-MINE", PROVIDER);
-        int theirs = patient("FAKE-THEIRS", OTHER_PROVIDER);
-        hibernateTemplate.flush();
+        var mine = patient("FAKE-MINE", PROVIDER);
+        var theirs = patient("FAKE-THEIRS", OTHER_PROVIDER);
 
-        Denominator byPractice = ClinicalReportManager.getInstance().getDenominatorById("ActPatbyP");
-        Hashtable<String, String> values = new Hashtable<>();
-        values.put("provider_no", PROVIDER);
-        byPractice.setReplaceableValues(values);
+        CommittedReportFixtures.verify(entityManager, () -> {
+            Denominator byPractice = ClinicalReportManager.getInstance().getDenominatorById("ActPatbyP");
+            Hashtable<String, String> values = new Hashtable<>();
+            values.put("provider_no", PROVIDER);
+            byPractice.setReplaceableValues(values);
 
-        assertThat(byPractice.getDenominatorList())
-                .contains(Integer.toString(mine))
-                .doesNotContain(Integer.toString(theirs));
+            assertThat(byPractice.getDenominatorList())
+                    .contains(mine.getId().toString())
+                    .doesNotContain(theirs.getId().toString());
+        }, mine, theirs);
     }
 
-    private int patient(String lastName, String provider) {
+    private Demographic patient(String lastName, String provider) {
         Demographic patient = new Demographic();
         patient.setFirstName("FAKE");
         patient.setLastName(lastName);
@@ -88,10 +89,10 @@ class ClinicalReportShippedSqlIntegrationTest extends CarlosTestBase {
         patient.setDateOfBirth("15");
         patient.setSex("F");
         demographicDao.save(patient);
-        return patient.getDemographicNo();
+        return patient;
     }
 
-    private void measurement(int patient, String type, String value) {
+    private Measurement measurement(int patient, String type, String value) {
         Measurement measurement = new Measurement();
         measurement.setDemographicId(patient);
         measurement.setType(type);
@@ -101,5 +102,6 @@ class ClinicalReportShippedSqlIntegrationTest extends CarlosTestBase {
         measurement.setMeasuringInstruction("");
         measurement.setComments("");
         entityManager.persist(measurement);
+        return measurement;
     }
 }

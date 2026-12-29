@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -29,7 +29,6 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -178,6 +177,9 @@ final class EFormRenderTokenService {
             return null;
         }
         synchronized (grant) {
+            if (grant.invalidated) {
+                return null;
+            }
             if (grant.sessionValue == null) {
                 if (presentedSessionValue != null && !presentedSessionValue.isEmpty()) {
                     return null;
@@ -186,7 +188,9 @@ final class EFormRenderTokenService {
                 sessionCache.put(grant.sessionValue, grant);
                 return new RenderSession(grant.sessionValue);
             }
-            if (!grant.sessionValue.equals(presentedSessionValue)) {
+            if (presentedSessionValue == null || !java.security.MessageDigest.isEqual(
+                    grant.sessionValue.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    presentedSessionValue.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
                 return null;
             }
             return new RenderSession(grant.sessionValue);
@@ -248,6 +252,7 @@ final class EFormRenderTokenService {
         cache.invalidate(token.queryValue());
         if (grant != null) {
             synchronized (grant) {
+                grant.invalidated = true;
                 if (grant.sessionValue != null) {
                     sessionCache.invalidate(grant.sessionValue);
                     grant.sessionValue = null;
@@ -296,18 +301,7 @@ final class EFormRenderTokenService {
         private final Set<String> allowedStaticPaths = ConcurrentHashMap.newKeySet();
         private final Set<String> allowedApKeys = ConcurrentHashMap.newKeySet();
         private volatile String sessionValue;
-
-        // Published by the composer before the browser receives any markup. Page scripts may
-        // change that markup, so only the server-side copy decides which marks must print.
-        private volatile List<String> requiredSignatures;
-
-        void setRequiredSignatures(List<String> urls) {
-            requiredSignatures = List.copyOf(urls);
-        }
-
-        List<String> requiredSignatures() {
-            return requiredSignatures;
-        }
+        private boolean invalidated;
 
         private RenderGrant(int fdid, String providerNo) {
             this.fdid = fdid;

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportRunDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 72,
+    "lines": 98.61111111111111,
+    "instructions": 95.48,
+    "branches": 64.29,
+    "sourceBlob": "d62315924a58e9e1aa3dcb9326cf4ee01219d617"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

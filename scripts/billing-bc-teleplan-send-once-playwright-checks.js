@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Teleplan Send uploads a batch to MSP at most once, against a fake Teleplan broker on this runner
  * (issue #7011). No check pressed Send before: it would have uploaded claims to MSP.
@@ -377,7 +377,7 @@ async function sendOnceChecks(s, onBrokerStarted) {
   };
   /** The page shows last year's Activity List, the one the run's batches are on. */
   const expectArchiveYear = async (page, label) => {
-    const heading = (await page.locator('h4').filter({ hasText: 'Teleplan Group Report' }).first().innerText()).trim();
+    const heading = (await page.locator('h4').filter({ hasText: 'Teleplan Report' }).first().innerText()).trim();
     h.assert(heading.endsWith(`- ${archiveYear}`), `${label} shows ${JSON.stringify(heading)}, not the ${archiveYear} list`);
   };
   /** The clicked batch's row, or with `other` the other batch's; each is found by its own report's name. */

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -133,7 +133,7 @@
             java.util.ResourceBundle conflictBundle = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
             recurrenceMessage = conflictBundle.getString("appointment.editConflict.message") + " "
                     + conflictBundle.getString("appointment.editConflict.instructions");
-        } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             response.sendError(403);
             return;
         } catch (RuntimeException ex) {

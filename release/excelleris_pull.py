@@ -5,7 +5,7 @@
 #
 # This program is free software; you can redistribute it and/or modify it
 # under the terms of the GNU General Public License as published by the
-# Free Software Foundation; either version 2 of the License, or (at your
+# Free Software Foundation; either version 3 of the License, or (at your
 # option) any later version.
 #
 # This program is distributed in the hope that it will be useful, but
@@ -13,9 +13,8 @@
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General
 # Public License for more details.
 #
-# Lineage: the direct-upload alternative to release/ExcellerisDownload.sh
-# (Peter Hutten-Czapski, after Tom Le and Muki), which hands its files to a
-# Mule 1.3.3 + hl7_file_management bridge. Both options remain available.
+# This tool replaces the retired ExcellerisDownload.sh by Peter Hutten-Czapski,
+# adapted from a script by Tom Le and Muki for the Mule bridge.
 """
 Pull lab results from Excelleris and upload them straight into CARLOS EMR.
 
@@ -41,10 +40,8 @@ One run, normally started by cron or a systemd timer, performs:
   4. Housekeeping:         compress uploaded files into <state_dir>/done and
      purge those older than the retention window.
 
-The upload uses the lab-upload route CARLOS already exposes for external lab
-senders (``/lab/newLabUpload``, handled by ``LabUpload2Action``). That route is
-what the Mule bridge behind ExcellerisDownload.sh speaks, so no change to
-CARLOS is required. CARLOS
+The upload uses the same CARLOS route the Mule bridge used for external lab
+senders (``/lab/newLabUpload``, handled by ``LabUpload2Action``). CARLOS
 checksums every upload and answers 409 for a file it has already imported,
 which is what makes the retry in step 1 safe.
 
@@ -1378,11 +1375,8 @@ class ExcellerisSession:
         # and spaces in a password broke it). The query is never logged.
         url = f"{self.cfg.excelleris_url}?{urllib.parse.urlencode(params)}"
         log.debug("excelleris %s", what)
-        # Exactly the two request headers the shell script's curl sent beside
-        # Host: curl's default Accept and the configured User-Agent. The
-        # transport adds only Accept-Encoding: identity and Connection: close
-        # (urllib's connection handling), which do not change what the
-        # endpoint returns. ShellScriptWireParityTest pins this against curl.
+        # CurlWireParityTest checks Accept and User-Agent against curl.
+        # urllib also sends Accept-Encoding: identity and Connection: close.
         return self.transport.request(
             "GET",
             url,

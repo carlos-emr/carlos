@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormDischargeSummary.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 90,
+    "sourceBlob": "3904416ac2c62d66750ef5f1f8771aa231bcce95"
+  },
+  "evidenceSha256": "2f4ec14bd48636bf267b0c73816ee51036b83aca9feb1457d7e5ba1b332cdf56"
+}

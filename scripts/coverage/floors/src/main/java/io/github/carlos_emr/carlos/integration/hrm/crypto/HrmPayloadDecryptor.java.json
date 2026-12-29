@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmPayloadDecryptor.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 92.85714285714286,
+    "instructions": 92.72151898734177,
+    "branches": 76.0,
+    "sourceBlob": "7d6f95f228c9076eb688817e660187420b11c659"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

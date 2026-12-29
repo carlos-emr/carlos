@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Run one disposable Ubuntu/systemd package lifecycle; retain failures in place.
 
 Invoked only by the host controller. The same read-only /source clients execute
@@ -299,6 +299,7 @@ def qualify_clients(context, initial, assertions, details):
     text = re.sub(r'^login_lock[^\n]*$', 'login_lock=true', text, flags=re.M) if re.search(r'^login_lock', text, re.M) else text + '\nlogin_lock=true\n'
     properties.write_text(text)
     owner = pwd.getpwnam('carlos')
+    content = (gate.ROOT / 'scripts/fixtures/eform/consultation-stamp.png').read_bytes()
     for relative in ('carlos/eform/images', 'eform/images'):
         directory = Path('/var/lib/carlos-emr/CarlosDocument') / relative
         missing = []; parent = directory
@@ -310,7 +311,6 @@ def qualify_clients(context, initial, assertions, details):
             new_directory.mkdir(mode=0o750)
             new_directory.chmod(0o750); os.chown(new_directory, owner.pw_uid, owner.pw_gid)
         signature = directory / 'consult_sig_999998.png'
-        content = (gate.ROOT / 'release/4422-84v9-1.png').read_bytes()
         if signature.exists() or signature.is_symlink():
             if signature.is_symlink() or signature.read_bytes() != content:
                 raise EvidenceError('Pre-existing signature differs; refusing overwrite')

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/PatientEndYearStatementInvoice.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 69.23,
+    "instructions": 66.27,
+    "branches": 66.67,
+    "sourceBlob": "c4387c5f3e5eb6213c8c0b6f4aec6cebada51f16"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

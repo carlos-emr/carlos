@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -65,7 +65,11 @@ public class EctDisplayDocs2Action extends EctDisplayAction {
         } else {
 
             String omitTypeStr = request.getParameter("omit");
-            omitTypeStr += ("," + DocumentType.ECONSULT.getName());
+            // The eConsult box lists the imported eConsult reports. A reader who does not get that box
+            // finds them here, so a report is never missing from the chart without a word.
+            if (EctDisplayEconsult2Action.listsReports(securityInfoManager, loggedInInfo, bean.demographicNo)) {
+                omitTypeStr += ("," + DocumentType.ECONSULT.getName());
+            }
             String[] omitTypes = new String[0];
             if (omitTypeStr != null) {
                 omitTypes = omitTypeStr.split(",");

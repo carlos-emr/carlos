@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportNativeRowReceiptsDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 84.21052631578948,
+    "instructions": 88.79,
+    "branches": 61.111111111111114,
+    "sourceBlob": "741b5a4d70fb4e90acb18a8048579fde94e6bde9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

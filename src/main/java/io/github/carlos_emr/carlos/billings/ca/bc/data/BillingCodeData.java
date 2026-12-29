@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -104,6 +104,15 @@ public final class BillingCodeData implements Comparable {
 
     public List<BillingService> search(String str, Date date) {
         return billingServiceDao.search(str, "BC", date);
+    }
+
+    /**
+     * Whether a typed price can be stored for a service code: an amount of zero or more with at most two decimals,
+     * no longer than the column. Bills are worked out from the stored text, so anything else would stop each bill
+     * that uses the code. The Add pages check the same rule before they post.
+     */
+    public static boolean isPrice(String value) {
+        return value != null && value.length() <= 8 && value.matches("\\d+(\\.\\d{1,2})?|\\.\\d{1,2}");
     }
 
     public boolean editBillingCode(String servicecode, String desc, String val, String codeId) {

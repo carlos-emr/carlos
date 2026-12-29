@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportProblemRegistryMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 284,
+    "lines": 95.77464788732394,
+    "instructions": 97.22,
+    "branches": 79.12621359223301,
+    "sourceBlob": "3012ebfdee706657970a8e0e667caa1a3f54cf10"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

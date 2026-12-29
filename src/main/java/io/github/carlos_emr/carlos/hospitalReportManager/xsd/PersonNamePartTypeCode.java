@@ -1,23 +1,38 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlEnum;
 import jakarta.xml.bind.annotation.XmlType;
 
-/*
- * This class specifies class file version 49.0 but uses Java 6 signatures.  Assumed Java 6.
+
+/**
+ * Whether a name part is a family name ({@code FAMC}) or a given name ({@code GIV}).
  */
-@XmlType(name="personNamePartTypeCode")
+@XmlType(name = "personNamePartTypeCode")
 @XmlEnum
 public enum PersonNamePartTypeCode {
+
     FAMC,
     GIV;
 
-
+    /**
+     * Returns the code as an HRM file writes it.
+     */
     public String value() {
-        return this.name();
+        return name();
     }
 
+    /**
+     * Returns the constant for a code as an HRM file writes it.
+     *
+     * @throws IllegalArgumentException if no constant has that code
+     */
     public static PersonNamePartTypeCode fromValue(String v) {
-        return PersonNamePartTypeCode.valueOf(v);
+        return valueOf(v);
     }
+
 }

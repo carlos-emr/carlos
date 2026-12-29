@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -120,6 +120,7 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
         RxPrescriptionData.Prescription staged = bean.getStashItem(0);
         // A custom card has no brand and GCN "0" (prescribe.jsp keys the editable name on that);
         // Prescription normalises the empty custom name to null until the prescriber types one.
+        assertThat(staged.getWrittenDate()).isNotNull().isEqualTo(staged.getRxDate());
         assertThat(staged.getBrandName()).isNull();
         assertThat(staged.getGCN_SEQNO()).isEqualTo("0");
         assertThat(staged.getDemographicNo()).isEqualTo(DEMOGRAPHIC_NO);
@@ -144,5 +145,37 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashSize()).isZero();
+    }
+
+    @Test
+    @DisplayName("should stage drugForm, route, and catalogRoute from monograph even when components are null")
+    void shouldStageMonographFormAndCatalogRoute_whenComponentsAreNull() throws Exception {
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData drugData =
+                new io.github.carlos_emr.carlos.prescript.data.RxDrugData();
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph monograph =
+                drugData.new DrugMonograph();
+        monograph.product = "TIMOLOL";
+        monograph.name = "TIMOLOL MALEATE";
+        monograph.atc = "S01ED01";
+        monograph.regionalIdentifier = "02242900";
+        monograph.drugForm = "OPHTHALMIC SOLUTION, DROPS";
+        monograph.route = new java.util.Vector<>(java.util.List.of("OPHTHALMIC"));
+        monograph.components = null;
+
+        request.setParameter("BN", "TIMOLOL");
+        request.setParameter("drugId", "12345");
+        try (var mocked = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
+                (mock, ctx) -> when(mock.getDrug("12345")).thenReturn(monograph))) {
+            assertThat(new RxChooseDrug2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        assertThat(bean.getStashSize()).isEqualTo(1);
+        RxPrescriptionData.Prescription staged = bean.getStashItem(0);
+        assertThat(staged.getBrandName()).isEqualTo("TIMOLOL");
+        assertThat(staged.getGenericName()).isEqualTo("TIMOLOL MALEATE");
+        assertThat(staged.getDrugForm()).isEqualTo("OPHTHALMIC SOLUTION");
+        assertThat(staged.getRoute()).isEqualTo("OPHTHALMIC");
+        assertThat(staged.getCatalogRoute()).isEqualTo("ophthalmic");
     }
 }

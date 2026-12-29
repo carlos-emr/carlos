@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -50,7 +51,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportActorDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDocumentDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -135,7 +136,7 @@ class CdsReviewAcceptanceMariaDbIntegrationTest {
 
     @TempDir Path directory;
     private AnnotationConfigApplicationContext context;
-    private OscarTrackingBasicDataSource dataSource;
+    private CarlosDataSource dataSource;
     private JdbcTemplate sql;
     private CdsImportLedgerService ledger;
     private CdsImportReviewService reviews;
@@ -155,7 +156,7 @@ class CdsReviewAcceptanceMariaDbIntegrationTest {
         }
         assertThat(jdbc.getProperty("ownedDisposableDatabase")).isEqualTo("true");
         assertThat(jdbc.getProperty("jdbcUrl", "")).matches("jdbc:(mysql|mariadb)://[^/]+/carlos_cds_test(?:\\?.*)?");
-        dataSource = new OscarTrackingBasicDataSource();
+        dataSource = new CarlosDataSource();
         dataSource.setDriverClassName("org.mariadb.jdbc.Driver");
         dataSource.setUrl(jdbc.getProperty("jdbcUrl"));
         dataSource.setUsername(jdbc.getProperty("jdbcUser"));

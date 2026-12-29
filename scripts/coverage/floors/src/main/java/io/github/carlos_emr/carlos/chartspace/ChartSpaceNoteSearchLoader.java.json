@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceNoteSearchLoader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 108,
     "lines": 100.0,
     "instructions": 99.24242424242425,
     "branches": 91.46341463414635,
-    "sourceBlob": "e8cd2decf373542b05331fb53c9e5045232f0b4a"
+    "sourceBlob": "83124a79e86b91fda91dfad8a7f6c8e2294f5049"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

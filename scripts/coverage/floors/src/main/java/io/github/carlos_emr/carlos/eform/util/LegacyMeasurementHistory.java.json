@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/LegacyMeasurementHistory.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 61,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e0520ddba14547225a40ecd2fba76e5da539ab53"
+    "sourceBlob": "64e2c698c9128d6c0543486c7d75f963fc5484b3"
   },
-  "evidenceSha256": "6332ab855f9a291ecf96e88bb94317823c8555f14bf9a56ac1a4ddd682b78623"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

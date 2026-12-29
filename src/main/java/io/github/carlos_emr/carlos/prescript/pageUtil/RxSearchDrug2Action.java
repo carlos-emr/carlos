@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -51,7 +51,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.Writer;
-import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
@@ -184,37 +183,24 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return NONE;
     }
 
-    @SuppressWarnings({"unused", "rawtypes", "unchecked"})
     public String searchBrandName() {
-        logger.debug("Calling searchBrandName");
-        Parameter parameter = Parameter.from(request.getParameterMap());
-        Vector catVec = new Vector();
-        catVec.add(RxDrugRef.CAT_BRAND);
-        Vector<Hashtable<String, Object>> results = drugref.list_search_element_select_categories(
-                parameter.searchString(),
-                catVec,
-                wildCardRight(parameter.wildcard()));
-        try {
-            jsonify(results, response);
-        } catch (IOException e) {
-            logger.error("Drug search JSON encoding failed ({})", e.getClass().getSimpleName());
-            return ERROR;
-        }
-        return null;
+        return searchCategory(RxDrugRef.CAT_BRAND);
     }
 
-    @SuppressWarnings({"unused", "rawtypes", "unchecked"})
     public String searchGenericName() {
-        logger.debug("Calling searchGenericName");
-        Parameter parameter = Parameter.from(request.getParameterMap());
+        return searchCategory(RxDrugRef.CAT_AI_COMPOSITE_GENERIC);
+    }
 
-        Vector catVec = new Vector();
-        catVec.add(RxDrugRef.CAT_AI_COMPOSITE_GENERIC);
-        Vector<Hashtable<String, Object>> results = drugref.list_search_element_select_categories(
-                parameter.searchString(),
-                catVec,
-                wildCardRight(parameter.wildcard()));
+    private String searchCategory(int category) {
+        Parameter parameter = Parameter.from(request.getParameterMap());
+        Vector<?> results = drugref.list_search_element_select_categories(
+                parameter.searchString(), new Vector<>(List.of(category)), wildCardRight(parameter.wildcard()));
         try {
+            if (results == null) {
+                return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
+            }
+            preventResponseCaching();
+            response.setCharacterEncoding("UTF-8");
             jsonify(results, response);
         } catch (IOException e) {
             logger.error("Drug search JSON encoding failed ({})", e.getClass().getSimpleName());

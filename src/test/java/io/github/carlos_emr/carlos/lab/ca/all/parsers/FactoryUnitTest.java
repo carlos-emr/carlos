@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -217,19 +217,19 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     void shouldParseOnlySuccessfulBundledMappings_whenContentChangesOrLoadFails() throws Exception {
         String xml = "<handlers><handler name='First' className='a.B'/><handler name='FIRST' className='c.D'/>"
                 + "<handler name=' First ' className='c.E'/></handlers>";
-        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        var builder = spy(XmlUtils.createSecureXmlTreeParser());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
-            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            parser.when(XmlUtils::createSecureXmlTreeParser).thenReturn(builder);
             Factory.BundledMappings mappings = new Factory.BundledMappings();
             for (int i = 0; i < 50; i++) {
                 assertThat(mappings.resolve(xmlStream(xml), "first")).isEqualTo("c.D");
             }
             assertThat(mappings.resolve(xmlStream(xml), " First ")).isEqualTo("c.E");
-            verify(builder).build(any(InputStream.class));
-            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.jdom2.JDOMException.class);
-            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.jdom2.JDOMException.class);
+            verify(builder).parse(any(InputStream.class));
+            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.xml.sax.SAXException.class);
+            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.xml.sax.SAXException.class);
             assertThat(mappings.resolve(xmlStream(xml.replace("c.D", "c.Z")), "First")).isEqualTo("c.Z");
-            verify(builder, times(4)).build(any(InputStream.class));
+            verify(builder, times(4)).parse(any(InputStream.class));
         }
     }
 
@@ -284,22 +284,22 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReadLargeLocalMappingsInFull_withoutRetainingThem() throws Exception {
         String xml = "<handlers><!--" + "x".repeat(70_000) + "--><handler name='X' className='a.B'/></handlers>";
-        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        var builder = spy(XmlUtils.createSecureXmlTreeParser());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
-            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            parser.when(XmlUtils::createSecureXmlTreeParser).thenReturn(builder);
             Factory.BundledMappings mappings = new Factory.BundledMappings();
             assertThat(mappings.resolve(xmlStream(xml), "X")).isEqualTo("a.B");
             assertThat(mappings.resolve(xmlStream(xml), "X")).isEqualTo("a.B");
-            verify(builder, times(2)).build(any(InputStream.class));
+            verify(builder, times(2)).parse(any(InputStream.class));
         }
     }
 
     @Test
     void shouldInitializeFiftyDistinctHandlers_whenBundledMappingIsReused() throws Exception {
         Set<MessageHandler> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        var builder = spy(XmlUtils.createSecureXmlTreeParser());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
-            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            parser.when(XmlUtils::createSecureXmlTreeParser).thenReturn(builder);
             Factory.BundledMappings cold = new Factory.BundledMappings();
             for (int i = 0; i < 50; i++) {
                 MessageHandler handler = Factory.getHandler("  pAtHl7  ", PathL7EmbeddedDocumentMessage.message(), cold);
@@ -307,7 +307,42 @@ class FactoryUnitTest extends CarlosUnitTestBase {
                 assertThat(handler.getOBXResult(0, 0)).isEqualTo("5.2");
                 assertThat(seen.add(handler)).isTrue();
             }
-            verify(builder).build(any(InputStream.class));
+            verify(builder).parse(any(InputStream.class));
+        }
+    }
+
+    @Test
+    void shouldUseOneMappingPerPageAndBypassUnavailableOrLiveConfiguration(@TempDir Path directory) throws Exception {
+        var message = new Hl7TextMessage();
+        message.setType("CUSTOM");
+        message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(
+                PathL7EmbeddedDocumentMessage.message().getBytes(StandardCharsets.UTF_8)));
+        when(dao.find(42)).thenReturn(message);
+        Path file = directory.resolve("handlers.xml");
+        var properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+             var factory = mockStatic(Factory.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            factory.when(() -> Factory.bundledPath(Factory.class.getClassLoader())).thenReturn(file);
+            assertThat(Factory.bundledSnapshot()).isNull();
+            String xml = "<handlers><handler name='CUSTOM' className='PATHL7Handler'/></handlers>";
+            Files.writeString(file, xml);
+            var first = Factory.bundledSnapshot();
+            assertThat(first).isNotNull().isSameAs(Factory.bundledSnapshot());
+            Files.writeString(file, xml.replace("PATHL7Handler", "DefaultGenericHandler"));
+            var next = Factory.bundledSnapshot();
+            assertThat(next).isNotNull().isNotSameAs(first);
+            assertThat(first.getHandler("42")).isInstanceOf(PATHL7Handler.class);
+            assertThat(next.getHandler("42")).isInstanceOf(DefaultGenericHandler.class);
+            Files.writeString(file, "<broken>");
+            assertThat(Factory.bundledSnapshot()).isNull();
+            Files.writeString(file, xml);
+            when(properties.getProperty("LAB_TYPES")).thenReturn(file.toString());
+            assertThat(Factory.bundledSnapshot()).isNull();
+            assertThat(Factory.getHandler(message)).isInstanceOf(PATHL7Handler.class);
+            assertThat(first.getHandler(message)).isInstanceOf(PATHL7Handler.class);
+            assertThat(next.getHandler(message)).isExactlyInstanceOf(DefaultGenericHandler.class);
+            assertThat(next.getHandler("42")).isExactlyInstanceOf(DefaultGenericHandler.class);
         }
     }
 
@@ -318,8 +353,10 @@ class FactoryUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(Factory.bundledSnapshot()).isNotNull();
             assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(PATHL7Handler.class);
             when(properties.getProperty("LAB_TYPES")).thenReturn(override.toString());
+            assertThat(Factory.bundledSnapshot()).isNull();
             String xml = "<handlers><handler name='CUSTOM' className='PATHL7Handler'/></handlers>";
             Files.writeString(override, xml);
             assertThat(Factory.getHandler(" custom ", body)).isInstanceOf(PATHL7Handler.class);

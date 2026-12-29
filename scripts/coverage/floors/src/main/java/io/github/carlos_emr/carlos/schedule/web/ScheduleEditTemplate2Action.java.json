@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleEditTemplate2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 12,
     "lines": 100.0,
-    "sourceBlob": "8eec818b1f2cc90a158235c901455aea5d20339a",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "0aec4cd01dc780cb72b57dfb035c0366c6a15890"
   },
-  "evidenceSha256": "38eb99f25e3de69d1c9f22aa5112a62de59398b66b3dd301ac9139cd476a59ed"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

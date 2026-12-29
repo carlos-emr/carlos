@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -373,6 +374,31 @@ class RecordBlockLoadersUnitTest {
             assertThat(dto.items()).extracting(RowBlockDto.Row::path).containsExactly(
                     "/hospitalReportManager/Display?id=9&segmentID=9&demographicNo=2&duplicateLabIds=4,7",
                     "/hospitalReportManager/Display?id=8&segmentID=8&demographicNo=2");
+        }
+
+        @Test
+        @DisplayName("should show the date the hospital gave and sort by the stored one")
+        void shouldSortByTheStoredDate_whenTheHospitalGaveNoFullDate() {
+            when(security.hasPrivilege(info, "_hrm", "r", null)).thenReturn(true);
+            Map<String, Object> year = report("4", "Year only", "2018");
+            year.put("report_date_order", "2018-01-01 00:00:00");
+            Map<String, Object> undated = report("5", "Undated", "Unknown date");
+            undated.put("report_date_order", "2026-12-23 20:46:18");
+            HrmBlockLoader loader = new HrmBlockLoader(security, new HrmBlockLoader.HrmReads() {
+                @Override
+                public List<? extends Map<String, ?>> reports(LoggedInInfo who, String patient) {
+                    return List.of(report("6", "Oldest", "2016-05-05 00:00:00"), year, undated,
+                            report("7", "Newest", "2026-12-24 00:00:00"));
+                }
+
+                @Override
+                public java.util.Set<String> readReports(String providerNo, java.util.Collection<String> reportIds) {
+                    return java.util.Set.of();
+                }
+            });
+
+            assertThat(loader.load(info, 2).items()).extracting(row -> row.title() + " " + row.date())
+                    .containsExactly("Newest 2026-12-24", "Undated Unknown date", "Year only 2018", "Oldest 2016-05-05");
         }
 
         @Test

@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -45,7 +45,7 @@
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js" integrity="sha384-G4s7KFwLZN6BBdjuB+NQ37qAckXK0Rl20tZRv4nAbekzTH2V4teGFkqopvYgv/uE"></script>
+    <script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js" integrity="sha384-oE5Sdi74Y9TOHtJkFAOYLbNdekqYrX6YTaXwrxMCSswDVbpu2NyklFg/9Wn8s3F6"></script>
 </head>
 <body>
     <!-- Sets the profile picture of a loaded case -->
@@ -61,7 +61,7 @@
                 data-upload-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/casemgmt/ViewUploadimage" data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
             </c:when>
             <c:otherwise>
-                <img style="cursor: pointer;" src="${pageContext.request.contextPath}/${ClientImage.imageMissingPlaceholderUrl}"
+                <img style="cursor: pointer;" src="${pageContext.request.contextPath}${ClientImage.imageMissingPlaceholderUrl}"
                     alt="No_Id_Photo" height="100" title="Click to upload a new photo."
                     data-upload-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/casemgmt/ViewUploadimage" data-patient="${carlos:forHtmlAttribute(demographicNo)}"/>
             </c:otherwise>

@@ -1,20 +1,6 @@
-/**
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * This software is published under the GPL GNU General Public License.
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -25,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -55,9 +42,13 @@ public final class BuildInfo {
     static final String DATE_KEY = "build.date";
     static final String JOB_KEY = "build.job";
     static final String NUMBER_KEY = "build.number";
+    static final String ASSETS_KEY = "build.assets";
 
     /** Rendered when no version could be determined at all. */
     static final String UNKNOWN = "unknown";
+
+    /** Ten hex characters: plenty to tell builds apart, short enough to keep URLs readable. */
+    static final int ASSET_TOKEN_LENGTH = 10;
 
     private static final Logger LOGGER = LogManager.getLogger(BuildInfo.class);
     private static final BuildInfo INSTANCE = fromClasspath();
@@ -66,12 +57,18 @@ public final class BuildInfo {
     private final String buildDate;
     private final String jobName;
     private final String buildNumber;
+    private final String assetChecksum;
+    private final String assetVersion;
 
     BuildInfo(Properties properties) {
         this.version = clean(properties.getProperty(VERSION_KEY));
         this.buildDate = clean(properties.getProperty(DATE_KEY));
         this.jobName = clean(properties.getProperty(JOB_KEY));
         this.buildNumber = clean(properties.getProperty(NUMBER_KEY));
+        this.assetChecksum = clean(properties.getProperty(ASSETS_KEY));
+        this.assetVersion = DigestUtils.sha256Hex(
+                        this.assetChecksum.isEmpty() ? getBuildTag() + '|' + this.buildDate : this.assetChecksum)
+                .substring(0, ASSET_TOKEN_LENGTH);
     }
 
     /**
@@ -113,6 +110,44 @@ public final class BuildInfo {
     /** @return the CI build number or image stamp ({@code BUILD_NUMBER}), or empty */
     public String getBuildNumber() {
         return buildNumber;
+    }
+
+    /**
+     * Ten lowercase hex characters derived from the checksum of all scripts and style sheets of this
+     * artifact, used as a query-string cache buster ({@code ?v=...}) for static JS and CSS: a build with
+     * a changed file gets a fresh URL while browsers may reuse immutable assets across loads. An
+     * artifact built without that checksum falls back to its build tag and build date.
+     *
+     * @return ten lowercase hex characters; never {@code null}
+     */
+    public String getAssetVersion() {
+        return assetVersion;
+    }
+
+    /**
+     * Running artifact's static-asset cache-busting token for JSP EL ({@code ${carlos:assetVersion()}}).
+     *
+     * @return ten lowercase hex characters; never {@code null}
+     */
+    public static String assetVersion() {
+        return INSTANCE.getAssetVersion();
+    }
+
+    /**
+     * Whether a request asks for one of this artifact's own static files by the address this artifact
+     * gives them ({@code ?v=} and {@link #getAssetVersion()}, and nothing else). Only then may a
+     * browser keep the answer for good: during an upgrade a page of the one build can ask the other
+     * build for a script, and the bytes it gets are not the ones its address names.
+     *
+     * <p>A build without a checksum of its scripts and style sheets never says so. Another build with
+     * other files can have the same tag and date, because {@code dpkg-buildpackage} sets the date of
+     * every build to that of the changelog entry, so such addresses do not tell their files apart.</p>
+     *
+     * @param queryString the request's raw query string, or {@code null}
+     * @return whether the address names this build
+     */
+    public boolean isAssetQuery(String queryString) {
+        return !assetChecksum.isEmpty() && ("v=" + assetVersion).equals(queryString);
     }
 
     /**

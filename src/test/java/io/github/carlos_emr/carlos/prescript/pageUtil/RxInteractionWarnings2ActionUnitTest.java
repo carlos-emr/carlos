@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -50,14 +50,20 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResolver;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService;
+import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService.CurrentDrug;
 import io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClient;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * {@link RxInteractionWarnings2Action}: the JSON the Rx page fills its interaction markers from
@@ -85,7 +91,7 @@ class RxInteractionWarnings2ActionUnitTest {
     private MockHttpServletResponse response;
     private final List<List<String>> lookups = new ArrayList<>();
     private List<Map<?, ?>> drugRefAnswer;
-    private Collection<String> currentMedications;
+    private Collection<CurrentDrug> currentMedications;
 
     @BeforeEach
     void setUp() {
@@ -116,7 +122,7 @@ class RxInteractionWarnings2ActionUnitTest {
         interaction.put("evidence", "G");
         interaction.put("comment", "Monitor levels.");
         drugRefAnswer = List.of(interaction);
-        currentMedications = List.of(THEOPHYLLINE);
+        currentMedications = List.of(new CurrentDrug(THEOPHYLLINE, "Theophylline"));
     }
 
     @AfterEach
@@ -135,7 +141,7 @@ class RxInteractionWarnings2ActionUnitTest {
     private RxInteractionWarnings2Action action(RxInteractionWarningService service) {
         return new RxInteractionWarnings2Action(securityInfoManager,
                 new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
-                service, demographicNo -> {
+                service, (caller, demographicNo) -> {
                     assertThat(demographicNo).isEqualTo(PATIENT);
                     return currentMedications;
                 });
@@ -165,7 +171,9 @@ class RxInteractionWarnings2ActionUnitTest {
     void shouldReportTheCatalogueLimit_whenCheckingTheCompleteMedicationList(int count) throws Exception {
         stageCipro();
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        currentMedications = IntStream.range(1, count).mapToObj(i -> "A" + i).toList();
+        currentMedications = new ArrayList<>();
+        IntStream.range(1, count).forEach(i -> currentMedications.add(new CurrentDrug("A" + i, "Drug " + i)));
+        currentMedications.add(new CurrentDrug(null, "Synthetic cream"));
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(eq("fetch"), any())).thenAnswer(call -> {
                     Vector<?> parameters = call.getArgument(1);
@@ -180,6 +188,7 @@ class RxInteractionWarnings2ActionUnitTest {
         }
         JsonNode result = json();
         assertThat(result.get("warnings")).isEmpty();
+        assertThat(result.get("uncheckedCurrent")).extracting(JsonNode::asText).containsExactly("Synthetic cream");
         if (count == 128) {
             assertThat(result.get("status").asText()).isEqualTo("checked");
             assertThat(result.has("maxCodes")).isFalse();
@@ -200,6 +209,8 @@ class RxInteractionWarnings2ActionUnitTest {
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("checked");
         assertThat(json.get("level").asInt()).isZero();
+        assertThat(json.get("levelSource").asText()).isEqualTo("clinic");
+        assertThat(json.get("uncheckedCurrent")).isEmpty();
         assertThat(json.get("warnings")).hasSize(1);
         JsonNode warning = json.get("warnings").get(0);
         assertThat(warning.get("randomId").asText()).isEqualTo("424242");
@@ -213,10 +224,119 @@ class RxInteractionWarnings2ActionUnitTest {
         assertThat(lookups).containsExactly(List.of(CIPRO, THEOPHYLLINE));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldIncludeThePrimaryMedicationOrReportUnavailable_whenPrescribingFromAChild(boolean readable) throws Exception {
+        stageCipro();
+        request.setParameter("demographicNo", String.valueOf(PATIENT));
+        int primary = 1002;
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(PATIENT)).thenReturn(primary);
+        when(merges.getTail(primary)).thenReturn(new ArrayList<>(List.of(String.valueOf(PATIENT))));
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(primary))).thenReturn(readable);
+        var existing = medication(42, "Theophylline");
+        existing.setDemographicId(primary);
+        existing.setAtc(THEOPHYLLINE);
+        var local = medication(43, "Local cream");
+        var drugs = mock(DrugDao.class);
+        when(drugs.findByDemographicId(PATIENT)).thenReturn(List.of(local));
+        when(drugs.findByDemographicId(primary)).thenReturn(List.of(existing, local));
+        var settings = mock(DemographicExtDao.class);
+        var high = new DemographicExt();
+        high.setValue("3");
+        when(settings.getLatestDemographicExt(PATIENT, RxInteractionWarningLevelResolver.PROPERTY_NAME)).thenReturn(high);
+        try (var spring = mockStatic(SpringUtils.class);
+             var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
+                     when(client.execute(eq("fetch"), any())).thenReturn(
+                             new Hashtable<>(Map.of("Holbrook Drug Interactions", new Vector<>(drugRefAnswer)))))) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(userPropertyDao);
+            spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(settings);
+            spring.when(() -> SpringUtils.getBean(DemographicMergeResolver.class)).thenReturn(merges);
+            spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
+            new RxInteractionWarnings2Action().execute();
+            assertThat(clients.constructed()).hasSize(readable ? 1 : 0);
+        }
+        assertThat(json().path("status").asText()).isEqualTo(readable ? "checked" : "unavailable");
+        if (readable) {
+            assertThat(json().path("warnings").get(0).path("partner").asText()).contains("THEOPHYLLINE");
+            assertThat(json().path("uncheckedCurrent")).extracting(JsonNode::asText).containsExactly("Local cream");
+        }
+    }
+
+    @Test
+    void shouldNameOnlyActiveUncodedMedications_whenNoComparisonCanRun() throws Exception {
+        stageCipro();
+        request.setParameter("demographicNo", String.valueOf(PATIENT));
+        Drug custom = medication(1, "Synthetic <cream> & gel");
+        Drug imported = medication(2, null);
+        imported.setGenericName("Synthetic imported");
+        imported.setCdsCurrentness("CURRENT");
+        imported.setEndDate(null);
+        Drug stopped = medication(3, "Stopped");
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.NO_LONGER_NECESSARY);
+        stopped.setArchivedDate(new java.util.Date());
+        Drug expired = medication(4, "Expired");
+        expired.setEndDate(java.sql.Date.valueOf(java.time.LocalDate.now().minusDays(5)));
+        Drug note = medication(5, "A note");
+        note.setCustomNote(true);
+        Drug coded = medication(6, "Coded");
+        coded.setAtc(CIPRO); // Already on the staged card, so there is still only one distinct code.
+        Drug codedNote = medication(7, "A note with a code");
+        codedNote.setCustomNote(true);
+        codedNote.setAtc(THEOPHYLLINE);
+        Drug undated = medication(8, "Undated");
+        undated.setEndDate(null);
+        Drug suspended = medication(9, "Suspended");
+        suspended.setCdsCurrentness("SUSPENDED");
+        DrugDao drugs = mock(DrugDao.class);
+        when(drugs.findByDemographicId(PATIENT)).thenReturn(List.of(
+                custom, imported, stopped, expired, note, coded, codedNote, undated, suspended));
+        DemographicExtDao settings = mock(DemographicExtDao.class);
+        DemographicExt high = new DemographicExt();
+        high.setValue("3");
+        when(settings.getLatestDemographicExt(PATIENT, RxInteractionWarningLevelResolver.PROPERTY_NAME)).thenReturn(high);
+
+        try (var spring = mockStatic(SpringUtils.class);
+             var clients = mockConstruction(SimpleXmlRpcClient.class)) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(userPropertyDao);
+            spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(settings);
+            var merges = mock(DemographicMergeResolver.class);
+            when(merges.findHead(PATIENT)).thenReturn(PATIENT);
+            spring.when(() -> SpringUtils.getBean(DemographicMergeResolver.class)).thenReturn(merges);
+            spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
+            new RxInteractionWarnings2Action().execute();
+            assertThat(clients.constructed()).as("a coded note must not trigger a drug lookup").isEmpty();
+        }
+
+        JsonNode json = json();
+        assertThat(json.get("status").asText()).isEqualTo("checked");
+        assertThat(json.get("warnings")).isEmpty();
+        assertThat(json.get("unchecked")).isEmpty();
+        assertThat(json.path("uncheckedCurrent")).extracting(JsonNode::asText)
+                .containsExactly("Synthetic <cream> & gel", "Synthetic imported", "Undated");
+        assertThat(json.get("level").asInt()).isEqualTo(3);
+        assertThat(json.path("levelSource").asText()).isEqualTo("patient");
+    }
+
+    private static Drug medication(int id, String name) {
+        Drug drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(PATIENT);
+        drug.setProviderNo(PROVIDER);
+        drug.setCustomName(name);
+        drug.setSpecial("Private directions");
+        drug.setEndDate(java.sql.Date.valueOf(java.time.LocalDate.now().plusDays(10)));
+        return drug;
+    }
+
     @Test
     @DisplayName("should list a staged drug with no ATC code as unchecked and leave custom notes out")
     void shouldListUncheckedCard_whenAStagedDrugHasNoAtcCode() throws Exception {
         RxSessionBean bean = stageCipro();
+        currentMedications = List.of(new CurrentDrug(THEOPHYLLINE, "Theophylline"), new CurrentDrug(null, "Existing cream"));
         RxPrescriptionData.Prescription custom = new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT);
         custom.setRandomId(515151L);
         custom.setCustomName("Compounded cream");
@@ -231,6 +351,7 @@ class RxInteractionWarnings2ActionUnitTest {
 
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("checked");
+        assertThat(json.get("uncheckedCurrent")).extracting(JsonNode::asText).containsExactly("Existing cream");
         assertThat(json.get("unchecked")).hasSize(1);
         assertThat(json.get("unchecked").get(0).asText()).isEqualTo("515151");
         assertThat(json.get("warnings").get(0).get("randomId").asText()).isEqualTo("424242");
@@ -241,6 +362,7 @@ class RxInteractionWarnings2ActionUnitTest {
     void shouldApplyProviderWarningLevel_whenItIsNone() throws Exception {
         stageCipro();
         request.setParameter("demographicNo", String.valueOf(PATIENT));
+        currentMedications = null; // Off must not read the medication list.
         UserProperty none = new UserProperty();
         none.setValue("4");
         when(userPropertyDao.getProp(PROVIDER, RxInteractionWarningLevelResolver.PROPERTY_NAME)).thenReturn(none);
@@ -250,6 +372,8 @@ class RxInteractionWarnings2ActionUnitTest {
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("off");
         assertThat(json.get("level").asInt()).isEqualTo(4);
+        assertThat(json.path("levelSource").asText()).isEqualTo("prescriber");
+        assertThat(json.get("uncheckedCurrent")).isEmpty();
         assertThat(json.get("warnings")).isEmpty();
         assertThat(lookups).isEmpty();
     }
@@ -258,16 +382,18 @@ class RxInteractionWarnings2ActionUnitTest {
     @DisplayName("should answer unavailable when DrugRef cannot be asked")
     void shouldReturnUnavailable_whenDrugRefFails() throws Exception {
         stageCipro();
+        currentMedications = List.of(new CurrentDrug(null, "Synthetic cream"), new CurrentDrug(THEOPHYLLINE, "Theophylline"));
         request.setParameter("demographicNo", String.valueOf(PATIENT));
         RxInteractionWarnings2Action failing = new RxInteractionWarnings2Action(securityInfoManager,
                 new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
                 new RxInteractionWarningService(codes -> {
                     throw new java.net.SocketTimeoutException("timed out");
-                }), demographicNo -> currentMedications);
+                }), (caller, demographicNo) -> currentMedications);
 
         failing.execute();
 
         assertThat(json().get("status").asText()).isEqualTo("unavailable");
+        assertThat(json().get("uncheckedCurrent")).extracting(JsonNode::asText).containsExactly("Synthetic cream");
     }
 
     @Test
@@ -277,7 +403,7 @@ class RxInteractionWarnings2ActionUnitTest {
         request.setParameter("demographicNo", String.valueOf(PATIENT));
         RxInteractionWarnings2Action failing = new RxInteractionWarnings2Action(securityInfoManager,
                 new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
-                new RxInteractionWarningService(codes -> drugRefAnswer), demographicNo -> {
+                new RxInteractionWarningService(codes -> drugRefAnswer), (caller, demographicNo) -> {
                     throw new IllegalStateException("database down");
                 });
 

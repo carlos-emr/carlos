@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingCodeSearchViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 71,
+    "lines": 81.69,
+    "instructions": 70.18,
+    "branches": 52.63,
+    "sourceBlob": "28b8db27913998d2b36b1bf8ed48d47b0db3bf74"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

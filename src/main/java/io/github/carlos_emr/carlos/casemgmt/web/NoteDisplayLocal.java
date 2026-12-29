@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -48,6 +48,7 @@ public class NoteDisplayLocal implements NoteDisplay {
     private boolean editable = false;
     private boolean readonly;
     private boolean groupNote;
+    private boolean newerRevision;
     private String location;
     private boolean isCpp = false;
 
@@ -261,6 +262,15 @@ public class NoteDisplayLocal implements NoteDisplay {
 
     public void setGroupNote(boolean groupNote) {
         this.groupNote = groupNote;
+    }
+
+    @Override
+    public boolean hasNewerRevision() {
+        return newerRevision;
+    }
+
+    public void setNewerRevision(boolean newerRevision) {
+        this.newerRevision = newerRevision;
     }
 
     public void setLocation(String location) {

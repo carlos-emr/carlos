@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -34,6 +34,8 @@
 
 
 
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -142,7 +144,10 @@
                 jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=addNewFlowsheet',
                     jQuery('#theForm').serialize(),
                     function (data) {
-                        location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager';
+                        const pending = data.refreshPending ? '?refreshPending=1' : '';
+                        location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager' + pending;
+                    }).fail(function () {
+                        document.getElementById('save-error').hidden = false;
                     });
             }
 
@@ -164,6 +169,7 @@
     <body>
     <h2>Add New Custom Flowsheet</h2>
     <br/>
+    <p id="save-error" role="alert" hidden><fmt:message key="flowsheet.addError"/></p>
     <form id="theForm">
         <table style="width:30%" class="table table-striped table-hover table-sm">
 

@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/OscarRequestTokenService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 56,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 90.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      182
-    ],
-    "executableLines": 17,
-    "sourceBlob": "87a04af51269ec183c28b3ed5d13666e75e3d295"
+    "branches": 95.0,
+    "sourceBlob": "504f100a8c35d0b61f94a01e97c5461a91c6939d"
   },
-  "evidenceSha256": "ba99ca4fe262051c33463dc9b62dfd7939601e103eef43fda027567d6afdbc4d"
+  "evidenceSha256": "e5265c948584701dc578d09205672ec5ce0f028d68d3024a763db99d44e2602a"
 }

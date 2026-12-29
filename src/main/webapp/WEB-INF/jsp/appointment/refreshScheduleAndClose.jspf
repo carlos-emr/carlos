@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
      Included inside the successful appointment response's script. Closing during
      parsing can cancel scripts appended to the response. Keep receipt handoff
      and clipboard updates synchronous, and refresh the day sheet just once. --%>

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -24,9 +25,9 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker;
 
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
 
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -71,7 +72,7 @@ class HealthTrackerFlowsheetDefinitionUnitTest {
     @Test
     @DisplayName("should declare the tracker name and display name the rest of the feature keys off")
     void shouldDeclareTrackerIdentity_forFlowsheetDefinition() throws Exception {
-        Element root = parseFlowsheet();
+        XmlElement root = parseFlowsheet();
 
         assertThat(root.getName()).isEqualTo("flowsheet");
         assertThat(root.getAttributeValue("name")).isEqualTo("tracker");
@@ -81,7 +82,7 @@ class HealthTrackerFlowsheetDefinitionUnitTest {
     @Test
     @DisplayName("should stay out of the universal and dx-triggered flowsheet lists")
     void shouldDeclareNoTriggers_forFlowsheetDefinition() throws Exception {
-        Element root = parseFlowsheet();
+        XmlElement root = parseFlowsheet();
 
         // With any of these set, MeasurementTemplateFlowSheetConfig would register
         // "tracker" as a regular flowsheet and it would appear a second time in the
@@ -94,7 +95,7 @@ class HealthTrackerFlowsheetDefinitionUnitTest {
     @Test
     @DisplayName("should define no measurements so the first-run empty state is reachable")
     void shouldDefineNoItems_forFlowsheetDefinition() throws Exception {
-        Element root = parseFlowsheet();
+        XmlElement root = parseFlowsheet();
 
         assertThat(root.getChildren("header")).isEmpty();
         assertThat(root.getChildren("item")).isEmpty();
@@ -130,10 +131,10 @@ class HealthTrackerFlowsheetDefinitionUnitTest {
         assertThat(drl).doesNotContain("<rule-set");
     }
 
-    private Element parseFlowsheet() throws Exception {
+    private XmlElement parseFlowsheet() throws Exception {
         try (InputStream in = getClass().getResourceAsStream(FLOWSHEET_RESOURCE)) {
-            SAXBuilder builder = new SAXBuilder();
-            Document document = builder.build(in);
+            XmlTreeParser builder = new XmlTreeParser();
+            XmlDocument document = builder.parse(in);
             return document.getRootElement();
         }
     }

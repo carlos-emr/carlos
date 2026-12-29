@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/JpqlQueryHelper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 91,
+    "lines": 71.43,
+    "instructions": 63.79,
+    "branches": 60.42,
+    "sourceBlob": "89a81fff315794821c7996cfdd9819391bfb8a6b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

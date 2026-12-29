@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
@@ -146,6 +146,19 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
         GDMLHandler blankNote = opened(BLANK_NOTE);
 
         assertThat(blankNote.getOBXCommentCount(0, 0)).isZero();
+    }
+
+    @Test
+    void shouldReadTheTextOfEveryPatientNote_whenNotesFollowThePatientSegment() throws Exception {
+        String notes = "NTE|1|L|FAKE remark: fasting unknown.\rNTE|2|P|FAKE remark: sample haemolysed~kept cold\\.br\\overnight\r"
+                + "NTE|3|L|\rNTE|4||FAKE remark without a source\r";
+        GDMLHandler noted = opened(FIRST.replace("\rOBR|", "\r" + notes + "OBR|"));
+
+        assertThat(noted.getNteForPID()).isEqualTo("1-FAKE remark: fasting unknown.<br />"
+                + "2-FAKE remark: sample haemolysed\nkept cold<br />overnight<br />3-FAKE remark without a source");
+        assertThat(noted.getOBXComment(0, 0, 0)).isEqualTo("Sample slightly hemolyzed");
+        assertThat(opened(FIRST).getNteForPID()).isEmpty();
+        assertThat(opened(FIRST.replace("\rOBR|", "\rNTE|1|L|\rOBR|")).getNteForPID()).isEmpty();
     }
 
     @Test

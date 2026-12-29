@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/DiagDescriptionUpdateException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 81.82,
+    "instructions": 84.21,
+    "branches": 75.0,
+    "sourceBlob": "ffd781b7f88712c3271ce5b648ee263c6645b29f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

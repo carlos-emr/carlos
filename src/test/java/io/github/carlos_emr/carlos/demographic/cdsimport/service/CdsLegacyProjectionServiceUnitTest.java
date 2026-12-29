@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -23,7 +24,7 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ class CdsLegacyProjectionServiceUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
         verify(records, never()).hasSourceFields(0, category);
         assertThatThrownBy(() -> service.requireRestSupported(51, category))
-                .isInstanceOf(WebApplicationException.class);
+                .isInstanceOf(RestHttpException.class);
     }
 
     @Test
@@ -70,24 +71,24 @@ class CdsLegacyProjectionServiceUnitTest {
     void shouldFaultAnUnscopedFeed_whenNativeEmptyResultsCannotProveNoSourceOnlyRecords() {
         when(records.hasAnySourceFields(Set.of("CareElements"))).thenReturn(true);
         assertThatThrownBy(()->service.requireSoapFeedSupported(Set.of("CareElements")))
-                .isInstanceOf(org.apache.cxf.binding.soap.SoapFault.class).hasMessageContaining("cannot represent");
+                .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class).hasMessageContaining("cannot represent");
     }
     @Test
     void shouldReturnExplicitSafeConflict_whenRestCannotRepresentImportedCategory() {
         when(records.hasSourceFields(51,Set.of("Immunizations"))).thenReturn(true);
-        var refusal=catchThrowableOfType(()->service.requireRestSupported(51,Set.of("Immunizations")),WebApplicationException.class);
-        assertThat(refusal.getResponse().getStatus()).isEqualTo(409);
-        assertThat(refusal.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
-        assertThat(refusal.getResponse().getEntity().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
+        var refusal=catchThrowableOfType(()->service.requireRestSupported(51,Set.of("Immunizations")),RestHttpException.class);
+        assertThat(refusal.getStatus()).isEqualTo(409);
+        assertThat(refusal.getResponse().getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
+        assertThat(refusal.getResponse().getBody().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
     }
     @Test
     void shouldExplainAnUnavailableRetainedMedicationProjection_toDetailedRestClients() {
         when(records.hasSourceFields(51, Set.of("MedicationsAndTreatments")))
                 .thenThrow(new io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException());
-        var refusal = catchThrowableOfType(() -> service.hasMedicationSourceFields(51), WebApplicationException.class);
-        assertThat(refusal.getResponse().getStatus()).isEqualTo(409);
-        assertThat(refusal.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
-        assertThat(refusal.getResponse().getEntity().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
+        var refusal = catchThrowableOfType(() -> service.hasMedicationSourceFields(51), RestHttpException.class);
+        assertThat(refusal.getStatus()).isEqualTo(409);
+        assertThat(refusal.getResponse().getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
+        assertThat(refusal.getResponse().getBody().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
     }
 
 }

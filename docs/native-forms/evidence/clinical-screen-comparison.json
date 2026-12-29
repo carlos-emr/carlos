@@ -1,0 +1,1521 @@
+{
+  "synthetic": true,
+  "comparison": "Unscaled RGB, no mask, zero tolerance, count a pixel when any channel differs. Different dimensions have no pixel count.",
+  "carlos": "d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c",
+  "warSha256": "c3522c618fd621f437bcdb68b56b12b3ec067f3239ceac49c67849fa4ecb8e6c",
+  "oscar": "OSCAR 19.5036, Ontario",
+  "oscarTableCountsUnchanged": true,
+  "chromium": "154.0.8037.57",
+  "settings": {
+    "viewport": [
+      1280,
+      960
+    ],
+    "scale": 1,
+    "locale": "en-CA",
+    "zone": "America/Toronto"
+  },
+  "forms": [
+    {
+      "id": "rourke-2017",
+      "version": "2.2.0",
+      "manifestSha256": "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d",
+      "questionnaireSha256": "d17042e1d7746c164e891ac857b5b1139e354bc373fa803ea33946a2287fb729",
+      "geometrySha256": "8d962c5360d2ecfcb339b7a57d04bb5376d434b11d12028a9ca542284b1239cc",
+      "fields": 1505,
+      "views": [
+        {
+          "view": "rourke-2017-p1",
+          "http": 200,
+          "panels": [
+            "native-page-1"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 352,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 352,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "75dc2f2f461b157c2d86e123bb2bb2f7414fea32b4d26315e80e90a14a8fd928"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "75dc2f2f461b157c2d86e123bb2bb2f7414fea32b4d26315e80e90a14a8fd928"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "7919b52768e9f8c6edb16b9376c452ec951dd97fd9f0b8e9a94f8fcdb03317b5"
+            },
+            "vsOscar": {
+              "pixels": 1003069,
+              "bounds": [
+                0,
+                0,
+                1280,
+                960
+              ]
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 3044,
+              "sha256": "ad44fa3f441587ca51c30912c2f6d44908fca10805b89eb06ebc33570f76952b"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 3044,
+              "sha256": "ad44fa3f441587ca51c30912c2f6d44908fca10805b89eb06ebc33570f76952b"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 1071,
+              "height": 2903,
+              "sha256": "1c9d810743aada1f11162b0480f4597081fb661c6c348820564fd1c96ee51afe"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            }
+          }
+        },
+        {
+          "view": "rourke-2017-p2",
+          "http": 200,
+          "panels": [
+            "native-page-2"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 356,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 356,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "fd458e5009d9464207690de2d915ad2e821ee649a90596ab488060885040342d"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "fd458e5009d9464207690de2d915ad2e821ee649a90596ab488060885040342d"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "193ae5a718a57a4ab73a90b8b788e043895d13733cdcd5c71b622623a0f16387"
+            },
+            "vsOscar": {
+              "pixels": 1149636,
+              "bounds": [
+                0,
+                0,
+                1280,
+                960
+              ]
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 3052,
+              "sha256": "5f3a1f73670a79f849a59621d84a032d29eb5740571f1724b6d00bf1159558a1"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 3052,
+              "sha256": "5f3a1f73670a79f849a59621d84a032d29eb5740571f1724b6d00bf1159558a1"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 841,
+              "height": 2903,
+              "sha256": "7749b8a8395e7b5a4f4967bbd264e8d7fa3751ab58c67dba88e8e4de971beba3"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            }
+          }
+        },
+        {
+          "view": "rourke-2017-p3",
+          "http": 200,
+          "panels": [
+            "native-page-3"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 358,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 358,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "934331460ef734c5327ff718ecd8f22031fbfbf449ba3ea309abb13a072f206d"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "934331460ef734c5327ff718ecd8f22031fbfbf449ba3ea309abb13a072f206d"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "f53486f9d00c0c628dca9aaddd9d05abe34ca1db86cd20fd0cb8804b3c14fbd4"
+            },
+            "vsOscar": {
+              "pixels": 1037696,
+              "bounds": [
+                0,
+                0,
+                1280,
+                960
+              ]
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 3052,
+              "sha256": "a0d015ed4c8bb527d0b72d44f06328fff91f88a1c5a2add55f4e08cd9b9203e4"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 3052,
+              "sha256": "a0d015ed4c8bb527d0b72d44f06328fff91f88a1c5a2add55f4e08cd9b9203e4"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 914,
+              "height": 2903,
+              "sha256": "7053f0b9944ab0a8103cc53a8f860183a475a1a8c053fa96e156243504923279"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            }
+          }
+        },
+        {
+          "view": "rourke-2017-p4",
+          "http": 200,
+          "panels": [
+            "native-page-4"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 439,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 439,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "892864c04574ce76418ad064b8fe40373d5607dc1aaeced5ae8a16995b021185"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "892864c04574ce76418ad064b8fe40373d5607dc1aaeced5ae8a16995b021185"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "551f9a52dbaa0afecd5cb545615d660dc208c637f3535956d60a737f25afaffa"
+            },
+            "vsOscar": {
+              "pixels": 1048742,
+              "bounds": [
+                0,
+                0,
+                1280,
+                960
+              ]
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 3052,
+              "sha256": "030aebe6a6082fdabb9ba1f207ce99c155d6cf897decb0b9d6b500f7a627ba45"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 3052,
+              "sha256": "030aebe6a6082fdabb9ba1f207ce99c155d6cf897decb0b9d6b500f7a627ba45"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 1022,
+              "height": 2903,
+              "sha256": "fcd78a0bfadf40ac3851774d132182d207827d7fbe5f2c2b54ede43d439e2a64"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            }
+          }
+        },
+        {
+          "view": "rourke-2017-all",
+          "http": 200,
+          "panels": [
+            "native-page-1",
+            "native-page-2",
+            "native-page-3",
+            "native-page-4"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 1505,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "ec7ab680158d9f3d4a9c10e75376091ceb10abc796551eed00b6e9266197fef4"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "ec7ab680158d9f3d4a9c10e75376091ceb10abc796551eed00b6e9266197fef4"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "7919b52768e9f8c6edb16b9376c452ec951dd97fd9f0b8e9a94f8fcdb03317b5"
+            },
+            "vsOscar": {
+              "pixels": 1006010,
+              "bounds": [
+                0,
+                0,
+                1280,
+                960
+              ]
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 4097,
+              "height": 3076,
+              "sha256": "3a737eb3fdbc11a5d9bb8e6be320f18a50618a92c73f0f472009c4fc997c4d52"
+            },
+            "carlos": {
+              "width": 4097,
+              "height": 3076,
+              "sha256": "3a737eb3fdbc11a5d9bb8e6be320f18a50618a92c73f0f472009c4fc997c4d52"
+            },
+            "vsCarlos": {
+              "pixels": 0,
+              "bounds": null
+            },
+            "oscar": {
+              "width": 3854,
+              "height": 2920,
+              "sha256": "2fc7b3f36bb7ac9af7d2825ce8af424863cbcda1297a762b3bcf1ba69b9c9d78"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-ar-2020",
+      "version": "0.5.0",
+      "manifestSha256": "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466",
+      "questionnaireSha256": "2e095fd08407444449050d73bf95078369631d43f01ab6adf2cd4053b7183942",
+      "geometrySha256": "bc648fff6873f42b96f2eb11729bcd80598cc9528171f903a6172eacebc4f512",
+      "fields": 1144,
+      "views": [
+        {
+          "view": "bc-ar-2020-p1",
+          "http": 200,
+          "panels": [
+            "native-page-1"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 349,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 349,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "fc50b1059fe32843ca91f5cba59ff5ea0cfd4e79b0e61ee8dfc8e9cb0b309877"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "f3b4af4975bad4469c1e0318b3bcb1500f47a0420f4df3fa6dff0498272c9244"
+            },
+            "vsCarlos": {
+              "pixels": 4,
+              "bounds": [
+                229,
+                10,
+                232,
+                12
+              ]
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "b65c52a578a2e45d00e8a11ff80ea364e2b40bac4a9d8ed435c7aecdf96c43a3"
+            },
+            "vsOscar": {
+              "pixels": 348397,
+              "bounds": [
+                12,
+                8,
+                1268,
+                960
+              ]
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "fc50b1059fe32843ca91f5cba59ff5ea0cfd4e79b0e61ee8dfc8e9cb0b309877"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 1970,
+              "sha256": "90cf7cb6071de2ac56421da794b3b500d9fb9fafc0f4bab8d8573b65e35affd9"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 1970,
+              "sha256": "8c795cecf5386eb2b86de8d0a05d2ae17c8692591695c0e241723f9c19248830"
+            },
+            "vsCarlos": {
+              "pixels": 177,
+              "bounds": [
+                43,
+                1739,
+                471,
+                1748
+              ]
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 1951,
+              "sha256": "beb6fddc002c12dedcfed9675f508eafc7af85cb38ee44cb73c776470c652378"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 1970,
+              "sha256": "90cf7cb6071de2ac56421da794b3b500d9fb9fafc0f4bab8d8573b65e35affd9"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          }
+        },
+        {
+          "view": "bc-ar-2020-p2",
+          "http": 200,
+          "panels": [
+            "native-page-2"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 306,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 306,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "a8c53aa4c2f3252b2234a8e923fb140a6c945342d5771c25e19958379526f5af"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "8080926ee3d15a89f20ee6a728765394ab3162fe3f2c1abea63d3893cbbd0f13"
+            },
+            "vsCarlos": {
+              "pixels": 550150,
+              "bounds": [
+                0,
+                0,
+                1270,
+                960
+              ]
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "2f4e1b20f2f8f3ce3619a1556f13e92ec7c37b8a1ebe7e182f12c0766c6067a9"
+            },
+            "vsOscar": {
+              "pixels": 72292,
+              "bounds": [
+                10,
+                8,
+                1270,
+                960
+              ]
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "a8c53aa4c2f3252b2234a8e923fb140a6c945342d5771c25e19958379526f5af"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 1547,
+              "sha256": "30bfee0d4f6022054aee6df5eb522440f920153a7187dd29d3388ce09ef520c8"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 1567,
+              "sha256": "c493e082a1b300b6cc414b0d0422aba3d1e62f550d5ec1dbf330d660f140cc62"
+            },
+            "vsCarlos": {
+              "differentDimensions": true
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 1534,
+              "sha256": "5923b9867f9076ea69f57164bd8697f0689d602955f0191e80c3e6336e687ccc"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 1547,
+              "sha256": "30bfee0d4f6022054aee6df5eb522440f920153a7187dd29d3388ce09ef520c8"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          }
+        },
+        {
+          "view": "bc-ar-2020-p3",
+          "http": 200,
+          "panels": [
+            "native-page-3"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 369,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 369,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "317905dac0f1b844221babc386c60bce30e261da5681daf2442a96976812b54c"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "d4d8dee2fe2e6ef2efb05fe2822c5d6f5d22beb9e1b9064b4ec2b0e457c7277c"
+            },
+            "vsCarlos": {
+              "pixels": 534220,
+              "bounds": [
+                0,
+                0,
+                1270,
+                960
+              ]
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "5a1c65e40711c2ebc5a540a133a16a741aa00a0ec2e537a9bd3e960c479910d6"
+            },
+            "vsOscar": {
+              "pixels": 267620,
+              "bounds": [
+                11,
+                8,
+                1269,
+                960
+              ]
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "317905dac0f1b844221babc386c60bce30e261da5681daf2442a96976812b54c"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 1412,
+              "sha256": "8ba523b30fc4929a82d2b32a867cf3f7b21cd6aaa765e2b757b5e217a75e98f2"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 1432,
+              "sha256": "c1abdc138d34632cf79df50df1b382bdf9835c0442cd15e90e92a8297482e048"
+            },
+            "vsCarlos": {
+              "differentDimensions": true
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 1440,
+              "sha256": "c16872af7a1ae430536ad5da523be88895e68ad6e5ff5b5953d5e14d70eed315"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 1412,
+              "sha256": "8ba523b30fc4929a82d2b32a867cf3f7b21cd6aaa765e2b757b5e217a75e98f2"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          }
+        },
+        {
+          "view": "bc-ar-2020-p4",
+          "http": 200,
+          "panels": [
+            "native-page-4"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 52,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 52,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "acd3fccc9770be05d9534de16e4e0f7169968dd5dea8d23d4a0c7248042fbb5c"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "cf65eb622021595f0adb85dc59f499ab1fe7a0a590ace050b7cca9a7a0521d15"
+            },
+            "vsCarlos": {
+              "pixels": 774242,
+              "bounds": [
+                0,
+                0,
+                1270,
+                960
+              ]
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "4c4297d5bbe74f50b851b0022ef9b3400122aad15b04204a73b9e0afba3b9e3b"
+            },
+            "vsOscar": {
+              "pixels": 724291,
+              "bounds": [
+                10,
+                8,
+                1270,
+                960
+              ]
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "acd3fccc9770be05d9534de16e4e0f7169968dd5dea8d23d4a0c7248042fbb5c"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 1715,
+              "sha256": "f908d75929c70fb344081b8542ade40ed14ce3643b01ec8decc1765a0a2d90da"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "cf65eb622021595f0adb85dc59f499ab1fe7a0a590ace050b7cca9a7a0521d15"
+            },
+            "vsCarlos": {
+              "differentDimensions": true
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "4c4297d5bbe74f50b851b0022ef9b3400122aad15b04204a73b9e0afba3b9e3b"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 1715,
+              "sha256": "f908d75929c70fb344081b8542ade40ed14ce3643b01ec8decc1765a0a2d90da"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          }
+        },
+        {
+          "view": "bc-ar-2020-p5",
+          "http": 200,
+          "panels": [
+            "native-page-5"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 52,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 52,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "1ffa689ac2a1457721ea2e162ebff574399c3a6b1f58fdbd7a0718064fa46e54"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "e5616d1107e047eea2b924b973f89294e0416db77df304fc16d9e3bb5c7cd4d5"
+            },
+            "vsCarlos": {
+              "pixels": 540081,
+              "bounds": [
+                0,
+                0,
+                1270,
+                960
+              ]
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "2651d8e5c274e0c37332f55979c470b1f7068a462d65477bb0acc0a791a52e71"
+            },
+            "vsOscar": {
+              "pixels": 744730,
+              "bounds": [
+                10,
+                8,
+                1270,
+                960
+              ]
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "1ffa689ac2a1457721ea2e162ebff574399c3a6b1f58fdbd7a0718064fa46e54"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 1715,
+              "sha256": "3a72d37945b726c1a240f62318327a6042a82b4bb2e8d8d339fb5af8e2bf95c4"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 1735,
+              "sha256": "10ce2f8f3c7f4a771d7f21bb798c567f5bc01277998623515776c4e4372f09f4"
+            },
+            "vsCarlos": {
+              "differentDimensions": true
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "2651d8e5c274e0c37332f55979c470b1f7068a462d65477bb0acc0a791a52e71"
+            },
+            "vsOscar": {
+              "differentDimensions": true
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 1715,
+              "sha256": "3a72d37945b726c1a240f62318327a6042a82b4bb2e8d8d339fb5af8e2bf95c4"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          }
+        },
+        {
+          "view": "bc-ar-2020-p6",
+          "http": 200,
+          "panels": [
+            "native-page-6"
+          ],
+          "geometryEqualsQuestionnaire": true,
+          "liveBindings": 16,
+          "errors": 0,
+          "warnings": 0,
+          "networkFailures": 0,
+          "blocked": 0,
+          "dialogs": 0,
+          "oscarControlsMatched": 16,
+          "sameDomOrderAsOscar": true,
+          "viewport": {
+            "candidate": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "06f1c6aaf26d32394039092a358209a6fd29193948a42c16aa7b13b04a27b612"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "5ed2c6f5d386e9179a32e5613e70003647548f467f8621b154f825cc8e719d1b"
+            },
+            "vsCarlos": {
+              "pixels": 330223,
+              "bounds": [
+                0,
+                0,
+                1270,
+                960
+              ]
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "4424a6d1e6f8d0b3fe9bd9c71e86c1b7b71ff48463b19ca01f70de02632f1158"
+            },
+            "vsOscar": {
+              "pixels": 51340,
+              "bounds": [
+                14,
+                8,
+                1123,
+                956
+              ]
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 960,
+              "sha256": "06f1c6aaf26d32394039092a358209a6fd29193948a42c16aa7b13b04a27b612"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          },
+          "full": {
+            "candidate": {
+              "width": 1280,
+              "height": 1329,
+              "sha256": "8ff064ee8ec8a031f0e250d0a08119338a713b9e98ead488457f857c3dd42502"
+            },
+            "carlos": {
+              "width": 1280,
+              "height": 1349,
+              "sha256": "2b2a4ac0ade733cff000de9b07f645a9f2bf7e59437da71ac8da59a819c4fe00"
+            },
+            "vsCarlos": {
+              "differentDimensions": true
+            },
+            "oscar": {
+              "width": 1280,
+              "height": 1329,
+              "sha256": "ae8697999671747f7662983a063e79367c306208c52a5dc19f222d21c4dcf057"
+            },
+            "vsOscar": {
+              "pixels": 56093,
+              "bounds": [
+                14,
+                8,
+                1123,
+                1190
+              ]
+            },
+            "correctedCarlos": {
+              "width": 1280,
+              "height": 1329,
+              "sha256": "8ff064ee8ec8a031f0e250d0a08119338a713b9e98ead488457f857c3dd42502"
+            },
+            "vsCorrectedCarlos": {
+              "pixels": 0,
+              "bounds": null
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "repeatCaptureIdentical": true,
+  "corrections": {
+    "bc-ar-2020-p1": "Four unrecorded initial measurements remain empty.",
+    "bc-ar-2020-p2": "Removed an extra section number and the null placeholder from the empty referral hospital.",
+    "bc-ar-2020-p2-p6": "Removed stray script text.",
+    "bc-ar-2020-p4": "Restored reference graphic from CARLOS commit 9e3a41e87dd."
+  },
+  "additionalBcWidths": {
+    "method": "Playwright Chromium with synthetic CARLOS payload, package FHIR layout attachment, module CSS and JavaScript. Captured legacy CARLOS DOM replay. At 1280 all unadjusted replay full pages verified against their respective live references.",
+    "comparisons": [
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 1,
+        "capture": "full",
+        "size": [
+          1024,
+          2296
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 1,
+        "capture": "viewport",
+        "size": [
+          1024,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 2,
+        "capture": "full",
+        "size": [
+          1024,
+          1682
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 2,
+        "capture": "viewport",
+        "size": [
+          1024,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 3,
+        "capture": "full",
+        "size": [
+          1024,
+          1432
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 3,
+        "capture": "viewport",
+        "size": [
+          1024,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 4,
+        "capture": "full",
+        "size": [
+          1024,
+          1540
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 4,
+        "capture": "viewport",
+        "size": [
+          1024,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 5,
+        "capture": "full",
+        "size": [
+          1024,
+          1540
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 5,
+        "capture": "viewport",
+        "size": [
+          1024,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 6,
+        "capture": "full",
+        "size": [
+          1024,
+          1349
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1024,
+          960
+        ],
+        "page": 6,
+        "capture": "viewport",
+        "size": [
+          1024,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 1,
+        "capture": "full",
+        "size": [
+          1280,
+          1970
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 1,
+        "capture": "viewport",
+        "size": [
+          1280,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 2,
+        "capture": "full",
+        "size": [
+          1280,
+          1547
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 2,
+        "capture": "viewport",
+        "size": [
+          1280,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 3,
+        "capture": "full",
+        "size": [
+          1280,
+          1412
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 3,
+        "capture": "viewport",
+        "size": [
+          1280,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 4,
+        "capture": "full",
+        "size": [
+          1280,
+          1715
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 4,
+        "capture": "viewport",
+        "size": [
+          1280,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 5,
+        "capture": "full",
+        "size": [
+          1280,
+          1715
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 5,
+        "capture": "viewport",
+        "size": [
+          1280,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 6,
+        "capture": "full",
+        "size": [
+          1280,
+          1329
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1280,
+          960
+        ],
+        "page": 6,
+        "capture": "viewport",
+        "size": [
+          1280,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 1,
+        "capture": "full",
+        "size": [
+          1440,
+          1950
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 1,
+        "capture": "viewport",
+        "size": [
+          1440,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 2,
+        "capture": "full",
+        "size": [
+          1440,
+          1547
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 2,
+        "capture": "viewport",
+        "size": [
+          1440,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 3,
+        "capture": "full",
+        "size": [
+          1440,
+          1412
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 3,
+        "capture": "viewport",
+        "size": [
+          1440,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 4,
+        "capture": "full",
+        "size": [
+          1440,
+          1831
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 4,
+        "capture": "viewport",
+        "size": [
+          1440,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 5,
+        "capture": "full",
+        "size": [
+          1440,
+          1831
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 5,
+        "capture": "viewport",
+        "size": [
+          1440,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 6,
+        "capture": "full",
+        "size": [
+          1440,
+          1329
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      },
+      {
+        "viewport": [
+          1440,
+          960
+        ],
+        "page": 6,
+        "capture": "viewport",
+        "size": [
+          1440,
+          960
+        ],
+        "pixels_different": 0,
+        "bbox": null
+      }
+    ]
+  },
+  "bcKeyboard": [
+    {
+      "page": 1,
+      "reference": "CARLOS",
+      "sameDomFlags": true,
+      "eligible": 240,
+      "actual": 240,
+      "sameOrder": true
+    },
+    {
+      "page": 2,
+      "reference": "OSCAR 19",
+      "sameDomFlags": true,
+      "eligible": 305,
+      "actual": 305,
+      "sameOrder": true
+    },
+    {
+      "page": 3,
+      "reference": "OSCAR 19",
+      "sameDomFlags": true,
+      "eligible": 369,
+      "actual": 369,
+      "sameOrder": true
+    },
+    {
+      "page": 4,
+      "reference": "OSCAR 19",
+      "sameDomFlags": true,
+      "eligible": 52,
+      "actual": 52,
+      "sameOrder": true
+    },
+    {
+      "page": 5,
+      "reference": "OSCAR 19",
+      "sameDomFlags": true,
+      "eligible": 52,
+      "actual": 52,
+      "sameOrder": true
+    },
+    {
+      "page": 6,
+      "reference": "OSCAR 19",
+      "sameDomFlags": true,
+      "eligible": 13,
+      "actual": 13,
+      "sameOrder": true
+    }
+  ]
+}

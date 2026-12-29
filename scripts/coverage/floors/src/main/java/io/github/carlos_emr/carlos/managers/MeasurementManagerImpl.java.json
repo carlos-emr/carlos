@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 377,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 316,
-    "sourceBlob": "6bdd409ab09f38f074eafa79f8e2de16a1f6a884"
+    "sourceBlob": "977ec136d5e605c777f5b03bc3e44e92189ddb6b"
   },
-  "evidenceSha256": "493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

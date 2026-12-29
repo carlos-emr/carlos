@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -84,6 +86,7 @@ import org.apache.struts2.ServletActionContext;
  * <pre>
  * &lt;action name="logout" class="io.github.carlos_emr.carlos.login.Logout2Action"&gt;
  *     &lt;result name="success" type="redirect"&gt;/index&lt;/result&gt;
+ *     &lt;result name="brokerLogoutDeferred"&gt;/WEB-INF/jsp/login/logout.jsp&lt;/result&gt;
  * &lt;/action&gt;
  * </pre>
  *
@@ -92,6 +95,9 @@ import org.apache.struts2.ServletActionContext;
  * @since 2026-02-10
  */
 public class Logout2Action extends ActionSupport {
+    /** Struts result of a completed CARLOS logout whose ONE ID logout could not be confirmed. */
+    static final String BROKER_LOGOUT_DEFERRED = "brokerLogoutDeferred";
+
     /** Servlet request from Struts2 context */
     HttpServletRequest request = ServletActionContext.getRequest();
 
@@ -204,39 +210,81 @@ public class Logout2Action extends ActionSupport {
      *   <li>Provides PHI-compliant audit trail for security and compliance</li>
      * </ul>
      *
-     * @return String Struts2 result name (always SUCCESS, renders the logout page)
+     * @return String Struts2 result name: SUCCESS for the login page, "brokerLogoutDeferred" for the
+     *         logout page with the ONE ID notice, or NONE after the redirect to the ONE ID logout
      * @see HttpSession#invalidate() for session cleanup
      * @see Cookie#setMaxAge(int) for cookie expiration
      * @see LogAction#addLog for audit logging
      */
     // FindSecBugs INSECURE_COOKIE/COOKIE_USAGE: logout writes empty maxAge(0) deletion cookies only.
     // Do not add persistent or sensitive cookie writes under this suppression.
-    @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE"}, justification = "logout only creates empty maxAge(0) deletion cookies with HttpOnly and SameSite=Strict, and Secure when the request is over HTTPS; it does not store sensitive cookie data")
+    @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE", "UNVALIDATED_REDIRECT"}, justification = "logout only creates empty maxAge(0) deletion cookies with HttpOnly and SameSite, and redirects only to a server-pinned ONE ID endSessionUrl built by OneIdLogoutService")
     public String logout() {
 
         // Retrieve existing session without creating new one
         HttpSession session = request.getSession(false);
+        String oneIdHandleSnapshot = null;
+        String oneIdAdditionalHandleSnapshot = null;
+        Integer actorSecurityNo = null;
 
         // Invalidate session and log logout event if session exists
         if (session != null) {
             String user = (String) session.getAttribute("user");
+            Object directHandle = session.getAttribute(io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
+            Object stepUpHandle = session.getAttribute(
+                    io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
+            // A Direct ONE ID session can also hold a step-up grant (a reconnect or an organisation
+            // switch). The step-up grant is the one in use, so it leads; the other is ended with it.
+            // Handing over only the first found would leave the second active after logout.
+            String directSnapshot = directHandle instanceof String s && !s.isBlank() ? s : null;
+            String stepUpSnapshot = stepUpHandle instanceof String s && !s.isBlank() ? s : null;
+            if (stepUpSnapshot != null) {
+                oneIdHandleSnapshot = stepUpSnapshot;
+                oneIdAdditionalHandleSnapshot = directSnapshot;
+            } else {
+                oneIdHandleSnapshot = directSnapshot;
+            }
+            io.github.carlos_emr.carlos.utility.LoggedInInfo info =
+                    io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (info != null && info.getLoggedInSecurity() != null) {
+                actorSecurityNo = info.getLoggedInSecurity().getSecurityNo();
+            }
+            if (actorSecurityNo == null) {
+                Object secObj = session.getAttribute(
+                        io.github.carlos_emr.carlos.utility.SessionConstants.LOGGED_IN_SECURITY);
+                if (secObj instanceof io.github.carlos_emr.carlos.commn.model.Security sec) {
+                    actorSecurityNo = sec.getSecurityNo();
+                }
+            }
+
             PendingMfaChallenges.clearFromSession(session);
-            // Invalidate session to prevent session fixation attacks
+            LoginCredentialCache.getInstance().invalidateFromSession(session);
+            // ALWAYS invalidate local session immediately before any DB or broker calls.
             session.invalidate();
             // Log logout event for audit trail (only if user was logged in)
             if (user != null) {
-                LogAction.addLog(user, LogConst.LOGOUT, LogConst.CON_LOGIN, "", request.getRemoteAddr());
+                try {
+                    LogAction.addLog(user, LogConst.LOGOUT, LogConst.CON_LOGIN, "", request.getRemoteAddr());
+                } catch (RuntimeException ignoredAuditErr) {
+                    // Local session is already destroyed; never fail logout on audit/maintenance barrier.
+                }
             }
         }
 
-        // Clear all browser cookies to ensure complete logout. A browser sends a cookie's name and
-        // value but not the path it was set with, and only a deletion at that same path removes it.
-        // The session cookie lives at the context path; the eForm generator and the download
-        // scripts set theirs at "/". Expire each name at both.
+        // Delete deployment-owned ONE ID cookies at their exact issued paths (<contextPath> and <contextPath>/oneId).
+        io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService
+                .clearDeploymentOneIdCookies(request, response);
+
+        // Clear deployment session cookie using its exact context path without disturbing sibling apps.
+        String contextPath = ContainerRequestPath.contextPath(request);
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
-            for (String path : deletionPaths(ContainerRequestPath.contextPath(request))) {
+            for (String path : deletionPaths(contextPath)) {
                 for (Cookie cookie : cookies) {
+                    if (io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCookie.isAssuranceCookieName(cookie.getName())
+                            || io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie.isCorrelationCookieName(cookie.getName())) {
+                        continue;
+                    }
                     Cookie deletion = new Cookie(cookie.getName(), "");
                     deletion.setMaxAge(0);
                     deletion.setPath(path);
@@ -246,12 +294,46 @@ public class Logout2Action extends ActionSupport {
                     // Browsers reject Secure cookies set over HTTP, including deletions.
                     deletion.setSecure(request.isSecure());
                     deletion.setHttpOnly(true);
-                    deletion.setAttribute("SameSite", "Strict");
+                    deletion.setAttribute("SameSite", "JSESSIONID".equals(cookie.getName()) ? "Lax" : "Strict");
                     response.addCookie(deletion);
                 }
             }
         }
+
+        request.setAttribute("logoutCompleted", Boolean.TRUE);
+
+        // Only resolve ONE ID logout orchestration when the departed session actually held a ONE ID grant.
+        if (oneIdHandleSnapshot != null) {
+            try {
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService oneIdLogoutService =
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.class);
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.FullLogoutOutcome outcome =
+                        oneIdLogoutService.handleFullCarlosLogout(
+                                oneIdHandleSnapshot, oneIdAdditionalHandleSnapshot, actorSecurityNo,
+                                request, response, request.getRemoteAddr());
+                if (outcome.endSessionRedirectUrl() != null && !outcome.endSessionRedirectUrl().isBlank()) {
+                    return io.github.carlos_emr.carlos.integration.oneid.web.OneIdActionSupport
+                            .redirectExternalNavigation(response, outcome.endSessionRedirectUrl());
+                }
+                if (outcome.brokerLogoutDeferred()) {
+                    return brokerLogoutDeferred();
+                }
+            } catch (java.io.IOException | RuntimeException oneIdErr) {
+                return brokerLogoutDeferred();
+            }
+        }
+
         return SUCCESS;
+    }
+
+    /**
+     * Leads to the logout page with the notice that the ONE ID session may still be open. This result
+     * forwards: the redirect of an ordinary logout would lose the notice with the request.
+     */
+    private String brokerLogoutDeferred() {
+        request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
+        return BROKER_LOGOUT_DEFERRED;
     }
 
     /** The context path where the session cookie lives, then the root; just the root at the root context. */

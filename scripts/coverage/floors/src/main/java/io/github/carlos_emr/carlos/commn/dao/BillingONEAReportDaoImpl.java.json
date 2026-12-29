@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONEAReportDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 65,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7f09daaeef469ed04a28b8f3e151f6fa7f599065"
+    "sourceBlob": "4cf27b98070981cdcab737432c2f7c51e6869154"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

@@ -72,7 +72,9 @@ Finish or cancel every import before upgrading CARLOS. The `carlos-emr` package 
 for the case that would leave the EMR closed: its preinst refuses an upgrade, before the service
 is stopped, while the import maintenance window is open or any imported patient is still held,
 and names the held runs. Finish such an import (resume it until it completes and releases
-maintenance), or abandon a stopped one that cannot complete (below), then upgrade. The check is read-only, never blocks a fresh install, and continues
+maintenance), cancel a stopped one that wrote nothing
+([this opens CARLOS again](#cancelling-an-import-that-wrote-nothing)), or abandon a stopped one
+that has written charts and cannot complete (below), then upgrade. The check is read-only, never blocks a fresh install, and continues
 with a note when the local database cannot be reached. To upgrade anyway, for example to install
 a fix for the import itself, run
 `sudo env CARLOS_ALLOW_UPGRADE_DURING_CDS_IMPORT=1 apt install --no-remove <release files>` and then follow the
@@ -89,6 +91,30 @@ needs the native-baseline key ([configuration](cds-import-configuration.md)) bef
 is admitted (`NATIVE_BASELINE_KEY_UNAVAILABLE`). Base-release units carry no field witness;
 they stay readable (the exporter treats the absent witness as unknown evidence), and medication
 preparations sealed before #3958 decode as day durations.
+
+### Cancelling an import that wrote nothing
+
+A stopped import keeps every ordinary clinical page closed (HTTP `503`), also when it stopped
+before writing anything (for example `FAILED_BEFORE_WRITE`, or `REVIEW_REQUIRED` because the
+file is wrong), so that its operator can correct and resume it. When it will not be resumed,
+**cancel it**: with **Request cancellation** in the browser, or with `sudo carlos-ctl cds-import --provider <id>
+--cancel <run-id>`. If the run holds no chart and has no committed or already complete record,
+the cancel also releases the maintenance window through the ordinary owner and safety checks, and
+CARLOS opens again. The import page says when CARLOS is closed because of the opened run, and
+which step opens it.
+
+- `maintenanceActive` in the status says whether CARLOS is closed now. `maintenanceReleaseState`
+  is `RELEASE_PENDING` while the release is under way and `RELEASED` when it is verified.
+- `RELEASE_DEFERRED` means that another import still holds a chart or is running;
+  `REQUIRES_RECONCILIATION` means that a safety check failed. Clear the cause, then cancel the run
+  again to retry. A resume instead withdraws the request and continues the import.
+- Once `maintenanceActive` is `false`, CARLOS is open and a cancelled run needs nothing more, even
+  if its own state still reads `RELEASE_DEFERRED`: another import opened CARLOS. Another cancel only
+  clears that state. Do not use **Resume** for it: that imports again and closes CARLOS.
+- A run that has written or reused records, or whose outcome is uncertain, keeps CARLOS closed
+  after a cancel: resume it, or abandon it (below).
+- Cancel **before** you switch the import settings off. CARLOS does not start without the
+  maintenance guard while the window is still closed.
 
 ### Abandoning an import that cannot complete
 
@@ -166,13 +192,13 @@ released chart stays bound to its source patient: a later import of that patient
 earlier attempt and is refused (`PRIOR_IMPORT_MUST_RESUME`) rather than completing or replacing
 an abandoned partial import. Reconcile such a chart by hand in CARLOS.
 
-If an implementation update prevents an old zero-write attempt from resuming, cancel that attempt through the supported control and retain its run ID and evidence. Explicitly upload the original immutable package again under the same source namespace to create a new upload and acceptance on the current implementation, then review its **Approve unwritten revision** conflict. An upload already bound to an actual run does not become a new execution identity. Historical verification preserves the old acceptance, ruleset and cancellation, and checks its retained snapshot and, for web sources, the complete original chunk receipts. The source receipt digest and snapshot digest remain separate evidence. Cancellation alone does not prove that maintenance reopened: keep the retained window closed until a subsequent successful owner proves completion, zero holds and a verified maintenance release.
+If an implementation update prevents an old zero-write attempt from resuming, cancel that attempt through the supported control and retain its run ID and evidence. Explicitly upload the original immutable package again under the same source namespace to create a new upload and acceptance on the current implementation, then review its **Approve unwritten revision** conflict. An upload already bound to an actual run does not become a new execution identity. Historical verification preserves the old acceptance, ruleset and cancellation, and checks its retained snapshot and, for web sources, the complete original chunk receipts. The source receipt digest and snapshot digest remain separate evidence. The cancel also asks for CARLOS to be opened again ([above](#cancelling-an-import-that-wrote-nothing)); `maintenanceActive=false` in the status is the proof that it was. Never open the window by hand.
 
 Report or cleanup failure can be retried independently without repeating clinical writes. `cleanup COMPLETE` means the bounded ownership/reconciliation checks succeeded; accepted source, parse evidence, corrections and prior reports remain intentionally retained. Automatic housekeeping removes only proven unaccepted/owned temporary artifacts. Unknown ownership and uncertain acceptance are retained with an administrative alert. Do not use filesystem globs to purge accepted or shared run files.
 
-The engine releases its clinical maintenance barrier only after proving clinical completion and zero outstanding holds. This release precedes report delivery; a later report failure does not re-hold completed charts. `maintenanceReleaseState` reports the release outcome independently from `clinicalComplete`. Only verified release permits `maintenanceReleasePending=false` and `cleanComplete=true` for a completed import; `RELEASE_PENDING`, `RELEASE_DEFERRED` or `REQUIRES_RECONCILIATION` prevents clean operational success. Use the completed run's supported **Resume** to retry release proof and delivery without repeating clinical writes.
+The engine releases its clinical maintenance barrier only after proving zero outstanding holds, for an import that completed, was abandoned, or was cancelled before it wrote anything; a failure alone never releases it. This release precedes report delivery; a later report failure does not re-hold completed charts. `maintenanceReleaseState` reports the release outcome independently from `clinicalComplete`. Only verified release permits `maintenanceReleasePending=false` and `cleanComplete=true` for a completed import; `RELEASE_PENDING`, `RELEASE_DEFERRED` or `REQUIRES_RECONCILIATION` prevents clean operational success. Use the completed run's supported **Resume** to retry release proof and delivery without repeating clinical writes.
 
-Restarting a node while import maintenance or chart holds remain retained does not clear that barrier. Login and authorized import, status, control and report routes remain available with their normal security checks. Ordinary clinical routes return HTTP `503` until both the actual database barrier has released and that node has completed its clinical startup work. After release, an ordinary clinical request starts at most one initializer on that node; pending initialization returns “Clinical startup initialization is pending.” with `Retry-After: 60` and `Cache-Control: no-store`. Follow that retry interval. A failed or deferred initializer has a 30-second retry cooldown, and a later ordinary clinical request can trigger another attempt; failure keeps clinical access closed.
+Restarting a node while import maintenance or chart holds remain retained does not clear that barrier. Login and authorized import, status, control and report routes remain available with their normal security checks. Sign in with your CARLOS password to run or follow an import: a session signed in with Direct ONE ID ends when maintenance starts, and ONE ID sign-in is closed until it is over. Ordinary clinical routes return HTTP `503` until both the actual database barrier has released and that node has completed its clinical startup work. After release, an ordinary clinical request starts at most one initializer on that node; pending initialization returns “Clinical startup initialization is pending.” with `Retry-After: 60` and `Cache-Control: no-store`. Follow that retry interval. A failed or deferred initializer has a 30-second retry cooldown, and a later ordinary clinical request can trigger another attempt; failure keeps clinical access closed.
 
 This node readiness is separate from the import's durable clinical, report, cleanup and `maintenanceReleaseState` outcomes. An import exit `0` or clean receipt does not prove that every web node is ready for ordinary clinical work. Diagnose persistent startup failures through the server's safe startup logs and normal deployment recovery procedure; do not alter import holds or resubmit patient data to open clinical routes.
 

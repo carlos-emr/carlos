@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "11db35bcd9ef769d5680163a09f9eefa2731081c",
+  "comparisonSha256": "7d655451a320bc3c14cfdb81abdce88a07ab994f18bd08f4c4b778745a538730",
+  "baselineCommit": "697c0d27dbf23a5dd0a6cf7d46c027dfeb7fc657",
+  "baselineSourceTree": "11db35bcd9ef769d5680163a09f9eefa2731081c",
+  "baselineReportSha256": "863efea108a03d48b9e764998c3ccd988d520a0fd98d902ae4efe72fb340aa9b",
+  "baselineLane": "JDK 25.0.3 and JaCoCo 0.8.16. SOAP, WSDL and XML wire profile tests including unsupported and decode-only charsets (786 tests, no failures or skips). Changed-line coverage against the release baseline. Full release union runs separately.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapOperations.java": {
+      "lines": 98.51851851851852,
+      "instructions": 98.00249687890137,
+      "branches": 92.03539823008849,
+      "executableLines": 135,
+      "sourceBlob": "8e6abfaebee1821bdf24bb918398f3d384d386d7"
+    }
+  }
+}

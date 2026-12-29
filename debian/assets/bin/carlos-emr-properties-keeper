@@ -1,0 +1,389 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+"""Run a carlos-ctl command that writes carlos.properties, and keep what that path is across it.
+
+Usage: carlos-emr-properties-keeper [--properties PATH] [--lock PATH] -- COMMAND [ARG...]
+
+carlos-ctl (through at least 1.5.1) writes every setting by writing a temporary file and renaming it
+over /etc/carlos-emr/carlos.properties. The rename replaces whatever the path was:
+- a link to a managed file (configuration management, a shared volume) becomes a regular file; the
+  managed file keeps the old settings and is no longer read, so later edits of it never reach CARLOS;
+- a regular file gets a new inode, and its other hard links, extended attributes and named ACL
+  entries stay behind on the old one.
+The postinst runs `init-config` and `db-users` through this keeper, and carlos-emr-provision.service
+runs `finish-install --boot` (which runs both) through it.
+
+How: before the command, a record beside the file says what the path was (the link text, or the
+regular file's inode, which a hard link beside the file keeps reachable) and the sha256 of its bytes.
+After the command, when the path was replaced, the new bytes are written into the original file IN
+PLACE (under the POSIX record lock that CARLOS's configuration preflight takes), and the
+original is put back at the path: the link, or the original inode by renaming the hard link over it.
+The original takes the mode and owner of the file the command wrote, so a repair the command made
+(init-config's 0640 root:carlos) holds; they are not part of what is kept.
+
+Crash safety: the path always names a complete file. Until the original is put back, the path is the
+regular file the command wrote. The in-place write is not atomic, so the record says "copying" before
+it starts. A stop at any point is finished by the next keeper run (the next configure's init-config, or
+the boot unit), before its command runs:
+- "running": the original must still hold the bytes it had. If it changed meanwhile (someone edited
+  the managed file), nothing is overwritten. The regular file the command wrote stays live, and the
+  operator is told to reconcile the two.
+- "copying": the copy is redone from the regular file.
+
+Exit status: the command's (127 when it cannot be started). A keeper problem is printed as a warning
+and never changes the status, because the settings the command wrote are live in the regular file
+either way.
+"""
+
+import errno
+import fcntl
+import hashlib
+import json
+import os
+import stat
+import subprocess
+import sys
+
+PROPERTIES = "/etc/carlos-emr/carlos.properties"
+# Its own lock, not the provisioning lock: carlos-ctl takes that one itself (non-blocking at boot).
+# In /run, which only root can write, not the world-writable /run/lock: there any account could create
+# this file first and hold it, and the configure and the boot unit would wait for it with no limit.
+# Here only root can create or hold it, so every holder is another keeper run, and waiting is right.
+LOCK = "/run/carlos-emr-properties-keeper.lock"
+RECORD_VERSION = 1
+
+
+def warn(*lines):
+    for line in lines:
+        print(f"carlos-emr: WARNING: {line}", file=sys.stderr)
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_bytes(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise OSError(errno.EINVAL, "not a regular file", path)
+        return stream.read()
+
+
+def sync_directory(path):
+    fd = os.open(os.path.dirname(path) or ".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+class Keeper:
+    def __init__(self, properties):
+        self.path = os.path.abspath(properties)
+        self.record = self.path + ".keeper"
+        self.inode = self.path + ".keeper-inode"
+
+    # ---- the record
+
+    def save(self, record):
+        """Atomically replace the record (private: it names the managed file)."""
+        staged = self.record + ".tmp"
+        try:
+            os.unlink(staged)
+        except FileNotFoundError:
+            pass
+        fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(record, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.rename(staged, self.record)
+        sync_directory(self.record)
+
+    def load(self):
+        try:
+            data = read_bytes(self.record)
+        except FileNotFoundError:
+            return None
+        record = json.loads(data.decode("utf-8"))
+        if (not isinstance(record, dict) or record.get("version") != RECORD_VERSION
+                or record.get("kind") not in ("link", "file") or record.get("phase") not in ("running", "copying")):
+            raise ValueError(f"{self.record} is not a record this keeper wrote")
+        return record
+
+    def clear(self):
+        for path in (self.record + ".tmp", self.record, self.inode):
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+        sync_directory(self.record)
+
+    def abandon(self, say=True):
+        """Give up on putting the original back. Its inode, when one was kept, is moved where the
+        operator can find it and a later run will not remove it. Returns that name, or None."""
+        kept = None
+        if os.path.lexists(self.inode):
+            kept = self.set_aside()
+            if say:
+                warn(f"The file as it was before (its own inode, owner, mode and attributes) is kept as {kept}.")
+        self.clear()
+        return kept
+
+    def set_aside(self):
+        """Give the kept inode the first free name of .keeper-conflict, .keeper-conflict-2, ... An
+        earlier conflict the operator has not merged yet keeps its name and its file."""
+        base = self.path + ".keeper-conflict"
+        for number in range(1, 1000):
+            name = base if number == 1 else f"{base}-{number}"
+            try:
+                # link() never replaces a name that exists, unlike rename().
+                os.link(self.inode, name, follow_symlinks=False)
+            except FileExistsError:
+                # A stop between link() and unlink() below left this very inode under the name: use it.
+                if not os.path.samefile(self.inode, name):
+                    continue
+            os.unlink(self.inode)
+            sync_directory(name)
+            return name
+        raise OSError(errno.EEXIST, "no free name to keep the earlier file under", base)
+
+    # ---- before the command
+
+    def snapshot(self):
+        """The record for what the path is now, or None when there is nothing to keep."""
+        try:
+            here = os.lstat(self.path)
+        except FileNotFoundError:
+            return None
+        if stat.S_ISLNK(here.st_mode):
+            try:
+                target = os.stat(self.path)
+            except OSError:
+                return None  # a dangling link: the postinst refuses it elsewhere; carlos-ctl will fail on it
+            if not stat.S_ISREG(target.st_mode):
+                return None
+            with open(self.path, "rb") as stream:
+                before = stream.read()
+            return {"version": RECORD_VERSION, "kind": "link", "link": os.readlink(self.path),
+                    "dev": target.st_dev, "ino": target.st_ino, "before": sha256(before), "phase": "running"}
+        if stat.S_ISREG(here.st_mode):
+            return {"version": RECORD_VERSION, "kind": "file", "dev": here.st_dev, "ino": here.st_ino,
+                    "before": sha256(read_bytes(self.path)), "phase": "running"}
+        return None
+
+    def begin(self):
+        record = self.snapshot()
+        if record is None:
+            return
+        # The record first: a stop before the hard link exists leaves a record whose path is unchanged.
+        self.save(record)
+        if record["kind"] == "file":
+            try:
+                os.unlink(self.inode)
+            except FileNotFoundError:
+                pass
+            os.link(self.path, self.inode, follow_symlinks=False)
+            sync_directory(self.inode)
+            kept = os.lstat(self.inode)
+            if (kept.st_dev, kept.st_ino) != (record["dev"], record["ino"]):
+                raise OSError(errno.ESTALE, "the file changed while it was being recorded", self.path)
+
+    # ---- after the command (or on the next run, after a stop)
+
+    def unchanged(self, record):
+        try:
+            here = os.lstat(self.path)
+        except FileNotFoundError:
+            return False
+        if record["kind"] == "link":
+            return stat.S_ISLNK(here.st_mode) and os.readlink(self.path) == record["link"]
+        return stat.S_ISREG(here.st_mode) and (here.st_dev, here.st_ino) == (record["dev"], record["ino"])
+
+    def original_path(self, record):
+        if record["kind"] == "link":
+            return os.path.realpath(os.path.join(os.path.dirname(self.path), record["link"]))
+        return self.inode
+
+    def put_back(self, record):
+        if record["kind"] == "link":
+            staged = self.path + ".keeper-link"
+            try:
+                os.unlink(staged)
+            except FileNotFoundError:
+                pass
+            os.symlink(record["link"], staged)
+            os.rename(staged, self.path)
+        else:
+            os.rename(self.inode, self.path)
+        sync_directory(self.path)
+
+    def take_permissions(self, fd, original):
+        """Give the original the mode and owner of the file the command wrote. init-config sets 0640
+        root:carlos there to repair a file that drifted; the original's own would undo that repair.
+        False when that was refused: the original may then be readable by more accounts."""
+        wrote, now = os.lstat(self.path), os.fstat(fd)
+        mode = stat.S_IMODE(wrote.st_mode)
+        try:
+            # The owner first: changing it can clear mode bits.
+            if (now.st_uid, now.st_gid) != (wrote.st_uid, wrote.st_gid):
+                os.fchown(fd, wrote.st_uid, wrote.st_gid)
+            if stat.S_IMODE(os.fstat(fd).st_mode) != mode:
+                os.fchmod(fd, mode)
+        except OSError as error:
+            warn(f"the original of {self.path} could not be given mode {mode:04o}, owner {wrote.st_uid}:{wrote.st_gid} ({error.strerror}),",
+                 f"so the new settings were not copied into it. {self.path} is now the regular file carlos-ctl wrote.")
+            return False
+        return True
+
+    def settle(self):
+        """Finish a recorded run. Returns True when the record is gone without a conflict."""
+        try:
+            record = self.load()
+        except (OSError, ValueError) as error:
+            warn(f"the record {self.record} could not be read ({error}); it was left as it is.",
+                 f"{self.path} was not changed by this step. Check it, remove the record, and run the command again.")
+            return False
+        if record is None:
+            # A hard link with no record is from a stop before the record was written: nothing uses it.
+            if os.path.lexists(self.inode):
+                self.clear()
+            return True
+        if self.unchanged(record):
+            self.clear()
+            return True
+        try:
+            here = os.lstat(self.path)
+        except FileNotFoundError:
+            here = None
+        if here is None or not stat.S_ISREG(here.st_mode):
+            warn(f"{self.path} is not the regular file carlos-ctl writes, so what it was before was not put back.",
+                 f"Check {self.path} and {self.original_path(record)} and restore it by hand.")
+            self.abandon()
+            return False
+        original = self.original_path(record)
+        try:
+            fd = os.open(original, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError as error:
+            warn(f"the original of {self.path} ({original}) could not be opened ({error.strerror}).",
+                 f"{self.path} is a regular file that holds the current settings. Restore it by hand.")
+            self.abandon()
+            return False
+        with os.fdopen(fd, "r+b") as stream:
+            opened = os.fstat(stream.fileno())
+            if (opened.st_dev, opened.st_ino) != (record["dev"], record["ino"]) or not stat.S_ISREG(opened.st_mode):
+                warn(f"{original} is no longer the file {self.path} was before this command, so it was not changed.",
+                     f"{self.path} is a regular file that holds the current settings. Restore it by hand.")
+                self.abandon()
+                return False
+            fcntl.lockf(stream, fcntl.LOCK_EX)
+            written = read_bytes(self.path)
+            if record["phase"] == "running":
+                if sha256(stream.read()) != record["before"]:
+                    # abandon() gives a kept inode a free .keeper-conflict name: name the one it got. When that
+                    # fails, the inode is still at .keeper-inode and the record stays, so the next run tries
+                    # again; the instructions still go out, naming where the file is now.
+                    failed = None
+                    try:
+                        kept = self.abandon(say=False)
+                    except OSError as error:
+                        kept, failed = self.inode, error
+                    other = original if record["kind"] == "link" else (kept or original)
+                    warn(f"the file that was {self.path} before this command changed while carlos-ctl rewrote it, so neither was overwritten.",
+                         f"{self.path} is now a regular file with the settings carlos-ctl wrote; {other} has the other change.",
+                         f"Merge the two into {other}, then put it back at {self.path}"
+                         + (f": ln -sfn '{record['link']}' {self.path}" if record["kind"] == "link"
+                            else f": mv {other} {self.path}")
+                         + ". CARLOS reads the regular file until then.")
+                    if failed is not None:
+                        raise failed
+                    return False
+                record["phase"] = "copying"
+                self.save(record)
+            # Before the new bytes go in, so they never sit in a file that more accounts can read.
+            if not self.take_permissions(stream.fileno(), original):
+                if record["kind"] == "link":
+                    warn(f"Check who can read {original}: it holds passwords and keys. Once it is right, copy",
+                         f"{self.path} into it and restore the link: ln -sfn '{record['link']}' {self.path}")
+                else:
+                    warn("Its other hard links, ACLs and extended attributes were not carried over.")
+                # Not abandon(): the unedited original is superseded, and may be readable by others.
+                self.clear()
+                return False
+            stream.seek(0)
+            stream.write(written)
+            stream.truncate(len(written))
+            stream.flush()
+            os.fsync(stream.fileno())
+            # Still under the lock, so nothing can write the original between the copy and the put-back.
+            self.put_back(record)
+        if not self.unchanged(record):
+            warn(f"{self.path} could not be verified after it was put back; check it.")
+            return False
+        self.clear()
+        return True
+
+
+def main(argv):
+    properties, lock = PROPERTIES, LOCK
+    args = list(argv)
+    while args and args[0] != "--":
+        option = args.pop(0)
+        if option in ("--properties", "--lock") and args:
+            value = args.pop(0)
+            if option == "--properties":
+                properties = value
+            else:
+                lock = value
+        else:
+            print(f"usage: {os.path.basename(sys.argv[0])} [--properties PATH] [--lock PATH] -- COMMAND [ARG...]",
+                  file=sys.stderr)
+            return 2
+    command = args[1:]
+    if not command:
+        print("carlos-emr-properties-keeper: no command given", file=sys.stderr)
+        return 2
+    keeper = Keeper(properties)
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(lock)), exist_ok=True)
+        held = os.fdopen(os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600), "a")
+    except OSError as error:
+        # Never let the keeper stop the command (a lock that cannot be made): run it as it is.
+        warn(f"the keeper's lock {lock} could not be opened ({error}); the command runs without keeping {properties}.")
+        return run(command)
+    with held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        keeping = False
+        try:
+            # An earlier run stopped part-way is finished before this command writes anything.
+            if keeper.settle():
+                keeper.begin()
+                keeping = True
+        except OSError as error:
+            warn(f"what {properties} is could not be recorded ({error}); the command runs without it.")
+        status = run(command)
+        if keeping:
+            try:
+                keeper.settle()
+            except OSError as error:
+                warn(f"{properties} could not be put back as it was ({error}).",
+                     f"It holds the current settings; the next configure tries again (record: {keeper.record}).")
+    return status
+
+
+def run(command):
+    # close_fds=False: the command must inherit its caller's descriptors. The postinst holds carlos-ctl's
+    # database-ownership lock on fd 9, and carlos-ctl reuses that descriptor; closed, db-users opens the
+    # lock afresh, collides with its own caller and refuses. The keeper's own files (its lock, the
+    # properties it reads) are opened non-inheritable, as Python does by default, so none of them leaks.
+    try:
+        return subprocess.call(command, close_fds=False)
+    except OSError as error:
+        print(f"carlos-emr-properties-keeper: cannot run {command[0]}: {error.strerror}", file=sys.stderr)
+        return 127
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

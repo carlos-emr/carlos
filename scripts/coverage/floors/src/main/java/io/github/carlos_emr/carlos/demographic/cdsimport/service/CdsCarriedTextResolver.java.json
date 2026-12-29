@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCarriedTextResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 170,
+    "lines": 90.0,
+    "instructions": 89.08,
+    "branches": 67.74193548387096,
+    "sourceBlob": "aad5dc623b150c1b0094ffd1f599187b53481216"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

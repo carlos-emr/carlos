@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserDSMessagePrefsDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 77.5,
+    "instructions": 80.11,
+    "branches": 57.14,
+    "sourceBlob": "e3dc6d8c763b221076f58ef448a6a4c072bf78a5"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

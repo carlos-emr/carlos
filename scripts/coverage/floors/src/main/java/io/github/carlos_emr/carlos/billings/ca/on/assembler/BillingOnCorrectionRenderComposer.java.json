@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnCorrectionRenderComposer.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 143,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2270d2ef5ed1aaf972f8e72a5c13d3fc2fce0e1c"
+    "sourceBlob": "d3a5daa832984cb299e7cbad21d7dab9f1314b9d"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

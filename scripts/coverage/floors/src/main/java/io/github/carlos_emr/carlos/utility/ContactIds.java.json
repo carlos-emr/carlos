@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ContactIds.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 4,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 4,
-    "sourceBlob": "e4133f99e9a581800231f4f00073f92010f50c0a"
+    "sourceBlob": "f2f6b493e994843c34ff5a5c8dbb4dd68bc5e55f"
   },
-  "evidenceSha256": "f165f29607c178310a7e382449eafbc88909e9642523dc019e8ddc3d030a9426"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/printing/FontSettings.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 68.18,
+    "instructions": 50.38,
+    "branches": 14.29,
+    "sourceBlob": "f542ae7c0f8a3e157c89e867f0811a1152a508d6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

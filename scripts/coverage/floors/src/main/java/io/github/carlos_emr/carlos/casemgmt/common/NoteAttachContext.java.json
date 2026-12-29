@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/NoteAttachContext.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 68.42,
+    "instructions": 61.6,
+    "branches": 33.33,
+    "sourceBlob": "60c0f9594a5f8a87dd6d6e1561719250543ae0f7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

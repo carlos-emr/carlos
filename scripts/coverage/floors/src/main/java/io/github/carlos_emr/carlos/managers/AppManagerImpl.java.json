@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/AppManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 59,
+    "lines": 49.15,
+    "instructions": 52.14,
+    "branches": 33.33,
+    "sourceBlob": "317a97343d78183ea25d4e63b4c8e107ef167570"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/ChartDetailLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.32441471571906,
+    "branches": 80.76923076923077,
+    "missedLines": [],
+    "missedBranchLines": [
+      71,
+      79,
+      87,
+      95,
+      100
+    ],
+    "executableLines": 36,
+    "sourceBlob": "6d6cf4f901e56d4a2f92b290707ebbac72d7bcf9"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

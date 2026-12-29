@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -39,6 +40,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,12 +66,17 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     private final CaseManagementIssueNotesDao issues = mock(CaseManagementIssueNotesDao.class);
     private final BillingONCHeader1Dao billing = mock(BillingONCHeader1Dao.class);
     private final GroupNoteDao groups = mock(GroupNoteDao.class);
+    private final io.github.carlos_emr.carlos.managers.SecurityInfoManager security =
+            mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+    private final io.github.carlos_emr.carlos.PMmodule.model.SecUserRole readerRole =
+            new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
     private final NoteSelectionCriteria criteria = new NoteSelectionCriteria();
     private final List<Map<String, Object>> metadata = new ArrayList<>();
     private final Map<Long, CaseManagementNote> bodies = new LinkedHashMap<>();
     private final ArrayList<HashMap<String, ? extends Object>> eforms = new ArrayList<>();
     private final List<PatientForm> forms = new ArrayList<>();
     private String province = "BC";
+    private boolean programs;
 
     @BeforeEach
     void configureSelector() {
@@ -94,6 +101,27 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         });
         ReflectionTestUtils.setField(service, "caseManagementNoteDao", notes);
         ReflectionTestUtils.setField(service, "groupNoteDao", groups);
+        ReflectionTestUtils.setField(service, "securityInfoManager", security);
+        when(security.hasPrivilege(user, "_form", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(user, "_eform", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(user, "_billing", "r", "101")).thenReturn(true);
+        // The real lookup, because it refuses a number that is not positive.
+        var storedRoles = mock(jakarta.persistence.EntityManager.class);
+        var roleDao = new io.github.carlos_emr.carlos.daos.security.SecroleDaoImpl();
+        ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
+        var roles = new io.github.carlos_emr.carlos.services.security.RolesManagerImpl();
+        roles.setSecroleDao(roleDao);
+        var reader = mock(io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao.class);
+        ReflectionTestUtils.setField(service, "rolesManager", roles);
+        ReflectionTestUtils.setField(service, "secUserRoleDao", reader);
+        readerRole.setRoleName("doctor");
+        readerRole.setActive(true);
+        var reporter = new io.github.carlos_emr.carlos.model.security.Secrole();
+        reporter.setRoleName("doctor");
+        when(storedRoles.find(io.github.carlos_emr.carlos.model.security.Secrole.class, 1L)).thenReturn(reporter);
+        when(reader.getUserRoles(PROVIDER)).thenReturn(List.of(readerRole));
+        when(manager.filterNotes(eq(user), eq(PROVIDER), anyCollection(), eq("1")))
+                .thenAnswer(call -> new ArrayList<>(call.<Collection<CaseManagementNote>>getArgument(2)));
         ReflectionTestUtils.setField(service, "caseManagementManager", manager);
         ReflectionTestUtils.setField(service, "billingONCHeader1Dao", billing);
         ReflectionTestUtils.setField(service, "cmeIssueNotesDao", issues);
@@ -105,10 +133,11 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     private NoteSelectionResult select() {
         var config = mock(CarlosProperties.class);
         when(config.getProperty("billregion", "")).thenReturn(province);
+        when(config.isProgramsEnabled()).thenReturn(programs);
         try (var settings = mockStatic(CarlosProperties.class); var patientForms = mockStatic(EctFormData.class);
                 var eformData = mockStatic(EFormUtil.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(config);
-            patientForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(PATIENT))
+            patientForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(user, PATIENT))
                     .thenAnswer(call -> new ArrayList<>(forms));
             eformData.when(() -> EFormUtil.listPatientEFormsNoData(user, "101"))
                     .thenAnswer(call -> new ArrayList<>(eforms));
@@ -129,6 +158,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         body.setId((long) id);
         body.setUuid(uuid);
         body.setProviderNo(provider);
+        body.setReporter_caisi_role("1");
         body.setNote("Synthetic note " + id);
         body.setObservation_date(observed);
         body.setDemographic_no("101");
@@ -221,7 +251,21 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSkipInvoicesAndEforms_whenModuleAccessIsRefused() {
+        province = "ON";
+        when(security.hasPrivilege(user, "_eform", "r", "101")).thenReturn(false);
+        when(security.hasPrivilege(user, "_billing", "r", "101")).thenReturn(false);
+        when(security.hasPrivilege(user, "_form", "r", "101")).thenReturn(false);
+        forms.add(null);
+        eforms.add(new HashMap<>());
+        assertThat(select().getNotes()).isEmpty();
+        verify(billing, never()).getInvoicesMeta(PATIENT);
+        verify(billing, never()).getInvoicesByIds(anyList());
+    }
+
+    @Test
     void shouldRecheckGroupAccessAndKeepTheSharedNoteReadOnly_onEveryRequest() {
+        programs = true;
         var local = addLocal(11, "shared", TIE, PROVIDER, 1);
         metadata.clear();
         local.setDemographic_no("707");
@@ -229,6 +273,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var link = new GroupNoteLink();
         link.setNoteId(11);
+        link.setDemographicNo(PATIENT);
+        link.setActive(true);
         link.setCreated(TIE);
         when(groups.findLinksByDemographic(PATIENT)).thenReturn(List.of(link));
         var result = select().getNotes();
@@ -236,12 +282,80 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(result.get(0).isGroupNote()).isTrue();
         assertThat(result.get(0).isReadOnly()).isTrue();
         assertThat(result.get(0).getLocation()).isEqualTo("707");
+        readerRole.setActive(false);
+        assertThat(select().getNotes()).isEmpty();
+        readerRole.setActive(true);
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         assertThat(select().getNotes()).isEmpty();
     }
 
+    /** Links notes of patient 707 to the chart under test and switches the clinic's group notes on. */
+    private void shareIntoTheChart(int... noteIds) {
+        var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
+        var links = new ArrayList<GroupNoteLink>();
+        for (int noteId : noteIds) {
+            bodies.get((long) noteId).setDemographic_no("707");
+            metadata.removeIf(row -> row.get("id").equals((long) noteId));
+            var link = new GroupNoteLink();
+            link.setNoteId(noteId);
+            link.setDemographicNo(PATIENT);
+            link.setActive(true);
+            link.setCreated(TIE);
+            links.add(link);
+        }
+        when(groups.findLinksByDemographic(PATIENT)).thenReturn(links);
+    }
+
+    @Test
+    void shouldMarkOnlyTheGroupNoteThatWasSavedAgain_asHavingANewerVersion() {
+        addLocal(5, "own", new Date(TIE.getTime() - 1000), PROVIDER, 1);
+        addLocal(11, "saved again", TIE, PROVIDER, 1);
+        addLocal(12, "still current", TIE, PROVIDER, 1);
+        shareIntoTheChart(11, 12);
+        when(notes.getSupersededNoteIds(anyCollection())).thenAnswer(call ->
+                call.<Collection<Long>>getArgument(0).contains(11L) ? Set.of(11L) : Set.of());
+
+        assertThat(select().getNotes()).filteredOn(NoteDisplay::hasNewerRevision)
+                .extracting(NoteDisplay::getNoteId).containsExactly(11);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "0", "1", "9"})
+    void shouldListTheGroupNoteWithThePatientsOwnNotes_whateverItsReporterRoleWhileProgramsAreOff(String reporterRole) {
+        addLocal(5, "own", new Date(TIE.getTime() - 1000), PROVIDER, 1);
+        addLocal(11, "shared", TIE, PROVIDER, 1).setReporter_caisi_role(reporterRole);
+        shareIntoTheChart(11);
+        readerRole.setRoleName("nurse");
+
+        var page = select().getNotes();
+
+        assertThat(page).extracting(NoteDisplay::getNoteId).containsExactly(5, 11);
+        assertThat(page).extracting(NoteDisplay::isGroupNote).containsExactly(false, true);
+        assertThat(page.get(1).isReadOnly()).isTrue();
+        assertThat(page.get(1).getLocation()).isEqualTo("707");
+    }
+
+    @Test
+    void shouldLeaveOutOnlyTheUnreadableGroupNotes_whenProgramsAreOn() {
+        programs = true;
+        addLocal(5, "own", new Date(TIE.getTime() - 1000), PROVIDER, 1);
+        addLocal(11, "shared", TIE, PROVIDER, 1);
+        addLocal(12, "no-role", TIE, PROVIDER, 1).setReporter_caisi_role("0");
+        addLocal(13, "missing-role", TIE, PROVIDER, 1).setReporter_caisi_role(null);
+        addLocal(14, "invalid-role", TIE, PROVIDER, 1).setReporter_caisi_role("-1");
+        addLocal(15, "text-role", TIE, PROVIDER, 1).setReporter_caisi_role("doctor");
+        addLocal(16, "oversized-role", TIE, PROVIDER, 1).setReporter_caisi_role("99999999999");
+        addLocal(17, "deleted-role", TIE, PROVIDER, 1).setReporter_caisi_role("9");
+        shareIntoTheChart(12, 13, 14, 15, 16, 17, 11);
+
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(5, 11);
+    }
+
     @Test
     void shouldApplyProviderRoleIssueAndOpenDateBounds_beforeSlicing() {
+        programs = true;
         addLocal(1, "a", new Date(1000), PROVIDER, 1);
         addLocal(2, "b", new Date(2000), PROVIDER, 1);
         addLocal(3, "c", new Date(3000), PROVIDER, 1);
@@ -258,6 +372,26 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(2);
         when(issues.getNoteIdsWhichHaveIssues(new String[]{"7"})).thenReturn(List.of(4));
         assertThat(select().getNotes()).isEmpty();
+    }
+
+    /**
+     * While programs are off the note editor records no role (role 0), so choosing one would hide
+     * every note typed since. With programs on the chosen role still selects the notes.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFilterByRole_onlyWhileProgramsAreOn(boolean programsOn) {
+        programs = programsOn;
+        addLocal(1, "written-with-a-role", new Date(1000), PROVIDER, 1);
+        addLocal(2, "written-while-programs-are-off", new Date(2000), PROVIDER, 1);
+        metadata.get(1).put("reporter_caisi_role", "0");
+        criteria.setRoles(new ArrayList<>(List.of("1")));
+
+        for (boolean chart : List.of(true, false)) {
+            criteria.setSliceFromEndOfList(chart);
+            assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId)
+                    .containsExactly(programsOn ? new Integer[]{1} : new Integer[]{1, 2});
+        }
     }
 
     @Test
@@ -299,15 +433,17 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSurfaceAMissingGroupBodyAndRetry_whenTheLinkChangesDuringLoading() {
+    void shouldSkipAMissingGroupBodyAndRetry_whenTheLinkChangesDuringLoading() {
         var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var link = new GroupNoteLink();
         link.setNoteId(11);
+        link.setDemographicNo(PATIENT);
+        link.setActive(true);
         link.setCreated(TIE);
         when(groups.findLinksByDemographic(PATIENT)).thenReturn(List.of(link));
         when(notes.getNotes(List.of(11L))).thenAnswer(call -> new ArrayList<>(bodies.values()));
-        assertThatThrownBy(this::select).isInstanceOf(RuntimeException.class);
+        assertThat(select().getNotes()).isEmpty();
         var restored = addLocal(11, "restored-group", TIE, PROVIDER, 1);
         metadata.clear();
         restored.setDemographic_no("707");
@@ -364,4 +500,28 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
     }
 
+
+    @Test
+    void shouldBoundGroupQueriesBeforePaginationWhenLinksSpanMultipleBatches() {
+        var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
+        var links = new ArrayList<GroupNoteLink>();
+        for (int id = 1; id <= 501; id++) {
+            var link = new GroupNoteLink();
+            link.setNoteId(id);
+            link.setDemographicNo(PATIENT);
+            link.setActive(true);
+            link.setCreated(TIE);
+            links.add(link);
+        }
+        when(groups.findLinksByDemographic(PATIENT)).thenReturn(links);
+        var sizes = new ArrayList<Integer>();
+        when(notes.getNotes(anyList())).thenAnswer(call -> {
+            List<Long> keys = call.getArgument(0);
+            sizes.add(keys.size());
+            return new ArrayList<CaseManagementNote>();
+        });
+        assertThat(select().getNotes()).isEmpty();
+        assertThat(sizes).containsExactly(500, 1);
+    }
 }

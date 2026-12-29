@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapTextWriter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 16,
+    "sourceBlob": "e4bcd4bd479ac73669b2ae9c4de312da7038884b"
+  },
+  "evidenceSha256": "8d9ab6118e91b1cbcf9409e5219a1ae448f0232cefef56cff58b4e73d14064bd"
+}

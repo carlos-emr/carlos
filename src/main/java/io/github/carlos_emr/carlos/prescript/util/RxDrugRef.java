@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -28,6 +28,7 @@ package io.github.carlos_emr.carlos.prescript.util;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
@@ -61,6 +62,8 @@ public class RxDrugRef {
     public static int CAT_AI_GENERIC = 18;
 
     private static final Logger logger = MiscUtils.getLogger();
+    /** Short per-RPC timeout for lightweight DrugRef health probes so outages fail fast. */
+    private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(5);
     /** A complete interaction check cannot fit in one DrugRef request. */
     public static final class InteractionLimitException extends IllegalArgumentException {
         @java.io.Serial
@@ -427,13 +430,13 @@ public class RxDrugRef {
      */
     public Map<String, String> verify() throws Exception {
         Vector params = new Vector();
-        String lastUpdateTime = getLastUpdateTime();
-        Object identifyResult = callWebserviceLite("identify", params);
+        String lastUpdateTime = (String) callWebserviceLite("getLastUpdateTime", params, null, VERIFY_TIMEOUT);
+        Object identifyResult = callWebserviceLite("identify", params, null, VERIFY_TIMEOUT);
         if (identifyResult == null) {
             throw new Exception("DrugRef: 'identify' returned no result");
         }
         String drugDatabase = identifyResult.toString();
-        Object versionResult = callWebserviceLite("version", params);
+        Object versionResult = callWebserviceLite("version", params, null, VERIFY_TIMEOUT);
         if (versionResult == null) {
             throw new Exception("DrugRef: 'version' returned no result");
         }
@@ -663,11 +666,10 @@ public class RxDrugRef {
         Vector params = new Vector();
         params.addElement(searchStr);
         params.addElement(catVec);
-        if (wildcardRightOnly) {
-            return (Vector) callWebservice("list_search_element_select_categories_right", params);
-        } else {
-            return (Vector) callWebservice("list_search_element_select_categories", params);
-        }
+        String method = wildcardRightOnly ? "list_search_element_select_categories_right"
+                : "list_search_element_select_categories";
+        Object result = callWebservice(method, params, new Vector<>());
+        return result instanceof Vector<?> rows ? rows : null;
     }
 
     /**
@@ -680,7 +682,8 @@ public class RxDrugRef {
     public Vector list_drug_class(Vector classVec) {
         Vector params = new Vector();
         params.addElement(classVec);
-        return (Vector) callWebservice("list_drug_class", params);
+        Object result = callWebservice("list_drug_class", params, new Vector<>());
+        return result instanceof Vector<?> rows ? rows : null;
     }
 
     /**
@@ -786,6 +789,17 @@ public class RxDrugRef {
      * @return Object the deserialized response value, or null if any error occurs
      */
     private Object callWebservice(String procedureName, Vector params) {
+        return callWebservice(procedureName, params, null);
+    }
+
+    // DrugRef also uses code zero for missing methods and unhandled server errors.
+    // Only the two legacy no-match responses can stand in for a successful empty search.
+    private static boolean isNoMatch(XmlRpcFaultException fault) {
+        return fault.code == 0 && ("No result".equals(fault.getMessage()) || "None found".equals(fault.getMessage()));
+    }
+
+    /** Category and class searches distinguish an explicit no-match fault from an unavailable lookup. */
+    private Object callWebservice(String procedureName, Vector params, Object noResult) {
         MiscUtils.getLogger().debug("#CALLDRUGREF-" + procedureName);
         Object object = null;
         try {
@@ -795,6 +809,9 @@ public class RxDrugRef {
             Thread.currentThread().interrupt();
             logger.error("DrugRef: call interrupted for procedure '{}'", procedureName);
         } catch (XmlRpcFaultException exception) {
+            if (noResult != null && isNoMatch(exception)) {
+                return noResult;
+            }
             logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
         } catch (Exception exception) {
             logger.error("DrugRef: failed to call '{}'; failureType={}", procedureName, exception.getClass().getSimpleName());
@@ -804,8 +821,8 @@ public class RxDrugRef {
 
     /**
      * Calls the DrugRef XML-RPC service, propagating non-zero fault codes as exceptions.
-     * A fault code of 0 is treated as a "no result" condition — the event is logged at
-     * WARN level and null is returned. Non-zero {@link XmlRpcFaultException} codes are
+     * A fault code of 0 returns null. Only an explicit no-match response can be
+     * mapped to the caller's placeholder. Non-zero {@link XmlRpcFaultException} codes are
      * preserved in a sanitized fault; other errors report their class in a plain exception.
      * Raw messages and causes are intentionally not propagated: HTTP/client exceptions can
      * embed the configured URL, including userinfo or query credentials.
@@ -821,16 +838,21 @@ public class RxDrugRef {
     }
 
     private Object callWebserviceLite(String procedureName, Vector params, Object noResult) throws Exception {
+        return callWebserviceLite(procedureName, params, noResult, null);
+    }
+
+    private Object callWebserviceLite(String procedureName, Vector params, Object noResult, Duration timeout) throws Exception {
         try {
             SimpleXmlRpcClient server = new SimpleXmlRpcClient(server_url);
-            return server.execute(procedureName, params);
+            return timeout == null ? server.execute(procedureName, params)
+                    : server.execute(procedureName, params, timeout);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new Exception("DrugRef: call interrupted for procedure '" + procedureName + "'");
         } catch (XmlRpcFaultException exception) {
             if (exception.code == 0) {
-                logger.warn("DrugRef: no result (fault code 0) for procedure '{}'", procedureName);
-                return noResult;
+                logger.warn("DrugRef: XML-RPC fault code=0 calling '{}'", procedureName);
+                return isNoMatch(exception) ? noResult : null;
             }
             logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
             throw new XmlRpcFaultException(exception.code,

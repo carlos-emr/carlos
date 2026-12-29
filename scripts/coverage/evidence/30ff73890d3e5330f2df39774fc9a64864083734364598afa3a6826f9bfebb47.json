@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "58cd2214c21fd2fae4acb319fc2e382e6ff8e7a5",
+  "comparisonSha256": "f2389b61cf4eb0ac1f0b15abc62cef0fdfb04551ca5bcde4b7737e880813d737",
+  "baselineCommit": "6693564724fafde081516c9dac99cd1dae99f503",
+  "baselineSourceTree": "58cd2214c21fd2fae4acb319fc2e382e6ff8e7a5",
+  "baselineReportSha256": "647f4267a525cc42b8965c1576a3fe595da883a6be65cf6bffd06a3748a2446f",
+  "baselineLane": "PR #7562 patient matching. Focused SMART and eReferral unit tests on JDK 25 with JaCoCo 0.8.16. All 105 tests across 12 classes passed with no skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralDirectMessagingService.java": {
+      "executableLines": 735,
+      "lines": 77.55102040816327,
+      "instructions": 76.45333333333333,
+      "branches": 57.481751824817515,
+      "sourceBlob": "ffcbab26be5a5e1f2ec30161415d7607448cae54"
+    }
+  }
+}

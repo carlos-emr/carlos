@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicCareAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 87.27272727272727,
+    "instructions": 75.2542372881356,
+    "branches": 55.88235294117647,
+    "sourceBlob": "0d9687f5d9bbf3348462182aa48c3312549a9d1e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

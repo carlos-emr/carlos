@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Stored-markup check of the note revision popup.
 // User path: E-Chart > a note's "rev" link. showHistory() (js/newCaseManagementView.js.jsp) opens
 // CaseManagementEntry?method=notehistory&noteId=N&demographicNo=D; since #4307 that demographicNo makes the

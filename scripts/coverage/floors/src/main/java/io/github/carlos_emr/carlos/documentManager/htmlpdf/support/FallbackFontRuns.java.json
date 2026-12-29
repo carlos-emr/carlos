@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/FallbackFontRuns.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 101,
+    "lines": 98.02,
+    "instructions": 98.0,
+    "branches": 87.74,
+    "sourceBlob": "90303e247e0a758aad7347f4b71d5e17010e7c5d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

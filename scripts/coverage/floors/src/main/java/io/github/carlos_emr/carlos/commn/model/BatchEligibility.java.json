@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/BatchEligibility.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 50.0,
+    "instructions": 54.17,
+    "branches": 100.0,
+    "sourceBlob": "7864d84e38e658f523c7acc8339d9a6960f936ea"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

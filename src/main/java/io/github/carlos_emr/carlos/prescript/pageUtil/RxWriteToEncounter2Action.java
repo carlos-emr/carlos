@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -139,6 +139,9 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         CaseManagementTmpSave tmpSave;
         if (editor == null) {
             tmpSave = caseManagementMgr.getTmpSave(loggedInInfo.getLoggedInProviderNo(), demographicNo, programNo);
+            // Text typed for an older version of a note cannot be saved there any more. The chart keeps it
+            // for copying, so the prescription goes where it goes when there is no draft.
+            if (caseManagementMgr.getNewerRevision(tmpSave) != null) tmpSave = null;
         } else {
             Integer selected;
             synchronized (editor) {
@@ -208,7 +211,7 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         if (saved == null) return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
         // The popup can stay open for another paste without reloading the chart.
         // Advance only the editor that supplied this selection, even for a signed note.
-        if (editor != null) editor.advanceAfterPaste(opened, capturedDraftId, saved);
+        if (editor != null) editor.advanceIfSelected(opened, capturedDraftId, saved);
         if (capturedDraftId != null) caseManagementTmpSaveDao.removeCaptured(capturedDraftId);
         if (saved.getId() != null && !saved.isSigned()) {
             response.setHeader("X-Carlos-Encounter-Note-Id", saved.getId().toString());

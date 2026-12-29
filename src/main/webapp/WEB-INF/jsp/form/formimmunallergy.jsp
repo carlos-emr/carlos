@@ -1,3 +1,30 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 
@@ -23,6 +50,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String formClass = "ImmunAllergy";
     String formLink = "formimmunallergy.jsp";
@@ -306,9 +334,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -356,30 +384,30 @@
                 <tr>
                     <td align="right" width="50%"><fmt:message key='form.immunAllergy.dateOfAdministration'/></td>
                     <td><input type="text" name="dateAdmin" size="10" maxlength="10"
-                               value="<%= props.getProperty("dateAdmin", "") %>" @oscar.formDB
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dateAdmin", "")) %>" @oscar.formDB
                                dbType="date"/></td>
                 </tr>
                 <tr>
                     <td align="right"><fmt:message key='form.immunAllergy.tradeName'/></td>
                     <td><input type="text" name="tradeName" size="30" maxlength="50"
-                               value="<%= props.getProperty("tradeName", "") %>" @oscar.formDB/>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("tradeName", "")) %>" @oscar.formDB/>
                     </td>
                 </tr>
                 <tr>
                     <td align="right"><fmt:message key='form.immunAllergy.manufacturer'/></td>
                     <td><input type="text" name="manufacturer" size="30"
-                               maxlength="50" value="<%= props.getProperty("manufacturer", "") %>"
+                               maxlength="50" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manufacturer", "")) %>"
                                @oscar.formDB/></td>
                 </tr>
                 <tr>
                     <td align="right"><fmt:message key='form.immunAllergy.lotNumber'/></td>
                     <td><input type="text" name="lot" size="30" maxlength="50"
-                               value="<%= props.getProperty("lot", "") %>" @oscar.formDB/></td>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("lot", "")) %>" @oscar.formDB/></td>
                 </tr>
                 <tr>
                     <td align="right"><fmt:message key='form.immunAllergy.expiryDate'/></td>
                     <td><input type="text" name="expiDate" size="10" maxlength="10"
-                               value="<%= props.getProperty("expiDate", "") %>" @oscar.formDB
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("expiDate", "")) %>" @oscar.formDB
                                dbType="date"/></td>
                 </tr>
             </table>
@@ -398,7 +426,7 @@
                                 <%= props.getProperty("doseAdminml", "") %> @oscar.formDB
                                dbType="tinyint(1)"/> ml <input type="text" name="doseAdminTxtml"
                                                                size="10" maxlength="10"
-                                                               value="<%= props.getProperty("doseAdminTxtml", "") %>"
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doseAdminTxtml", "")) %>"
                                                                @oscar.formDB/>
 
                     </td>

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a6f5da6f44785d7d22e1ab1228f5ab95035ce9c5",
+  "comparisonSha256": "166c618c78565f073b6722c189a307381f9e4453cb0f43065f5a8963186dae05",
+  "baselineCommit": "ab87b885be72d0b0b3a406fef2e9c0fc89817ea6",
+  "baselineSourceTree": "a6f5da6f44785d7d22e1ab1228f5ab95035ce9c5",
+  "baselineReportSha256": "7c9b836e09b73004b3b5d0dc5b26717aeba9d20504c791f8bbcf345310d589f5",
+  "baselineLane": "schedule-workspace focused tests of 74612412111",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderPreferenceDaoImpl.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c4e102a772b01cd96725c86f06c03a4e9d1a4e2e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleResourceResolver.java": {
+      "executableLines": 174,
+      "lines": 99.42528735632185,
+      "instructions": 99.6938775510204,
+      "branches": 93.29268292682927,
+      "sourceBlob": "bdd12ff92005b408430254d8fe2ded1c926cc73c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleSiteScope.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1a52302effedd89ac66ec44e7719e16bd7dde1ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWallClock.java": {
+      "executableLines": 47,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.57142857142857,
+      "sourceBlob": "f8512ece42ec1273970604115d1fb06052e7c975"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 119,
+      "lines": 95.7983193277311,
+      "instructions": 99.1839762611276,
+      "branches": 95.08196721311475,
+      "sourceBlob": "3c54ff8244fa1fda0319dd57d84008218a3f8bed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java": {
+      "executableLines": 35,
+      "lines": 91.42857142857143,
+      "instructions": 92.76315789473684,
+      "branches": 93.75,
+      "sourceBlob": "47b82cafb0e4eee8037f60b390c3df45e7a501f2"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "65c5c896a336de6dfa2530a17617dbde148b7759",
+  "comparisonSha256": "1a950445a4678b0979957a456cfb89e6bbb5474219b55c952db319c99e36c51a",
+  "baselineCommit": "2ae67dfed6da69d31119a3045f077cc628746cad",
+  "baselineSourceTree": "65c5c896a336de6dfa2530a17617dbde148b7759",
+  "baselineReportSha256": "d4a02d0c3ffbf870d2b7814183abaf74a4824f61bd4649d4f3d65cea4ccc0980",
+  "baselineLane": "SplitDocument2ActionUnitTest (header-only GPL-2.0-only restoration)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java": {
+      "executableLines": 184,
+      "lines": 90.22,
+      "instructions": 83.11,
+      "branches": 68.49,
+      "sourceBlob": "8213d0b70ba9b3914681250c84ab2a5ac4963792"
+    }
+  }
+}

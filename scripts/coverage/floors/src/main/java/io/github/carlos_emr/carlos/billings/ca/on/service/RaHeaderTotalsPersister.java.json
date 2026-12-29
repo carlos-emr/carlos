@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/RaHeaderTotalsPersister.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 52,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fc84df1070238c265fcc49f47c82f7acbb6b0914"
+    "sourceBlob": "8269c0bfe0c7c517a47d007cd63ba1e1a5c88fe1"
   },
-  "evidenceSha256": "1506c4a15d649c61428b8469f92bc90153d1afb341dd4b6106206b52c648741a"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

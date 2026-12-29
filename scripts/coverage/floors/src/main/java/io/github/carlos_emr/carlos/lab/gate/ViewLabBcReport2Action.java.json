@@ -3,21 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabBcReport2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 63.63636363636363,
-    "instructions": 76.19047619047619,
-    "branches": 62.5,
-    "missedLines": [
-      72,
-      73,
-      78,
-      79
-    ],
-    "missedBranchLines": [
-      71,
-      77
-    ],
-    "executableLines": 11,
-    "sourceBlob": "32f8a27bd2ce1566ebeba0b197a56edc3b1593a9"
+    "executableLines": 30,
+    "lines": 86.67,
+    "instructions": 91.67,
+    "branches": 66.67,
+    "sourceBlob": "4bd82abe51b6346dd735c2fe0c73622db2f6a49d"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

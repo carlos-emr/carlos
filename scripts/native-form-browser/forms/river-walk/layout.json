@@ -1,0 +1,20 @@
+{
+  "sheet": {"print": {"size": "letter", "margin": "12mm"}},
+  "styles": [{"select": ".marker", "set": {"font-weight": "bold"}}, {"select": ".far", "set": {"color": "#8a1f11"}}],
+  "navigation": {"style": "tabs", "show": "one", "combined": "All"},
+  "controls": {
+    "walkDate": {"date": {"order": "day-first", "separator": "/", "minYear": 2000, "maxYear": 2030}},
+    "distance": {"number": {"min": 0, "max": 60, "integerDigits": 2, "fractionDigits": 1}, "size": 6},
+    "hours": {"number": {"min": 0, "exclusiveMin": true, "fractionDigits": 2}, "size": 6},
+    "speed": {"control": "readout"},
+    "rain": {"control": "textarea", "rows": 2, "cols": 40, "autoGrow": true, "counter": {"characters": 30, "lines": 2}},
+    "guide": {"suggestions": ["Ash", "Birch", {"label": "Cedar (north)", "value": "Cedar"}]},
+    "bootsNone": {"control": "radio"}, "bootsLow": {"control": "radio"}, "bootsHigh": {"control": "radio"},
+    "startTime": {"control": "text", "time": {"compact": true}, "size": 6},
+    "marked": {"control": "checkbox"}, "markedAgain": {"control": "checkbox"},
+    "birdYoung": {"control": "checkbox"}, "sameTown": {"control": "checkbox"}, "sealed": {"control": "checkbox"},
+    "birdTotal": {"control": "readout"}, "birdPairs": {"control": "readout"},
+    "weather": {"control": "select", "blank": "(choose)"}
+  },
+  "pages": [{"id": "walk", "label": "Walk"}, {"id": "birds", "label": "Birds"}, {"id": "notes", "label": "Notes"}]
+}

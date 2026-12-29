@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e13b13dadea22b97a991be3b0a296d89818507ce",
+  "comparisonSha256": "c555cff5c9bb805688ed949640bc8a2e808cb46858faf4aff5f57fbcec238b80",
+  "baselineCommit": "0d1000b10bdc730c94331c4641ae6b65266de6f6",
+  "baselineSourceTree": "e13b13dadea22b97a991be3b0a296d89818507ce",
+  "baselineReportSha256": "f1053fd216aed120b15e72730d4f02e992d134d57bdf0671cf2794299578242d",
+  "baselineLane": "Local JaCoCo run at 0d1000b10 (OpenJDK 25, Maven 3.9, JaCoCo 0.8.16, H2), focused on all 19 Java sources touched by PR #7318 after license header alignment (112 Surefire classes, 2,779 tests, 0 failures, 0 errors, 0 skipped).",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "executableLines": 1106,
+      "lines": 66.2748643761302,
+      "instructions": 65.60422369964803,
+      "branches": 51.73501577287066,
+      "sourceBlob": "240f473f328c6a9a6b483702e2c48cf0d09a3f83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewAction.java": {
+      "executableLines": 241,
+      "lines": 56.84647302904564,
+      "instructions": 51.6802906448683,
+      "branches": 34.26966292134831,
+      "sourceBlob": "e74c30842ba547e8f966935cbfa4d8f61942d65e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/AllergyBlockLoader.java": {
+      "executableLines": 31,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2da93c554f3966a81455507af01242783fd64ffe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceCppPreferences.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "db43a1472db609e01ffff3d029c5abe86cf267c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutAction.java": {
+      "executableLines": 96,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a1874308095d3f3508dfa112772ce082e3a4653d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutService.java": {
+      "executableLines": 140,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.68085106382979,
+      "sourceBlob": "d9884b32eae75c12bf0777ad03bb39a818ca18cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutValidator.java": {
+      "executableLines": 236,
+      "lines": 97.45762711864407,
+      "instructions": 98.47266881028939,
+      "branches": 94.0677966101695,
+      "sourceBlob": "ef9e18023afc5bbdefadb6a0ceae14ffdb1bda8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoAction.java": {
+      "executableLines": 82,
+      "lines": 82.92682926829268,
+      "instructions": 86.95652173913044,
+      "branches": 75.0,
+      "sourceBlob": "c2119ff299e629d5c8675aedb0fbb50ed6260316"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoPersister.java": {
+      "executableLines": 43,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 66.66666666666667,
+      "sourceBlob": "705adf73cf8d307081a49d02002b7069af1645e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceViewModel.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e94ff965f93d61769ea01fe31260fe4261dbfd46"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceViewModelAssembler.java": {
+      "executableLines": 56,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "72c40448c99c9e8b8233e069dc4bd8223056fd51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartViewRoute.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d33dc1cb5ec772c2c800c625a78481175e13ee9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/CppNoteBlockLoader.java": {
+      "executableLines": 72,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c738f39dd86b29e25a8d1a5c884b9bcda8f96f4a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockDto.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 97.33333333333333,
+      "branches": 90.0,
+      "sourceBlob": "7ca251296aefcad40d9e11f22da627fbad27bf18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoader.java": {
+      "executableLines": 60,
+      "lines": 98.33333333333333,
+      "instructions": 96.96969696969697,
+      "branches": 92.5,
+      "sourceBlob": "7e7e90efd93c78fff3170ac993092b95a5249ac4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PhotoMetadata.java": {
+      "executableLines": 231,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6077e5d35f86a673338bebb511efbdcd41f4efd5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ChartSpaceStoredLayoutDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0dba168e8eb837f1fb880d32f139e94f1ec99544"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ChartSpaceStoredLayoutDaoImpl.java": {
+      "executableLines": 61,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "427f0d36822e1d35dc32017488333e622d48700c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": {
+      "executableLines": 100,
+      "lines": 78.0,
+      "instructions": 77.80082987551867,
+      "branches": 62.5,
+      "sourceBlob": "1dd9df81af07f3edf741c301b7350e5fd899df54"
+    }
+  }
+}

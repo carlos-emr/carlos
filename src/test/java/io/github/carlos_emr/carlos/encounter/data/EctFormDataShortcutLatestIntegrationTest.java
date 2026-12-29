@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -27,12 +28,15 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.form.data.FrmData;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -69,6 +73,7 @@ import static org.mockito.Mockito.mockStatic;
 @Tag("form")
 @Tag("encounter")
 @DisplayName("Forms module item row agrees with the latest form shortcut")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class EctFormDataShortcutLatestIntegrationTest {
     private static final String FORM_NAME = "Growth 0-36m";
     private static final String FORM_TABLE = "formGrowth0_36";
@@ -143,8 +148,8 @@ class EctFormDataShortcutLatestIntegrationTest {
 
         assertThat(selected.getEdited()).isEqualTo("09-03-2026 14:00:00");
         // The creation-ordered list the module used before #4678 leads with the other row.
-        assertThat(EctFormData.getPatientFormsFromLocalAndRemote(null, PATIENT, FORM_TABLE)[0].getFormId())
-                .isEqualTo("20");
+        assertThat(Arrays.stream(EctFormData.getPatientForms(PATIENT, FORM_TABLE))
+                .min(EctFormData.PatientForm.CREATED_DATE_COMPARATOR).orElseThrow().getFormId()).isEqualTo("20");
     }
 
     @Test
@@ -174,12 +179,43 @@ class EctFormDataShortcutLatestIntegrationTest {
         jdbc.update("INSERT INTO formBPMH VALUES (23,101,NULL,NULL),(24,101,'2026-03-09',NULL),"
                 + "(25,101,NULL,'2026-03-10'),(26,202,NULL,'2026-03-11')");
 
-        var history = Arrays.asList(EctFormData.getPatientFormsFromLocalAndRemote(null, PATIENT, table, true));
+        var history = Arrays.stream(EctFormData.getPatientForms(PATIENT, table))
+                .sorted(EctFormData.PatientForm.EDITED_DATE_COMPARATOR).toList();
         assertThat(history).extracting(EctFormData.PatientForm::getFormId).containsExactly("25", "24", "23");
         assertThat(history).extracting(EctFormData.PatientForm::getEdited)
                 .containsExactly("10-03-2026 00:00:00", null, null);
         assertThat(history).extracting(EctFormData.PatientForm::getCreated)
                 .containsExactly(null, "09-03-2026", null);
+
+        // Check the separate registered-table lookup for forms without a dedicated DAO.
+        jdbc.update("INSERT INTO formBPMH VALUES (27,101,NULL,'2026-03-10'),(28,101,NULL,NULL)");
+        var shortcut = EctFormData.getShortcutLatestPatientForm(PATIENT, table);
+        assertThat(shortcut.getFormId()).isEqualTo("27");
+        assertThat(shortcut.getTable()).isEqualTo(table);
+        assertThat(shortcut.getEdited()).isEqualTo("10-03-2026 00:00:00");
+        assertThat(EctFormData.getShortcutLatestPatientForm("303", table)).isNull();
+    }
+
+    @Test
+    void shouldReadOnlyOneGrowthVersion_whenResolvingTheLatestShortcut() {
+        insert(10, PATIENT, null, "2026-03-09 14:00:00");
+        insert(20, PATIENT, null, "2026-03-09 14:00:00");
+        insert(30, PATIENT, "2026-04-01", null);
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            var selected = EctFormData.getShortcutLatestPatientForm(PATIENT, " " + FORM_TABLE + " ");
+            assertThat(selected.getFormId()).isEqualTo("20");
+            assertThat(selected.getTable()).isEqualTo(FORM_TABLE);
+            assertThat(selected.getCreated()).isNull();
+            assertThat(stats.getQueryExecutionCount()).isOne();
+            assertThat(stats.getQueries()).singleElement().satisfies(query ->
+                    assertThat(stats.getQueryStatistics(query).getExecutionRowCount()).isOne());
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
     }
 
     @Test

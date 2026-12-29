@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -38,6 +38,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
@@ -146,7 +147,7 @@ public class EFormReportToolManagerImpl implements EFormReportToolManager {
             }
 
             Date dateStarted = new Date();
-
+            Set<String> tableColumns = eformReportToolDao.getColumnNames(eft);
 
             for (Object[] data : fdidList) {
                 Integer fdid = (Integer) data[0];
@@ -159,7 +160,7 @@ public class EFormReportToolManagerImpl implements EFormReportToolManager {
                     continue;
                 }
 
-                eformReportToolDao.populateReportTableItem(eft, values, fdid, demographicNo, dateFormCreated, providerNo);
+                eformReportToolDao.populateReportTableItem(eft, tableColumns, values, fdid, demographicNo, dateFormCreated, providerNo);
 
                 logger.debug("Added fdid " + fdid + " to table " + eft.getTableName());
             }

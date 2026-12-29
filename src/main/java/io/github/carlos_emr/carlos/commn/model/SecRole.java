@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -71,6 +71,23 @@ public class SecRole extends AbstractModel<Integer> implements Serializable, Com
 
     public int compareTo(SecRole o) {
         return (name.compareTo(o.name));
+    }
+
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source SecRole entity to copy, may be {@code null}
+     * @return SecRole detached copy, or {@code null}
+     */
+    public static SecRole copyOf(SecRole source) {
+        if (source == null) {
+            return null;
+        }
+        SecRole copy = new SecRole();
+        copy.id = source.id;
+        copy.name = source.name;
+        copy.description = source.description;
+        return copy;
     }
 
 }

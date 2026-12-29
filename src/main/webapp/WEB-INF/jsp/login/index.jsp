@@ -1,10 +1,11 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -32,9 +33,12 @@
 
 <%@ page import="io.github.carlos_emr.carlos.login.UAgentInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
+<%@ page import="io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<% pageContext.setAttribute("pageLocale", LocaleUtils.resolveBundleLocale(request)); %>
+<fmt:setLocale value="${pageLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri='jakarta.tags.core' prefix="c" %>
 
@@ -43,6 +47,14 @@
 <%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" session="false" %>
 
 <%
+    // Pre-flush Direct ONE ID Login bootstrap: creates zero HttpSession and runs zero SQL
+    // when Direct ONE ID Login is disabled, outside Ontario, before startup readiness, or
+    // during an active CDS maintenance/chart hold.
+    OneIdLoginPageBootstrap.State oneIdBootstrap = OneIdLoginPageBootstrap.prepare(request);
+    pageContext.setAttribute("oneIdDirectLoginEnabled", oneIdBootstrap.directLoginEnabled());
+    pageContext.setAttribute("oneIdCsrfTokenName", oneIdBootstrap.csrfTokenName());
+    pageContext.setAttribute("oneIdCsrfTokenValue", oneIdBootstrap.csrfTokenValue());
+
     // detect if mobile device.
     String userAgent = request.getHeader("User-Agent");
     String accept = request.getHeader("Accept");
@@ -220,9 +232,6 @@
 
             .signin-title {
                 margin: 0;
-                font-size: 26px;
-                font-weight: 500;
-                color: var(--carlos-login-navy);
             }
 
             h1 {
@@ -657,9 +666,9 @@
 
             <!-- Clinic logo  -->
             <div id="clinic_logo">
-                <a target="_blank" href="${ LoginResourceBean.clinicLink }">
+                <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.clinicLink)}">
                     <img src="${ pageContext.request.contextPath }/loginResource/clinicLogo.png"
-                         alt="${ LoginResourceBean.clinicLink }"
+                         alt="${carlos:forHtmlAttribute(LoginResourceBean.clinicLink)}"
                          onerror="this.style.display='none'"/>
                 </a>
             </div>
@@ -667,12 +676,12 @@
             <!-- Clinic info -->
             <div id="clinic_text">
                 <h2 id="clinic_name">
-                    <a target="_blank" href="${ LoginResourceBean.clinicLink }">
+                    <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.clinicLink)}">
                         ${carlos:forHtml(LoginResourceBean.clinicName)}
                     </a>
                 </h2>
                 <div id="clinic_address">
-                    ${ LoginResourceBean.clinicText }
+                    ${carlos:forHtml(LoginResourceBean.clinicText)}
                 </div>
             </div>
 
@@ -698,6 +707,10 @@
                         <% } %>
                     </div>
                 </c:if>
+                <%-- Expired ONE ID login forms return here for a fresh launch token. --%>
+                <c:if test='${ oneIdDirectLoginEnabled and param.login eq "oneIdExpired" }'>
+                    <div class="alert login-error" role="alert"><fmt:message key="oneid.login.pageExpired"/></div>
+                </c:if>
 
                 <div class="card-body">
                     <div class="leftinput">
@@ -711,6 +724,7 @@
                             - pin: "off" \u2014 shared clinical workstations; prevent autofill of another provider's identity
                         --%>
                         <form action="login" method="POST" name="loginForm">
+                            <input type="hidden" name="mobileRequest" value="${carlos:forHtmlAttribute(param.mobileRequest)}">
 
                             <div class="mb-3 ${ login_error }">
                                 <input type="text" name="username" id="username" placeholder="<fmt:message key="Logon.userName"/>"
@@ -775,6 +789,17 @@
 
                         </form>
 
+                        <c:if test="${ oneIdDirectLoginEnabled }">
+                            <form action="${pageContext.request.contextPath}/oneId/login" method="POST" name="oneIdLoginForm" class="mt-2">
+                                <c:if test="${ not empty oneIdCsrfTokenValue }">
+                                    <input type="hidden" name="${carlos:forHtmlAttribute(oneIdCsrfTokenName)}" value="${carlos:forHtmlAttribute(oneIdCsrfTokenValue)}"/>
+                                </c:if>
+                                <button type="submit" id="oneIdSignInBtn" class="btn btn-outline-primary w-100 mb-2">
+                                    <fmt:message key="oneid.login.signInButton"/>
+                                </button>
+                            </form>
+                        </c:if>
+
                         <c:if test="${ LoginResourceBean.acceptableUseAgreementManager.auaAvailable }">
     			            <span class="extrasmall">
 	                        	<fmt:message key="global.aua"/> &nbsp;
@@ -821,20 +846,20 @@
                 </div>
             </c:if>
             <div class="support_details">
-                <a target="_blank" href="${ LoginResourceBean.supportLink }" id="supportImageLink">
+                <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}" id="supportImageLink">
                     <img src="${ pageContext.request.contextPath }/loginResource/supportLogo.png"
                          alt="Support Image"
                          onerror="this.style.display='none'; document.getElementById('supportImageLink').style.display='none';">
                 </a>
                 <c:if test="${ not empty LoginResourceBean.supportName }">
                     <div id="support_name">
-                        <a target="_blank" href="${ LoginResourceBean.supportLink }">
+                        <a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(LoginResourceBean.supportLink)}">
                             ${carlos:forHtml(LoginResourceBean.supportName)}
                         </a>
                     </div>
                 </c:if>
                 <div id="support_text">
-                    ${ LoginResourceBean.supportText }
+                    ${carlos:forHtml(LoginResourceBean.supportText)}
                 </div>
             </div>
         </div>

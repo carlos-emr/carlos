@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao;
 import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao.InvoiceRow;
 import io.github.carlos_emr.carlos.report.FixedJasperDataSources;
@@ -204,7 +205,7 @@ public class PatientEndYearStatementService {
                 .patientName(demographic.getFormattedName())
                 .hin(demographic.getHin())
                 .address(demographic.getAddress() + " "
-                        + demographic.getCity() + " " + demographic.getProvince())
+                        + demographic.getCity() + " " + ISO36612.forAddress(demographic.getProvince()))
                 .phone(demographic.getPhone() + " " + demographic.getPhone2())
                 .invoiced(formatMoney(totalInvoiced))
                 .paid(formatMoney(totalPaid))

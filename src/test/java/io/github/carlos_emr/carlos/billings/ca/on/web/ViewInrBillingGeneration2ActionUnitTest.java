@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -229,6 +229,23 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockBillingInrDao).merge(any(BillingInr.class));
         assertThat(inr.getStatus()).isEqualTo("A");
         verify(mockBillingDao, never()).search_billing_no_by_appt(anyInt(), anyInt());
+    }
+
+    @Test
+    void shouldBillTheHealthNumberAlone_whenTheCardHasNoVersion() throws Exception {
+        BillingInr inr = lockedRow(7, "O", null);
+        stubBillableRow(inr);
+        Demographic imported = makeDemo();
+        imported.setVer(null);
+        when(mockBillingInrDao.search_inrbilling_dt_billno(7))
+                .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, imported}));
+        postBatchFor(7);
+
+        newAction().execute();
+
+        ArgumentCaptor<Billing> bill = ArgumentCaptor.forClass(Billing.class);
+        verify(mockBillingDao).persist(bill.capture());
+        assertThat(bill.getValue().getHin()).isEqualTo("9876543225");
     }
 
     @Test

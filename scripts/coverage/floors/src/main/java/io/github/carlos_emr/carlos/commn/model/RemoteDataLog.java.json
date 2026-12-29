@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/RemoteDataLog.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 16.0,
+    "instructions": 29.87,
+    "branches": 100.0,
+    "sourceBlob": "3dba51fe07a597af17bf269566df0317a360687f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

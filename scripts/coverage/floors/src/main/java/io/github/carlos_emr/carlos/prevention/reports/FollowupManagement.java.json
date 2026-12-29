@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/FollowupManagement.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "d66a30a7ddbb8f7e3d898ad7cb60bf9e4ffb112c"
+    "sourceBlob": "da987ff77363edd9ee1ff64782833dbe1be49b7c"
   },
-  "evidenceSha256": "63f706da1f66013da0a09a28b15efa3dc94712d6d32cb096e1833dfd12a22f4c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

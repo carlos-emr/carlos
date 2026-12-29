@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrBundleParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 615,
+    "lines": 88.130081300813,
+    "instructions": 88.64957264957265,
+    "branches": 70.87033747779752,
+    "sourceBlob": "06f99a226b66dbc3774859517eb43b206235cff7"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

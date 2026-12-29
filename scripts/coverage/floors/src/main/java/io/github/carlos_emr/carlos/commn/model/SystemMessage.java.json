@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/SystemMessage.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 73,
     "lines": 46.666666666666664,
     "instructions": 35.294117647058826,
     "branches": 0.0,
-    "sourceBlob": "a8fa866ae599f4a75e5a275205e3e684bf627393"
+    "sourceBlob": "456a9376dd8e4fb62ea569dfb78dac71b49e688f"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

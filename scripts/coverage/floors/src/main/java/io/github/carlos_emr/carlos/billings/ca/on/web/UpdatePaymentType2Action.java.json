@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/UpdatePaymentType2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 45,
+    "lines": 82.22,
+    "instructions": 84.91,
+    "branches": 81.25,
+    "sourceBlob": "cadb50c9ac8a06739e7aadabaf20be3733863d67"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

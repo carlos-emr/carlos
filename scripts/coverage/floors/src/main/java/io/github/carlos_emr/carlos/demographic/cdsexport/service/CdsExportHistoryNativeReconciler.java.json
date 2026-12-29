@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHistoryNativeReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 305,
+    "lines": 94.1,
+    "instructions": 92.57,
+    "branches": 78.21,
+    "sourceBlob": "6f656b61d67623cc0f1af10a04b2c62890435f34"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

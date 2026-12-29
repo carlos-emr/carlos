@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -32,7 +32,8 @@
   Preserves the patient, provider, appointment and message context across the redirect.
   Parameters: demographicNo, providerNo, reason, msgId, reasonCode, appointmentNo,
               appointmentDate, start_time, apptProvider, providerview, chartspaceNotes
-              (ChartSpace's notes-only frame, passed on unchanged).
+              (ChartSpace's notes-only frame, passed on unchanged), noteId (the note the chart
+              opens on, passed on with openingNote=true).
   @since 2026-07-07
 --%>
 
@@ -46,12 +47,14 @@
 <%
     // An acknowledged Rx paste names its committed revision. Retain the hint across
     // this redirect so the editor authorizes that note instead of restoring a sibling draft.
+    // The address keeps it for as long as the chart is open: openingNote lets a reload open the
+    // note's newest version, or the provider's draft of it, once the named one has been replaced.
     String selectedNote = request.getParameter("noteId");
     String redirectURL = request.getContextPath() +
         "/CaseManagementEntry?method=setUpMainEncounter&from=casemgmt&chain=list" +
         (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request))) +
         (selectedNote != null && selectedNote.matches("[1-9][0-9]{0,9}")
-            ? "&noteId=" + SafeEncode.forUriComponent(selectedNote) + "&forceNote=true" : "") +
+            ? "&noteId=" + SafeEncode.forUriComponent(selectedNote) + "&openingNote=true" : "") +
         "&demographicNo=" + (request.getParameter("demographicNo") != null ? URLEncoder.encode(request.getParameter("demographicNo"), StandardCharsets.UTF_8) : "") +
         "&providerNo=" + (request.getParameter("providerNo") != null ? URLEncoder.encode(request.getParameter("providerNo"), StandardCharsets.UTF_8) : "") +
         "&reason=" + (request.getParameter("reason") != null ? URLEncoder.encode(request.getParameter("reason"), StandardCharsets.UTF_8) : "") +

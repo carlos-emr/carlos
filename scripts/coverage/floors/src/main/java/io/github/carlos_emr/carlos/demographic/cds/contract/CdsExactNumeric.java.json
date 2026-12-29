@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsExactNumeric.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 90.9090909090909,
+    "instructions": 90.76923076923077,
+    "branches": 75.75757575757575,
+    "sourceBlob": "47b3c97bea6c7f505b19ddaeae7e973cdbe58d1f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -50,6 +50,7 @@ public interface FaxClientLogDao extends AbstractDao<FaxClientLog> {
     /**
      * Returns consultation fax history joined to jobs, without one job lookup per log.
      * Logs whose job is missing are excluded, preserving the existing display behavior.
+     * So are faxes of eForms, documents and prescriptions that carry the same number.
      *
      * @param requestId int the consultation request ID
      * @return {@code List<ConsultationFaxRow>} in newest-first log order; empty if no jobs match

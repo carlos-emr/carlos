@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/workflow/WorkFlowDSFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 59.46,
+    "instructions": 53.28,
+    "branches": 43.75,
+    "sourceBlob": "eab23bdddd9ec65ab7375c92f72e590247362a3a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

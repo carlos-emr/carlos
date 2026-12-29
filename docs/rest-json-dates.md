@@ -30,3 +30,9 @@ field's meaning from a particular value. JSON readers continue to accept their
 existing numeric/date/time inputs; this change does not add a new input grammar.
 Do not route profiled requests to an older instance that cannot acknowledge
 the header. Qualify clients against the selected profile before cutover.
+
+Reading a date without a time differs by surface: OAuth reads `yyyy-MM-dd` as that
+day in the server's local calendar, the session mapper as midnight UTC, which is
+the evening before in Canada. A tickler's `serviceDate` is a day in the clinic and
+is read as a local day on both surfaces. Annotate any other calendar input of
+`/ws/rs` the same way (`@JsonDeserialize(using = SmartDateDeserializer.class)`).

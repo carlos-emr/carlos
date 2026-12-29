@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -331,9 +331,9 @@ class DrlCompilationIntegrationTest {
     }
 
     /**
-     * diab-BP.drl flags a reading above target on both components as {@code HIGH 1}, a flag the stock
-     * CDM Indicators flowsheet gives no colour. The out-of-range print must still show such a reading:
-     * {@code flowsheet-print-out-of-range-playwright-checks.js} renders it on the installed print page.
+     * diab-BP.drl flags a reading above target on both components as {@code HIGH 1}. The out-of-range print
+     * must show and colour such a reading: {@code flowsheet-print-out-of-range-playwright-checks.js} renders it
+     * on the installed print page.
      */
     @Test
     void shouldFlagBloodPressureAboveBothTargets_asHighOne() throws Exception {

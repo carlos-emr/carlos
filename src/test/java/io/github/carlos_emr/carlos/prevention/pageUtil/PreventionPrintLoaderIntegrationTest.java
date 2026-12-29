@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -115,7 +116,8 @@ class PreventionPrintLoaderIntegrationTest extends CarlosTestBase {
         pageData.setAccessible(true);
 
         List<Map<String, String>> preventionTypes = List.of(type("PAP", "Screenings", "PAPMAM"),
-                type("Inf", "Immunizations", "injection"), type("Td", "Immunizations", "injection"));
+                type("Inf", "Immunizations", "injection"), type("Td", "Immunizations", "injection"),
+                type("OtherA", "Other", "injection"));
 
         loader = new PreventionPrintLoader(() -> preventionTypes, (info, demographicNo) -> {
             try {
@@ -190,6 +192,22 @@ class PreventionPrintLoaderIntegrationTest extends CarlosTestBase {
         assertThat(text.replaceAll("\\s+", " ")).contains("FAKE-PRINT, Integration", "MRP: Integration MRP",
                 "Prevention Inf", "2025-10-01", "Status: Refused", "Lot#: L-INT-2", COMMENT);
         assertThat(text).doesNotContain("null");
+    }
+
+    @Test
+    @DisplayName("should print the name an import stored for a vaccine it filed under the catch-all type")
+    void shouldPrintTheImportedName_whenTheVaccineHasNoOtherName() throws Exception {
+        insert("OtherA", "2024-05-11", "0", ext("cdsName", "FAKE Spikevax", "lot", "L-INT-3"));
+
+        Printout printout = loader.load(loggedInInfo, String.valueOf(PATIENT), new String[]{"OtherA"}, true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new PreventionPrintPdf().printPdf(printout, out);
+
+        String text;
+        try (PDDocument document = Loader.loadPDF(out.toByteArray())) {
+            text = new PDFTextStripper().getText(document);
+        }
+        assertThat(text.replaceAll("\\s+", " ")).contains("Name of Vaccine: FAKE Spikevax", "Lot#: L-INT-3");
     }
 
     private Integer insert(String type, String date, String refused, ArrayList<Map<String, String>> extensions) {

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewEnrollmentHistory2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 75.0,
+    "sourceBlob": "fccffd04b56b14ec41f12c252bd11aa373d7ae01"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

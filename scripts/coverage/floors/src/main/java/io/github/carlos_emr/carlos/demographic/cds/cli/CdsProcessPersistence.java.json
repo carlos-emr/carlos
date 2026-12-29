@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistence.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 98.11320754716981,
+    "instructions": 98.02371541501977,
+    "branches": 60.0,
+    "sourceBlob": "3efe6f00ec9f62046497c86d0d294504cc755d77"
+  },
+  "evidenceSha256": "2a6b4511540c68d35a01a5b8f7c2d403b738535091ff3a3641a8fa75233afd2b"
+}

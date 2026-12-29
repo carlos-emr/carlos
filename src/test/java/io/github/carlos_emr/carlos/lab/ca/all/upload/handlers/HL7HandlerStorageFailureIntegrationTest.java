@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -39,7 +40,6 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -137,24 +137,18 @@ class HL7HandlerStorageFailureIntegrationTest extends CarlosTestBase {
             assertThat(handlerLog.events())
                     .filteredOn(event -> event.getLevel() == Level.ERROR)
                     .as("the handler logs the storage failure at ERROR").hasSize(1)
-                    .allSatisfy(event -> assertThat(causeChain(event))
-                            .as("the logged exception is the database rejection, not a session assertion")
-                            .anySatisfy(cause -> assertThat(cause.getClass().getName())
-                                    .isEqualTo("org.hibernate.exception.DataException"))
-                            .noneSatisfy(cause -> assertThat(cause).isInstanceOf(org.hibernate.AssertionFailure.class)));
+                    .allSatisfy(event -> assertThat(event.getMessage().getFormattedMessage().lines())
+                            .as("the logged failure is the database rejection, not a session assertion")
+                            .contains("org.hibernate.exception.DataException")
+                            .noneMatch(line -> line.contains(org.hibernate.AssertionFailure.class.getName())));
+            assertThat(handlerLog.events()).as("the refused value belongs to the report, not to the log")
+                    .allSatisfy(event -> assertThat(event.getMessage().getFormattedMessage()).doesNotContain("XXXX"))
+                    .allSatisfy(event -> assertThat(event.getThrown()).isNull());
         }
 
         assertThat(outcome).as("the rejected upload is reported, not thrown").isEqualTo(FileUploadCheck.StoreOutcome.REJECTED);
         assertThat(count("Hl7TextMessage")).as("the raw message rolled back").isEqualTo(messagesBefore);
         assertThat(count("FileUploadCheck")).as("the checksum rolled back, so the sender can retry").isEqualTo(checksumsBefore);
         assertThat(saved).as("an unstored upload's saved copy is removed").doesNotExist();
-    }
-
-    private static java.util.List<Throwable> causeChain(LogEvent event) {
-        java.util.List<Throwable> chain = new java.util.ArrayList<>();
-        for (Throwable cause = event.getThrown(); cause != null && chain.size() < 16; cause = cause.getCause()) {
-            chain.add(cause);
-        }
-        return chain;
     }
 }

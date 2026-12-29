@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/gate/ViewDocumentReportRead2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 97.44,
+    "instructions": 98.74,
+    "branches": 92.5,
+    "sourceBlob": "f1b0f42f6fd179f7a00ed4d1341173a0cb5bdb3c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

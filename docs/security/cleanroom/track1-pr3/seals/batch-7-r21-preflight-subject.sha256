@@ -1,0 +1,6 @@
+# batch=batch-7-r21
+# cleanBaseManifestSha256=e6cdc13e7449cb4d89a5685d4a00a0cae2f3e5aa27ac5a8a360c4d595b11d150
+# cleanBaseSha=183627f296c03b8a4967928fd7904e1bc3ba1a4c
+8b7296f2290f37cea20699a15b95883ad7facffc60c48e81a4429ef21587bc1a  cleanroom-specs/batch-7.md
+d03a49d93bc2d297ba4d1b21a31e143e42bd16b5fc911ff166b75ffd87829f4a  docs/security/cleanroom/track1-pr3/seals/batch-6b-r21-postflight-subject.sha256
+87026010b707038a28d0c59e6bbdb23d51fa680fbc948c912ba3fdc80a0cb1ba  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch7CharacterizationTest.java

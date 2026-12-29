@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -82,6 +83,30 @@ class DemographicPhonePostbackUnitTest {
         assertThat(result.select("[name=paper_chart_archived_program]").val()).isEqualTo("original");
     }
 
+    @Test
+    void shouldKeepAStatusTheUserAdded_whenTheListDoesNotOfferIt() {
+        var request = new MockHttpServletRequest();
+        request.setParameter("patient_status", "FAKE \"<b>new");
+        request.setParameter("province", "CA-BC");
+        request.setParameter("roster_status", "RO");
+        request.setParameter("sex", "");
+        String html = """
+                <form id="adddemographic">
+                <select name="patient_status"><option value="AC" selected>Active</option></select>
+                <select name="roster_status"><option value="RO">Rostered</option></select>
+                <select name="sex"><option value="F" selected>F</option></select>
+                <select name="province"></select>
+                </form>""";
+        var result = Jsoup.parse(DemographicPhonePostback.restore(html, request, "adddemographic", "csrf", Map.of()));
+        assertThat(result.select("[name=patient_status] option[selected]").eachAttr("value"))
+                .containsExactly("FAKE \"<b>new");
+        assertThat(result.select("[name=patient_status] option[selected]").text()).isEqualTo("FAKE \"<b>new");
+        assertThat(result.select("[name=patient_status] option")).hasSize(2);
+        assertThat(result.select("[name=roster_status] option, [name=sex] option")).hasSize(2);
+        // The page's script fills this list itself.
+        assertThat(result.select("[name=province] option")).isEmpty();
+    }
+
     @org.junit.jupiter.api.Test
     void shouldRestoreOnlySingleClearFlagsForRenderedConsentGroups() {
         var request = new MockHttpServletRequest();
@@ -119,7 +144,9 @@ class DemographicPhonePostbackUnitTest {
     void shouldRenderTheOriginalEditors_whenTheBrowserCannotKeepAutocompleteOffFields() throws Exception {
         String mappings = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-demographic.xml"));
         assertThat(mappings).contains("name=\"phoneError\" type=\"chain\">demographic/DemographicEdit",
-                "name=\"phoneError\" type=\"chain\">demographic/DemographicAdd");
+                "name=\"phoneError\" type=\"chain\">demographic/DemographicAdd",
+                "name=\"duplicate\" type=\"chain\">demographic/DemographicAdd",
+                "name=\"validationError\" type=\"chain\">demographic/DemographicAdd");
     }
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

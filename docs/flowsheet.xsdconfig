@@ -1,5 +1,5 @@
 <!-- Copyright (c) 2026 CARLOS Contributors
-     SPDX-License-Identifier: GPL-2.0-or-later -->
+     SPDX-License-Identifier: GPL-3.0-or-later -->
 <xb:config xmlns:xb="http://xml.apache.org/xmlbeans/2004/02/xbean/config">
   <xb:namespace uri="flowsheets.oscarehr.org">
     <xb:package>io.github.carlos_emr.carlos.flowsheets</xb:package>

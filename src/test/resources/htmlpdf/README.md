@@ -1,3 +1,8 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+-->
+
 # HTML-to-PDF test fixtures
 
 Documents for the tests of `io.github.carlos_emr.carlos.documentManager.htmlpdf` (see

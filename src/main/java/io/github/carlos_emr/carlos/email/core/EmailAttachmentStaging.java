@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -107,13 +107,8 @@ public final class EmailAttachmentStaging {
         if ((formDataId != null && formDataId <= 0) || (deleteAfterSend && formDataId == null)) {
             throw new IllegalArgumentException("Missing or invalid saved eForm");
         }
-        List<EmailAttachment> copies = new ArrayList<>();
-        if (attachments != null) {
-            for (EmailAttachment attachment : attachments) {
-                copies.add(copyOf(attachment));
-            }
-        }
-        Prepared prepared = new Prepared(demographicNo, copies, formDataId, deleteAfterSend);
+        Prepared prepared = new Prepared(demographicNo,
+                attachments == null ? List.of() : copiesOf(attachments), formDataId, deleteAfterSend);
         String key = newKey();
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Prepared> next = new LinkedHashMap<>(entries(session));
@@ -160,6 +155,15 @@ public final class EmailAttachmentStaging {
         public String toString() {
             return "EmailAttachmentStaging.Staged";
         }
+    }
+
+    /** @return detached copies in a new list, which a send may change without changing the staged entry */
+    public static List<EmailAttachment> copiesOf(List<EmailAttachment> attachments) {
+        List<EmailAttachment> copies = new ArrayList<>();
+        for (EmailAttachment attachment : attachments) {
+            copies.add(copyOf(attachment));
+        }
+        return copies;
     }
 
     private static EmailAttachment copyOf(EmailAttachment source) {

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Run against a disposable local MariaDB/MySQL server with CREATE DATABASE access.
 
 MYSQL_HOST defaults to localhost (socket); only localhost/127.0.0.1/::1 allowed.

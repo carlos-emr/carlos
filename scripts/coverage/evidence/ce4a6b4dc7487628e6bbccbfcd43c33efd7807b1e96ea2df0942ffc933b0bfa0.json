@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dc289698941ff9c5bd630092ced383975f481dea",
+  "comparisonSha256": "5ce0640c5e34782de317593ce66caf4acc65a1d726967d144f43ee49792e41f4",
+  "baselineCommit": "b6112b4829281e2f2e54174cb4639b10f2b1ec13",
+  "baselineSourceTree": "dc289698941ff9c5bd630092ced383975f481dea",
+  "baselineReportSha256": "9ea347e71c56c7b1adab4de19bfe63467cecaaceaddc50fdf23998dfd4e0b55b",
+  "baselineLane": "SMART, HTTP filter, CDS, Query by Example and revocation after licence updates (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 245,
+      "lines": 95.51020408163265,
+      "instructions": 98.67622724765582,
+      "branches": 74.03846153846153,
+      "sourceBlob": "3e001c327ab21c99bc143b1b2b0012b1801e9281"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 547,
+      "lines": 48.446069469835464,
+      "instructions": 55.95836324479541,
+      "branches": 40.943396226415096,
+      "sourceBlob": "e20ab0a99ca0fa8da36a97aec6557362e916cd96"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 274,
+      "lines": 94.16058394160584,
+      "instructions": 96.97098976109216,
+      "branches": 81.44329896907216,
+      "sourceBlob": "19f475546f96ded5f0730d4d8ad35e32aa165fac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "executableLines": 265,
+      "lines": 92.0754716981132,
+      "instructions": 88.76488095238095,
+      "branches": 65.19607843137256,
+      "sourceBlob": "1e5c61e1a4f1bdecc673638404e2daf6d4830425"
+    }
+  }
+}

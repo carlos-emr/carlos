@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -31,10 +31,9 @@ import java.util.Set;
  * Reads which tables MariaDB SQL text names in a table position, without a grammar.
  *
  * <p>{@link PreventionReadSafetyService} reads every installed SQL definition this way as well as
- * with JSqlParser, because JSqlParser 5.3 does not see what MariaDB sees: it rejects both shipped
- * influenza dashboard queries, whose {@code BETWEEN} upper bound is a call with a nested call in a
- * later argument ({@code STR_TO_DATE(CONCAT('31,', '12,', (YEAR(NOW()) - 1)), '%d,%m,%Y')}), and it
- * takes text MariaDB runs, after {@code 1--} or inside an executable comment, for a comment. This
+ * with JSqlParser. Even when the parser accepts a statement, it can treat code MariaDB runs
+ * as a comment, for example after {@code 1--} or inside an executable comment. The scan also
+ * covers MariaDB syntax the parser rejects, such as the infix {@code MOD} operator. This
  * reader answers the one question the classifier asks, for any text: which tables are named where
  * MariaDB resolves a table (issue #6344).</p>
  *

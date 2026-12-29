@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityTokenDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 93.10344827586206,
+    "instructions": 84.4,
+    "branches": 66.67,
+    "sourceBlob": "7089197fabe986ddc60e83f8e02e16f888024a4d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

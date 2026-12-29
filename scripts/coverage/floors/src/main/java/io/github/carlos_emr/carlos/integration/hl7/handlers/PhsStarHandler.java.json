@@ -3,50 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java",
   "kind": "floor",
   "floor": {
-    "lines": 81.57894736842105,
-    "instructions": 73.72881355932203,
+    "executableLines": 701,
+    "lines": 89.68609865470852,
+    "instructions": 89.45868945868946,
     "branches": 100.0,
-    "missedLines": [
-      182,
-      183,
-      276,
-      277,
-      364,
-      365,
-      470,
-      471,
-      482,
-      789,
-      797,
-      805,
-      820,
-      835,
-      907,
-      916,
-      1278,
-      1293,
-      1307,
-      1328,
-      1334
-    ],
-    "missedBranchLines": [
-      187,
-      206,
-      207,
-      292,
-      293,
-      696,
-      697,
-      701,
-      702,
-      705,
-      707,
-      710,
-      1164,
-      1166
-    ],
-    "executableLines": 114,
-    "sourceBlob": "ac8dda116bd501d40569a48fc3bdb9812dac176d"
+    "sourceBlob": "70d1fdd36c0cce581c6daf9b4f25bada14d3c3d2"
   },
-  "evidenceSha256": "e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

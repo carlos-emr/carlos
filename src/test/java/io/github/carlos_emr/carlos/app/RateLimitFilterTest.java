@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.app;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.RateLimitFilter.FixedWindowCounter;
 import io.github.carlos_emr.carlos.app.RateLimitFilter.RateConfig;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
 
 import java.io.Reader;
@@ -42,6 +44,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,6 +73,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("security")
 @DisplayName("RateLimitFilter")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class RateLimitFilterTest extends CarlosUnitTestBase {
 
     private MockedStatic<CarlosProperties> carlosPropertiesMock;
@@ -310,6 +314,67 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
 
             verify(chain).doFilter(request, response);
             verify(response, never()).sendError(anyInt(), anyString());
+        }
+
+        @Test
+        void shouldThrottleLoopbackOnTokenRoute_whenExemptionsAreEmptyAndForwardedAddressMatches() throws Exception {
+            when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn("enforce");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn("1");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn("");
+            filter.init(mock(FilterConfig.class));
+            when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+            when(request.getHeader("X-Forwarded-For")).thenReturn("127.0.0.1");
+            when(request.getRequestURI()).thenReturn("/carlos/oauth2/token");
+            when(request.getServletPath()).thenReturn("/oauth2/token");
+            when(response.getWriter()).thenReturn(new java.io.PrintWriter(new java.io.StringWriter()));
+
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+
+            verify(chain).doFilter(request, response);
+            verify(response).setStatus(429);
+        }
+
+        @Test
+        void shouldPreventCaching_whenMobileAuthorizationIsThrottled() throws Exception {
+            initFilter(true, 1, 60);
+            when(request.getRequestURI()).thenReturn("/carlos/oauth2/authorize");
+            when(request.getServletPath()).thenReturn("/oauth2/authorize");
+            when(response.getWriter()).thenReturn(new java.io.PrintWriter(new java.io.StringWriter()));
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+            verify(response).setHeader("Cache-Control", "no-store");
+            verify(response).setStatus(429);
+        }
+
+        @Test
+        void shouldReturnJson429_whenOAuthDiscoveryIsThrottled() throws Exception {
+            for (String path : new String[]{
+                    "/.well-known/oauth-authorization-server",
+                    "/oauth2/token",
+                    "/fhir/r4/.well-known/smart-configuration",
+                    "/fhir/r4/.well-known/openid-configuration",
+                    "/mobile/v1/schedule"}) {
+                // Each initialised filter owns a cleanup executor; release it before the next one.
+                filter.destroy();
+                filter = new RateLimitFilter();
+                initFilter(true, 1, 60);
+                HttpServletRequest req = mock(HttpServletRequest.class);
+                HttpServletResponse res = mock(HttpServletResponse.class);
+                when(req.getContextPath()).thenReturn("/carlos");
+                when(req.getRemoteAddr()).thenReturn("10.0.0.1");
+                when(req.getRequestURI()).thenReturn("/carlos" + path);
+                when(req.getServletPath()).thenReturn(path);
+                var body = new java.io.StringWriter();
+                when(res.getWriter()).thenReturn(new java.io.PrintWriter(body));
+                filter.doFilter(req, res, chain);
+                filter.doFilter(req, res, chain);
+                verify(res).setHeader("Cache-Control", "no-store");
+                verify(res).setContentType("application/json");
+                verify(res).setStatus(429);
+                assertThat(body.toString()).contains("\"error\":\"rate_limited\"");
+            }
         }
 
         @Test
@@ -816,6 +881,57 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldReturnTheBrokerJsonError_whenTheLogoutTierIsExhausted() throws Exception {
+        initFilterFromShippedProperties();
+        var req = new org.springframework.mock.web.MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
+        req.setContextPath("/carlos");
+        req.setServletPath("/oneId/backchannelLogout");
+        req.setRemoteAddr("10.0.0.1");
+        var reply = new org.springframework.mock.web.MockHttpServletResponse();
+        for (int i = 0; i < 61; i++) {
+            filter.doFilter(req, reply, chain);
+        }
+        verify(chain, times(60)).doFilter(req, reply);
+        assertThat(reply.getStatus()).isEqualTo(429);
+        assertThat(reply.getContentType()).isEqualTo("application/json;charset=UTF-8");
+        assertThat(reply.getContentAsString()).isEqualTo("{\"error\":\"rate_limited\"}");
+        assertThat(reply.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(reply.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(Integer.parseInt(reply.getHeader("Retry-After"))).isBetween(1, 60);
+    }
+
+    @Test
+    void shouldCountChallengeViewsAndProofsSeparately_whenStaffShareAnAddress() throws Exception {
+        initFilterFromShippedProperties();
+        HttpServletRequest login = requestForPath("/carlos/oneId/login");
+        HttpServletRequest callback = requestForPath("/carlos/oneId/callback");
+        HttpServletRequest continuation = requestForPath("/carlos/oneId/callbackContinue");
+        HttpServletRequest picker = requestForPath("/carlos/oneId/uaoSelect");
+        HttpServletRequest view = requestForPath("/carlos/oneId/directChallenge");
+        HttpServletRequest proof = requestForPath("/carlos/oneId/directChallenge");
+        when(view.getMethod()).thenReturn("GET");
+        when(proof.getMethod()).thenReturn("POST");
+        for (int i = 0; i < 30; i++) {
+            filter.doFilter(login, response, chain);
+            filter.doFilter(callback, response, chain);
+            if (i < 15) {
+                filter.doFilter(continuation, response, chain);
+            }
+            filter.doFilter(view, response, chain);
+            filter.doFilter(proof, response, chain);
+            filter.doFilter(picker, response, chain); // Display
+            filter.doFilter(picker, response, chain); // Submit
+        }
+        verify(response, never()).sendError(anyInt(), anyString());
+        filter.doFilter(proof, response, chain);
+        when(view.getMethod()).thenReturn("HEAD");
+        filter.doFilter(view, response, chain);
+        verify(chain, times(30)).doFilter(view, response);
+        verify(chain, times(30)).doFilter(proof, response);
+        verify(response, times(2)).sendError(eq(429), anyString());
+    }
+
     // -------------------------------------------------------------------------
     // IP exemptions
     // -------------------------------------------------------------------------
@@ -823,6 +939,38 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("IP exemptions")
     class IpExemptions {
+
+        @Test
+        void shouldExemptOnlyTheResolvedClient_whenATrustedProxyForwardsRequests() throws Exception {
+            String proxy = "192.0.2.10";
+            String client = "198.51.100.24";
+            when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn("enforce");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn("1");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn(client + "," + proxy + ",invalid");
+            when(mockProperties.getProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY)).thenReturn(proxy);
+            filter.init(mock(FilterConfig.class));
+
+            var inbound = new org.springframework.mock.web.MockHttpServletRequest("GET", "/carlos/someAction");
+            inbound.setRemoteAddr(proxy);
+            inbound.addHeader("X-Forwarded-For", client);
+            inbound.addHeader("X-Real-IP", client);
+            var resolved = new XforwardHeaderFilter.ModifyRemoteAddress(inbound, Set.of(proxy), Set.of());
+            assertThat(resolved.getRemoteAddr()).isEqualTo(client);
+            filter.doFilter(resolved, response, chain);
+            filter.doFilter(resolved, response, chain);
+            verify(chain, times(2)).doFilter(resolved, response);
+
+            // Neither an unresolved proxy nor an invalid address can pass on its own exemption.
+            for (String peer : Set.of(proxy, "invalid", "192.0.2.20")) {
+                HttpServletRequest unresolved = requestForIp(peer);
+                when(unresolved.getHeader("X-Real-IP")).thenReturn(client);
+                HttpServletResponse reply = mock(HttpServletResponse.class);
+                filter.doFilter(unresolved, reply, chain);
+                filter.doFilter(unresolved, reply, chain);
+                verify(reply).sendError(eq(429), anyString());
+            }
+        }
 
         @Test
         @DisplayName("should exempt configured IPs from rate limiting")
@@ -1303,6 +1451,48 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
             filter.doFilter(mismatchReq, mock(HttpServletResponse.class), chain);
             filter.doFilter(mismatchReq, mock(HttpServletResponse.class), chain);
             assertThat(filter.forwardedAddressWarningIpCount()).isEqualTo(1);
+
+            // Exempt loopback IP carrying X-Forwarded-For, X-Real-IP, or Forwarded must NOT be
+            // exempted from rate limiting and must record a mismatch warning.
+            filter.destroy();
+            filter = new RateLimitFilter();
+            when(mockProperties.getProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY)).thenReturn("");
+            initFilter(true, 1, 60);
+
+            HttpServletRequest loopbackXff = requestForIp("127.0.0.1");
+            when(loopbackXff.getHeader("X-Forwarded-For")).thenReturn("203.0.113.9");
+            HttpServletResponse resp1 = mock(HttpServletResponse.class);
+            filter.doFilter(loopbackXff, resp1, chain);
+            filter.doFilter(loopbackXff, resp1, chain);
+            verify(resp1).sendError(eq(429), anyString());
+            assertThat(filter.forwardedAddressWarningIpCount()).isEqualTo(1);
+
+            HttpServletRequest loopbackRealIp = requestForIp("::1");
+            when(loopbackRealIp.getHeader("X-Forwarded-For")).thenReturn("   ");
+            when(loopbackRealIp.getHeader("X-Real-IP")).thenReturn("203.0.113.10");
+            HttpServletResponse resp2 = mock(HttpServletResponse.class);
+            filter.doFilter(loopbackRealIp, resp2, chain);
+            filter.doFilter(loopbackRealIp, resp2, chain);
+            verify(resp2).sendError(eq(429), anyString());
+
+            HttpServletRequest loopbackForwarded = requestForIp("0:0:0:0:0:0:0:1");
+            when(loopbackForwarded.getHeader("X-Real-IP")).thenReturn("   ");
+            when(loopbackForwarded.getHeader("Forwarded")).thenReturn("for=203.0.113.11");
+            HttpServletResponse resp3 = mock(HttpServletResponse.class);
+            filter.doFilter(loopbackForwarded, resp3, chain);
+            verify(resp3).sendError(eq(429), anyString());
+
+            HttpServletRequest loopbackBlankAll = requestForIp("127.0.0.1");
+            when(loopbackBlankAll.getHeader("Forwarded")).thenReturn("   ");
+            HttpServletResponse resp4 = mock(HttpServletResponse.class);
+            filter.doFilter(loopbackBlankAll, resp4, chain);
+            verify(resp4, never()).sendError(eq(429), anyString());
+
+            // Untrusted non-exempt IP supplying X-Forwarded-For exercises debug-only logging and suppression.
+            HttpServletRequest untrustedXff = requestForIp("198.51.100.77");
+            when(untrustedXff.getHeader("X-Forwarded-For")).thenReturn("203.0.113.55");
+            filter.doFilter(untrustedXff, mock(HttpServletResponse.class), chain);
+            filter.doFilter(untrustedXff, mock(HttpServletResponse.class), chain);
         }
 
         @Test

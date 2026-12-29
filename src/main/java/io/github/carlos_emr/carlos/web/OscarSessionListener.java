@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -68,6 +70,7 @@ public class OscarSessionListener implements HttpSessionListener {
 
         try {
             PendingMfaChallenges.clearFromSession(session);
+            io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().invalidateFromSession(session);
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Failed to clear pending MFA challenge state for destroyed session {}",
                     sessionRef, e);

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreventionScopePlanner.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 151,
+    "lines": 91.3907284768212,
+    "instructions": 93.41397849462365,
+    "branches": 80.81,
+    "sourceBlob": "4dbd192943a05798eb99932163f1cd788e1fe16f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -2,10 +2,12 @@
 
 
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+    SPDX-License-Identifier: GPL-3.0-or-later
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -104,7 +106,7 @@
              can tell them apart. oscar:nameage encodes the text for HTML. --%>
         <title><fmt:message key="encounter.Index.windowTitle"/> - <oscar:nameage demographicNo="${demographicNo}"/></title>
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=<%= System.currentTimeMillis() %>" type="text/css">
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=${carlos:forUriComponent(carlos:assetVersion())}" type="text/css">
         <%-- The note editor's formatting bar (#4349): Markdown marks in the note text, offered only
              when formatting is on for this provider (noteFormattingShown above). --%>
         <c:if test="${noteFormattingShown}">
@@ -116,7 +118,7 @@
         <fmt:message key="encounter.noteFormat.numbers" var="noteFormat_numbers"/>
         <fmt:message key="encounter.noteFormat.link" var="noteFormat_link"/>
         <fmt:message key="encounter.noteFormat.linkText" var="noteFormat_linkText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-wpaoQUISsq894RocbpJdcon9DDcX0CKPdz4zV0FLGgFKf6KnIuCXrOxHSvArsOo+"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-9A5Z/POiP0+HBhv6cBAPD7hSdqzMNRsfEVb2qgtgLO51t2rloMJPWJ8LzGRBNYIu"
                 data-toolbar="${carlos:forHtmlAttribute(noteFormat_toolbar)}"
                 data-bold="${carlos:forHtmlAttribute(noteFormat_bold)}"
                 data-italic="${carlos:forHtmlAttribute(noteFormat_italic)}"
@@ -139,46 +141,47 @@
 
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js" integrity="sha384-kswxZmIj9BSv+MrhXvPaMdI+26QmGB8Myb+LegaRQPbL6gvMHZMFCuCEkFLfXsGC"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-NNpYV7ZAkR4YoPA1ZOe//TKqTCvLTH/XO/HErgOSLEsSK3TuWViMgzbhr3ef7qa+"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js" integrity="sha384-75snJkV+v0bdpOsOItIXzWDvc4PCz8yMb9KfpNGk3O8Jni7xLDuGjgBK65cxmbNN"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-sgEhFZui4zkmOUamM9GCqyDXYbLuf3mQAMKl+kiCKRWagWPCQShN2n/Ibx4Eh6Z7"></script>
         <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
         <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-UmUWpdGwoVuWAAx8BvA2b2TydiI8j7mND41MT0UTcE0aND6luc5D7DQln0OZ0yde" type="text/javascript"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-4bWWcdrLahQh0XWa86G5VejZ9H2eLq9YxeVbt3cVUvbkDECaRga5KzkVzzUjsOsU" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-wspK2g6Nn7yBPzMrSqBV4wVf6G2lOKO6Zmh+fOPKyxDk6Svy69y8+yEdemGU+BTx" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-twtzqDsB5oe4pAW2xWZ6sZtAIHVfV7WaC2EFDwDQkLc/IGtEWZ72y2K0+oZyeIjA" type="text/javascript"></script>
         <!-- CSRFGuard must load AFTER prototype-compat.js so its XHR.send() interception
              takes final precedence for automatic CSRF token injection -->
         <script src="${carlos:forHtmlAttribute(ctx)}/csrfguard"></script>
 
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/casemgmt/ViewNewEncounterLayoutJs?v=<%= System.currentTimeMillis() %>"></script>
+        <fmt:message key="encounter.templateSearch.overlayPlaceholder" var="templateSearchPlaceholder"/>
+        <fmt:message key="encounter.templateSearch.noMatches" var="templateSearchNoMatches"/>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newEncounterLayout.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-YmEewfOwWgI5BGHz7GcXtK+ERaEySrd91DXKrvgPQXvNxbTmofH0yHcyUq743xVe"
+                data-template-search-placeholder="${carlos:forHtmlAttribute(templateSearchPlaceholder)}"
+                data-template-search-no-matches="${carlos:forHtmlAttribute(templateSearchNoMatches)}"></script>
 
             <%-- for popup menu of forms --%>
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/popupmenu.js" integrity="sha384-4SP+6LqgYmgMih3k/ZwK/8VP8isiL7tK6njEUxw842g2AitBeTJNxMJ1ezDy8FVy" type="text/javascript"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi" type="text/javascript"></script>
 
         <!-- main calendar program -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js" integrity="sha384-jRfsgCDR3DW0N6FyUgjv4PlJ2Z7AFV5qUsaV9DD4/94YFmfYIrfDomSuOJIPNnrl"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js" integrity="sha384-60uRzsSJmOa61IeRhpvfrK4aurAGKFw9gbvkgzOdWr1BhqmRYkELNs0khcLeq+UR"></script>
 
         <!-- language for the calendar -->
         <fmt:message key="global.javascript.calendar" var="calendarFile"/>
         <c:choose>
-            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-k8eMZCPyiuKh1agD3iffEndGNRBaDZVeNVPkDHydFQXjHAvT6n/yyVar+GIo1NH4"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-Lb1gYlkdjMz9f5vhpYl2W8pxZqCOM+tKQo3LLdpH/pS+zVo+hYaqy8p0UI6NNqSq"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-dQfR4TBd+/0l8fSndVrJku3k6glv7Tyd4zPXNS14TTxDUdeNKxxHrPE2p5I4PzMh"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-iNkqCI1dgA5ocCcsYZs2Ec6Hd9SVm6O4ku/dnve3hitUX9pSrNCAC2pSF1fzNWYV"></script></c:when>
-            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-1JC4POvcettMRVqLR2yzBpavtL8mFCMpfTqJ5ifXy88W5b/L7qHEMIPJ7cBInblI"></script></c:otherwise>
+            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-w8yxb5jKiW5cpB5PKhC+pNjfemTa/iLv6ZXp1DqlGDF8usbHjjUQxDSyzN2DyZFF"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-Q5yhphU5jQ2k6/O/qvRbv0GXOFhPQhp3yzgevUe6BLrpxYli8cGumF/5k5uJziKp"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-tgzXAlL96Wy5GO6j33cq7gQAV6ksflUK0N/5x0IVZMx+/OK8x5QG7CsF0G4cJSiQ"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-IhWr1yWG/V+IuSmS6h4ePwN0kXrRq7PS5udg3nRHF32v0DtK+8s47NKqzEG8UcQC"></script></c:when>
+            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-etVtB4GL8CxWuVQoK4MbGN9dcqBnOZMVgyEMuCNbOd9hoQXQmxKBpFuq15+sasyh"></script></c:otherwise>
         </c:choose>
 
         <!-- the following script defines the Calendar.setup helper function, which makes adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-p79JAlrz6shqNfeOrxvD51N45bVn1xEjJK0frlpYC9ScIStMJw3vOmtD+yRekl17"></script>
-
-        <!-- js window size utility funcs -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js" integrity="sha384-ZNq08LPxRsneB3oQ8xpDmltLc8ZustkDo0WM62SSi4pRyD71nbGOjaFsAl90EAaR"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-nvRf3zWn109quQjToIyEU/HpAS96CI3dmmo4guOIhd8mpt0eIpPs98bM3WkXQO2n"></script>
 
         <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H"></script>
 
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/validateTextInputs.js" integrity="sha384-uuu6j03ZBCP5XmM8s5JgsVyC3Yc0cv+Kusq7iWkfBQ3t8LDzwGl6HtnWXtpJ/10a"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-RYY6j2ITlgjSbso0uInmttl5Gk1wshAICTWhsm5iRA9EyP3Zv4emiY2Mu4gRhezM"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/validateTextInputs.js" integrity="sha384-W/2ENEm5lBO+jpGgbH3tcFXyEK+zMDA3q91Z+GcQMU6njUtklP6CPBUnNgBmC6rj"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
                 data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"
                 data-prevention="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().prevention) %>"
                 data-tickler="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().tickler) %>"
@@ -233,7 +236,7 @@
             pageContext.setAttribute("oceanHost", CarlosProperties.getInstance().getProperty("ocean_host"));
             int randomNo = new Random().nextInt();%>
         <script id="mainScript"
-                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-Ht63mH9bhUwpM07L7rEwBn7FpCNV+JzkwLD9qNpGhlfsyqliDKH5xpMWTLVTxUkc"
+                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-iSSpAOMlXt8kxfsOO4xNvgXg0oL+WVFYbLz5axm7zzVRDyBE29JShc/8C4DpyjOD"
                 ocean-host="${carlos:forUriComponent(oceanHost)}"></script>
         <% } %>
 
@@ -282,7 +285,7 @@
         <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
         <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
         <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-5WKbXUzuXv4uc1D85iU6axeUIArVLms90LeX4ak9za+vorrUldbS1xSJ8Q7uwVi1"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-M4cQUNqYbUFFy7PheO/by0yBCncU3ma1CZK3+PUgpqaHeBsW+RV4A1CARDQHk501"
                 data-context-path="${carlos:forHtmlAttribute(ctx)}"
                 data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
                 data-provider="${carlos:forHtmlAttribute(providerNo)}"
@@ -361,8 +364,8 @@
                 data-unresolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.unresolvedIssuesDisplay)}"
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-qjfBFWyf73cFlWDIiRjySvjNjLXROzEkpbwFO+criFteyo5k4UC0Q1lrzsiHNvQe"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-gg/BALMOz+6V3OGLDtYz1WptLdnyY70mzhNqRmPWVW8piEkn9rUMXtfPueRrtXnH"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-VVF76ugPVnyytVPx8AJDJzlK/z4pw2N8NL9bP0psaXzJlIm0T4zCC5Se34M6UHZa"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-00kOjZbwH8TqU0i97qEpYBx35LMPkjVIboBWJDOJjyjtv+96G1dg9DjAJQgOMVuA"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
@@ -513,25 +516,27 @@
             <div class="control-panel">
                 <input type="hidden" id="startTag" value='<fmt:message key="encounter.Index.startTime"/>'>
                 <input type="hidden" id="endTag" value='<fmt:message key="encounter.Index.endTime"/>'>
-                <br> <span style="float: right; margin-right: 10px;">
-				<input
-                        type="image"
-                        src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/copy.png"
-                        title='<fmt:message key="encounter.Index.btnCopy"/>' alt='<fmt:message key="encounter.Index.btnCopy"/>'
-                        data-encounter-action="copy"> <input type="image"
-                                                                   src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-cut.png"
-                                                                   title='<fmt:message key="encounter.Index.btnArchive"/>' alt='<fmt:message key="encounter.Index.btnArchive"/>'
-                                                                   data-encounter-action="archive"
-                                                                   style="padding-right: 10px;">
-				<input type="image"
-                       src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png"
-                       title='<fmt:message key="encounter.Index.btnSignSave"/>' alt='<fmt:message key="encounter.Index.btnSignSave"/>'
-                       data-encounter-action="save" style="padding-right: 10px;">
-				<input type="image"
-                       src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
-                       title='<fmt:message key="global.btnExit"/>' alt='<fmt:message key="global.btnExit"/>'
-                       data-encounter-action="cancel">
-			</span>
+                <br>
+                <%-- Enter in a one-line field of this form presses the form's first submit control, so Save is
+                     first in the page. The order styles show the pictures as Copy, Archive, Save, Exit. --%>
+                <span style="float: right; margin-right: 10px; display: flex; gap: 4px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png"
+                           title='<fmt:message key="encounter.Index.btnSignSave"/>' alt='<fmt:message key="encounter.Index.btnSignSave"/>'
+                           data-encounter-action="save" style="order: 3; padding-right: 10px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/copy.png"
+                           title='<fmt:message key="encounter.Index.btnCopy"/>' alt='<fmt:message key="encounter.Index.btnCopy"/>'
+                           data-encounter-action="copy" style="order: 1;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-cut.png"
+                           title='<fmt:message key="encounter.Index.btnArchive"/>' alt='<fmt:message key="encounter.Index.btnArchive"/>'
+                           data-encounter-action="archive" style="order: 2; padding-right: 10px;">
+                    <input type="image"
+                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
+                           title='<fmt:message key="global.btnExit"/>' alt='<fmt:message key="global.btnExit"/>'
+                           data-encounter-action="cancel" style="order: 4;">
+                </span>
                 <label for="position">
                     <fmt:message key="encounter.Index.btnPosition"/>
                 </label>

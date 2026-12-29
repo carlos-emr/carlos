@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PrintAppointmentReceipt2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 100,
     "lines": 100.0,
     "instructions": 92.7927927927928,
     "branches": 70.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      112,
-      160,
-      207
-    ],
-    "executableLines": 28,
-    "sourceBlob": "c556eb0d735eb947376b7216bfc91ab980ac3808"
+    "sourceBlob": "f40b1aea99303a60c7ab517513c9731bfe9320b8"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

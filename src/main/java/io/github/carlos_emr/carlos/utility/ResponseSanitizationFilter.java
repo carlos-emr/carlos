@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -197,6 +197,12 @@ public class ResponseSanitizationFilter implements Filter {
             "jakarta.xml.bind.",
             "javax.xml.stream.",
             "com.ctc.wstx.",
+            "com.fasterxml.aalto.",
+            "ParseError at [row,col]",
+            "JAXP00010002",
+            "JAXP00010005",
+            "JAXP00010006",
+            "JAXP00010008",
             "com.fasterxml.jackson."
     };
 

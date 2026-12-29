@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/Hl7Orc.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 64,
+    "lines": 71.88,
+    "instructions": 65.33,
+    "branches": 100.0,
+    "sourceBlob": "6aca8720fab8530e207237e7d6eaa45a58ee8569"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

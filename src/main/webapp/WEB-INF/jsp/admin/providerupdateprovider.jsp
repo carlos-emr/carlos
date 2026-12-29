@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -196,7 +196,7 @@
         Security security = null;
         if (results.size() > 0) security = results.get(0);
 
-        LogAction.addLog((String) session.getAttribute("user"), LogConst.UPDATE, "adminUpdateUser",
+        LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, "adminUpdateUser",
                 request.getParameter("keyword"), request.getRemoteAddr());
     %>
     <center>
@@ -284,6 +284,16 @@
                             <option value="admin"
                                     <% if ("admin".equals(provider.getProviderType())) { %>
                                     SELECTED <%}%>><fmt:message key="admin.provider.formType.optionAdmin"/></option>
+                            <%
+                                // Without its own option an unlisted type (a migrated record, the system account)
+                                // would leave the first option chosen, and any save would store that instead.
+                                String storedType = provider.getProviderType() == null ? "" : provider.getProviderType();
+                                if (!List.of("receptionist", "doctor", "nurse", "resident", "midwife", "admin").contains(storedType)) {
+                            %>
+                            <option value="<carlos:encode value='<%= storedType %>' context="htmlAttribute"/>" SELECTED><carlos:encode value='<%= storedType %>' context="html"/></option>
+                            <%
+                                }
+                            %>
                         </select>
                         <%-- Removed: unused commented-out provider_type input (XSS vector via stored providerType) --%>
                     </td>
@@ -314,7 +324,7 @@
                     %>
                 </td>
                 </tr>
-
+                
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formSpecialty"/>:
                         </td>
@@ -342,9 +352,9 @@
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formDOB"/>:
                         </td>
-                        <td><input type="text" name="dob"
+                        <td><input type="date" name="dob"
                                    value="<%= MyDateFormat.getMyStandardDate(provider.getDob()) %>"
-                                   maxlength="11"></td>
+                                   max="9999-12-31"></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formAddress"/>:
@@ -531,17 +541,19 @@
                         <td colspan="3">
                             <select name="xml_p_nbr">
                                 <%
-                                    ClinicNbrDao clinicNbrDAO = (ClinicNbrDao) SpringUtils.getBean(ClinicNbrDao.class);
-                                    List<ClinicNbr> nbrList = clinicNbrDAO.findAll();
-                                    Iterator<ClinicNbr> nbrIter = nbrList.iterator();
-                                    while (nbrIter.hasNext()) {
-                                        ClinicNbr tempNbr = nbrIter.next();
-                                        String valueString = tempNbr.getNbrValue() + " | " + tempNbr.getNbrString();
+                                    ClinicNbrDao clinicNbrDao = SpringUtils.getBean(ClinicNbrDao.class);
+                                    ArrayList<ClinicNbr> clinicNbrs = clinicNbrDao.findAll();
+                                    String storedClinicNbr = SxmlMisc.getXmlContent(provider.getComments(), "xml_p_nbr");
+                                    if (storedClinicNbr == null) {
+                                        storedClinicNbr = "";
+                                    }
+                                    for (ClinicNbr nbr : clinicNbrs) {
+                                        String nbrValue = nbr.getNbrValue() != null ? nbr.getNbrValue() : "";
+                                        String nbrLabel = nbrValue + " | " + (nbr.getNbrString() != null ? nbr.getNbrString() : "");
+                                        boolean isSelected = !nbrValue.isEmpty() && storedClinicNbr.startsWith(nbrValue);
                                 %>
-                                <option value="<carlos:encode value='<%= tempNbr.getNbrValue() == null ? "" : tempNbr.getNbrValue() %>' context="htmlAttribute"/>" <%=StringUtils.defaultString(SxmlMisc.getXmlContent(provider.getComments(), "xml_p_nbr")).startsWith(tempNbr.getNbrValue() == null ? "" : tempNbr.getNbrValue()) ? "selected" : ""%>><carlos:encode value='<%= valueString %>' context="html"/>
-                                </option>
-                                <%}%>
-
+                                <option value="<carlos:encode value='<%= nbrValue %>' context="htmlAttribute"/>"<% if (isSelected) { %> selected="selected"<% } %>><carlos:encode value='<%= nbrLabel %>' context="html"/></option>
+                                <% } %>
                             </select>
                         </td>
                     </tr>
@@ -572,7 +584,7 @@
                     <input type="hidden" name="provider_activity" value="">
 
 
-
+                
                 <tr>
                     <td align="right"><fmt:message key="admin.provider.formSlpUsername"/>:
                     </td>

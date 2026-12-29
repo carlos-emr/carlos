@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralAppointments.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 115,
+    "lines": 93.91304347826087,
+    "instructions": 95.13212795549374,
+    "branches": 90.47619047619048,
+    "sourceBlob": "bea39960f642396aed9c1640af4134825e00db36"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

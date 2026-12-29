@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,7 +30,9 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.Date;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 
@@ -50,6 +52,9 @@ public interface PartialDateDao extends AbstractDao<PartialDate>, CdsExportPatie
             int patient, Long afterId, int limit);
     byte[] readCdsExportDiseaseRegistryChunk(int patient, long rowId, String column, long offset, int length);
 
+    /** Date precision for all prescriptions on the selected charts, ordered oldest marker first. */
+    java.util.List<PartialDate> findMedicationDates(java.util.Set<Integer> owners);
+
     PartialDate getPartialDate(Integer tableName, Integer tableId, Integer fieldName);
 
     String getDatePartial(Date fieldDate, Integer tableName, Integer tableId, Integer fieldName);
@@ -65,6 +70,17 @@ public interface PartialDateDao extends AbstractDao<PartialDate>, CdsExportPatie
     void setPartialDate(Integer tableName, Integer tableId, Integer fieldName, String format);
 
     String getFormat(Integer tableName, Integer tableId, Integer fieldName);
+
+    /**
+     * Batch-loads the latest partial-date format per {@code tableId} for a given table and field,
+     * preserving {@link #getFormat(Integer, Integer, Integer)} precedence (highest {@code id} wins).
+     *
+     * @param tableName Integer the table identifier constant from {@link PartialDate}
+     * @param fieldName Integer the field identifier constant from {@link PartialDate}
+     * @param tableIds Collection&lt;Integer&gt; row IDs to resolve
+     * @return Map&lt;Integer, String&gt; keyed by {@code tableId}; rows without an entry are absent
+     */
+    Map<Integer, String> findFormatsByTableFieldAndIds(Integer tableName, Integer fieldName, Collection<Integer> tableIds);
 
     String getFormat(String dateValue);
 

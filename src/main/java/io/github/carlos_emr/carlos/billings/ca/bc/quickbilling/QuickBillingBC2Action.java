@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVi
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.UnreadablePriceException;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -83,6 +84,9 @@ public class QuickBillingBC2Action extends ActionSupport {
 
     /** Request attribute set when an add named no patient; the page then shows that the bill was not added. */
     static final String PATIENT_NOT_FOUND = "patientNotFound";
+
+    /** Request attribute naming the service code that kept a bill from being added, because its price is not an amount. */
+    static final String CODE_WITHOUT_PRICE = "codeWithoutPrice";
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -123,8 +127,12 @@ public class QuickBillingBC2Action extends ActionSupport {
 
             // add data to the quick billing session form bean; an add whose patient number matches no
             // patient adds nothing, and the page says so
-            if (!quickBillingHandler.addBill(LoggedInInfo.getLoggedInInfoFromSession(request), this.billingEntry)) {
-                request.setAttribute(PATIENT_NOT_FOUND, Boolean.TRUE);
+            try {
+                if (!quickBillingHandler.addBill(LoggedInInfo.getLoggedInInfoFromSession(request), this.billingEntry)) {
+                    request.setAttribute(PATIENT_NOT_FOUND, Boolean.TRUE);
+                }
+            } catch (UnreadablePriceException noPrice) {
+                request.setAttribute(CODE_WITHOUT_PRICE, noPrice.getServiceCode());
             }
 
             return SUCCESS;

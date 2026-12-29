@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b382c334348723c5896caa81f8a230539693b809",
+  "comparisonSha256": "a0a68aafff5698a421e553834e1b0f2d97b69ea775cd6e91ada4aa7740dc113f",
+  "baselineCommit": "b6a84cf75251e471bd241f3d7567a11976f1e719",
+  "baselineSourceTree": "b382c334348723c5896caa81f8a230539693b809",
+  "baselineReportSha256": "4ccfab93b3d7b13473554a745e71a06b837350383312532514c1d6832d7afb14",
+  "baselineLane": "JDK 25 focused H2/unit JaCoCo suite (236 passing tests, 0 failures) + retained higher floors",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "executableLines": 296,
+      "lines": 30.405405405405407,
+      "instructions": 27.8393351800554,
+      "branches": 52.027027027027025,
+      "sourceBlob": "eee9b5d9507a65708b8b1434ee3ccb910f7af15b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDaoImpl.java": {
+      "executableLines": 46,
+      "lines": 86.95652173913044,
+      "instructions": 90.26548672566372,
+      "branches": 96.42857142857143,
+      "sourceBlob": "d3b7177380bcda305f0841989ebb612b0af1045a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 330,
+      "lines": 64.54545454545455,
+      "instructions": 63.578947368421055,
+      "branches": 55.90277777777778,
+      "sourceBlob": "00339789c857c7b97cf0fd276965f492a0b18277"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentResultsDaoImpl.java": {
+      "executableLines": 65,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9399794322e3f650fce5e962b12e69a2e42a73a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarLogDaoImpl.java": {
+      "executableLines": 25,
+      "lines": 92.0,
+      "instructions": 96.06299212598425,
+      "branches": 100.0,
+      "sourceBlob": "8860f60445b8b0f09066b390354b8dcf8253ffa0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingJpaDao.java": {
+      "executableLines": 132,
+      "lines": 92.42424242424242,
+      "instructions": 92.71523178807946,
+      "branches": 85.48387096774194,
+      "sourceBlob": "2d7de0dc65cd68e47dfceba416487e41db32fc3f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/ticklers/service/TicklersDaoImpl.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8211ad91be500cea6bc6788abe438d44a8a2d044"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/daos/security/UserAccessDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 21.05,
+    "instructions": 19.78,
+    "branches": 12.5,
+    "sourceBlob": "4260f4807b831ca1db3ebe278a3131ff536f8d44"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

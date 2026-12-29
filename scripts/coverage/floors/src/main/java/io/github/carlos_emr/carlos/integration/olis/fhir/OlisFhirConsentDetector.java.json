@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/fhir/OlisFhirConsentDetector.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 103,
+    "lines": 78.64077669902913,
+    "instructions": 83.1896551724138,
+    "branches": 60.526315789473685,
+    "sourceBlob": "d6212a0ee0a93319c5c7fcdd24000f1eaf78a47f"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

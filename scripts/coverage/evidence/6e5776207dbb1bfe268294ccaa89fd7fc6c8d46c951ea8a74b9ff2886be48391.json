@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fdcf247311d2f642c77ed12767eaeda7e673938d",
+  "comparisonSha256": "8fdae28ecfaab5bbff9836c5f71e8d112171707d3d68d2fa48d1ad185f23fc85",
+  "baselineCommit": "60e1da8f5e0773760a75ec0c7efc125111235f05",
+  "baselineSourceTree": "fdcf247311d2f642c77ed12767eaeda7e673938d",
+  "baselineReportSha256": "1e7096a87e56e7efdbd1bea3d4d3bd122fa5a18930fa40fd5a93fb27abd4c359",
+  "baselineLane": "Focused Maven PublishedSoapWireIntegrationTest on JDK 25.0.3 with JaCoCo 0.8.16. All 4 tests passed with no skips, including the typed reversed login using inherited namespace declarations.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroLegacyInputs.java": {
+      "executableLines": 61,
+      "lines": 96.72131147540983,
+      "instructions": 97.1590909090909,
+      "branches": 78.37837837837837,
+      "sourceBlob": "591b52be141ca9140845db539410da50e10cabab"
+    }
+  }
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -360,6 +360,43 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             request.setParameter("additionalRecipient_fax", "604-555-0102");
             assertThat(action.queue()).isEqualTo("preview");
             assertThat(claims).isEmpty();
+            verify(faxManager).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should ask for shorter comments when the cover page cannot show all of them")
+    void shouldAskForShorterComments_whenTheCoverPageCannotShowThemAll() {
+        setUpCommonMocks();
+        String path = APP_TEMP_ROOT + "/fax.pdf";
+        var claims = boundClaims(path);
+        request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
+        EFormData form = new EFormData();
+        form.setDemographicId(42);
+        when(createAndRegisterMock(EFormDataDao.class).find(7)).thenReturn(form);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
+        String longComments = "FAKE instruction for the receiving clinic.\n".repeat(80);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            Fax2Action action = new Fax2Action();
+            action.setTransactionType("EFORM");
+            action.setTransactionId(7);
+            action.setDemographicNo(42);
+            action.setFaxFilePath(path);
+            action.setRecipientFaxNumber("604-555-0101");
+            action.setCoverpage("true");
+            action.setComments(longComments);
+
+            assertThat(action.queue()).isEqualTo("preview");
+            assertThat(request.getAttribute("faxCorrection")).asString().contains("cover page");
+            assertThat(claims).containsKey(path);
+            verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+
+            // Without a cover page the comments are not faxed, so their length does not matter.
+            action.setCoverpage("false");
+            assertThat(action.queue()).isEqualTo("preview");
             verify(faxManager).persistAndLogFaxJobs(any(), anyMap(), any(), any());
         }
     }

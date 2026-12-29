@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrConsentOverrideService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 563,
+    "lines": 97.86856127886324,
+    "instructions": 98.40204538191115,
+    "branches": 88.29787234042553,
+    "sourceBlob": "2ec94ac1179f5f49975a282f07f8875a766a6792"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

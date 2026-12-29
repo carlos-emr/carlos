@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -121,20 +121,6 @@
         // Action to remove additional recipients from the form.
         function removeRecipient(element) {
             $(element).closest('.row').remove();
-        }
-
-        // Show loading screen after submiting and validating the form.
-        function submitForm(event) {
-            const submit = event.submitter;
-            if (submit && submit.id === 'btnCancel') {
-                return true;
-            }
-
-            const coverPageForm = document.getElementById('coverPageForm');
-            if (coverPageForm.checkValidity()) {
-                return ShowSpin(true);
-            }
-            return false;
         }
     </script>
 
@@ -272,7 +258,14 @@
 			<c:if test="${not empty faxCorrection}">
                 <div class="alert alert-danger" role="alert">${carlos:forHtml(faxCorrection)}</div>
             </c:if>
-            <form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ formAction }' onsubmit="return submitForm(event)" method="post" novalidate>
+            <%-- "Submit And Fax" / "Update And Fax" forward here in the same request, so the save's
+                 signature failure is still a request attribute. Say it before Send: the letter about to
+                 be faxed is unsigned, or still carries the signature the provider meant to replace. --%>
+            <c:if test="${signatureNotApplied eq true}">
+                <fmt:message key="encounter.oscarConsultationRequest.ConfirmConsultationRequest.signatureNotApplied" var="signatureNotAppliedWarning"/>
+                <div id="signatureNotAppliedWarning" class="alert alert-warning" role="alert"><carlos:encode value="${signatureNotAppliedWarning}"/></div>
+            </c:if>
+            <form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ formAction }' method="post" novalidate>
 			
 				<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                 <input type="hidden" name="requestId" value="<carlos:encode value='${ reqId }' context="htmlAttribute"/>" />
@@ -632,18 +625,24 @@
     var PREVIEW_INITIAL_PAGE_CAP = 25;
 
     function appendPreviewImage(container, faxFilePath, pageNumber) {
+        var spinner = $("<div />")
+            .addClass("d-flex align-items-center gap-2 text-muted small py-2 preview-loading-indicator")
+            .append($("<span />").addClass("spinner-border spinner-border-sm").attr({role: "status", "aria-hidden": "true"}))
+            .append($("<span />").text("Loading page " + pageNumber + "..."));
+
         var image = $("<img />")
             .attr("src", ctx + "/fax/faxAction?method=getPreview&showAs=image&faxFilePath=" + encodeURIComponent(faxFilePath) + "&pageNumber=" + pageNumber)
             .attr("alt", "Fax preview page " + pageNumber)
             .attr("loading", "lazy")
             .addClass("img-fluid border rounded bg-white")
-            .css("background-image", "url('" + ctx + "/images/loader.gif')")
-            .css("background-position", "50% 50%")
-            .css("background-repeat", "no-repeat")
+            .on("load", function () {
+                spinner.remove();
+            })
             // A user without the _edoc privilege gets a 403 from getPreview for every page image;
             // without this handler each broken <img> sits on the page captioned
             // "Showing N pages", which reads as a successful preview instead of a degraded one.
             .on("error", function () {
+                spinner.remove();
                 $(this).remove();
                 var previewStatus = $("#previewStatus");
                 if (!previewStatus.data("degraded")) {
@@ -655,6 +654,7 @@
         $("<div />")
             .addClass("mb-3")
             .append($("<div />").addClass("small text-muted mb-1").text("Page " + pageNumber))
+            .append(spinner)
             .append(image)
             .appendTo(container);
     }
@@ -826,7 +826,12 @@
                 recipient: "Recipient name required"
             },
             errorClass: 'invalid',
-            validClass: 'valid'
+            validClass: 'valid',
+            // Called once every check has passed, so the waiting screen never covers a refused fax.
+            // Cancel skips the checks and comes here too, but sends nothing to wait for.
+            submitHandler: function (form, event) {
+                return event.originalEvent?.submitter?.id === 'btnCancel' || ShowSpin(true);
+            }
 
         })
 

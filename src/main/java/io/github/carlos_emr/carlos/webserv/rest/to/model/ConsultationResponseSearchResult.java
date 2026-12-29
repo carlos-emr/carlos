@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -47,6 +47,7 @@ public class ConsultationResponseSearchResult {
     private EmbeddedProviderTo1 provider;
     @JsonFormat(shape = JsonFormat.Shape.NUMBER)
     private Date appointmentDate;
+    private boolean appointmentTimeSet;
     private Date lastFollowUp;
     private Date referralDate;
     private Date responseDate;
@@ -96,6 +97,16 @@ public class ConsultationResponseSearchResult {
 
     public void setAppointmentDate(Date appointmentDate) {
         this.appointmentDate = appointmentDate;
+    }
+
+    /** False when the appointment has only a date: {@link #getAppointmentDate()} is then midnight. JSON only. */
+    @jakarta.xml.bind.annotation.XmlTransient
+    public boolean isAppointmentTimeSet() {
+        return appointmentTimeSet;
+    }
+
+    public void setAppointmentTimeSet(boolean appointmentTimeSet) {
+        this.appointmentTimeSet = appointmentTimeSet;
     }
 
     public Date getLastFollowUp() {

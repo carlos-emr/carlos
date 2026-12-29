@@ -1,3 +1,22 @@
+/**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2024. Magenta Health. All Rights Reserved.
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -93,16 +112,18 @@ public interface EmailLogDao extends AbstractDao<EmailLog> {
      * @param errorMessage String the error message for failed deliveries; null for successful deliveries
      * @param timestamp Date the timestamp of the transport outcome; ignored for RESOLVED to preserve stored send time
      * @return int 1 if updated; 0 if the ID is missing or a RESOLVED transition was rejected
-     *         because the stored status is not FAILED
+     *         because the stored status is neither FAILED nor UNCONFIRMED older than
+     *         {@link EmailLog#SENDING_TIME}
      */
     public int updateEmailStatus(Integer id, EmailLog.EmailStatus status, String errorMessage, Date timestamp);
 
     /**
      * Returns the current stored log, bypassing a stale persistence-context snapshot.
      * <p>
-     * The implementation selects the row under a pessimistic read lock and refreshes it within
-     * the same DAO transaction, so the result reflects stored state rather than an earlier
-     * first-level cache snapshot. The DAO starts or joins the transaction for this read.
+     * The implementation evicts any first-level cached {@link EmailLog} for the ID and selects the
+     * row directly under a pessimistic read lock within the same DAO transaction, so the result
+     * reflects the latest committed state without locking joined patient rows. The DAO starts or
+     * joins the transaction for this read.
      * </p>
      *
      * @param id Integer the unique identifier of the email log record to reload

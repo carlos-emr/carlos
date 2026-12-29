@@ -3,21 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/DbTicklerAdd2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 168,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      301,
-      302,
-      303,
-      305,
-      341
-    ],
-    "missedBranchLines": [
-      301
-    ],
-    "executableLines": 19,
-    "sourceBlob": "417ec4361e67a48caeccf93f684e82a39e250521"
+    "sourceBlob": "72dd4dc318c32fa2e2f4be8e34c426ef1b8e34ef"
   },
-  "evidenceSha256": "f0f3dba1a3487412112a1dd09b5a3568a37f8ca13352fffdacb10cfa4304d8e4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

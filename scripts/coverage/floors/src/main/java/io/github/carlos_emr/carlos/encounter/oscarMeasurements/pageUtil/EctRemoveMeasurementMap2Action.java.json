@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctRemoveMeasurementMap2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 93.94,
+    "instructions": 95.07,
+    "branches": 76.92,
+    "sourceBlob": "af56a7684fbcb6c37e8f6ea6ab04215c9632a235"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

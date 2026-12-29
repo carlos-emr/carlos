@@ -1,0 +1,18 @@
+{
+  "apiVersion": "0.0.1",
+  "kind": "hashedrekord",
+  "spec": {
+    "data": {
+      "hash": {
+        "algorithm": "sha256",
+        "value": "1a112f52478f23a5f43f0c75621a7c356c6d895eeb30dcefb8e24eee6b39c314"
+      }
+    },
+    "signature": {
+      "content": "MEUCIFxC4OZSmdOSDtOUVNwZ27D9NWBfTikD/7cpXxuokjyfAiEAiLSJ02kVazgUXQal5j3QBJeJCHTRHxC94P4oIfxDsp8=",
+      "publicKey": {
+        "content": "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFUmlwYkxTTzBCRUJmRGtFaThpUGFPczFzdEtSRwprWHhOUTlUL01CZUdIb1pWc3dJUVNudk90OTUwY294UHBuT0xjYzFxdldab0FCT29sSTNsaWJ2OFhBPT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg=="
+      }
+    }
+  }
+}

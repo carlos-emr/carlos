@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaDetailDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 138,
+    "lines": 59.42,
+    "instructions": 48.49,
+    "branches": 11.11,
+    "sourceBlob": "1b4628304d86f0a267d5c4e284b2cc635a391f6d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicHistoryItem.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 33.33,
+    "instructions": 38.46,
+    "branches": 50.0,
+    "sourceBlob": "df2eb3a962b1f7d8105c9826000b85f1e0e995ff"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

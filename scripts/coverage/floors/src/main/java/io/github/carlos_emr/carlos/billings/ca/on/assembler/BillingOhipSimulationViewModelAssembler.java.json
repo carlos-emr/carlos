@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOhipSimulationViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.71428571428571,
-    "instructions": 82.41758241758242,
-    "branches": 58.333333333333336,
-    "sourceBlob": "8c9c0f22a6559b65918b92c35e9248d537432cd0"
+    "executableLines": 50,
+    "lines": 92.0,
+    "instructions": 92.8,
+    "branches": 90.0,
+    "sourceBlob": "3d65a57adfc452442b077b8584f433057ee0bf2a"
   },
-  "evidenceSha256": "f88900933dba5d12501f0f25c70880c010b4f6c9c08e092e8c7ac9a761761b29"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

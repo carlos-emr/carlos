@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -98,13 +98,38 @@ public class CdsExportNativeCaptureService {
     private final TransactionTemplate read;
     private final CdsExportSourceSnapshotService snapshots;
     private io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao summaries;
+    private CdsExportEngineFormComposer engine;
 
     /**
-     * Production wiring: every installed reader bean, plus one data-summary reader for each
-     * DOCUMENT table of the pinned source catalogue (built from the physical contract, so they are
-     * not separate beans).
+     * Combines installed readers with one data-summary reader for each DOCUMENT table in the
+     * pinned source catalogue. The physical contract supplies these additional readers.
+     *
+     * @param installed ordered provider of {@link CdsExportNativeSourceReader} beans
+     * @param stores {@link CdsExportStagingFactory} for the protected capture
+     * @param clock {@link CdsExportRunDao} providing database time
+     * @param transactions {@link PlatformTransactionManager} for the capture snapshot
+     * @param snapshots {@link CdsExportSourceSnapshotService} for the source schema and metadata
+     * @param settings export {@link Properties} retained for constructor compatibility
+     * @param summaries {@link io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao}
+     *        used to build readers for the DOCUMENT tables
+     * @param engine {@link CdsExportEngineFormComposer} that pins the rendering decision during capture
+     * @throws NullPointerException if a required dependency, including {@code engine}, is null
      */
     @Autowired
+    public CdsExportNativeCaptureService(
+            ObjectProvider<CdsExportNativeSourceReader> installed,
+            CdsExportStagingFactory stores,
+            CdsExportRunDao clock,
+            PlatformTransactionManager transactions,
+            CdsExportSourceSnapshotService snapshots,
+            @org.springframework.beans.factory.annotation.Qualifier("cdsExportProperties")
+                    Properties settings,
+            io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao summaries,
+            CdsExportEngineFormComposer engine) {
+        this(installed, stores, clock, transactions, snapshots, settings, summaries);
+        this.engine = Objects.requireNonNull(engine);
+    }
+
     public CdsExportNativeCaptureService(
             ObjectProvider<CdsExportNativeSourceReader> installed,
             CdsExportStagingFactory stores,
@@ -912,11 +937,13 @@ public class CdsExportNativeCaptureService {
 
     /** What one reader's source held when the snapshot read its schema and counted its rows. */
     private CdsExportCapturedTableDto measure(
-            CdsExportNativeSourceReader reader, int patient, long maximumFields, Runnable probe)
+            CdsExportNativeSourceReader reader,
+            io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto actual,
+            int patient, long maximumFields, Runnable probe)
             throws IOException {
         var columns = Set.copyOf(reader.columns());
         String schema =
-                new CdsExportSourceSchemaValidator().verify(reader.table(), reader.schema(), columns);
+                new CdsExportSourceSchemaValidator().verify(reader.table(), actual, columns);
         long count = reader.count(patient, probe);
         // A count that is not a count is a failure of the read. No count is too large: the
         // capture streams to staging.
@@ -926,8 +953,12 @@ public class CdsExportNativeCaptureService {
             throw new IOException("CDS_EXPORT_SELECTED_PATIENT_MISSING");
         var receiptColumns = List.copyOf(reader.receiptColumns());
         verifyReceiptColumns(reader.table(), columns, receiptColumns);
+        // Only the two Rourke readers return a revision. Pin the reader independently of the
+        // ledger in this capture's manifest. Replaying the manifest never resolves a new reader.
+        var revision = count == 0 ? null : reader.reportRevision(patient);
+        if (revision != null && engine != null) revision = revision.withRendering(engine.resolve(revision));
         return new CdsExportCapturedTableDto(
-                columns, count, schema, receiptColumns, reader.noteAccess());
+                columns, count, schema, receiptColumns, reader.noteAccess(), revision);
     }
 
     /**
@@ -983,7 +1014,7 @@ public class CdsExportNativeCaptureService {
                     .equals(
                             io.github.carlos_emr.carlos.demographic.cdsexport.support
                                     .CdsExportSourceReadLock.TABLE)) continue;
-            scopes.put(reader.table(), measure(reader, patient, maximumFields, probe));
+            scopes.put(reader.table(), measure(reader, reader.schema(), patient, maximumFields, probe));
             held.release();
         }
         var result = new CdsExportNativeCaptureComposer.Result[1];
@@ -1057,7 +1088,11 @@ public class CdsExportNativeCaptureService {
             if (scope == null) {
                 // The legacy table's own reader: pinned from its count to its last row.
                 held.pin();
-                scope = measure(reader, patient, maximumFields, probe);
+                var actual = reader.schema();
+                if (reader instanceof CdsExportDataSummarySourceReader summary)
+                    reader = summary.forColumns(
+                            actual.columns().stream().map(c -> c.name()).collect(java.util.stream.Collectors.toSet()));
+                scope = measure(reader, actual, patient, maximumFields, probe);
                 scopes.put(reader.table(), scope);
             }
             writer.beginTable(reader.table(), scope.columns(), scope.rows());
@@ -1148,6 +1183,8 @@ public class CdsExportNativeCaptureService {
             var checked = new TreeMap<String, CdsExportNativeCaptureReader.Table>();
             for (var reader : selected) {
                 var table = captured.tables().get(reader.table());
+                if (reader instanceof CdsExportDataSummarySourceReader summary)
+                    reader = summary.forColumns(table.columns());
                 if (!reader.columns().equals(table.columns())
                         || !new CdsExportSourceSchemaValidator()
                                 .acceptedSha256(reader.table(), reader.columns())

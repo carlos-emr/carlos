@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/launch/dto/ContextualLaunchTarget.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 80.0,
+    "instructions": 81.94,
+    "branches": 40.0,
+    "sourceBlob": "38169d56592e8a4f1854af5bf2450946c1b5b867"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

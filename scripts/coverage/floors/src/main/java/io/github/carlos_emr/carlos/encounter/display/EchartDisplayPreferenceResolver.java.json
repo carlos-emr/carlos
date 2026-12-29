@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartDisplayPreferenceResolver.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 17,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "bce915ca8b92ce727bdbcc0e1b268b878ac5947f"
+    "sourceBlob": "784e60513c83bdbadca38bcce34b9efd6a2261de"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

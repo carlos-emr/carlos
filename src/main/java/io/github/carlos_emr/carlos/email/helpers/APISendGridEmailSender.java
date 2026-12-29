@@ -1,9 +1,32 @@
+/**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2024. Magenta Health. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for
+ * Magenta Health
+ * Toronto, Ontario, Canada
+ */
 package io.github.carlos_emr.carlos.email.helpers;
 
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -21,8 +44,10 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.ssl.SSLConnectionSocketFactoryBuilder;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.io.HttpClientConnectionManager;
+import org.apache.hc.core5.http.io.entity.HttpEntityWrapper;
 import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.HttpStatus;
 import org.apache.hc.core5.ssl.SSLContexts;
 import org.apache.hc.core5.util.Timeout;
@@ -128,6 +153,7 @@ public class APISendGridEmailSender {
             throw new RuntimeException("missing required sec object (_email)");
         }
 
+        OutgoingRequest request = null;
         try {
             String endPoint = getEndPoint();
             ValidatedHttpEndpoint validatedEndpoint = validateEndpoint(endPoint);
@@ -157,16 +183,38 @@ public class APISendGridEmailSender {
                 httpPost.setHeader("Content-Type", "application/json");
                 httpPost.setHeader("Authorization", "Bearer " + getAPIKey());
 
-                StringEntity entity = new StringEntity(createEmailJSON(), ContentType.APPLICATION_JSON);
-                httpPost.setEntity(entity);
+                request = new OutgoingRequest(new StringEntity(createEmailJSON(), ContentType.APPLICATION_JSON));
+                httpPost.setEntity(request);
                 try (var response = httpClient.execute(httpPost)) {
                     assertAccepted(response.getCode());
                 }
             }
         } catch (EmailSendingException e) {
             throw e;
-        } catch (IOException | GeneralSecurityException e) {
-            throw new EmailSendingException(e.getMessage(), e);
+        } catch (IOException e) {
+            throw request != null && request.handedOver
+                    ? new EmailSendingException(EmailSendingException.Reason.UNCONFIRMED, 0,
+                            "SendGrid got the request and did not answer.", e)
+                    : new EmailSendingException(EmailSendingException.Reason.UNREACHABLE, 0,
+                            "SendGrid could not be reached.", e);
+        } catch (GeneralSecurityException e) {
+            throw new EmailSendingException(EmailSendingException.Reason.OTHER, 0,
+                    "The secure connection to SendGrid could not be prepared.", e);
+        }
+    }
+
+    /** Knows whether SendGrid got the whole request, which decides what a later failure means. */
+    private static final class OutgoingRequest extends HttpEntityWrapper {
+        private boolean handedOver;
+
+        OutgoingRequest(HttpEntity request) {
+            super(request);
+        }
+
+        @Override
+        public void writeTo(OutputStream server) throws IOException {
+            super.writeTo(server);
+            handedOver = true;
         }
     }
 
@@ -179,6 +227,9 @@ public class APISendGridEmailSender {
      * a clinical notification that was never queued. A {@code 200} is likewise not an acceptance.
      * Once you stop following redirects, "not an error" stops meaning "delivered".</p>
      *
+     * <p>A {@code 502} or {@code 504} comes from a gateway that passed the request on and lost the answer,
+     * so SendGrid may have accepted the email.</p>
+     *
      * <p>Extracted so this is reachable from a unit test: the status check previously sat inside the
      * {@code try-with-resources} around a live {@code CloseableHttpClient}, which is why nothing
      * covered it.</p>
@@ -188,8 +239,10 @@ public class APISendGridEmailSender {
      */
     static void assertAccepted(int statusCode) throws EmailSendingException {
         if (statusCode != HttpStatus.SC_ACCEPTED) {
+            boolean answerLost = statusCode == HttpStatus.SC_BAD_GATEWAY || statusCode == HttpStatus.SC_GATEWAY_TIMEOUT;
             throw new EmailSendingException(
-                    "SendGrid did not accept the request: expected HTTP 202, got " + statusCode + ".");
+                    answerLost ? EmailSendingException.Reason.UNCONFIRMED : EmailSendingException.Reason.REFUSED, statusCode,
+                    "SendGrid did not accept the request: expected HTTP 202, got " + statusCode + ".", null);
         }
     }
 
@@ -287,7 +340,7 @@ public class APISendGridEmailSender {
     }
 
     private String getAPIKey() throws EmailSendingException {
-        return EmailTransportConfiguration.requiredText(EmailTransportConfiguration.parse(emailConfig), "api_key");
+        return EmailTransportConfiguration.requiredCredential(EmailTransportConfiguration.parse(emailConfig), "api_key");
     }
 
     private String getEndPoint() throws EmailSendingException {

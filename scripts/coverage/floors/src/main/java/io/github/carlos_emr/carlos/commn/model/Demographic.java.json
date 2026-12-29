@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 35,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      596,
-      1566
-    ],
-    "executableLines": 34,
-    "sourceBlob": "a90848e7edfd0722c84dbdd5352caf4c91042cfc"
+    "sourceBlob": "f8a5305f9dbbd9ca59d10d7b28c0181a363f6bb7"
   },
-  "evidenceSha256": "02ca60f1d9b959898202ff44fac372f60955869f7cdbe55000cfd75dd5c2bb06"
+  "evidenceSha256": "80b5cb2930d9b8025079afd4cd81089d9956b70a5806340b5faa440f801c6cda"
 }

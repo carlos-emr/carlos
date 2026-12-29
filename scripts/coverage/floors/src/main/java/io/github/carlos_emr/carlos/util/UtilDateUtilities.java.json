@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/UtilDateUtilities.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 137,
+    "lines": 67.15,
+    "instructions": 63.83,
+    "branches": 41.49,
+    "sourceBlob": "df7a6a01cb0f859aba53dfa6c916209adcedb526"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

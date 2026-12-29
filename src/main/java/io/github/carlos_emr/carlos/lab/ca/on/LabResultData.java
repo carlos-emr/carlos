@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -88,6 +88,7 @@ public class LabResultData implements Comparable<LabResultData> {
     public int finalResultsCount = 0;
     public String lastUpdateDate;
     public String dateTime;
+    private String dateTimeOrder;
     private Date dateTimeObr;
     public String priority;
     public String requestingClient;
@@ -127,6 +128,23 @@ public class LabResultData implements Comparable<LabResultData> {
             labType = Spire;
         }
 
+    }
+
+    /**
+     * Stands in a list for a report whose data are missing or unreadable, so that the gap is visible.
+     *
+     * @param labType the report's lab type
+     * @return a row without details; the caller adds the report's number and routing status
+     */
+    public static LabResultData unavailable(String labType) {
+        LabResultData missing = new LabResultData(labType);
+        missing.label = "Lab report unavailable";
+        missing.description = "";
+        missing.patientName = "";
+        missing.dateTime = "";
+        missing.finalRes = false;
+        missing.setAttachmentUnavailable(true);
+        return missing;
     }
 
     public String getLabPatientId() {
@@ -316,16 +334,12 @@ public class LabResultData implements Comparable<LabResultData> {
 	}
 
     public boolean isMatchedToPatient() {
-        //       if (EXCELLERIS.equals(this.labType)){
-        //          PathnetResultsData prd = new PathnetResultsData();
-        //          this.isMatchedToPatient = prd.isLabLinkedWithPatient(this.segmentID);
-        //       }
-        CommonLabResultData commonLabResultData = new CommonLabResultData();
         if (logger.isDebugEnabled()) {
             logger.debug("in isMatchedToPatient, segmentID={}, labType={}",
                     LogSafe.sanitize(this.segmentID), LogSafe.sanitize(this.labType));
         }
         if (this.isMatchedToPatient == null) {
+            CommonLabResultData commonLabResultData = new CommonLabResultData();
             if (this.labType.equals("DOC")) {
                 this.isMatchedToPatient = commonLabResultData.isDocLinkedWithPatient(this.segmentID, this.labType);
             } else if (this.labType.equals("HRM")) {
@@ -369,6 +383,16 @@ public class LabResultData implements Comparable<LabResultData> {
             this.requestingClient = prd.findPathnetOrderingProvider(this.segmentID);
         }*/
         return this.requestingClient;
+    }
+
+    /** Sets the full date to sort by when {@link #dateTime} is less than that, such as a year alone. */
+    public void setDateTimeOrder(String dateTimeOrder) {
+        this.dateTimeOrder = dateTimeOrder;
+    }
+
+    /** @return the text of the date to sort by: {@link #getDateTime()} unless another was set */
+    public String getDateTimeOrder() {
+        return dateTimeOrder == null ? getDateTime() : dateTimeOrder;
     }
 
     public Date getDateObj() {
@@ -554,6 +578,16 @@ public class LabResultData implements Comparable<LabResultData> {
         this.ackCount = ackCount;
     }
 
+    /**
+     * Returns whether {@link #ackCount} has already been populated (e.g. by a batch loader or test)
+     * without triggering a lazy database lookup.
+     *
+     * @return boolean {@code true} when {@code ackCount} is non-null
+     */
+    public boolean hasPreloadedAckCount() {
+        return this.ackCount != null;
+    }
+
     public int getMultipleAckCount() {
         if (multiplAckCount == null) {
 
@@ -587,6 +621,25 @@ public class LabResultData implements Comparable<LabResultData> {
     public void setMultipleAckCount(Integer multipleAckCount) {
         this.multiplAckCount = multipleAckCount;
         this.multipleAckCountUnavailable = false;
+    }
+
+    /**
+     * Returns whether {@link #multiplAckCount} has already been populated (e.g. by a batch loader or
+     * test) without triggering a lazy database lookup.
+     *
+     * @return boolean {@code true} when {@code multiplAckCount} is non-null
+     */
+    public boolean hasPreloadedMultipleAckCount() {
+        return this.multiplAckCount != null;
+    }
+
+    /**
+     * Marks the aggregate acknowledgement count as unavailable when a CML version chain is
+     * incomplete, matching the lazy fallback in {@link #getMultipleAckCount()}.
+     */
+    public void markMultipleAckCountUnavailable() {
+        this.multipleAckCountUnavailable = true;
+        this.multiplAckCount = -1;
     }
 
     /** Display state only: preserve the existing JSON/XML acknowledgement-count contract. */

@@ -1,6 +1,7 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * Published under GPL v2 or later.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Published under AGPL v3 or later.
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.documentManager.actions;

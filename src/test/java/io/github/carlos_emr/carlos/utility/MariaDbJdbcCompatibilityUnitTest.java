@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -69,7 +70,7 @@ class MariaDbJdbcCompatibilityUnitTest {
 
     @Test
     void shouldKeepEncodedTimezone_whenDataSourceAddsDefaults() {
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             source.setUrl("jdbc:mysql:///test?server%54imezone=Pacific%2FAuckland");
             assertThat(source.getUrl()).contains("connectionTimeZone=Pacific%2FAuckland");
         } catch (SQLException failure) {
@@ -321,7 +322,7 @@ class MariaDbJdbcCompatibilityUnitTest {
                 .hasMessageNotContaining("FAKE-user").hasMessageNotContaining("FAKE-secret")
                 .hasMessageNotContaining("jdbc:")
                 .satisfies(failure -> assertThat(((SQLException) failure).getSQLState()).isEqualTo("08001"));
-        try (var source = new OscarTrackingBasicDataSource()) {
+        try (var source = new CarlosDataSource()) {
             assertThatThrownBy(() -> source.setUrl(url)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("option " + expected + ";")
                     .hasMessageNotContaining("FAKE-user").hasMessageNotContaining("FAKE-secret");
@@ -396,6 +397,80 @@ class MariaDbJdbcCompatibilityUnitTest {
             assertThat(MariaDbJdbcCompatibility.settings("jdbc:mysql://db/test", supplied).properties())
                     .containsEntry("keyStore", "/tmp/store+100%.p12");
         }
+    }
+
+    @Test
+    void shouldRejectNegativeOrMalformedTimeouts_acrossDriverAndFactoryPaths() {
+        var driver = new MariaDbCompatibilityDriver();
+        var props = new Properties();
+        props.setProperty("connectTimeout", "0");
+        props.setProperty("socketTimeout", "-500");
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", props, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
+
+        var positiveConnectNegativeSocket = new Properties();
+        positiveConnectNegativeSocket.setProperty("connectTimeout", "2000");
+        positiveConnectNegativeSocket.setProperty("socketTimeout", "-500");
+        assertThatThrownBy(() -> driver.connectPooled(
+                "jdbc:mariadb://localhost/carlos", positiveConnectNegativeSocket, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
+        assertThatThrownBy(() -> driver.connect(
+                "jdbc:mariadb://localhost/carlos", positiveConnectNegativeSocket))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout");
+
+        var nonNumeric = new Properties();
+        nonNumeric.setProperty("connectTimeout", "not-a-number-secret");
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", nonNumeric, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .hasNoCause();
+
+        var defaults = new Properties();
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", defaults, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> driver.connect("jdbc:mariadb://localhost/carlos", defaults, -1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "connectTimeout=2000&socketTimeout=-500,1000",
+            "socketTimeout=invalid-url-value,1000",
+            "socketTimeout=5000,invalid-property-value"
+    })
+    void shouldOmitRawOptionValues_whenNativeTimeoutParsingFails(String query, String connectTimeout) {
+        var options = new Properties();
+        options.setProperty("connectTimeout", connectTimeout);
+        var nativeFactory = new CarlosDriverConnectionFactory(
+                new org.mariadb.jdbc.Driver(), "jdbc:mariadb://127.0.0.1:1/carlos?" + query, options);
+        assertThatThrownBy(() -> nativeFactory.createConnection(5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid native MariaDB URL or transport timeout")
+                .hasNoCause()
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
+    }
+
+    @Test
+    void shouldRejectCallerSuppliedCarlosLegacyPreferredTlsOption_whenParsingUrl() {
+        assertThatThrownBy(() -> MariaDbJdbcCompatibility.settings(
+                "jdbc:mariadb://localhost/carlos?sslMode=allow&carlosLegacyPreferredTls=true", new Properties()))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid database connection configuration");
+
+        var props = new Properties();
+        props.setProperty("sslMode", "allow");
+        props.setProperty("carlosLegacyPreferredTls", "true");
+        assertThatThrownBy(() -> MariaDbJdbcCompatibility.settings("jdbc:mariadb://localhost/carlos", props))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid database connection configuration");
     }
 
 }

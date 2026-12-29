@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/CalendarXmlAdapter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 78.57142857142857,
+    "sourceBlob": "58f4899914f7ac4bf2671ba82331e1aa4bc1499b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

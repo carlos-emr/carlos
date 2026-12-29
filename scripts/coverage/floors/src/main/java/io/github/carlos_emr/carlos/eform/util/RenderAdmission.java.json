@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/RenderAdmission.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 66,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 97.36842105263158,
-    "sourceBlob": "1a020d2468c54a7c94089179db23b37251a9bb09"
+    "branches": 97.37,
+    "sourceBlob": "7612dbd5e3ce97fe5cb2cfccad4fe1c399f7aead"
   },
-  "evidenceSha256": "4053cd8322653fa03b3d81ccc47ded1226681ee45c4e755147bd596b973f678e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

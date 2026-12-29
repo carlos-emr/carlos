@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -40,27 +41,10 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The chain a form's Print Pdf button travels, pinned at the three places it broke (issue #3735).
- *
- * <p>A form JSP puts a token in {@code document.forms[0].submit.value} and posts to
- * {@code /form/formname}. {@link Frm2Action} asks {@link FrmRecordHelp#findActionValue(String)} what
- * that token means, and returns the answer as a <strong>Struts result name</strong>. The result then
- * forwards to the endpoint that writes the PDF. Three things have to line up, and none of them is
- * checked by the compiler:
- *
- * <ol>
- *   <li>every token a JSP actually emits has to be one {@code findActionValue} recognises — seven
- *       JSPs send {@code printall} where the rest send {@code printAll}, and the exact-case lookup
- *       answered {@code failure};</li>
- *   <li>what the action returns has to be a result name, not a Struts 1 style path with a query
- *       string appended;</li>
- *   <li>the endpoint the result forwards to has to be reachable — the PDF servlets are declared in
- *       web.xml, and the Struts filters run on FORWARD, so a servlet path that is not in
- *       {@code struts.action.excludePattern} is resolved as an action and 404s.</li>
- * </ol>
- *
- * <p>Each of the three produced a different failure for the clinician (500, the error page, 404),
- * which is why the issue reads as several bugs at once.
+ * Pins the Struts results used by legacy print and save-and-print buttons (issue #3735).
+ * Read-only requests go directly to the refusal. Lowercase printall and other save-and-print
+ * commands save first and resolve the result name through FrmRecordHelp. The forwarding
+ * servlet must stay outside the wildcard view action so the explanation reaches the user.
  *
  * @since 2026-09-25
  */
@@ -178,10 +162,10 @@ class FormPrintForwardUnitTest {
                 .map(alternative -> alternative.replaceAll("[()^$]", ""))
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         assertThat(alternatives)
-                .as("form/createpdf is the endpoint every non-Jasper form print forwards to")
+                .as("form/createpdf is the refusal endpoint for the original print actions")
                 .contains("form/createpdf");
         assertThat(alternatives)
-                .as("eform/createpdf is its eForm counterpart, reached the same way")
+                .as("eform/createpdf is the independent eForm print endpoint")
                 .contains("eform/createpdf");
     }
 
@@ -206,27 +190,15 @@ class FormPrintForwardUnitTest {
     }
 
     @Test
-    @DisplayName("should forward the freshly saved record id to the PDF servlet")
-    void shouldForwardSavedFormId_forThePrintResults() throws IOException {
-        String source = read(FRM2ACTION_JAVA);
-        assertThat(source)
-                .as("the action exposes the saved id for the result location to read")
-                .contains("public int getSavedFormId()")
-                .contains("savedFormId = newID;");
-
+    @DisplayName("should send every legacy print result to the same refusal, including the HTML lab requisition")
+    void shouldRefuseEveryLegacyPrintResult() throws IOException {
         String xml = read(STRUTS_FORM_XML);
         int actionStart = xml.indexOf("<action name=\"form/formname\"");
         String action = xml.substring(actionStart, xml.indexOf("</action>", actionStart));
-
-        // FrmPDFServlet reads the record by req.getParameter("formId"), and the POST still carries
-        // the id the page was loaded with -- 0 on a first save. A forward's own query string takes
-        // precedence over the request's parameters of the same name, so the id has to travel here.
-        assertThat(action)
-                .as("printing forwards the record that was just saved, not the one the page loaded")
-                .contains("<result name=\"printAll\">/form/createpdf?formId=${savedFormId}</result>");
-        assertThat(action)
-                .as("the graph result reaches the same servlet and reads the same parameter")
-                .contains("<result name=\"graph\">/form/createpdf?formId=${savedFormId}</result>");
+        for (String result : Set.of("printAll", "printAllJasperReport", "printLabReq", "print", "graph")) {
+            assertThat(action).contains("<result name=\"" + result + "\">/form/createpdf</result>");
+        }
+        assertThat(resolveProjectPath(FORM_JSP_DIR).resolve("formlabreqprint.jsp")).doesNotExist();
     }
 
     /** Every distinct token any form JSP writes into the submit field. */

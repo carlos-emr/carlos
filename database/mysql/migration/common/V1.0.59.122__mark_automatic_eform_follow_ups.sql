@@ -1,0 +1,25 @@
+-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+--
+-- This software is published under the GNU Affero General Public License.
+-- This program is free software; you can redistribute it and/or
+-- modify it under the terms of the GNU Affero General Public License
+-- as published by the Free Software Foundation; version 3
+-- of the License, or (at your option) any later version.
+--
+-- This program is distributed in the hope that it will be useful,
+-- but WITHOUT ANY WARRANTY; without even the implied warranty of
+-- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-- GNU Affero General Public License for more details.
+--
+-- You should have received a copy of the GNU Affero General Public License
+-- along with this program; if not, see <https://www.gnu.org/licenses/>.
+--
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+--
+-- CARLOS EMR Project
+-- https://github.com/carlos-emr/carlos
+--
+-- Only attachments made by the visual editor's follow-up workflow identify an automatic reminder.
+-- A manual attachment can have the same form, message, provider and date. Do not infer origin for old rows.
+ALTER TABLE `ticklerdocs`
+    ADD COLUMN IF NOT EXISTS `eform_follow_up` TINYINT(1) NOT NULL DEFAULT 0;

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -37,6 +37,7 @@ import com.google.zxing.WriterException;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
+import com.google.zxing.qrcode.decoder.Version;
 import org.apache.logging.log4j.Logger;
 
 import javax.imageio.IIOImage;
@@ -48,6 +49,9 @@ import java.awt.*;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -69,32 +73,39 @@ public class QrCodeUtils {
     }
 
     /**
-     * This method will break the longInputString into maxQrCodeDataSize size
-     * segments and create separate qr codes for each segment. There is no
-     * interpretation of the data; therefore, the individual qr codes should not be
-     * assumed to make sense individually but only collectively after all qr codes
-     * are interpreted and the resulting data concatenated.
+     * Split the message at character boundaries and encode the segments as separate
+     * QR codes. Concatenate their decoded text in image order to recover the message.
      *
      * @param qrCodeImageGap the number of pixels between the QR code images, if this value is null it will calculate it at DEFAULT_QR_CODE_GAP % of the size of the first (and presumably full size) qr code image
+     * @param maxQrCodeDataSize upper limit in bytes per segment, subject to the correction level's capacity
      * @param scaleFactor    this scales the resulting image by the provided factor, this value must be an int or it'll ruin the structure of the qr image
      */
     public static byte[] toMultipleQrCodePngs(String s, ErrorCorrectionLevel ec, QrCodesOrientation qrCodesOrientation, Integer qrCodeImageGap, int maxQrCodeDataSize, int scaleFactor) throws IOException, WriterException {
         ArrayList<BufferedImage> results = new ArrayList<BufferedImage>();
 
-        int startIndex = 0;
-        int endIndex = 0;
-        while (true) {
-            endIndex = Math.min(startIndex + maxQrCodeDataSize, s.length());
-
-            String stringChunk = s.substring(startIndex, endIndex);
+        // Version 40 byte mode needs 4 mode bits and 16 length bits. The UTF-8
+        // ECI adds another 12 bits. At level H this leaves 1273 or 1272 bytes.
+        Version largest = Version.getVersionForNumber(40);
+        int dataBytes = largest.getTotalCodewords() - largest.getECBlocksForLevel(ec).getTotalECCodewords();
+        int capacity = dataBytes - (needsUtf8(s) ? 4 : 3);
+        ByteBuffer bytes = ByteBuffer.allocate(Math.min(capacity, maxQrCodeDataSize));
+        CharBuffer input = CharBuffer.wrap(s);
+        var encoder = StandardCharsets.UTF_8.newEncoder();
+        do {
+            // On overflow the encoder stops before the next whole code point.
+            int startIndex = input.position();
+            var status = encoder.reset().encode(input, bytes.clear(), true);
+            if (status.isError()) status.throwException();
+            if (input.position() == startIndex) {
+                throw new IllegalArgumentException("Empty QR contents or segment too small for one character");
+            }
+            String stringChunk = s.substring(startIndex, input.position());
             // Callers include clinical HL7 data; diagnostics must never include the chunk contents.
             logger.debug("Encoding QR chunk: chunkIndex={}, chunkLength={}", results.size(), stringChunk.length());
 
             results.add(toSingleQrCodeBufferedImage(stringChunk, ec, scaleFactor));
 
-            if (endIndex == s.length()) break;
-            else startIndex = endIndex;
-        }
+        } while (input.hasRemaining());
 
         if (qrCodeImageGap == null) qrCodeImageGap = (int) (results.get(0).getWidth() * DEFAULT_QR_CODE_GAP);
 
@@ -103,10 +114,15 @@ public class QrCodeUtils {
         return (mergedResults);
     }
 
+    private static boolean needsUtf8(String text) {
+        return text.chars().anyMatch(c -> c > 0x7f);
+    }
+
     public static BufferedImage toSingleQrCodeBufferedImage(String s, ErrorCorrectionLevel ec, int scaleFactor) throws WriterException {
         // Use QRCodeWriter with hints for error correction level
         Map<EncodeHintType, Object> hints = new HashMap<>();
         hints.put(EncodeHintType.ERROR_CORRECTION, ec);
+        if (needsUtf8(s)) hints.put(EncodeHintType.CHARACTER_SET, StandardCharsets.UTF_8.name());
 
         QRCodeWriter qrCodeWriter = new QRCodeWriter();
         // Use a base size that will be scaled

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/DeleteServiceCodeAssoc2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 61.54,
+    "instructions": 62.96,
+    "branches": 50.0,
+    "sourceBlob": "fed7d83baf5fa947a83cc7a092f517e3250df384"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

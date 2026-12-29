@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Role matrix for read routes (coverage-plan area: authorization, "authz-read" sweep).
  *
@@ -27,7 +27,7 @@ const { DENIED, ERROR_PAGE_REFUSALS, BC_BILLING_ERROR_PAGE_REFUSALS, patientQuer
 
 // The objects ViewAdministrationIndex2Action.ADMIN_PRIVS accepts, and the index's two routes.
 const ADMIN_INDEX_GATE = ['_admin', '_admin.userAdmin', '_admin.schedule', '_admin.billing', '_admin.resource',
-  '_admin.reporting', '_admin.misc', '_admin.flowsheet'];
+  '_admin.reporting', '_admin.misc', '_admin.flowsheet', '_admin.oneid.recovery'];
 const ADMIN_INDEX_ROUTES = ['administration', 'administration/index'];
 
 // A route each role may open, proving the login is alive (a dead session would also "refuse").

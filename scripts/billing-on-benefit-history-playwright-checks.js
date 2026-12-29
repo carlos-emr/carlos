@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // #5735: native multi-row SOB preview/apply with existing fee history. SQL is
 // fixture setup and an independent oracle; no real service code is changed.
 const {randomInt}=require('node:crypto');

@@ -6,7 +6,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -94,6 +94,7 @@
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="java.util.*" %>
+<%@ page import="java.util.function.Predicate" %>
 <%@ page import="com.fasterxml.jackson.databind.ObjectMapper" %>
 
 
@@ -200,7 +201,7 @@
     MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
     List<FlowSheetCustomization> custList =
             flowSheetCustomizationDao.getFlowSheetCustomizations(temp, providerNo, demographicNoInt);
-    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp, custList);
+    MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp, providerNo, demographicNoInt, custList);
 
     if (mFlowsheet == null) {
         request.setAttribute("errorMessage", "Flowsheet not found: " + temp);
@@ -212,6 +213,7 @@
 
     MeasurementInfo mi = new MeasurementInfo(demographic_no);
     mi.getMeasurements(new ArrayList<String>(measurements));
+    mi.getPreventions(loggedInInfo, mFlowsheet);
     try {
         mFlowsheet.getMessages(mi);
     } catch (Exception e) {
@@ -356,28 +358,44 @@
     Hashtable<String, String> systemFlowsheets =
             MeasurementTemplateFlowSheetConfig.getInstance().getFlowsheetDisplayNames();
 
-    for (String name : systemFlowsheets.keySet()) {
-        MeasurementFlowSheet candidate = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(name);
-        if (candidate == null || candidate.isUniversal()) {
-            continue;
+    Predicate<MeasurementFlowSheet> isSwitcherEntry = candidate -> {
+        // "tracker" is this page's own home button, not a switcher entry.
+        if (candidate == null || candidate.isUniversal() || "tracker".equals(candidate.getName())) {
+            return false;
         }
         Flowsheet settings = MeasurementTemplateFlowSheetConfig.getInstance()
                 .getFlowsheetSettings().get(candidate.getName());
         if (settings != null && !settings.isEnabled()) {
-            continue;
-        }
-        // "tracker" is this page's own home button, not a switcher entry.
-        if ("tracker".equals(candidate.getName())) {
-            continue;
+            return false;
         }
         // Same per-flowsheet privilege the gate above applies to ?template=: a
         // flowsheet the role cannot read is not offered as a link to it.
-        if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+        return OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + candidate.getName(),
-                SecurityInfoManager.READ, canonicalDemoNo)) {
-            continue;
-        }
+                SecurityInfoManager.READ, canonicalDemoNo);
+    };
 
+    Map<String, MeasurementFlowSheet> switcherFlowsheets = new LinkedHashMap<String, MeasurementFlowSheet>();
+    for (String name : systemFlowsheets.keySet()) {
+        MeasurementFlowSheet candidate = templateConfig.getFlowSheet(name);
+        if (isSwitcherEntry.test(candidate)) {
+            switcherFlowsheets.put(name, candidate);
+        }
+    }
+    // Flowsheets made for this patient or this provider are not among the clinic's own. One that
+    // opens under an entry offered here needs none of its own.
+    Set<String> offered = new HashSet<String>(switcherFlowsheets.keySet());
+    offered.add("tracker");
+    for (MeasurementFlowSheet scoped : templateConfig.getScopedFlowsheets(providerNo, demographicNoInt, offered)) {
+        if (isSwitcherEntry.test(scoped)) {
+            switcherFlowsheets.put(scoped.getName(), scoped);
+            if (scoped.isTriggeredBy(dxCodes)) {
+                dxTriggered.add(scoped.getName());
+            }
+        }
+    }
+
+    for (MeasurementFlowSheet candidate : switcherFlowsheets.values()) {
         if (dxTriggered.contains(candidate.getName())) {
             diagnosed.add(candidate.getName());
         } else {
@@ -407,7 +425,7 @@
         </a>
 
         <% for (String name : diagnosed) {
-            MeasurementFlowSheet fsMeta = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(name); %>
+            MeasurementFlowSheet fsMeta = switcherFlowsheets.get(name); %>
         <a href="<%= trackerRoute %>?demographic_no=<%= safeDemoNoUri %>&template=<carlos:encode value='<%= name %>' context="uriComponent"/>"
            class="btn btn-sm <%= name.equals(temp) ? "btn-primary active" : "btn-outline-secondary" %>"
            title="Diagnosed">
@@ -427,7 +445,7 @@
             <ul class="dropdown-menu">
                 <li><h6 class="dropdown-header">Undiagnosed</h6></li>
                 <% for (String name : undiagnosedNames) {
-                    MeasurementFlowSheet fsMeta = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(name); %>
+                    MeasurementFlowSheet fsMeta = switcherFlowsheets.get(name); %>
                 <li>
                     <a class="dropdown-item <%= name.equals(temp) ? "active" : "" %>"
                        href="<%= trackerRoute %>?demographic_no=<%= safeDemoNoUri %>&template=<carlos:encode value='<%= name %>' context="uriComponent"/>">
@@ -561,9 +579,13 @@
         String encMeasure = SafeEncode.forHtmlAttribute(measure);
 
         if (h2.get("measurement_type") != null) {
-            EctMeasurementTypesBean mtypeBean = mType.getMeasurementType(measure);
-            if (mtypeBean == null) {
+            EctMeasurementTypeBeanHandler.EntryType entry = mType.getEntryType(measure);
+            EctMeasurementTypesBean mtypeBean = entry.type();
+            if (mtypeBean == null && (!entry.unavailable() || !hidden.isEmpty())) {
                 continue;
+            }
+            if (displayName == null || displayName.isBlank()) {
+                displayName = measure;
             }
 
             // Must match HealthTrackerSubmissionParser.fieldNameFor exactly, or the
@@ -572,7 +594,8 @@
             // display names are not.
             String fieldName = HealthTrackerSubmissionParser.fieldNameFor(measure);
             String encField = SafeEncode.forHtmlAttribute(fieldName);
-            String validationName = mtypeBean.getValidationName() == null ? "" : mtypeBean.getValidationName();
+            String validationName = mtypeBean == null || mtypeBean.getValidationName() == null
+                    ? "" : mtypeBean.getValidationName();
             boolean yesNo = "Yes/No".equals(validationName)
                     || "Yes/No/NA".equals(validationName)
                     || "Yes/No/X".equals(validationName);
@@ -678,8 +701,15 @@
                                 <% } %>
                             </div>
 
+                            <% if (entry.unavailable()) { %>
+                            <div class="col-lg-7 alert alert-warning mb-0" role="alert">
+                                <fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.healthtracker.entryUnavailable"/>
+                            </div>
+                            <% } else { %>
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
                             <div class="col-lg-7 d-flex justify-content-end gap-2 DoNotPrint entry-controls">
+                                <input type="hidden" name="<carlos:encode value='<%= fieldName + "_definition" %>' context="htmlAttribute"/>"
+                                       value="<carlos:encode value='<%= String.valueOf(mtypeBean.getId()) %>' context="htmlAttribute"/>">
                                 <label class="visually-hidden" for="<%= encField %>_date">Observation date for <carlos:encode
                                         value='<%= displayName %>' context="html"/></label>
                                 <input type="date" class="form-control form-control-sm" style="width:auto"
@@ -739,8 +769,10 @@
                                 <% } %>
                             </div>
                             </security:oscarSec>
+                            <% } %>
                         </div>
 
+                        <% if (!entry.unavailable()) { %>
                         <%-- Comment / add-to-note row, revealed by script once the
                              clinician starts entering a value for this measurement. --%>
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
@@ -766,6 +798,7 @@
                             </div>
                         </div>
                         </security:oscarSec>
+                        <% } %>
                     </div>
 
                     <div class="card-body p-0">

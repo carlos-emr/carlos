@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewSecurityUpdateSecurity2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 29,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "94a8be9a0162fa9eabf49ead029e389250f96477"
+    "sourceBlob": "a57417c5812417385705d0f7f3109ade44ff30ec"
   },
-  "evidenceSha256": "ca5811e93c45940b42a3d3e613a9b6fb5b725eadfdbd1763f825911fe9254a0b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

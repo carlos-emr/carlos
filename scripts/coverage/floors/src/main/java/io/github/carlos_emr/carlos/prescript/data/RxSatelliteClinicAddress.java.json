@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxSatelliteClinicAddress.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 100.0,
+    "instructions": 97.79,
+    "branches": 80.95,
+    "sourceBlob": "0b0a3433b14fefadfa0c97f38e96c8cd9be93989"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

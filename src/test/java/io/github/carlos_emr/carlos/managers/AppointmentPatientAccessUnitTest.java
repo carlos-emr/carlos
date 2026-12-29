@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Test;
@@ -27,7 +27,7 @@ class AppointmentPatientAccessUnitTest {
         var actor=mock(LoggedInInfo.class);var policy=mock(SecurityInfoManager.class);
         when(policy.hasPrivilege(actor,"_appointment","w","42")).thenReturn(true);
         assertThatThrownBy(() -> AppointmentPatientAccess.require(actor,policy,42,"w"))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         when(policy.isAllowedAccessToPatientRecord(actor,42)).thenReturn(true);
         AppointmentPatientAccess.require(actor,policy,42,"w");
         AppointmentPatientAccess.require(actor,policy,0,"w");

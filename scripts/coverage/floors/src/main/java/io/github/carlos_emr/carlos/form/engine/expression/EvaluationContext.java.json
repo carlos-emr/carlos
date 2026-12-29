@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/expression/EvaluationContext.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 44.44444444444444,
+    "branches": 100.0,
+    "missedLines": [
+      38
+    ],
+    "missedBranchLines": [],
+    "executableLines": 2,
+    "sourceBlob": "aa47058974d370b7337de5fed7803611138cec45"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

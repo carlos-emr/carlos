@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -509,6 +509,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // condition is a 422 that the completeness gate reports, so the banner is redundant here
             // and must never be baked into a delivered document.
             + "    #carlos-apcache-lookup-failure,\n"
+            // The same for the notice that lab decision support is missing: the gate reports it.
+            + "    #carlos-lab-ds-unavailable,\n"
             + "    #labDetail {\n"
             + "      display: none !important;\n"
             + "      visibility: hidden !important;\n"
@@ -570,11 +572,13 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * operator WARN that authored content was excluded from the printed PDF (the on-screen eForm
      * still shows it). Absolutely/fixed-positioned siblings are left visible — they are out of flow
      * (cost no pagination space), and some corpus forms overlay inputs onto pages from outside the
-     * page divs.</p>
+     * page divs. Content that the composer had to remove from a Rich Text Letter is added to the same
+     * count from its {@code #carlos-letter-content-removed} marker.</p>
      *
-     * <p>Also reports {@code signatureBroken}: whether the composer-spliced signature image
-     * ({@code #signatureDisplay img}) is present but failed to load. This runs for every form,
-     * independent of the page-div marking, so a signed free-flow letter is covered too.</p>
+     * <p>Also reports {@code signatureBroken}: whether a stored signature image, spliced by the
+     * composer ({@code #signatureDisplay img}) or embedded in the text of a letter, is present but
+     * failed to load, or a spliced one has no width or height in the print layout. This runs for
+     * every form, independent of the page-div marking, so a signed free-flow letter is covered too.</p>
      *
      * <p>Returns {@code {pages: [{id,width,height}, ...], excludedCount, excludedHeight,
      * signatureBroken}}; {@code pages} is empty for a free-flow form (e.g. the Rich Text Letter)
@@ -736,17 +740,77 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "if (pageNodes.length > 0 && document.body) {\n"
             + "  scanForExcluded(document.body);\n"
             + "}\n"
+            // Composer marker: a Rich Text Letter lost pictures or embedded files that may not be printed.
+            + "const removedFromLetter = document.querySelector('#carlos-letter-content-removed');\n"
+            + "if (removedFromLetter) {\n"
+            + "  excludedCount += Number.parseInt(removedFromLetter.dataset.count, 10) || 1;\n"
+            + "}\n"
             // Signed-form safety: the composer splices a stored signature as
             // <div id="signatureDisplay"><img src=...>. After the async image settle, a present but
             // failed-to-load signature reads complete===true with naturalWidth===0. Surface it so the
             // JVM can require informed approval instead of silently producing a
             // clinician-signed PDF with no signature. Runs for every form (a free-flow letter can be
-            // signed too), independent of the page-div marking above.
-            + "let signatureBroken = false;\n"
-            + "const signatureImage = document.querySelector('#signatureDisplay img');\n"
-            + "if (signatureImage && signatureImage.complete && signatureImage.naturalWidth === 0) {\n"
-            + "  signatureBroken = true;\n"
-            + "}\n"
+            // signed too), independent of the page-div marking above. A letter carries its signatures as
+            // images in the text, so those are found by the stored-signature id in their address.
+            + "let signatureBroken = Array.from(document.images).some((image) =>\n"
+            + "  (image.matches('#signatureDisplay img') || /[?&]digitalSignatureId=[0-9]/.test(image.src))\n"
+            + "  && (!image.complete || image.naturalWidth === 0));\n"
+            // The signature loaded, but the print layout does not show it (no width or height, off-canvas,
+            // clipped to zero by an ancestor overflow/clip/clip-path, a hidden or transparent area): the PDF
+            // would not hold it. A copy for the screen only is no loss when the same signature is printed elsewhere.
+            + "const isZeroClipPath = (cs) => {\n"
+            + "  const cp = cs.clipPath || '';\n"
+            + "  if (/^inset\\(\\s*(?:50%|100%)/.test(cp) || /^(?:circle|ellipse)\\(\\s*0(?:px|%)?\\b/.test(cp)) {\n"
+            + "    return true;\n"
+            + "  }\n"
+            + "  const clip = cs.clip || '';\n"
+            + "  return /^rect\\(\\s*0(?:px)?[,\\s]+0(?:px)?[,\\s]+0(?:px)?[,\\s]+0(?:px)?\\s*\\)$/.test(clip);\n"
+            + "};\n"
+            + "const isClippedHidden = (el, box) => {\n"
+            + "  for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {\n"
+            + "    const cs = getComputedStyle(cur);\n"
+            + "    if (isZeroClipPath(cs)) {\n"
+            + "      return true;\n"
+            + "    }\n"
+            + "    if (cur === el) {\n"
+            + "      continue;\n"
+            + "    }\n"
+            + "    const clipX = cs.overflowX === 'hidden' || cs.overflowX === 'clip';\n"
+            + "    const clipY = cs.overflowY === 'hidden' || cs.overflowY === 'clip';\n"
+            + "    if (clipX || clipY) {\n"
+            + "      const r = cur.getBoundingClientRect();\n"
+            + "      if ((clipX && (r.width <= 0 || box.right <= r.left || box.left >= r.right))\n"
+            + "          || (clipY && (r.height <= 0 || box.bottom <= r.top || box.top >= r.bottom))) {\n"
+            + "        return true;\n"
+            + "      }\n"
+            + "    }\n"
+            + "  }\n"
+            + "  return false;\n"
+            + "};\n"
+            + "const svgSignatureImages = Array.from(new Set([\n"
+            + "  ...document.querySelectorAll('svg image[href*=\"digitalSignatureId=\"]'),\n"
+            + "  ...Array.from(document.querySelectorAll('svg image')).filter((node) => {\n"
+            + "    const href = node.getAttribute('href') || node.getAttribute('xlink:href') || '';\n"
+            + "    return /[?&]digitalSignatureId=[0-9]/.test(href);\n"
+            + "  })\n"
+            + "]));\n"
+            + "const signatureUrl = (node) => node.tagName && node.tagName.toLowerCase() === 'image'\n"
+            + "  ? (node.getAttribute('href') || node.getAttribute('xlink:href') || '')\n"
+            + "  : (node.src || '');\n"
+            + "const signatureId = (image) => (/[?&]digitalSignatureId=([0-9]+)/.exec(signatureUrl(image)) || [])[1];\n"
+            + "const signatures = [...Array.from(document.images), ...svgSignatureImages].filter(signatureId);\n"
+            + "const printedSignatures = new Set(signatures.filter((image) => {\n"
+            + "  const isHtmlImg = image.tagName && image.tagName.toLowerCase() === 'img';\n"
+            + "  if (isHtmlImg && !(image.complete && image.naturalWidth > 0)) {\n"
+            + "    return false;\n"
+            + "  }\n"
+            + "  const box = image.getBoundingClientRect();\n"
+            + "  return box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0\n"
+            + "    && image.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })\n"
+            + "    && !isClippedHidden(image, box);\n"
+            + "}).map(signatureId));\n"
+            + "signatureBroken = signatureBroken\n"
+            + "  || signatures.some((image) => !printedSignatures.has(signatureId(image)));\n"
             // Composer marker: a non-blank stored signature whose placeholder was altered/removed, so
             // no signature <img> exists at all (the naturalWidth check above cannot see that case).
             + "if (document.querySelector('#carlos-signature-unrendered')) {\n"
@@ -798,92 +862,56 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "  providerStampMissing: providerStampMissing,\n"
             + "};";
 
-    // The grant, not the page, supplies the expected sources. Chromium applies the
-    // actual clipping chain, including positioned images and display:contents. Extend
-    // the observer root to later pages while retaining clips imposed by ancestors.
-    static final String CHECK_REQUIRED_SIGNATURES_JS = """
-            function(required) {
-              const root = document.documentElement;
-              // The server has validated one positive integer per URL. Compare record
-              // IDs for screen-only duplicates, but verify the exact URL of each print copy.
-              const recordId = src => Number(new URL(src, location.href).searchParams.get('digitalSignatureId'));
-              const pending = new Set(required.map(recordId));
-              const images = [];
-              for (const [index, src] of required.entries()) {
-                const img = document.querySelector('img[data-carlos-required-signature="' + index + '"]');
-                if (!img) return false;
-                // Print CSS can hide a screen copy with any selector. A hidden
-                // copy never clears the requirement for this record.
-                if (!img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
+    /**
+     * Lists the addresses of the pictures the finished page shows as broken, without repeats. The network scan
+     * cannot tell: it excuses a failed address when the same file also loaded, which is right for a reference that
+     * is hidden or was replaced, but not for a picture whose last address is the failed one.
+     *
+     * <p>A broken picture is complete, has no natural width and cannot be decoded. The natural width alone is not
+     * enough, because an SVG may have none and still draw. Left out are pictures nobody would see on paper (not
+     * rendered, invisible, given a size of nothing or of one pixel, or placed off the page to the left or above it),
+     * pictures without an address, and an address that leads back to the page itself, the usual placeholder. A
+     * picture that broke with an empty alternative text collapses to nothing although the form gave it no size, so
+     * the size is read from the style and not from the box.</p>
+     *
+     * <p>Stored forms may load Prototype.js or name a control {@code images}: use neither {@code Array.from} nor
+     * {@code document.images} here.</p>
+     */
+    static final String FIND_BROKEN_PICTURES_ASYNC_JS = """
+            const callback = arguments[arguments.length - 1];
+            (async () => {
+              const pixels = (picture, side) => {
+                const length = picture.computedStyleMap().get(side);
+                return length && length.unit === 'px' ? length.value : Infinity;
+              };
+              const printed = (picture) => {
+                const box = picture.getBoundingClientRect();
+                const width = pixels(picture, 'width');
+                const height = pixels(picture, 'height');
+                return picture.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+                  && Math.min(width, height) > 0 && Math.max(width, height) > 1
+                  && box.right + window.scrollX >= 0 && box.bottom + window.scrollY >= 0;
+              };
+              const page = window.location.href.split('#')[0];
+              const broken = [];
+              for (const picture of document.querySelectorAll('img')) {
+                if (!picture.complete || picture.naturalWidth > 0 || !picture.currentSrc || !printed(picture)) {
                   continue;
                 }
-                if (!img.complete || !img.naturalWidth || img.currentSrc !== new URL(src, location.href).href) {
-                  return false;
+                const address = picture.currentSrc.split('#')[0];
+                if (address === page || broken.indexOf(address) >= 0) {
+                  continue;
                 }
-                // Neither checkVisibility nor geometric intersection measures
-                // alpha after a mask or an arbitrary SVG filter. Fail closed
-                // for those effects on a signature or one of its containers.
-                for (let node = img; node; node = node.parentElement) {
-                  const style = getComputedStyle(node);
-                  if (style.display === 'contents') continue;
-                  if (style.maskImage !== 'none' || style.filter.includes('url(') ||
-                      style.filter.split(' ').includes('opacity(0)')) return false;
+                const decoded = await Promise.race([
+                  picture.decode().then(() => true, () => false),
+                  new Promise((resolve) => setTimeout(() => resolve(false), 1000)),
+                ]);
+                if (!decoded) {
+                  broken.push(address);
                 }
-                const box = img.getBoundingClientRect();
-                if (box.width <= 0 || box.height <= 0 || box.right + window.scrollX <= 0 || box.bottom + window.scrollY <= 0) {
-                  return false;
-                }
-                pending.delete(recordId(src));
-                images.push(img);
               }
-              if (pending.size) return false;
-              return new Promise(resolve => {
-                const finish = ok => {
-                  observer.disconnect();
-                  clearTimeout(timeout);
-                  resolve(ok);
-                };
-                const observer = new IntersectionObserver(entries => {
-                  finish(entries.length === images.length && entries.every(entry =>
-                      entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0));
-                }, {rootMargin: window.scrollY + 'px ' + root.scrollWidth + 'px ' + root.scrollHeight + 'px ' + window.scrollX + 'px'});
-                const timeout = setTimeout(() => finish(false), 3000);
-                images.forEach(image => observer.observe(image));
-              });
-            }
-            """;
-
-    static void verifyRequiredSignatures(RenderBrowser browser, List<String> required, boolean finalLayout)
-            throws PDFGenerationException {
-        if (required == null) {
-            throw new PDFGenerationException("Required eForm signature information is unavailable.");
-        }
-        if (required.isEmpty()) {
-            return;
-        }
-        // Stop author timers and beforeprint handlers before observing the final layout.
-        // A separate Chromium world sees the same DOM and can still receive the observer
-        // callback while scripts in the page are disabled. The browser is single-use.
-        if (finalLayout) {
-            browser.executeCdpCommand("Emulation.setScriptExecutionDisabled", Map.of("value", true));
-        }
-        JsonNode tree = OBJECT_MAPPER.valueToTree(browser.executeCdpCommand("Page.getFrameTree", Map.of()));
-        String frameId = tree.at("/frameTree/frame/id").asText("");
-        if (frameId.isBlank()) {
-            throw new PDFGenerationException("The eForm print frame is unavailable.");
-        }
-        Object context = browser.executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", frameId))
-                .get("executionContextId");
-        if (!(context instanceof Number)) {
-            throw new PDFGenerationException("The eForm signature check is unavailable.");
-        }
-        Map<String, Object> response = browser.executeCdpCommand("Runtime.callFunctionOn", Map.of(
-                "executionContextId", context, "functionDeclaration", CHECK_REQUIRED_SIGNATURES_JS,
-                "arguments", List.of(Map.of("value", required)), "awaitPromise", true, "returnByValue", true));
-        if (!(response.get("result") instanceof Map<?, ?> result) || !Boolean.TRUE.equals(result.get("value"))) {
-            throw new PDFGenerationException("A required eForm signature is unavailable in the print layout.");
-        }
-    }
+              return broken;
+            })().then(callback, (error) => callback(String(error)));""";
 
     /**
      * Applies the JVM-computed {@code @page} sizing CSS (argument 0) into a dedicated style element,
@@ -1271,15 +1299,6 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // form (the Rich Text Letter) authored no pageN divs, so we inject no @page size and let the
             // form's own @page rules or Chromium's default paper drive natural pagination.
             PageGeometry geometry = readPageGeometry(js.executeScript(COMPUTE_PAGE_GEOMETRY_JS));
-            var grant = EFormRenderTokenService.getInstance().peek(renderLease.token());
-            List<String> requiredSignatures = grant == null ? null : grant.requiredSignatures();
-            // Apply page clipping before any offer to approve other omissions.
-            // Check again with scripts stopped immediately before printing.
-            List<PageSize> pageSizes = geometry.pages();
-            if (!pageSizes.isEmpty()) {
-                js.executeScript(INJECT_PAGE_SIZE_CSS_JS, buildPageSizeCss(pageSizes));
-            }
-            verifyRequiredSignatures(js, requiredSignatures, false);
             // Emitted HERE, immediately after the scan and before any branch below can throw.
             // The withheld case is the one that most needs this, and it exits through
             // EformContentUnavailableException a few lines down — logging it later would make the
@@ -1349,21 +1368,24 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 logger.warn("Browser eForm renderer produced advisory-only issues: fdid={} advisories={} [{}]",
                         fdid, completeness.advisoryIssueCount(), completeness.describe(false));
             }
+            List<PageSize> pageSizes = geometry.pages();
+            if (!pageSizes.isEmpty()) {
+                js.executeScript(INJECT_PAGE_SIZE_CSS_JS, buildPageSizeCss(pageSizes));
+            }
             if (geometry.excludedCount() > 0) {
                 // Authored in-flow content outside the pageN divs was excluded from the printed PDF
                 // (legacy region-capture parity — interstitial flow content would shift every later
                 // authored page off its boundary). Surface it: the form author intended that content,
                 // and an operator/form designer must be able to see WHY it is absent from the PDF.
                 // Counts and extent only — never element text, which can carry eForm content.
-                logger.warn("Browser eForm renderer excluded {} substantive in-flow element(s) (~{}px tall) "
-                        + "outside the authored page divs from the printed PDF (legacy region-capture parity; "
-                        + "the on-screen eForm still shows them): fdid={}",
+                logger.warn("Browser eForm renderer excluded {} element(s) (~{}px tall) from the printed PDF: "
+                        + "in-flow content outside the authored page divs (legacy region-capture parity) or "
+                        + "content removed from a Rich Text Letter; the on-screen eForm still shows them: fdid={}",
                         geometry.excludedCount(), Math.round(geometry.excludedHeight()), fdid);
             }
             logger.debug("Browser eForm renderer measured {} authored page size(s): fdid={}", pageSizes.size(), fdid);
             long gatesFinishedNanos = System.nanoTime();
 
-            verifyRequiredSignatures(js, requiredSignatures, true);
             printToPdf(driver, outputPdfPath, deadlineNanos);
             long printedNanos = System.nanoTime();
 
@@ -2355,9 +2377,10 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         }
         // Content-affecting failures enter the completeness report below. Only sanitized counts
         // cross this boundary; request URLs may contain clinical data.
-        if (scan.failedCriticalSubresources() > 0) {
-            logger.warn("Browser eForm renderer detected missing content: fdid={} failedContentResources={}",
-                    fdid, scan.failedCriticalSubresources());
+        int brokenPictures = countFurtherBrokenPictures(driver, scan, originOf(baseUrl));
+        if (scan.failedCriticalSubresources() > 0 || brokenPictures > 0) {
+            logger.warn("Browser eForm renderer detected missing content: fdid={} failedContentResources={} brokenPictures={}",
+                    fdid, scan.failedCriticalSubresources(), brokenPictures);
         }
         if (disallowedRequests > 0 || severeConsoleEntries > 0 || scan.failedSubresources() > 0) {
             // Non-content failures and blocked off-origin requests are advisory unless strict mode
@@ -2382,7 +2405,24 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         // divs still measure. Strict mode is off by default and cannot realistically be enabled on the
         // legacy corpus, so leaving this advisory meant shipping a silently truncated document.
         return new EFormRenderCompletenessReport(
-                scan.failedCriticalSubresources(), 0, severeConsoleEntries, 0, false, false, false, false);
+                scan.failedCriticalSubresources() + brokenPictures, 0, severeConsoleEntries, 0,
+                false, false, false, false);
+    }
+
+    /**
+     * Counts the pictures the finished page shows as broken that the network scan has not already counted as
+     * missing content. Pictures from outside CARLOS stay advisory, see {@link #isContainmentBlockedResource}.
+     */
+    private static int countFurtherBrokenPictures(RenderBrowser driver, NetworkGateScan scan, String allowedOrigin)
+            throws PDFGenerationException {
+        if (!(driver.executeAsyncScript(FIND_BROKEN_PICTURES_ASYNC_JS) instanceof List<?> addresses)) {
+            throw new PDFGenerationException("Browser rendering could not verify the pictures of the eForm.");
+        }
+        return (int) addresses.stream()
+                .map(String::valueOf)
+                .filter(address -> !scan.missingContentUrls().contains(address))
+                .filter(address -> !isContainmentBlockedResource(address, allowedOrigin))
+                .count();
     }
 
     private int collectSevereConsoleErrors(RenderBrowser driver, java.util.Set<String> duplicateScriptFailureUrls,
@@ -2542,12 +2582,15 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * default; strict mode also rejects it. {@code duplicateScriptFailureUrls} records only
      * exact failed script URLs whose assets loaded as JavaScript elsewhere, to correlate Chrome's
      * MIME-refusal console message with the already-adjudicated duplicate resource failure.
+     * {@code missingContentUrls} holds the known addresses behind {@code failedCriticalSubresources}, so that a
+     * picture the page shows as broken is not counted a second time.
      */
     record NetworkGateScan(int disallowedRequests, Integer mainDocumentStatus, int failedSubresources,
             int parseFailures, int liveChannelAttempts, int failedCriticalSubresources,
-            int nonReadRequests, Set<String> duplicateScriptFailureUrls) {
+            int nonReadRequests, Set<String> duplicateScriptFailureUrls, Set<String> missingContentUrls) {
         NetworkGateScan {
             duplicateScriptFailureUrls = Set.copyOf(duplicateScriptFailureUrls);
+            missingContentUrls = Set.copyOf(missingContentUrls);
         }
     }
 
@@ -2640,7 +2683,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * and the bare reference is expected to 404 over HTTP. Counting that by-design 404 as missing
      * content blocked forms whose assets were demonstrably present and executing. Matching is on the
      * filename and CDP resource type, with an observed 2xx or cached 304. A successful script
-     * cannot prove that an image with the same filename loaded.</p>
+     * cannot prove that an image with the same filename loaded. A picture that ends on the failed
+     * address is found on the page instead, by {@link #FIND_BROKEN_PICTURES_ASYNC_JS}.</p>
      *
      * <p>The classification is therefore deferred to a second pass. CDP events are replayed from a
      * buffered log in arrival order, so the 404 for a filename can be seen before the 200 for it;
@@ -2658,6 +2702,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         java.util.Map<String, String> requestUrlsById = new java.util.HashMap<>();
         java.util.Set<ResourceIdentity> loadedResources = new java.util.HashSet<>();
         java.util.Set<String> duplicateScriptFailureUrls = new java.util.HashSet<>();
+        java.util.Set<String> missingContentUrls = new java.util.HashSet<>();
         List<CriticalResourceFailure> criticalFailures = new ArrayList<>();
         for (String rawEntry : rawEntries) {
             JsonNode message = parsePerformanceMessage(rawEntry);
@@ -2774,11 +2819,14 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 }
             } else {
                 failedCriticalSubresources++;
+                if (failure.url() != null) {
+                    missingContentUrls.add(failure.url());
+                }
             }
         }
         return new NetworkGateScan(disallowedRequests, mainDocumentStatus, failedSubresources,
                 parseFailures, liveChannelAttempts, failedCriticalSubresources, nonReadRequests,
-                duplicateScriptFailureUrls);
+                duplicateScriptFailureUrls, missingContentUrls);
     }
 
     /**
@@ -2842,6 +2890,9 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * This is deliberately a name comparison, not a URL comparison: the whole point is to match a
      * bare reference against the {@code ${oscar_image_path}} reference to the same file.</p>
      *
+     * <p>A stored signature has no such name: every signature has the same path, and only its number tells them
+     * apart. One that failed is missing from the document whatever else loaded.</p>
+     *
      * @return the filename, or {@code null} when none can be determined (an unusable value must not
      *         match anything, so the caller keeps treating the failure as missing content)
      */
@@ -2865,6 +2916,9 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 try {
                     String parameterName = URLDecoder.decode(
                             separator < 0 ? parameter : parameter.substring(0, separator), StandardCharsets.UTF_8);
+                    if ("digitalSignatureId".equals(parameterName)) {
+                        return null;
+                    }
                     if ("imagefile".equals(parameterName)) {
                         // Explicitly missing values and repeated parameters cannot prove an asset
                         // identity. Decode names too, matching servlet query-parameter semantics.

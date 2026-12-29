@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6ea7ca42ea27c39ec2c5cdb5418b5973200b0049",
+  "comparisonSha256": "8938c7dffb582cbc481c6603b7a2d884b0ba2b76bdf8888ef7342b03ae816ef4",
+  "baselineCommit": "d8a62afc536e667e3cb6abc73f915832d626e55c",
+  "baselineSourceTree": "6ea7ca42ea27c39ec2c5cdb5418b5973200b0049",
+  "baselineReportSha256": "97359ea59f40b1e1d1c12d0ed6edfd961cc140f6385995775e7e3b8a48fb0065",
+  "baselineLane": "JDK 25.0.3 with JaCoCo 0.8.16. SOAP, Ontario and laboratory suites (1,898 tests), then 36 endpoint cases including the new malformed replay and HEAD tests. No failures or skips. Changed-line results against the release baseline, retaining higher previous floors. Full release union runs separately.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsSoapClient.java": {
+      "lines": 95.05703422053232,
+      "instructions": 94.15760869565217,
+      "branches": 77.92207792207792,
+      "executableLines": 263,
+      "sourceBlob": "3e71a2392e62072d6ad02132d54d9b87a3f27542"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "lines": 87.6923076923077,
+      "instructions": 90.81632653061224,
+      "branches": 80.95238095238095,
+      "executableLines": 65,
+      "sourceBlob": "5fccdf7d4a96d1120759f9c8dd846fabb96ef147"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java": {
+      "lines": 96.875,
+      "instructions": 97.57575757575758,
+      "branches": 92.10526315789474,
+      "executableLines": 64,
+      "sourceBlob": "897d684f420ee209fcea603c702c20d2d1a690c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
+      "lines": 94.90445859872611,
+      "instructions": 95.9214501510574,
+      "branches": 97.05882352941177,
+      "executableLines": 157,
+      "sourceBlob": "de68d31b32b51b719df9bc1349736b05dbcf0170"
+    }
+  }
+}

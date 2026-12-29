@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/builder/ResourceAttributeFilterFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 71.43,
+    "instructions": 89.36,
+    "branches": 50.0,
+    "sourceBlob": "a31377d71d07097a71bc63ebbb3908b6e30fcdd1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsXmlReaders.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 71,
+    "lines": 92.96,
+    "instructions": 92.88,
+    "branches": 84.38,
+    "sourceBlob": "d1824d801a7330955e2078bf660ea60bcdc50b2b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewReceivePayment2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 44,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2a0fbad425704bf984e448e8eed82998009d9260"
+    "sourceBlob": "fefc73fd401b27cf886e0b693dfc74438b7b10e9"
   },
-  "evidenceSha256": "80c83814fce3b233081c94a8a4fed1f1e0fd6d030a3592b1be21678cdf5b4599"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

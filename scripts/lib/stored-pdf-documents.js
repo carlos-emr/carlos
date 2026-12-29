@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Owned stored-PDF documents for the chart document workflows
  * (document-refile-combine, note-browser-documents) and the Poppler tools that read them.
@@ -82,6 +82,15 @@ function ownedPdfDocuments(store, marker, specs) {
     const filename = `20260101000000${marker}-${key}.pdf`;
     return { key, pages, label: `${marker} ${key}`, filename, file: path.join(store, filename) };
   });
+}
+
+/**
+ * The name EDocUtil.getRefiledDocumentFileName gives the refile copy: R, the document number, _ and
+ * the stored name without its 14-digit timestamp. Known only after seedOwnedPdfDocuments() set doc.id.
+ */
+function refiledPdfName(doc) {
+  h.assert(/^[1-9]\d*$/.test(doc.id || ''), 'The refile copy has no name before its document is seeded');
+  return `R${doc.id}_${doc.filename.substring(14)}`;
 }
 
 /** Write each file (owned like the store) and its document row linked to the patient; sets doc.id. */
@@ -194,6 +203,7 @@ module.exports = {
   sha,
   directory,
   ownedPdfDocuments,
+  refiledPdfName,
   seedOwnedPdfDocuments,
   removeOwnedPdfDocuments,
   assertOwnedPdfDocumentsRemoved,

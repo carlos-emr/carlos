@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -68,7 +68,8 @@
             providerList = providerDao.getActiveProviders();
             demographicDao = SpringUtils.getBean(DemographicDao.class);
             demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNoString));
-            demographicContacts = Contact2Action.getDemographicContacts(demographic);
+            // Family and other personal contacts are kept in Manage Contacts, not in the team.
+            demographicContacts = Contact2Action.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
             contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
             specialty = contactSpecialtyDao.findAll();
         }
@@ -100,13 +101,13 @@
         <link rel="stylesheet" type="text/css"
               href="${ pageContext.request.contextPath }/share/css/OscarStandardLayout.css"/>
         <script type="text/javascript" src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js" integrity="sha384-XESGDCKHlEgayA3a6czC5+zOEpaLt6G95r1VewBPt7wqb3bgDOIR4nY62BTuwGRz"></script>
+        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js" integrity="sha384-T5B0FD+lgL6+EuQ53jQNKDxaEkTNdUT4GVDPHadijt/iOoeK5SOn5MLVS/kQ/UtJ"></script>
 
     </c:if>
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder" var="teamSearchPlaceholder"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-t4nTEHZopy8b8HmEpxi4HJP/f7K6FYTfWSTLXE/Fzc2eC05hh+Wxdqy79OQk8G7R"
+    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-uyWbHd6eeeAHxB+d89GJ1uVATyIv9jBpOk4LPhNhC+EYLXpoPxwylyqo5ZLSRdwl"
                 data-placeholder="${carlos:forHtmlAttribute(teamSearchPlaceholder)}"
                 data-patient="${carlos:forHtmlAttribute(demographicNoString)}"
                 data-context-path="${pageContext.request.contextPath}"></script>

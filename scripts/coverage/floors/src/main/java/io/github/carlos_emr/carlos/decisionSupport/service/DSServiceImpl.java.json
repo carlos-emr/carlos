@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decisionSupport/service/DSServiceImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "b64b360828e0f71ba71609fe74c8cee1622ef864"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

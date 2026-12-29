@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -6,26 +6,28 @@ import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AllowedAppointmentTypeTransfer;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SearchConfigTo1;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.Response;
 import jakarta.xml.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
-import org.apache.cxf.Bus;
-import org.apache.cxf.BusFactory;
-import org.apache.cxf.endpoint.Server;
-import org.apache.cxf.jaxrs.JAXRSServerFactoryBean;
-import org.apache.cxf.jaxrs.client.JAXRSClientFactoryBean;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
+import org.springframework.mock.web.MockServletConfig;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Real CXF reader/writer dispatch, including no-header requests immediately after a profiled request. */
+/** Real Spring WebMVC reader/writer dispatch, including no-header requests immediately after a profiled request. */
 @Tag("integration")
 @Tag("xml")
 class XmlWireProfileIntegrationTest {
-    private static final String ADDRESS = "local://xml-wire-profiles";
-    private static Bus bus;
-    private static Server server;
+    private static final String ADDRESS = "http://localhost/xml-wire-profiles";
+    private static RestServlet server;
 
     @XmlRootElement(name = "value")
     @XmlAccessorType(XmlAccessType.FIELD)
@@ -42,10 +44,9 @@ class XmlWireProfileIntegrationTest {
         public io.github.carlos_emr.carlos.webserv.transfer_objects.DrugTransfer[] drugs;
     }
 
-    @Path("/xml")
-    @Produces("application/xml")
+    @RequestMapping(value = "/xml", produces = "application/xml")
     public static class Resource {
-        @GET
+        @GetMapping
         public Payload get() {
             Payload payload = new Payload();
             payload.appointment = new io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentExtTo();
@@ -72,9 +73,8 @@ class XmlWireProfileIntegrationTest {
             return payload;
         }
 
-        @POST
-        @Consumes("application/xml")
-        public Payload echo(Payload payload) {
+        @PostMapping(consumes = "application/xml")
+        public Payload echo(@RequestBody Payload payload) {
             payload.codePoint = payload.scalar == null || payload.scalar.getCode() == null
                     ? null : (int) payload.scalar.getCode();
             return payload;
@@ -82,42 +82,40 @@ class XmlWireProfileIntegrationTest {
     }
 
     @BeforeAll
-    static void start() {
-        bus = BusFactory.newInstance().createBus();
-        bus.getInInterceptors().add(new XmlProfileInInterceptor());
-        bus.getOutInterceptors().add(new XmlProfileOutInterceptor());
-        bus.getOutFaultInterceptors().add(new XmlProfileOutInterceptor());
-        var provider = new io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider();
-        var factory = new JAXRSServerFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(ADDRESS);
-        factory.setResourceClasses(Resource.class);
-        factory.setProviders(List.of(provider));
-        server = factory.create();
+    static void start() throws Exception {
+        server = new RestServlet(new RestApplication(List.of(new Resource()),
+                List.of(new io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider()), List.of()));
+        server.init(new MockServletConfig());
     }
 
     @AfterAll
     static void stop() {
         if (server != null) server.destroy();
-        if (bus != null) bus.shutdown(true);
     }
 
     private record Result(int status, String body, String profile, String vary) {}
 
     private static Result call(String profile, String input) {
-        var factory = new JAXRSClientFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(ADDRESS);
-        var client = factory.createWebClient();
+        var client = RestTestClient.local(ADDRESS, server, new MockHttpServletRequest(), List.of());
         try {
             client.path("/xml").accept("application/xml");
             if (profile != null) client.header(XmlWireProfile.HEADER, profile);
-            try (Response response = input == null ? client.get() : client.type("application/xml").post(input)) {
+            try (RestTestResponse response = input == null ? client.get() : client.type("application/xml").post(input)) {
                 return new Result(response.getStatus(), response.readEntity(String.class),
                         response.getHeaderString(XmlWireProfile.HEADER), response.getHeaderString("Vary"));
             }
         } finally {
             client.close();
+        }
+    }
+
+    @Test
+    void shouldAcceptXmlExtension_withoutExplicitAcceptHeader() {
+        try (var client = RestTestClient.local(ADDRESS, server, new MockHttpServletRequest(), List.of());
+             var response = client.path("/xml.xml").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getMediaType().getSubtype()).isEqualTo("xml");
+            assertThat(response.readEntity(String.class)).contains("<code>A</code>");
         }
     }
 

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugSearchTo1.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
+    "executableLines": 46,
     "lines": 100.0,
-    "sourceBlob": "2c97c6f3d0cc2c94ca4395c3263c484554a88d0e"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "975cb731065f6b518ccce063de541fbf9a8e29fd"
   },
-  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

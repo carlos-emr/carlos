@@ -1,4 +1,26 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2025. Magenta Health. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for
+ * Magenta Health
+ * Toronto, Ontario, Canada
+ */
+/**
  * File: AccessTokenResource.java
  *
  * Purpose:
@@ -35,16 +57,18 @@
 
 package io.github.carlos_emr.carlos.webserv.oauth;
 
+import io.github.carlos_emr.carlos.login.AppOAuth1Config;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.*;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.webserv.oauth.util.*;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import io.github.carlos_emr.carlos.webserv.oauth.util.*;
-import io.github.carlos_emr.carlos.login.AppOAuth1Config;
-import io.github.carlos_emr.carlos.utility.LogSafe;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
 
 public class AccessTokenResource {
 
@@ -58,7 +82,6 @@ public class AccessTokenResource {
     private final OAuth1ParamParser parser;
     private final OAuth1SignatureVerifier verifier;
 
-    @Context
     private HttpServletRequest req;
 
     public AccessTokenResource(OscarOAuthDataProvider provider,
@@ -69,11 +92,15 @@ public class AccessTokenResource {
         this.verifier = verifier;
     }
 
-    @POST
-    @Path("/token")
-    @Produces("application/x-www-form-urlencoded")
-    public Response exchange() {
-        OAuth1Request oreq = parser.parseFromRequest(req);
+    private HttpServletRequest activeRequest() {
+        HttpServletRequest current = RestRequestContext.current();
+        return current != null ? current : this.req;
+    }
+
+    @PostMapping(value = "/token", produces = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<String> exchange() {
+        HttpServletRequest currentReq = activeRequest();
+        OAuth1Request oreq = parser.parseFromRequest(currentReq);
 
         // 1) The client supplies the consumer secret the signature is checked with.
         Client client = provider.getClient(oreq.consumerKey);
@@ -88,13 +115,13 @@ public class AccessTokenResource {
             AppOAuth1Config cfg = new AppOAuth1Config();
             cfg.setConsumerKey(client.getConsumerKey());
             cfg.setConsumerSecret(client.getSecret());
-            signedToken = verifier.verifySignature(req, cfg, OAuth1Leg.ACCESS_TOKEN);
+            signedToken = verifier.verifySignature(currentReq, cfg, OAuth1Leg.ACCESS_TOKEN);
         } catch (IllegalArgumentException | OAuth1Exception e) {
             return refuse("signature verification failed: " + e.getMessage());
         } catch (RuntimeException e) {
             logger.error("Access token request failed: unexpected signature verification error{}",
                     LogSafe.exceptionTrace(e));
-            return Response.status(401).entity(REFUSED).build();
+            return ResponseEntity.status(401).body(REFUSED);
         }
         if (signedToken == null || !signedToken.equals(oreq.token)) {
             return refuse("request token did not match the signature");
@@ -130,7 +157,7 @@ public class AccessTokenResource {
         // 6) Respond form-encoded
         String body = "oauth_token=" + enc(at.getTokenKey())
                     + "&oauth_token_secret=" + enc(at.getTokenSecret());
-        return Response.ok(body, "application/x-www-form-urlencoded").build();
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_FORM_URLENCODED).body(body);
     }
 
     /**
@@ -138,9 +165,9 @@ public class AccessTokenResource {
      * or verifier messages, which name the failed check and never carry consumer keys, tokens, verifiers
      * or signatures; they are sanitized all the same.
      */
-    private static Response refuse(String reason) {
+    private static ResponseEntity<String> refuse(String reason) {
         logger.warn("Access token request refused: {}", LogSafe.sanitize(reason));
-        return Response.status(401).entity(REFUSED).build();
+        return ResponseEntity.status(401).body(REFUSED);
     }
 
     /** Constant-time comparison of two secrets; {@code false} if either is missing. */

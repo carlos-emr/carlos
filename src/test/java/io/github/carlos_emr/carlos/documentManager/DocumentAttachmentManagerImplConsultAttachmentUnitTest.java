@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -19,7 +19,7 @@ package io.github.carlos_emr.carlos.documentManager;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
-import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -270,7 +270,7 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         when(consultDocsDao.findByRequestIdDocTypeForUpdate(456, "D")).thenReturn(List.of(legacy));
         when(consultDocsDao.findByRequestIdDocNoDocType(456, 555, "D")).thenReturn(List.of(legacy));
         registerMock(EReferAttachmentDataDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDataDaoImpl.class));
-        registerMock(EReferAttachmentDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDaoImpl.class));
+        registerMock(EReferAttachmentDao.class, org.mockito.Mockito.mock(EReferAttachmentDao.class));
         try (MockedStatic<OceanEReferralAttachmentUtil> ocean = mockStatic(OceanEReferralAttachmentUtil.class)) {
             manager.attachToConsult(loggedInInfo, DocumentType.DOC, new String[0], "999", 456, 123, true);
             ocean.verify(() -> OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D"));
@@ -287,6 +287,7 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
     @DisplayName("should reject an existing foreign attachment without partial mutation")
     void shouldRejectExistingForeignAttachment_withoutPartialMutation() {
         var foreign = new ConsultDocs(456, 555, "D", "999");
+        linkDocument(555, 124);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", 123)).thenReturn(true);
         when(consultDocsDao.findByRequestIdDocTypeForUpdate(456, "D")).thenReturn(List.of(foreign));
         assertThatThrownBy(() -> manager.attachToConsult(loggedInInfo, DocumentType.DOC,
@@ -471,7 +472,7 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         when(routing.findByLabNoAndLabType(30, "HL7")).thenReturn(List.of(
                 new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(30, "HL7", 123)));
         registerMock(EReferAttachmentDataDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDataDaoImpl.class));
-        registerMock(EReferAttachmentDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDaoImpl.class));
+        registerMock(EReferAttachmentDao.class, org.mockito.Mockito.mock(EReferAttachmentDao.class));
         try (MockedStatic<OceanEReferralAttachmentUtil> ocean = mockStatic(OceanEReferralAttachmentUtil.class)) {
             manager.attachToConsult(loggedInInfo, DocumentType.LAB, new String[]{"HL7:30"}, "999", 456, 123, true);
             ocean.verify(() -> OceanEReferralAttachmentUtil.attachOceanEReferralConsult("30", 123, "L"));
@@ -494,7 +495,7 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         when(routing.findByLabNoAndLabType(30, "MDS")).thenReturn(List.of(
                 new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(30, "MDS", 123)));
         registerMock(EReferAttachmentDataDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDataDaoImpl.class));
-        registerMock(EReferAttachmentDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDaoImpl.class));
+        registerMock(EReferAttachmentDao.class, org.mockito.Mockito.mock(EReferAttachmentDao.class));
         try (MockedStatic<OceanEReferralAttachmentUtil> ocean = mockStatic(OceanEReferralAttachmentUtil.class)) {
             assertThatThrownBy(() -> manager.attachToConsult(loggedInInfo, DocumentType.LAB,
                     new String[]{"MDS:30"}, "999", 456, 123, true)).isInstanceOf(IllegalArgumentException.class);
@@ -503,9 +504,28 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         verify(consultDocsDao, never()).persist(any());
     }
 
+    /** The rule has to hold in the check before the first write, or the kinds saved earlier would stay. */
+    @Test
+    @DisplayName("should refuse a lab of another source in the first check when the attachments go to Ocean")
+    void shouldRefuseLabOfAnotherSourceBeforeWriting_whenAttachmentsGoToOcean() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", 123)).thenReturn(true);
+        when(routing.findByLabNoAndLabType(30, "MDS")).thenReturn(List.of(
+                new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(30, "MDS", 123)));
+        Map<DocumentType, String[]> selection = Map.of(DocumentType.LAB, new String[]{"MDS:30"});
+
+        manager.verifyConsultAttachments(loggedInInfo, 456, 123, selection);
+        manager.verifyConsultAttachments(loggedInInfo, 456, 123, selection, false);
+        assertThatThrownBy(() -> manager.verifyConsultAttachments(loggedInInfo, 456, 123, selection, true))
+                .isInstanceOf(DocumentAttachmentManager.OceanLabSourceException.class);
+    }
+
     private void ownDocument(int id) {
+        linkDocument(id, 123);
+    }
+
+    private void linkDocument(int id, int patient) {
         var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
-        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 123, id));
+        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", patient, id));
         lenient().when(documents.findCtlDocsAndDocsByDocNo(id)).thenReturn(java.util.Collections.singletonList(
                 new Object[]{new io.github.carlos_emr.carlos.commn.model.Document(), link}));
     }

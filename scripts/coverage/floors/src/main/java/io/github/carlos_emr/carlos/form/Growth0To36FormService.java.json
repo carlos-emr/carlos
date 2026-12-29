@@ -6,7 +6,10 @@
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "06153d7c4ae65e635367ad561bf8b4e6096a0dc1"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 55,
+    "sourceBlob": "60a2d31b3c7beb18a80d228b33ba5aa3d98d8432"
   },
-  "evidenceSha256": "f578ee6af3bbc891a9af4330a87ecacf5dda30af0da947ee6e572be7e67b1bf4"
+  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
 }

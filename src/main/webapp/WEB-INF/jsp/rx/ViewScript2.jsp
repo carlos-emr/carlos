@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -355,6 +355,8 @@
         <fmt:message key="ViewScript.js.signatureSent"     var="msg_signatureSent"/>
         <fmt:message key="ViewScript.js.signatureDirty"    var="msg_signatureDirty"/>
         <fmt:message key="ViewScript.msgRemovePharmacyInfo" var="msg_removePharmacyInfo"/>
+        <fmt:message key="carlosrx.print.noteRefused" var="msg_noteRefused"/>
+        <fmt:message key="carlosrx.print.noteDraft" var="msg_noteDraft"/>
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
         <fmt:message key="SearchDrug.js.removeRefused" var="msg_removeRefused"/>
 
@@ -565,6 +567,14 @@
                                         setTimeout(function () { window.top.close(); }, 3000);
                                     }
                                 } else {
+                                    // Keep a permanent refusal (for example a voided order) visible.
+                                    // Rebuilding this preview would offer a retry that cannot succeed.
+                                    if (faxFailed.dataset?.stalePreview === 'true') {
+                                        hasPreview = false;
+                                        resetFailedFaxSubmission(previousUnloadHandler);
+                                        document.getElementById('faxPreviewChanged').hidden = false;
+                                        return;
+                                    }
                                     resetFailedFaxSubmission(previousUnloadHandler);
                                     restoreFaxPreviewAfterFailure();
                                 }
@@ -836,12 +846,21 @@
                     noteEditor = "noteEditor" + demographicNo;
                     var pasteResult = Promise.resolve(true);
                     if (window.parent.opener) {
-                        if (matchesRxChart(window.parent.opener.document.forms["caseManagementEntryForm"])) {
-                            //oscarLog("3");
+                        var opener = window.parent.opener;
+                        var chartSpace = opener.ChartSpace;
+                        if (chartSpace || matchesRxChart(opener.document.forms["caseManagementEntryForm"])) {
                             faxPasteCanRetry = false;
-                            if (window.parent.opener.pasteToEncounterNote(text) === false) {
+                            var inserted = chartSpace
+                                ? typeof chartSpace.pasteRxToEncounter === 'function' && chartSpace.pasteRxToEncounter(text, matchesRxChart)
+                                : opener.pasteToEncounterNote(text, null, null, null, true);
+                            if (inserted === false) {
                                 faxPasteCanRetry = true; // editor explicitly reported no insertion
+                                if (print) alert('${carlos:forJavaScript(msg_noteRefused)}');
                                 return Promise.resolve(false);
+                            }
+                            // A live editor has the text in its draft. Only the clinician can save that note.
+                            if (fax && pasteRx && inserted === true) {
+                                alert('${carlos:forJavaScript(msg_noteDraft)}');
                             }
                             if (print) {
                                 printIframe();

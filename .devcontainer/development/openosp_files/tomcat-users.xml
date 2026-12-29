@@ -15,6 +15,7 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 -->
+<!-- Modified for the CARLOS devcontainer. -->
 <tomcat-users>
 <!--
   NOTE:  By default, no user is included in the "manager-gui" role required

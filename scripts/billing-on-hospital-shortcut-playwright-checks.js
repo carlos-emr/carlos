@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 
 /*
  * Ontario hospital (shortcut) billing, driven through its real opener (#5055).
@@ -45,10 +45,9 @@
  * same change the service also stopped reading codes at the first blank row. Until the grid's codes
  * were priced by day, a ticked code was billed every day at the fee page 1 read today, even before its
  * first fee or after its fee ended, and the blank fee and the unit that is not a number failed the
- * review with an error page. As in OSCAR 19, a ticked percentage code in mode Only Above was priced at
- * 0.00 and saved worth nothing, and page 1 read only rows 1 to 3 in capitals and checked only the
- * first date it came to, the admission date when there was one, so its later dates, dx and referral
- * checks were never reached.
+ * review with an error page. As in OSCAR 19, page 1 read only rows 1 to 3 in capitals and checked only
+ * the first date it came to, the admission date when there was one, so its later dates, dx and
+ * referral checks were never reached.
  * Fixtures: runWorkflow FAKE- patient (Ontario, the login's provider as MRP), and six FAKE fee codes
  * (unused Q###Q codes described by the run's marker: one with three dated rates, one whose only rate
  * starts on 5 December, one at 0.00, one whose fee ends on 6 December, one with a blank fee, one a
@@ -869,9 +868,8 @@ async function workflow(s) {
   });
 
   // Cal.% mode "Only Above", the mode page 1 opens in, takes a percentage of the codes typed above a
-  // percentage code, so one ticked in the grid had nothing to take it of: it was priced at 0.00 and
-  // saved worth nothing, as in OSCAR 19. The review now names it and offers no Save; in mode "All" it
-  // is a percentage of every fee code on the bill.
+  // percentage code, so one ticked in the grid has nothing to take it of. The review names it and
+  // offers no Save; in mode "All" it is a percentage of every fee code on the bill.
   await s.step('a percentage code ticked in page 1\'s grid is named by the review in Cal.% mode Only Above, and in mode All is saved as its percentage of every fee code', async () => {
     removeClaims();
     const billForm = new URL(await master.locator('#hospitalBillingLink').getAttribute('href'), master.url())

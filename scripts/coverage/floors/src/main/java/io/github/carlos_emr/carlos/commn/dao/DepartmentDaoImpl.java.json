@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DepartmentDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 50.0,
+    "instructions": 33.33,
+    "branches": 100.0,
+    "sourceBlob": "8a4346e18a5b65f8f42481fb8f586b36c401f8fa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

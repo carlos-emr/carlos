@@ -1,14 +1,25 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlEnum;
 import jakarta.xml.bind.annotation.XmlType;
 
-/*
- * This class specifies class file version 49.0 but uses Java 6 signatures.  Assumed Java 6.
+
+/**
+ * A one-letter classification code: {@code M}, {@code S}, {@code O}, {@code P}, {@code T} or
+ * {@code U}.
+ *
+ * <p>An HRM file never contains this type: xjc generates it because the shared data-type schema
+ * declares it.
  */
-@XmlType(name="medicalSurgicalFlag")
+@XmlType(name = "medicalSurgicalFlag")
 @XmlEnum
 public enum MedicalSurgicalFlag {
+
     M,
     S,
     O,
@@ -16,12 +27,20 @@ public enum MedicalSurgicalFlag {
     T,
     U;
 
-
+    /**
+     * Returns the code as an HRM file writes it.
+     */
     public String value() {
-        return this.name();
+        return name();
     }
 
+    /**
+     * Returns the constant for a code as an HRM file writes it.
+     *
+     * @throws IllegalArgumentException if no constant has that code
+     */
     public static MedicalSurgicalFlag fromValue(String v) {
-        return MedicalSurgicalFlag.valueOf(v);
+        return valueOf(v);
     }
+
 }

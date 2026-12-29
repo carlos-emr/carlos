@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CdsExportRun.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 96.43,
+    "instructions": 96.91,
+    "branches": 100.0,
+    "sourceBlob": "68a578377f7df1a39ad0e5ca4b16b7a6d3d65376"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

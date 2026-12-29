@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/MyGroupDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 148,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "f7e33e69fe1e5162d6aa0342a601279692e5f9e1"
+  },
+  "evidenceSha256": "766a21e5018fa1b534c68cfef61a448f90d7918fd0c246899a14f479629457b1"
+}

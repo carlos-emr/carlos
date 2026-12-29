@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/PageMonitoring2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 125,
+    "lines": 88.0,
+    "instructions": 90.22,
+    "branches": 67.31,
+    "sourceBlob": "780dfcba7b9562c8d35bad86e199c50c838f95ba"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6d0ac34ecfc48db0f0a1c65b678c5dcea7b47ec9",
+  "comparisonSha256": "51b21191fef58b57f5fd5a4df89496fa9392f13699831a351adeb927bf0ebfe2",
+  "baselineCommit": "935204fd815e08b55e9a08faffdc2566834ce966",
+  "baselineSourceTree": "6d0ac34ecfc48db0f0a1c65b678c5dcea7b47ec9",
+  "baselineReportSha256": "2b66b09cc64043e50405fa02c6813c793757ce5a6bcf6e520de1ef8e8e1307f0",
+  "baselineLane": "Focused local JDK 25.0.3 Maven Surefire run of 17 selected classes covering Ontario EBS, HCV, MCEDT, OLIS and the shared Metro transport. 254 tests passed without skips. Production and test changes compiled with javac -g -parameters --release 25 against the built application. JaCoCo 0.8.16 XML for the updated production sources. Separate from the full release union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "executableLines": 78,
+      "lines": 92.3076923076923,
+      "instructions": 91.50743099787685,
+      "branches": 85.0,
+      "sourceBlob": "928d3efb3eb5c9c6f59e7e123708abb5a8cc316a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+      "executableLines": 244,
+      "lines": 95.90163934426229,
+      "instructions": 94.44021325209444,
+      "branches": 79.0,
+      "sourceBlob": "b6fc49e5d6532d455bae53cd441a46e4c95ab3b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/MetroOlisSoapClient.java": {
+      "executableLines": 226,
+      "lines": 72.56637168141593,
+      "instructions": 72.09737827715355,
+      "branches": 59.61538461538461,
+      "sourceBlob": "c06a6cef799ab0832e21decdfb6ad2c4e59c668d"
+    }
+  }
+}

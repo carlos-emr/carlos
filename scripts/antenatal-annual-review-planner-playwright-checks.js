@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §2.5 decision planners. User path: Schedule ▸ Search ▸ Master Record ▸
 // E-Chart ▸ Forms menu ▸ Annual (female) ▸ "Annual Review Planner" ▸ Save / Print / Save and Exit /
 // Edit Risk / Edit CheckList. Asserts the planner opens for the owned patient, that Save

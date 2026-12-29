@@ -3,7 +3,7 @@
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -492,7 +492,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         var job = createFaxJob(41, "4165550100", FaxJob.STATUS.SENT, 62L);
         var account = createActiveFaxConfig(2, "4165550100");
         account.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
-        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.List.of(job));
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.Collections.singletonList(job));
         when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(account);
 
         faxStatusUpdater.updateStatus();
@@ -505,12 +505,101 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepDeliveryUnconfirmed_whenLineBecomesAmbiguousAfterSweep() {
         var job = createFaxJob(42, "14165550100", FaxJob.STATUS.SENT, 63L);
-        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.List.of(job));
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(java.util.Collections.singletonList(job));
         when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(
                 createActiveFaxConfig(1, "4165550100"), createActiveFaxConfig(2, "14165550100")));
         faxStatusUpdater.updateStatus();
         org.mockito.Mockito.verifyNoInteractions(faxProviderClientFactory);
         org.mockito.Mockito.verify(faxJobDao, org.mockito.Mockito.never()).merge(job);
         org.assertj.core.api.Assertions.assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
+    }
+
+    @Test
+    void shouldRecheckBlockedLines_whenAnotherLineBecomesAmbiguousDuringSweep() {
+        FaxJob orphan = createFaxJob(43, FAX_LINE_A, FaxJob.STATUS.SENT, 64L);
+        FaxJob ambiguous = createFaxJob(44, FAX_LINE_B, FaxJob.STATUS.SENT, 65L);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Arrays.asList(orphan, ambiguous));
+        when(faxConfigDao.findAll(null, null)).thenReturn(Collections.emptyList())
+                .thenReturn(Arrays.asList(createActiveFaxConfig(1, FAX_LINE_B), createActiveFaxConfig(2, FAX_LINE_B)));
+
+        faxStatusUpdater.updateStatus();
+
+        verify(faxJobDao).merge(orphan);
+        verify(faxJobDao, never()).merge(ambiguous);
+        assertThat(ambiguous.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
+    }
+
+    @Test
+    void shouldRecheckEachAccount_whenAnActiveLineIsSuspendedDuringSweep() throws FaxProviderException {
+        FaxJob active1 = createFaxJob(70, FAX_LINE_A, FaxJob.STATUS.SENT, 7001L);
+        FaxJob active2 = createFaxJob(71, FAX_LINE_A, FaxJob.STATUS.SENT, 7002L);
+        FaxJob orphan1 = createFaxJob(72, FAX_LINE_B, FaxJob.STATUS.SENT, 7003L);
+        FaxJob orphan2 = createFaxJob(73, FAX_LINE_B, FaxJob.STATUS.SENT, 7004L);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Arrays.asList(active1, active2, orphan1, orphan2));
+
+        FaxConfig activeConfig = createActiveFaxConfig(1, FAX_LINE_A);
+        FaxConfig suspendedConfig = createActiveFaxConfig(1, FAX_LINE_A);
+        suspendedConfig.setActive(false);
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(activeConfig, suspendedConfig);
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_B)).thenReturn(null);
+        when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(activeConfig));
+        when(faxProviderClientFactory.getClient(activeConfig)).thenReturn(faxProviderClient);
+
+        FaxJob complete = new FaxJob();
+        complete.setStatus(FaxJob.STATUS.COMPLETE);
+        complete.setStatusString("Delivered");
+        when(faxProviderClient.fetchFaxStatus(activeConfig, active1)).thenReturn(complete);
+
+        faxStatusUpdater.updateStatus();
+
+        verify(faxJobDao).merge(active1);
+        verify(faxProviderClient, never()).fetchFaxStatus(any(), org.mockito.ArgumentMatchers.eq(active2));
+        verify(faxJobDao, never()).merge(active2);
+        verify(faxConfigDao, times(2)).getConfigByNumber(FAX_LINE_B);
+        verify(faxConfigDao, times(2)).findAll(null, null);
+    }
+
+    @Test
+    void shouldSaveChangedMessage_whenDeliveryStatusStaysTheSame() throws FaxProviderException {
+        FaxJob job = createFaxJob(82, FAX_LINE_A, FaxJob.STATUS.SENT, 8003L);
+        job.setStatusString("In queue");
+        FaxConfig config = createActiveFaxConfig(1, FAX_LINE_A);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Collections.singletonList(job));
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(config);
+        when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+        FaxJob updated = new FaxJob();
+        updated.setStatus(FaxJob.STATUS.SENT);
+        updated.setStatusString("Dialling");
+        when(faxProviderClient.fetchFaxStatus(config, job)).thenReturn(updated);
+
+        faxStatusUpdater.updateStatus();
+
+        verify(faxJobDao).merge(job);
+        assertThat(job.getStatusString()).isEqualTo("Dialling");
+    }
+
+    @Test
+    @DisplayName("should skip merge when provider status and error message are unchanged")
+    void shouldSkipMerge_whenStatusOrErrorMessageIsUnchanged() throws FaxProviderException {
+        FaxJob stillSent = createFaxJob(80, FAX_LINE_A, FaxJob.STATUS.SENT, 8001L);
+        stillSent.setStatusString("In queue");
+        FaxJob alreadyErrored = createFaxJob(81, FAX_LINE_A, FaxJob.STATUS.SENT, 8002L);
+        alreadyErrored.setStatusString("Status check failed. Delivery status has not been confirmed.");
+
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Arrays.asList(stillSent, alreadyErrored));
+        FaxConfig activeConfig = createActiveFaxConfig(1, FAX_LINE_A);
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(activeConfig);
+        when(faxProviderClientFactory.getClient(activeConfig)).thenReturn(faxProviderClient);
+
+        FaxJob unchanged = new FaxJob();
+        unchanged.setStatus(FaxJob.STATUS.SENT);
+        unchanged.setStatusString("In queue");
+        when(faxProviderClient.fetchFaxStatus(activeConfig, stillSent)).thenReturn(unchanged);
+        when(faxProviderClient.fetchFaxStatus(activeConfig, alreadyErrored))
+                .thenThrow(new FaxProviderException("Still down", 503));
+
+        faxStatusUpdater.updateStatus();
+
+        verify(faxJobDao, never()).merge(any());
     }
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -205,6 +205,24 @@
             state.chartContext = chartContext;
             if (!demographicNo) {
                 return;
+            }
+            // A chart may be consulted more than once before the Rx tab closes.
+            // Use its patient channel even for tabs opened without an opener.
+            if (win.top === win && typeof win.BroadcastChannel === 'function' && !state.refreshInstalled) {
+                state.refreshInstalled = true;
+                function refreshChart() {
+                    if (!state.demographicNo) return;
+                    try {
+                        var channel = new win.BroadcastChannel('carlos_chart_refresh_' + state.demographicNo);
+                        channel.postMessage({block: 'medications'});
+                        channel.postMessage({block: 'allergies'});
+                        channel.close();
+                    } catch (error) {
+                        // The launching chart also refreshes on its first return.
+                    }
+                }
+                win.addEventListener('blur', refreshChart);
+                win.addEventListener('pagehide', refreshChart);
             }
             function current(url, data) {
                 return tag(url, state.demographicNo, state.chartContext, data);

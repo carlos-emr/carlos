@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingRequestGuards.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 75.0,
+    "instructions": 77.27,
+    "branches": 100.0,
+    "sourceBlob": "bf8c9550e4b721252b963905ec0a605510fd83d4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

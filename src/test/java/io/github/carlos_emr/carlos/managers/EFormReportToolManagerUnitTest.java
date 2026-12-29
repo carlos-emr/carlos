@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS EMR Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -122,15 +123,18 @@ public class EFormReportToolManagerUnitTest extends CarlosUnitTestBase {
         when(mockEFormDataDao.findMetaFieldsByFormId(500)).thenReturn(List.of(rowOne, rowTwo, rowThree));
         when(mockEFormValueDao.findByFormDataIdList(List.of(10, 11, 12))).thenReturn(List.of(valueOne, valueThree));
 
+        Set<String> columns = Set.of("bp", "weight");
+        when(mockEFormReportToolDao.getColumnNames(reportTool)).thenReturn(columns);
+
         // When
         manager.populateReportTable(mockLoggedInInfo, 77);
 
         // Then
         verify(mockEFormValueDao).findByFormDataIdList(List.of(10, 11, 12));
         verify(mockEFormValueDao, never()).findByFormDataId(anyInt());
-        verify(mockEFormReportToolDao).populateReportTableItem(eq(reportTool), eq(List.of(valueOne)), eq(10), eq(1001), any(Date.class), eq("999998"));
-        verify(mockEFormReportToolDao).populateReportTableItem(eq(reportTool), eq(List.of(valueThree)), eq(12), eq(1003), any(Date.class), eq("999999"));
-        verify(mockEFormReportToolDao, never()).populateReportTableItem(eq(reportTool), anyList(), eq(11), eq(1002), any(Date.class), eq("999998"));
+        verify(mockEFormReportToolDao).populateReportTableItem(eq(reportTool), eq(columns), eq(List.of(valueOne)), eq(10), eq(1001), any(Date.class), eq("999998"));
+        verify(mockEFormReportToolDao).populateReportTableItem(eq(reportTool), eq(columns), eq(List.of(valueThree)), eq(12), eq(1003), any(Date.class), eq("999999"));
+        verify(mockEFormReportToolDao, never()).populateReportTableItem(eq(reportTool), eq(columns), anyList(), eq(11), eq(1002), any(Date.class), eq("999998"));
     }
 
     @Test
@@ -165,6 +169,9 @@ public class EFormReportToolManagerUnitTest extends CarlosUnitTestBase {
         when(mockEFormValueDao.findByFormDataIdList(firstBatch)).thenReturn(List.of(createValue(1, "bp")));
         when(mockEFormValueDao.findByFormDataIdList(secondBatch)).thenReturn(List.of(createValue(501, "weight")));
 
+        Set<String> columns = Set.of("bp", "weight");
+        when(mockEFormReportToolDao.getColumnNames(reportTool)).thenReturn(columns);
+
         // When
         manager.populateReportTable(mockLoggedInInfo, 78);
 
@@ -172,7 +179,7 @@ public class EFormReportToolManagerUnitTest extends CarlosUnitTestBase {
         verify(mockEFormValueDao).findByFormDataIdList(firstBatch);
         verify(mockEFormValueDao).findByFormDataIdList(secondBatch);
         verify(mockEFormValueDao, never()).findByFormDataId(anyInt());
-        verify(mockEFormReportToolDao, times(populatedFdids.size())).populateReportTableItem(eq(reportTool), anyList(), anyInt(), anyInt(), any(Date.class), eq("999998"));
+        verify(mockEFormReportToolDao, times(populatedFdids.size())).populateReportTableItem(eq(reportTool), eq(columns), anyList(), anyInt(), anyInt(), any(Date.class), eq("999998"));
     }
 
     /**

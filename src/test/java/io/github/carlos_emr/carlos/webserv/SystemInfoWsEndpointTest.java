@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -32,9 +33,9 @@ import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 
 /**
- * SOAP-level endpoint tests for {@link SystemInfoWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link SystemInfoWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline: SOAP envelope
+ * <p>These tests verify the full Metro JAX-WS pipeline: SOAP envelope
  * marshalling/unmarshalling, WSDL processing, and response serialization.
  * {@code SystemInfoWs} is the simplest SOAP service (no authentication
  * required in production) making it ideal as the first SOAP endpoint test.</p>

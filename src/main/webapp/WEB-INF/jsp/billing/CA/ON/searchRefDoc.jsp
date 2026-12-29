@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -63,6 +63,20 @@
             </c:if>
 
             function typeInData3(billno, toname, toaddress, tophone, tofax) {
+                // The structured editor records one selection without direct assignments
+                // to named inputs. All other billing and registration callers use the existing path.
+                if (new URL(window.location.href).searchParams.get('nativeReferral') === '1') {
+                    try {
+                        if (window.opener?.receiveNativeReferral?.(window, [billno, toname, toaddress, tophone, tofax])) {
+                            window.close();
+                            return;
+                        }
+                    } catch {
+                        // The editor was closed or navigated while the picker was open.
+                    }
+                    alert('Cannot transfer the referral. Check the recipient and referral details, then reopen the search.');
+                    return;
+                }
                 var fieldsSet = false;
                 <c:if test="${not empty refDocModel.fld1.fieldId}">
                 opener.document.forms[<carlos:encode value='${refDocModel.fld1.formIdx}' context='javaScript'/>].elements["<carlos:encode value='${refDocModel.fld1.fieldId}' context='javaScriptBlock'/>"].value = billno;

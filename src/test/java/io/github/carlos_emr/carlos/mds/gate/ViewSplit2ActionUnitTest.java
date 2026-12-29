@@ -1,6 +1,7 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * This software is published under the GNU General Public License, version 2
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License, version 3
  * or (at your option) any later version.
  */
 package io.github.carlos_emr.carlos.mds.gate;

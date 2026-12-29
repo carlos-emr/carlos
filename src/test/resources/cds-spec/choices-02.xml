@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Synthetic schema-structure coverage only; GPL-2.0-or-later; CARLOS Contributors 2026. -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+<!-- Synthetic schema-structure coverage only. -->
 <cds:OmdCds xmlns:cds="cds" xmlns:dt="cds_dt">
   <cds:PatientRecord>
     <cds:Demographics>

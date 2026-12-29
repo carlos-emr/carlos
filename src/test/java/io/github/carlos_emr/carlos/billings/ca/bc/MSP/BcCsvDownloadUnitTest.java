@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import java.io.OutputStream;
@@ -9,8 +9,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -127,6 +130,31 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
                     .allSatisfy(message -> assertThat(message).doesNotContain("synthetic sensitive error"))
                     .anySatisfy(message -> assertThat(message).contains(java.io.IOException.class.getName()));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"csv", "pdf"})
+    void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse(String format) throws Exception {
+        try (var reads = mockConstruction(MSPReconcile.class, (reader, context) -> {
+                 when(reader.getS21Record(any())).thenReturn(new io.github.carlos_emr.carlos.entities.S21());
+                 when(reader.getProvider(any(), anyInt())).thenReturn(new io.github.carlos_emr.carlos.entities.Provider());
+             });
+             var jdbc = mockStatic(LegacyJdbcQuery.class);
+             var logs = LogCapture.forLogger(CreateBillingReport2Action.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(anyLong())).thenThrow(new ReportCapacityException());
+            var action = new CreateBillingReport2Action();
+            action.setDocFormat(format);
+            action.setRepType("REP_MSPREMSUM");
+            action.setSelProv("ALL");
+            getMockRequest().setParameter("rano", "7");
+            assertThat(executeAction(action)).isEqualTo("none");
+            jdbc.verify(() -> LegacyJdbcQuery.openReportConnection(anyLong()));
+            assertThat(logs.events()).isEmpty();
+        }
+        assertThat(getMockResponse().getStatus()).isEqualTo(503);
+        assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
+        assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
+        assertThat(getMockRequest().getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
     }
 
     @Test

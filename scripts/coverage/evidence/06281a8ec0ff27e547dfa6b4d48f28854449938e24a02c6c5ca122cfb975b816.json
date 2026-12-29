@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b0b2e237c3f2978974232d7fac44d91d6fcb4a2d",
+  "comparisonSha256": "a94611d32da789301d23ef6fe2b2fb5756a952373cb86b13bf2e7ce1accc1b83",
+  "baselineCommit": "e171bbb1f046b1b34a5f634059b5fac78cd1cbd2",
+  "baselineSourceTree": "b0b2e237c3f2978974232d7fac44d91d6fcb4a2d",
+  "baselineReportSha256": "da05c37efa2b12868f3ee48df2d34ced60a4478a3ef8ce7b87ca2f7400e5dba3",
+  "baselineLane": "JDK 25 focused H2/unit JaCoCo suite (1,331 passing tests, 0 failures) + retained higher floors",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosMonitoringFilter.java": {
+      "executableLines": 51,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7a606fc89a0b932e992831dab4b5d9a959e65491"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteLockLease.java": {
+      "executableLines": 73,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "827cf7cad2f8e018c252924842b3b3b9484dec23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentStatusDaoImpl.java": {
+      "executableLines": 6,
+      "lines": 33.333333333333336,
+      "instructions": 19.444444444444443,
+      "branches": 100.0,
+      "sourceBlob": "c7d8af719334e9ec77af94d7cccd2ab64fbc5f0a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicExtDaoImpl.java": {
+      "executableLines": 16,
+      "lines": 68.75,
+      "instructions": 66.33663366336634,
+      "branches": 100.0,
+      "sourceBlob": "a10e30c9d2fa21fb301ac1b4ca9dd5423fac2978"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDao.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "23b2f483bb6b7cc70fcf8f28022cc4cc0f02be74"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDaoImpl.java": {
+      "executableLines": 79,
+      "lines": 100.0,
+      "instructions": 99.74025974025975,
+      "branches": 96.0,
+      "sourceBlob": "f1c3b9aa29030dad98b6ff535ef646013cbd5c2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "07eb1009d898ed2d9ae8a0e9cb57acfeeaac12ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "executableLines": 199,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b312ef9d7485aef407a74a339ae30f1019fbe299"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/SearchDemographicAutoComplete2Action.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5ceea07c4842b1b578372710a64c3e517333b664"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "executableLines": 389,
+      "lines": 89.7172236503856,
+      "instructions": 90.87992667277727,
+      "branches": 85.91954022988506,
+      "sourceBlob": "d422634e5b46cde7a311a4ac05c708aaf828f542"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEForm2Action.java": {
+      "executableLines": 56,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3e3951a841ccda13e4c4a20b1339c912c8696795"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java": {
+      "executableLines": 73,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "85689645caab20b58ee782a8f2ca02e870e077e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPrevention2Action.java": {
+      "executableLines": 110,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b2265576b3117324293072e784eb53f53a29b7df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/HandlerClassFactory.java": {
+      "executableLines": 51,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "da092ad0b300fcf0ac96b81b83189d10ea140b9a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MiscUtils.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "33a1e61ba66e158947484254147c962f787ff255"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SpringUtils.java": {
+      "executableLines": 27,
+      "lines": 96.29629629629629,
+      "instructions": 98.36065573770492,
+      "branches": 94.44444444444444,
+      "sourceBlob": "0b221ee39aa58ea23100a5722242b4fd56a96d7b"
+    }
+  }
+}

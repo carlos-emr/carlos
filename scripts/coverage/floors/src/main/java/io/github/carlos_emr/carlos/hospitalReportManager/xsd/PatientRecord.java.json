@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PatientRecord.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 80.0,
+    "instructions": 87.5,
+    "branches": 100.0,
+    "sourceBlob": "bb2afc905768cfe9c50e405362421cead89edfc3"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

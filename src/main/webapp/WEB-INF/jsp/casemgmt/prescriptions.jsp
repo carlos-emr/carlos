@@ -1,11 +1,11 @@
 <%--
 
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -31,6 +31,8 @@
 
 <%-- Updated by Eugene Petruhin on 16 dec 2008 while fixing #2434234 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <%
@@ -50,6 +52,9 @@
         response.sendError(403);
         return;
     }
+    String rxModulePath = RxPageResolver.modulePath(prescriber);
+    String rxChartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
+    String rxChartQuery = rxChartContext == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(rxChartContext);
     request.setAttribute("prescriptionViewer", prescriber.getLoggedInProviderNo());
     request.setAttribute("prescriptionProgram", new io.github.carlos_emr.carlos.encounter.data.EctProgram(session)
             .prescriptionProgram(prescriber.getLoggedInProviderNo()));
@@ -91,7 +96,7 @@ Prescriptions
                                           demoNo="${carlos:forHtmlAttribute(param.demographicNo)}"
                                           programId="${carlos:forHtmlAttribute(requestScope.prescriptionProgram)}">
                     <a <%= styleColor%> target="_blank"
-                                        href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}">
+                                        href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}&cn=${carlos:forUriComponent(prescription.customName)}<c:if test="${prescription.demographicId eq requestScope.demographicNo}"><%= SafeEncode.forHtmlAttribute(rxChartQuery) %></c:if>">
                         ${carlos:forHtml(prescription.special)}
                     </a>
                 </caisirole:SecurityAccess>

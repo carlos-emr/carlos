@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -62,16 +62,20 @@
         } else {
             FrmRecord rec = (new FrmRecordFactory()).factory("BCHP");
             java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-            // The page the record was last saved from, as the form posts it back in c_lastVisited. Only this
-            // form's own pages are taken: an empty value made this page include itself until the stack
-            // overflowed, and the value is request data, so it must not name any other page under WEB-INF.
-            String lastVisited = props.getProperty("c_lastVisited", "");
-            if (!lastVisited.matches("pg[12]")) {
-                lastVisited = "pg1";
+            request.setAttribute("formbchp.props", props);
+            try {
+                // The page the record was last saved from, as the form posts it back in c_lastVisited. Only this
+                // form's own pages are taken: an empty value made this page include itself until the stack
+                // overflowed, and the value is request data, so it must not name any other page under WEB-INF.
+                String lastVisited = props.getProperty("c_lastVisited", "");
+                if (!lastVisited.matches("pg[12]")) {
+                    lastVisited = "pg1";
+                }
+                request.getRequestDispatcher("/WEB-INF/jsp/form/formbchp" + lastVisited
+                        + ".jsp?demographic_no=" + demoNo + "&formId=" + formId + historyet).include(request, response);
+            } finally {
+                request.removeAttribute("formbchp.props");
             }
-            request.getRequestDispatcher("/WEB-INF/jsp/form/formbchp" + lastVisited
-                    + ".jsp?demographic_no=" + demoNo + "&formId=" + formId + historyet).include(request, response);
         }
 
         return;

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/PlannedEffects.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.46835443037975,
+    "instructions": 95.68345323741008,
+    "branches": 95.58823529411765,
+    "missedLines": [
+      171,
+      172
+    ],
+    "missedBranchLines": [
+      148,
+      171
+    ],
+    "executableLines": 79,
+    "sourceBlob": "905afcf1adb5727de01636e8aab764a5639d605b"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

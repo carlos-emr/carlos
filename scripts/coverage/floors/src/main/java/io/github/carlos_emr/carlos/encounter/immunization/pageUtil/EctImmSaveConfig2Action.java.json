@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveConfig2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 76.6,
+    "instructions": 76.26,
+    "branches": 65.0,
+    "sourceBlob": "f7be72291f3e4ba79dcf54be0a9c0e23567fbf13"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

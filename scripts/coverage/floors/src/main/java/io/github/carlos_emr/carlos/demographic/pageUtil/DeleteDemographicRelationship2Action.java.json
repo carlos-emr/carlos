@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DeleteDemographicRelationship2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 32,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 29,
-    "sourceBlob": "1f34db9749a0af2ba343530e753f201d7d789e99"
+    "sourceBlob": "3134539cf4246a953ed8ad036a73af10aa5fb512"
   },
-  "evidenceSha256": "5b30e993b4afa9db50605372f4297a0d788812279a9a1fdb9111b8b6f832ddb4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

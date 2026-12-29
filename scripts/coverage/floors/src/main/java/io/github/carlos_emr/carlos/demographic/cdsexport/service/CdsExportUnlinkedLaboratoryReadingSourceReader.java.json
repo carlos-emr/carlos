@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportUnlinkedLaboratoryReadingSourceReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 94.28571428571429,
+    "instructions": 93.16770186335404,
+    "branches": 90.0,
+    "sourceBlob": "a34d9e7952a2b47d9986df8cbff7bd0351334229"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

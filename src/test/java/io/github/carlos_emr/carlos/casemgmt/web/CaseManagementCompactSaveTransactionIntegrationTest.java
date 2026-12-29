@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
-import io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
 import io.github.carlos_emr.carlos.casemgmt.model.*;
@@ -39,10 +38,14 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.HashAuditDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.AfterEach;
@@ -112,6 +115,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private CasemgmtNoteLock lock;
     private ProgramManager programs;
     private AdmissionManager admissions;
+    private SecurityInfoManager security;
+    private LoggedInInfo login;
     private MockedStatic<SpringUtils> beans;
     private MockedStatic<CarlosProperties> configuration;
     private CarlosProperties properties;
@@ -190,6 +195,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         ReflectionTestUtils.setField(target, "hashAuditDao", hashes);
         programs = mock(ProgramManager.class);
         admissions = mock(AdmissionManager.class);
+        target.setAdmissionManager(admissions);
         ProgramProvider originRole = membership(701L, "Origin nurse");
         ProgramProvider storedRole = membership(801L, "Stored doctor");
         when(programs.getProgramProvider("999998", "7")).thenReturn(originRole);
@@ -245,11 +251,11 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("minuteOfEncounterTime", "17");
         request.getSession().setAttribute("userrole", "doctor");
         ChartProgramContext.remember(request, "7");
-        LoggedInInfo login = mock(LoggedInInfo.class);
+        login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         when(login.getLoggedInProvider()).thenReturn(author);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_eChart", "w", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 1)).thenReturn(true);
@@ -313,6 +319,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             for (CaseManagementNote note : notes) {
                 entityManager.createQuery("delete HashAudit h where h.type = 'enc' and h.id2 = :id")
                         .setParameter("id", note.getId().toString()).executeUpdate();
+                entityManager.createQuery("delete GroupNoteLink l where l.noteId = :id")
+                        .setParameter("id", note.getId().intValue()).executeUpdate();
                 entityManager.remove(note);
             }
             entityManager.flush();
@@ -359,6 +367,111 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(original.getProgram_no()).isEqualTo("8");
     }
 
+    /** The network can drop the answer to an autosave that the server stored. */
+    @ParameterizedTest
+    @CsvSource({"1,false", "2,false", "3,false", "1,true", "3,true"})
+    void shouldLeaveNoDraftOfTheSavedNote_whenAnAutosaveAnswerWasLost(int lost, boolean fullSave) throws Exception {
+        doReturn(false).when(properties).isProgramsEnabled();
+        doReturn(false).when(properties).isFacilityFilteringEnabled();
+        ChartProgramContext.remember(request, "0");
+        access.when(() -> ProgramAccessCache.getAccessMap(0L)).thenReturn(readGrants);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
+        List<List<String>> otherDrafts = snapshot().drafts();
+        request.setParameter("note_id", originalId.toString());
+        request.setParameter("encounterDraftEditor", UUID.randomUUID().toString());
+        request.setParameter("encounterDraftId", "");
+        action.setCaseNote(new CaseManagementNote()); // execute() fills it from the session's form
+        for (int turn = 1; turn <= 3; turn++) {
+            request.setParameter("note", marker + " words typed by turn " + turn);
+            action.autosave();
+            assertThat(response.getStatus()).isEqualTo(200);
+            String stored = response.getHeader("X-Carlos-Encounter-Draft-Id");
+            draftIds.add(Integer.valueOf(stored));
+            if (turn != lost) request.setParameter("encounterDraftId", stored);
+        }
+        assertThat(snapshot().drafts()).as("each autosave replaces the one before").hasSize(otherDrafts.size() + 1);
+
+        if (fullSave) {
+            prepareFullSave(submittedText);
+            assertThat(action.save()).isEqualTo("view");
+        } else {
+            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        }
+
+        assertThat(snapshot().drafts()).isEqualTo(otherDrafts);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"false,true", "true,true", "false,false", "true,false", "false,-", "true,-"}, nullValues = "-")
+    void shouldMoveTheGroupLinksToTheNewRevision_onlyWhenTheUserChoseItForThisSave(boolean fullSave, String answer) throws Exception {
+        shareTheNoteWithTwoCharts();
+        // The user can no longer write in the second chart.
+        when(security.isAllowedAccessToPatientRecord(login, 203)).thenReturn(false);
+        if (answer != null) request.setParameter("replaceGroupNote", answer);
+
+        if (fullSave) {
+            prepareFullSave(submittedText);
+            assertThat(action.save()).isEqualTo("view");
+        } else {
+            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        }
+
+        Long saved = form.getCaseNote().getId();
+        assertThat(saved).isGreaterThan(originalId);
+        assertThat(activeGroupLinks()).containsExactlyInAnyOrder(
+                "202 shows " + ("true".equals(answer) ? saved : originalId), "203 shows " + originalId);
+    }
+
+    @Test
+    void shouldStoreNeitherTheNoteNorANewLink_whenReplacingInAnotherChartFails() throws Exception {
+        GroupNoteDao failing = shareTheNoteWithTwoCharts();
+        doThrow(new IllegalStateException("FAKE link failure")).when(failing)
+                .persist(argThat((GroupNoteLink link) -> link != null && link.getDemographicNo() == 203));
+        request.setParameter("replaceGroupNote", "true");
+        Snapshot before = snapshot();
+
+        assertThatThrownBy(() -> action.ajaxsave()).hasStackTraceContaining("FAKE link failure");
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(activeGroupLinks()).containsExactlyInAnyOrder("202 shows " + originalId, "203 shows " + originalId);
+    }
+
+    /** Charts 202 and 203 show the note as it was before this save. */
+    private GroupNoteDao shareTheNoteWithTwoCharts() {
+        GroupNoteDaoImpl groups = spy(new GroupNoteDaoImpl());
+        ReflectionTestUtils.setField(groups, "entityManager", entityManager);
+        tx().executeWithoutResult(status -> {
+            for (int patient : new int[]{202, 203}) {
+                GroupNoteLink link = new GroupNoteLink();
+                link.setNoteId(originalId.intValue());
+                link.setDemographicNo(patient);
+                link.setActive(true);
+                entityManager.persist(link);
+            }
+        });
+        for (String patient : List.of("202", "203")) {
+            when(security.hasPrivilege(eq(login), anyString(), anyString(), eq(patient))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(login, Integer.parseInt(patient))).thenReturn(true);
+            doReturn(true).when(target).isClientInProgramDomain("999998", patient);
+            doReturn(false).when(target).hasAccessRight(eq("note-read-only"), eq("access"), eq("999998"), eq(patient), anyString());
+        }
+        SystemPreferencesDao preferences = mock(SystemPreferencesDao.class);
+        when(preferences.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
+        beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
+        beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+        beans.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
+        beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
+        return groups;
+    }
+
+    /** The active links to any revision of this test's note, as "chart shows revision". */
+    private List<String> activeGroupLinks() {
+        return tx().execute(status -> entityManager.createQuery("select l from GroupNoteLink l where l.active = true and l.noteId in"
+                        + " (select n.id from CaseManagementNote n where n.note like :marker)", GroupNoteLink.class)
+                .setParameter("marker", marker + "%").getResultList().stream()
+                .map(link -> link.getDemographicNo() + " shows " + link.getNoteId()).toList());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldReturn409WithoutIssueOrDraftWrites_whenTheSelectedRevisionBecameStale(boolean signed) throws Exception {
@@ -395,16 +508,15 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CheckBoxBean retained = form.getIssueCheckList().getFirst();
         CaseManagementTmpSaveDao failing = mock(CaseManagementTmpSaveDao.class, delegatesTo(drafts));
         doAnswer(call -> {
-            drafts.remove(call.getArgument(0), call.getArgument(1), call.getArgument(2));
-            entityManager.flush();
-            assertThat(raw("SELECT * FROM casemgmt_tmpsave WHERE provider_no='999998' AND demographic_no=1 AND program_id=7")).isEmpty();
+            int removed = drafts.removeCaptured(call.getArgument(0));
+            if (!raw("SELECT * FROM casemgmt_tmpsave WHERE provider_no='999998' AND demographic_no=1 AND program_id=7").isEmpty()) return removed;
             assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId).isResolved()).isTrue();
             assertThat(entityManager.createQuery("select count(n) from CaseManagementNote n where n.note like :marker", Long.class)
                     .setParameter("marker", marker + "%").getSingleResult()).isEqualTo(2L);
             attemptedNoteIds.add(entityManager.createQuery("select max(n.id) from CaseManagementNote n where n.note like :marker", Long.class)
                     .setParameter("marker", marker + "%").getSingleResult());
             throw new IllegalStateException("Compact cleanup failed");
-        }).when(failing).remove("999998", 1, 7);
+        }).when(failing).removeCaptured(anyInt());
         target.setCaseManagementTmpSaveDao(failing);
 
         assertThatThrownBy(() -> action.ajaxsave()).isInstanceOf(IllegalStateException.class).hasMessage("Compact cleanup failed");
@@ -615,6 +727,59 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(after.issues()).isEqualTo(before.issues());
         assertThat(after.identities()).isEqualTo(before.identities());
         assertThat(after.drafts()).containsExactlyElementsOf(otherDrafts(before));
+    }
+
+    /** A save that rolled back stored nothing, so the next click has to store the note; the one after that must not. */
+    @Test
+    void shouldStoreOneNote_whenTheFirstOfThreeSignAndSaveClicksRollsBack() throws Exception {
+        prepareFullIssueSave(true, false);
+        lock = storeLock(originalId, "999998", request.getSession().getId());
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        request.getSession().setAttribute("casemgmtNoteLock1", lock);
+        String page = UUID.randomUUID().toString();
+        form.setPageId(page);
+        request.setParameter("encounterDraftEditor", page + ".1");
+        request.setParameter("releaseEditor", "true");
+        request.setParameter("toBill", "true");
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.CHART_NOTE_EXIT, "1"));
+        Snapshot before = snapshot();
+        IllegalStateException failure = new IllegalStateException("Synthetic failure after writing the note");
+        doAnswer(call -> {
+            call.callRealMethod();
+            entityManager.flush();
+            assertThat(raw("SELECT * FROM casemgmt_note WHERE note LIKE :marker", Map.of("marker", marker + "%"))).hasSize(2);
+            throw failure;
+        }).doCallRealMethod().when(target).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any());
+
+        assertThatThrownBy(action::saveAndExit).isSameAs(failure);
+        assertThat(snapshot()).as("the first click stored nothing").isEqualTo(before);
+
+        assertThat(sendSameFormAgain().saveAndExit()).isEqualTo("none");
+        String billing = response.getRedirectedUrl();
+        Snapshot saved = snapshot();
+        assertThat(saved.notes()).hasSize(before.notes().size() + 1);
+        assertThat(billing).startsWith("/billing?").contains("&dxCode=CMP");
+        assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"))).isNull();
+
+        assertThat(sendSameFormAgain().saveAndExit()).isEqualTo("none");
+        assertThat(response.getRedirectedUrl()).isEqualTo(billing);
+        assertThat(snapshot()).as("the last click stored nothing").isEqualTo(saved);
+        assertThat(storedLockRows(lock.getId())).isEmpty();
+    }
+
+    private CaseManagementEntry2Action sendSameFormAgain() {
+        MockHttpServletRequest next = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        next.setSession(request.getSession());
+        request.getParameterMap().forEach(next::setParameter);
+        request = next;
+        response = new MockHttpServletResponse();
+        action.request = request;
+        action.response = response;
+        return action;
     }
 
     @ParameterizedTest
@@ -1398,9 +1563,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CasemgmtNoteLock cachedAfter = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock1");
         assertThat(cachedAfter.getId()).isEqualTo(open.getId());
         // CPP saves and issue deletes find the chart's lock through this cache.
-        CasemgmtNoteLock held = tx().execute(status -> ReflectionTestUtils.invokeMethod(action, "heldNoteLock", "1"));
-        assertThat(held).isNotNull();
-        assertThat(held.getId()).isEqualTo(open.getId());
+        Boolean held = tx().execute(status -> ReflectionTestUtils.invokeMethod(action, "hasNoteLock", "1"));
+        assertThat(held).isTrue();
     }
 
     @ParameterizedTest
@@ -1504,8 +1668,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             ChartProgramContext.remember(otherPatient, "7");
             context = ChartProgramContext.token(otherPatient);
         } else {
-            int signature = context.indexOf('.') + 1;
-            context = context.substring(0, signature) + (context.charAt(signature) == 'A' ? 'B' : 'A')
+            int signature = context.lastIndexOf('_') + 1;
+            context = context.substring(0, signature) + (context.charAt(signature) == '0' ? '1' : '0')
                     + context.substring(signature + 1);
         }
         MockHttpServletRequest refused = new MockHttpServletRequest("POST", "/CaseManagementEntry");
@@ -1636,7 +1800,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         next.setParameter("ajax", "true");
         next.setParameter(ChartProgramContext.PARAMETER, token);
         assertThat(ChartProgramContext.formKey(next, "1")).isEqualTo(key);
-        if (cleanup) next.setParameter("encounterDraftEditor", ChartEditorForms.openPage(request, "1"));
         CaseManagementEntry2Action editor = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
         editor.request = next;
         MockHttpServletResponse nextResponse = new MockHttpServletResponse();
@@ -1679,7 +1842,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             assertThat(opened.get().getCaseNote().getId()).isEqualTo(other.getId());
             assertThat(next.getSession().getAttribute("casemgmtNoteLock1")).isInstanceOf(CasemgmtNoteLock.class);
             assertThat(((CasemgmtNoteLock) next.getSession().getAttribute("casemgmtNoteLock1")).getId()).isEqualTo(otherLock.getId());
-            tx().executeWithoutResult(status -> seedDraft("999998", 1, 7, "B newly opened draft"));
+            tx().executeWithoutResult(status -> seedDraft("999998", 1, 7, other.getId(), "B newly opened draft"));
             lockB.set(storedLockRows(otherLock.getId()));
             stateWithB.set(snapshot());
             return null;
@@ -2329,11 +2492,15 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     private void seedDraft(String provider, int patient, int program, String text) {
+        seedDraft(provider, patient, program, originalId, text);
+    }
+
+    private void seedDraft(String provider, int patient, int program, Long noteId, String text) {
         CaseManagementTmpSave draft = new CaseManagementTmpSave();
         draft.setProviderNo(provider);
         draft.setDemographicNo(patient);
         draft.setProgramId(program);
-        draft.setNoteId(Math.toIntExact(originalId));
+        draft.setNoteId(Math.toIntExact(noteId));
         draft.setNote(marker + " " + text);
         draft.setUpdateDate(new Date(1_700_000_000_000L));
         entityManager.persist(draft);

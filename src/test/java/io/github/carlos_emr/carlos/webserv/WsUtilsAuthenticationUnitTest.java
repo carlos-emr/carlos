@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -106,6 +106,7 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void restore() {
+        WsUtils.clearSoapRefusalLocks();
         lockouts.close();
         settings.close();
     }
@@ -351,10 +352,12 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotConsultTokenStorageOrLockout_whenThePolicyRefusesBeforeThePassword() {
+    void shouldPerformUniformTokenLookupWithoutLockout_whenThePolicyRefusesBeforeThePassword() {
         account.setBRemotelockset(1);
+        when(tokens.validate(account, TOKEN)).thenReturn(true);
         assertThat(authenticate(TOKEN)).isFalse();
-        verifyNoInteractions(tokens, passwords);
+        verify(tokens).validate(account, TOKEN);
+        verifyNoInteractions(passwords);
         assertThat(lockouts.constructed()).isEmpty();
     }
 

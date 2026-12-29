@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -50,31 +50,6 @@ public class ISO36612DaoImpl extends AbstractDaoImpl<ISO36612> implements ISO366
 
     public ISO36612DaoImpl() {
         super(ISO36612.class);
-    }
-
-    public ISO36612 findByCode(String code) {
-        String sqlCommand = "select i from ISO36612 where code=?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, code);
-
-        return this.getSingleResultOrNull(query);
-    }
-
-    public String findProvinceByCode(String code) {
-        ISO36612 result = findByCode(code);
-        if (result != null) {
-            return result.getProvince();
-        }
-        return null;
-    }
-
-    public String findCountryByCode(String code) {
-        ISO36612 result = findByCode(code);
-        if (result != null) {
-            return result.getCountry();
-        }
-        return null;
     }
 
     public boolean reloadTable() {

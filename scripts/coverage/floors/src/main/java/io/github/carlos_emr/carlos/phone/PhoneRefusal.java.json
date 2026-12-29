@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneRefusal.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 17,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2e8515434e4c8b25e71b5b0a476b9eb6651e0bdb"
+    "sourceBlob": "1ad445182ee600811d4176aa11ff901b5d92dd94"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

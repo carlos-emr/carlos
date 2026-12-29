@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 // SearchDrug3.jsp's Save / Save And Print checks: an empty stash is refused, and a ticked ReRx
@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(
+const jsp = require('./lib/read-rx-card-page')(
     path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
 
 function slice(startMarker, endMarker) {
@@ -22,12 +22,14 @@ function slice(startMarker, endMarker) {
 
 const saveChecks = slice('function updateSaveAllDrugsPrintCheckContinue(', 'const CONFIRMATION_MESSAGE');
 
-function run(call, staged) {
+function run(call, staged, valid = true) {
     const calls = [];
     const context = {
         jsMsg: { pleaseAddDrugFirst: 'add a drug first' },
         alert: (message) => calls.push(['alert', message]),
         countStagedMedications: () => staged,
+        validateCardProperties: () => { calls.push(['validate']); return valid; },
+        afterRxChecks: (resume, confirmSelection) => confirmSelection(resume),
         showUnstagedReRxConfirmation: (onConfirm) => calls.push(['confirm', onConfirm.name]),
         updateSaveAllDrugsPrintContinue: function updateSaveAllDrugsPrintContinue() { calls.push(['save+print']); },
         updateSaveAllDrugsContinue: function updateSaveAllDrugsContinue() { calls.push(['save']); },
@@ -38,17 +40,67 @@ function run(call, staged) {
 
 test('Save And Print asks about unstaged ReRx selections before saving', () => {
     assert.deepEqual(run('updateSaveAllDrugsPrintCheckContinue();', 2),
-        [['confirm', 'updateSaveAllDrugsPrintContinue']]);
+        [['validate'], ['confirm', 'updateSaveAllDrugsPrintContinue']]);
 });
 
 test('Save Only asks about unstaged ReRx selections before saving', () => {
     assert.deepEqual(run('updateSaveAllDrugsCheckContinue();', 1),
-        [['confirm', 'updateSaveAllDrugsContinue']]);
+        [['validate'], ['confirm', 'updateSaveAllDrugsContinue']]);
 });
 
 test('an empty stash is refused before any confirmation or save', () => {
     assert.deepEqual(run('updateSaveAllDrugsPrintCheckContinue();', 0), [['alert', 'add a drug first']]);
     assert.deepEqual(run('updateSaveAllDrugsCheckContinue();', 0), [['alert', 'add a drug first']]);
+});
+
+test('invalid card properties abort Save And Print and Save Only before unstaged ReRx confirmation', () => {
+    assert.deepEqual(run('updateSaveAllDrugsPrintCheckContinue();', 2, false), [['validate']]);
+    assert.deepEqual(run('updateSaveAllDrugsCheckContinue();', 1, false), [['validate']]);
+});
+
+// rx_strict_med_term: every staged card must say whether the drug is taken long term.
+const medTermCheck = slice('function checkMedTerm(', '<%} //end rx_strict_med_term check');
+
+function checkMedTerm(answers) {
+    const alerts = [];
+    const focused = [];
+    const colours = {};
+    const jQuery = (selector) => {
+        if (selector === "fieldset[id^='set_']") {
+            return { each(visit) { Object.keys(answers).forEach((rand) => visit.call('set_' + rand)); } };
+        }
+        if (selector.startsWith('set_')) return { attr: () => selector };
+        const [, field, rand] = selector.match(/^#(\w+)_(\w+)$/);
+        return {
+            is: (state) => state === ':checked' && field === { yes: 'longTermY', no: 'longTermN' }[answers[rand]],
+            css: (property, colour) => { colours[rand] = colour; },
+            focus: () => focused.push(rand),
+        };
+    };
+    const context = { jQuery, alert: (message) => alerts.push(message), jsMsg: { reviewDrugSpecifyTerm: 'specify the term' } };
+    vm.runInNewContext(`${medTermCheck}\nresult = checkMedTerm();`, context);
+    return { passed: context.result, alerts, focused, colours };
+}
+
+for (const [name, answers, first] of [
+    ['the first', { 11: 'unset', 12: 'yes' }, '11'],
+    ['a middle', { 11: 'no', 12: 'unset', 13: 'unset', 14: 'yes' }, '12'],
+    ['the last', { 11: 'yes', 12: 'unset' }, '12'],
+]) {
+    test(`strict medication term: ${name} drug without an answer refuses the save and gets the focus`, () => {
+        const result = checkMedTerm(answers);
+        assert.equal(result.passed, false);
+        assert.deepEqual(result.alerts, ['specify the term']);
+        assert.deepEqual(result.focused, [first]);
+        // Every card is marked, not only the first.
+        assert.deepEqual(result.colours, Object.fromEntries(Object.entries(answers)
+            .map(([rand, answer]) => [rand, answer === 'unset' ? 'red' : 'black'])));
+    });
+}
+
+test('strict medication term: the save goes on once every drug has an answer', () => {
+    assert.deepEqual(checkMedTerm({ 11: 'yes', 12: 'no' }),
+        { passed: true, alerts: [], focused: [], colours: { 11: 'black', 12: 'black' } });
 });
 
 // The pre-write error list and isUncertainSaveOutcome come before reportRefusedSave and are part

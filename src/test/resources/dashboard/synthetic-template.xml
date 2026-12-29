@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 CARLOS Contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<indicatorTemplateXML>
+    <author>CARLOS Contributors</author>
+    <heading>
+        <category>Inventory</category>
+        <subCategory>Board games</subCategory>
+        <name>Games for a short session</name>
+        <definition>Count of active games that fit the player, piece and time limits.</definition>
+        <framework>Fictional game library catalogue</framework>
+        <frameworkVersion>08-14-2026</frameworkVersion>
+        <notes>The test catalogue contains two shelves of games.</notes>
+    </heading>
+    <!-- The parser recognizes provider and excludedPatient as aliases. -->
+    <indicatorQuery>
+        <version>08-15-2026</version>
+        <params>
+            <parameter id="provider" name="Supplier" value="all"/>
+            <parameter id="active" name="In circulation" value="1"/>
+            <parameter id="shelves" name="Shelves" value="Oak, Pine"/>
+            <parameter id="excludedPatient" name="Excluded games" value="none"/>
+        </params>
+        <range>
+            <lowerLimit id="players" label="Minimum players" name="players" value="2"/>
+            <upperLimit id="players" label="Maximum players" name="players" value="6"/>
+            <lowerLimit id="pieces" label="Minimum pieces" name="pieces" value="1"/>
+            <upperLimit id="pieces" label="Maximum pieces" name="pieces" value="80"/>
+            <upperLimit id="minutes" label="Maximum minutes" name="minutes" value="30"/>
+        </range>
+        <query><![CDATA[
+            SELECT COUNT(*) AS games FROM synthetic_games
+            WHERE supplier LIKE '${provider}' AND active = ${active}
+              AND shelf IN ${shelves} AND game_id NOT IN ${excludedPatient}
+              AND players BETWEEN ${lowerLimit.players} AND ${upperLimit.players}
+              AND pieces BETWEEN ${lowerLimit.pieces} AND ${upperLimit.pieces}
+              AND minutes <= ${upperLimit.minutes}
+        ]]></query>
+    </indicatorQuery>
+    <drillDownQuery>
+        <version>08-16-2026</version>
+        <params>
+            <parameter id="provider" name="Supplier" value="all"/>
+            <parameter id="active" name="In circulation" value="1"/>
+            <parameter id="shelves" name="Shelves" value="Oak, Pine"/>
+            <parameter id="excludedPatient" name="Excluded games" value="none"/>
+        </params>
+        <displayColumns>
+            <column id="gameId" name="game_id" title="Game number" primary="true"/>
+            <column id="title" name="title" title="Title"/>
+            <column id="shelf" name="shelf" title="Shelf"/>
+            <column id="players" name="players" title="Players"/>
+            <column id="minutes" name="minutes" title="Minutes"/>
+        </displayColumns>
+        <exportColumns>
+            <column id="gameId" name="game_id" title="Game number" primary="true"/>
+            <column id="shelf" name="shelf" title="Shelf"/>
+            <column id="title" name="title" title="Title"/>
+            <column id="players" name="players" title="Players"/>
+            <column id="minutes" name="minutes" title="Minutes"/>
+        </exportColumns>
+        <drillDownActions>
+            <action id="tickler" name="Set a reminder"/>
+            <action id="dxUpdate" name="Move to shelf" value="Pine"/>
+            <action id="demoExcl" name="Hide game"/>
+        </drillDownActions>
+        <query><![CDATA[
+            SELECT game_id, title, shelf, players, minutes FROM synthetic_games
+            WHERE supplier LIKE '${provider}' AND active = ${active}
+              AND shelf IN ${shelves} AND game_id NOT IN ${excludedPatient}
+              AND players BETWEEN 2 AND 6 AND pieces BETWEEN 1 AND 80 AND minutes <= 30
+        ]]></query>
+    </drillDownQuery>
+</indicatorTemplateXML>

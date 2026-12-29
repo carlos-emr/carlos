@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisPollingOrchestrator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 437,
+    "lines": 96.79633867276888,
+    "instructions": 95.11111111111111,
+    "branches": 77.90697674418605,
+    "sourceBlob": "49aa4d10d64932126fda46ba06d3d6eacbcb889e"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

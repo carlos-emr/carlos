@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.integration.hl7.handlers;
@@ -29,7 +29,9 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -84,6 +86,8 @@ class PhsStarHandlerFamilyDoctorUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ProgramDao.class);
         createAndRegisterMock(AdmissionDao.class);
         createAndRegisterMock(DemographicExtDao.class);
+        createAndRegisterMock(DemographicArchiveDao.class);
+        createAndRegisterMock(DemographicExtArchiveDao.class);
         createAndRegisterMock(PhoneOriginalDao.class);
         PlatformTransactionManager transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());

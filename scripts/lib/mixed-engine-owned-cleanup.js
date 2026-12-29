@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Evidence-only SQL generation. One fresh mysql CLI connection executes the result.
 const assert = require('node:assert/strict');

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ReportAgeSex.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 10.71,
+    "instructions": 10.61,
+    "branches": 100.0,
+    "sourceBlob": "2b86ee1ba8edd8958c7292c15ef630c875eb8484"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

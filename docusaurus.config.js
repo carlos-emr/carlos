@@ -1,3 +1,28 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2025. Magenta Health. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for
+ * Magenta Health
+ * Toronto, Ontario, Canada
+ *
+ * Modifications by CARLOS Contributors, 2026.
+ */
 // @ts-check
 // Note: type annotations allow type checking and IDEs autocompletion
 
@@ -28,21 +53,8 @@ const config = {
   },
 
   markdown: {
-    // Parse .md as CommonMark and reserve MDX for .mdx files.
-    //
-    // Docusaurus 3 defaults to compiling every .md file as MDX, which is far
-    // stricter than CommonMark: raw XML/XSD samples, `<?xml ... ?>` prologues,
-    // `<https://...>` autolinks, HTML comments, and unclosed `<br>` all become
-    // hard build errors. Most of docs/ is verbatim imported material -- OHIP and
-    // MOH technical specifications under docs/billing/external/ plus archived
-    // API notes under docs/archive/ -- where those constructs are the content,
-    // not markup we control. Under MDX, 25 of 135 files failed to compile and
-    // the docs build could not run at all.
-    //
-    // 'detect' keeps that content byte-for-byte intact while leaving full MDX
-    // available to anything that opts in by using the .mdx extension. No file
-    // in docs/ currently uses MDX features (no imports, exports, or JSX
-    // components), so nothing loses capability.
+    // Parse .md as CommonMark so XML examples, autolinks and HTML comments
+    // in technical documents do not get parsed as JSX. Reserve MDX for .mdx.
     format: 'detect',
   },
 

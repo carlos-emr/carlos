@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ConversionRegion.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 20,
     "lines": 100.0,
-    "instructions": 96.96969696969697,
-    "branches": 81.81818181818181,
-    "sourceBlob": "e9be3f85c32f942a3f0434dc91f957d62a70b204"
+    "instructions": 96.97,
+    "branches": 81.82,
+    "sourceBlob": "10e6995e20d27ea10bc72873ebb2bfcb29d8bae1"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 const recordLabelsAndAlertsData = document.currentScript.dataset;
 
 var i18n = {
@@ -22,7 +22,9 @@ var i18n = {
     msgConfirmClearConsent:       recordLabelsAndAlertsData.msgConfirmClearConsent,
     msgConfirmEnrolledToMRP:      recordLabelsAndAlertsData.msgConfirmEnrolledToMRP,
     msgConfirmClearEnrolledTo:    recordLabelsAndAlertsData.msgConfirmClearEnrolledTo,
-    msgAjaxError:                 recordLabelsAndAlertsData.msgAjaxError
+    msgAjaxError:                 recordLabelsAndAlertsData.msgAjaxError,
+    msgHealthCardNotChecked:      recordLabelsAndAlertsData.msgHealthCardNotChecked,
+    msgHealthCardNotCheckedReason:recordLabelsAndAlertsData.msgHealthCardNotCheckedReason
 };
 
 function showAlert(message) {

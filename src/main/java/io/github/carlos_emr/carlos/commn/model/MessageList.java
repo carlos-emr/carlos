@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,8 +30,6 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
-import io.github.carlos_emr.carlos.commn.model.converter.LegacyFacilityIdConverter;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -61,16 +59,14 @@ public class MessageList extends AbstractModel<Integer> {
 
     private int remoteLocation;
 
-    @Convert(converter = LegacyFacilityIdConverter.class)
     @Column(name = "destinationFacilityId")
-    private int destinationFacilityId;
+    private Integer destinationFacilityId = 0;
 
-    @Convert(converter = LegacyFacilityIdConverter.class)
     @Column(name = "sourceFacilityId")
-    private int sourceFacilityId;
+    private Integer sourceFacilityId = 0;
 
     public int getDestinationFacilityId() {
-        return destinationFacilityId;
+        return destinationFacilityId == null ? 0 : destinationFacilityId;
     }
 
     public void setDestinationFacilityId(int destinationFacilityId) {
@@ -78,7 +74,7 @@ public class MessageList extends AbstractModel<Integer> {
     }
 
     public int getSourceFacilityId() {
-        return sourceFacilityId;
+        return sourceFacilityId == null ? 0 : sourceFacilityId;
     }
 
     public void setSourceFacilityId(int sourceFacilityId) {

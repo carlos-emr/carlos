@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/EncounterTemplateConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 87.5,
+    "instructions": 92.59,
+    "branches": 100.0,
+    "sourceBlob": "8049d52b4909ccac82dfcec2d5a2991bc5d6fc0c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

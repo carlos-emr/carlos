@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -37,6 +37,8 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Hashtable;
@@ -61,6 +63,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
@@ -193,6 +196,9 @@ public class MeasurementFlowSheet {
     /** Whether this flowsheet was created/customized by the clinic rather than shipped with the application. */
     private boolean custom = false;
 
+    // Origin of the registered XML, independent of template eligibility (isCustom).
+    private boolean uploadedDefinition;
+
     /**
      * Compiled Drools knowledge base for flowsheet-level decision support rules.
      * Built from {@link Recommendation} objects across all items via {@link #loadRuleBase()},
@@ -284,6 +290,20 @@ public class MeasurementFlowSheet {
     }
 
     /**
+     * Registers a parsed item using a precompiled {@link KieBase} copied from a base flowsheet,
+     * avoiding redundant Drools compilation when cloning flowsheets for customization.
+     *
+     * @param item FlowSheetItem the parsed item to register
+     * @param compiledRuleBase KieBase the immutable compiled rule base from the source item, or {@code null}
+     * @return FlowSheetItem the registered item
+     */
+    FlowSheetItem addListItemWithCompiledRules(FlowSheetItem item, KieBase compiledRuleBase) {
+        item.setRuleBase(compiledRuleBase);
+        itemList.put(item.getItemName(), item);
+        return item;
+    }
+
+    /**
      * Hierarchical grouping of flowsheet items for structured display.
      * Allows items to be organized into sections/subsections in the UI.
      */
@@ -320,7 +340,7 @@ public class MeasurementFlowSheet {
      *          {@code dxcode_triggers} attribute
      */
     public void parseDxTriggers(String s) {
-        dxTriggers = s.split(","); //TODO: what do about different coding systems.
+        dxTriggers = parseTriggers(s);
     }
 
     /**
@@ -329,7 +349,12 @@ public class MeasurementFlowSheet {
      * @param s String comma-separated program identifiers that trigger this flowsheet
      */
     public void parseProgramTriggers(String s) {
-        programTriggers = s.split(",");
+        programTriggers = parseTriggers(s);
+    }
+
+    // Exports include an empty attribute when there are no triggers of this kind.
+    private static String[] parseTriggers(String value) {
+        return Arrays.stream(value.split(",")).map(String::trim).filter(code -> !code.isEmpty()).toArray(String[]::new);
     }
 
     /**
@@ -340,6 +365,14 @@ public class MeasurementFlowSheet {
      */
     public String[] getDxTriggers() {
         return dxTriggers;
+    }
+
+    /**
+     * @param dxCodes a patient's diagnosis codes, in {@code "codingSystem:code"} format
+     * @return whether one of them triggers this flowsheet
+     */
+    public boolean isTriggeredBy(Collection<?> dxCodes) {
+        return dxTriggers != null && Arrays.stream(dxTriggers).anyMatch(dxCodes::contains);
     }
 
     /**
@@ -358,18 +391,7 @@ public class MeasurementFlowSheet {
      *         or an empty string if no triggers are configured
      */
     public String getDxTriggersString() {
-        StringBuilder sb = new StringBuilder();
-        boolean firstElement = true;
-        if (dxTriggers != null) {
-            for (String s : dxTriggers) {
-                if (!firstElement) {
-                    sb.append(",");
-                }
-                sb.append(s);
-                firstElement = false;
-            }
-        }
-        return sb.toString();
+        return dxTriggers == null ? "" : String.join(",", dxTriggers);
     }
 
     /**
@@ -413,17 +435,7 @@ public class MeasurementFlowSheet {
      * @return String comma-delimited program identifiers, or an empty string if none configured
      */
     public String getProgramTriggersString() {
-        StringBuilder sb = new StringBuilder();
-        boolean firstElement = true;
-        if (programTriggers != null) {
-            for (String s : programTriggers) {
-                if (!firstElement) {
-                    sb.append(",");
-                }
-                sb.append(s);
-            }
-        }
-        return sb.toString();
+        return programTriggers == null ? "" : String.join(",", programTriggers);
     }
 
     /**
@@ -585,6 +597,47 @@ public class MeasurementFlowSheet {
                 return item != null && !item.isHide();
             })
             .collect(Collectors.toList());
+    }
+
+    /**
+     * The items this patient's flowsheet shows, in display order: the visible ones without an item
+     * a rule hides for the patient (by sex or age, for example), and without a measurement whose
+     * type the clinic does not have, which can be neither shown nor entered.
+     *
+     * @param mi the patient's information after {@link #getMessages(MeasurementInfo)} ran the rules
+     * @return the item names in display order
+     */
+    public List<String> getDisplayedMeasurementList(MeasurementInfo mi) {
+        return getDisplayedItems(mi).stream().map(DisplayedItem::id).collect(Collectors.toList());
+    }
+
+    /** The resolved catalog label stays the same for selection and popup links. */
+    public record DisplayedItem(String id, String displayName) {
+        /** Use the flowsheet's heading when configured, otherwise show the catalog label. */
+        public String rowHeading(FlowSheetItem item) {
+            String title = item.getDisplayName();
+            return title == null || title.isBlank() ? displayName : title;
+        }
+    }
+
+    /** Resolve each type once so filtering and rendering use the same lookup result. */
+    public List<DisplayedItem> getDisplayedItems(MeasurementInfo mi) {
+        EctMeasurementTypeBeanHandler measurementTypes = new EctMeasurementTypeBeanHandler();
+        List<DisplayedItem> displayed = new ArrayList<>();
+        for (String id : getVisibleMeasurementList()) {
+            if (mi.getHidden(id)) {
+                continue;
+            }
+            String label = id;
+            if (getFlowSheetItem(id).getMeasurementType() != null) {
+                label = measurementTypes.getMeasurementDisplayName(id);
+                if (label == null) {
+                    continue;
+                }
+            }
+            displayed.add(new DisplayedItem(id, label));
+        }
+        return displayed;
     }
 
     /**
@@ -908,6 +961,25 @@ public class MeasurementFlowSheet {
             ruleBase = flowsheetRuleBase;
             rulesLoaded = true;
         }
+    }
+
+    /**
+     * Copies the full compiled flowsheet-level rule state from a source flowsheet onto a fresh
+     * copy before customizations are applied.
+     *
+     * <p>Keep compiled item recommendations when available. If none compiled, restore
+     * the source's rules file as the original XML copy did, so custom warnings cannot
+     * displace the file's warnings (#4433). Keep any item failure visible to validation.</p>
+     *
+     * @param source MeasurementFlowSheet the base flowsheet being cloned
+     * @see MeasurementTemplateFlowSheetConfig#makeNewFlowsheet(MeasurementFlowSheet)
+     */
+    void copyCompiledRulesFrom(MeasurementFlowSheet source) {
+        this.ruleBase = source.ruleBase;
+        this.rulesLoaded = source.rulesLoaded;
+        this.itemRecommendationsFailed = source.itemRecommendationsFailed;
+        this.customizationRuleBase = source.customizationRuleBase;
+        useFlowsheetRulesOf(source);
     }
 
     /**
@@ -1247,12 +1319,17 @@ public class MeasurementFlowSheet {
      * Returns the CSS colour value for a given indicator severity key.
      *
      * @param key String the indicator key (e.g., "HIGH", "LOW")
-     * @return String the CSS colour value, or {@code null} if the key is not found or is {@code null}
+     * @return String the CSS colour value, or {@code null} if the key is not found or is {@code null}.
+     *         A numbered strength ("HIGH 1") without a colour of its own has the colour of the plain one
      */
     public String getIndicatorColour(String key) {
         String ret = null;
         if (key != null) {
             ret = indicatorHash.get(key);
+            if (ret == null) {
+                // Copies made in the flowsheet manager keep the colours their template had at that time.
+                ret = indicatorHash.get(key.replaceFirst(" \\d+$", ""));
+            }
         }
         return ret;
     }
@@ -1371,6 +1448,14 @@ public class MeasurementFlowSheet {
         this.custom = custom;
     }
 
+    /** @return true if the active definition came from an administrator's XML upload */
+    public boolean isUploadedDefinition() {
+        return uploadedDefinition;
+    }
+
+    void markUploadedDefinition() {
+        uploadedDefinition = true;
+    }
 
     /**
      * Comparator that sorts items according to the display order defined in the flowsheet.

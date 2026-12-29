@@ -50,8 +50,10 @@ follow-up work.
 
 ### Database engine requirement — MariaDB
 
-CARLOS targets **MariaDB** (11.8.x LTS is what dev, CI, and the container/podman production stack
-all run). The migrations rely on MariaDB-only idempotent DDL (`CREATE INDEX IF NOT EXISTS`,
+CARLOS targets **MariaDB**. Development and CI run 11.8.x LTS, the `.deb` package accepts 11.4 LTS
+and later, and the container/podman production stack pins 11.4.12, so a query must not need syntax
+that only a later server reads: the column list in `(SELECT ...) alias (column, ...)`, which
+Hibernate writes for a JPQL subquery in `FROM`, is refused before 11.7. The migrations rely on MariaDB-only idempotent DDL (`CREATE INDEX IF NOT EXISTS`,
 `ALTER TABLE ... DROP INDEX IF EXISTS`) — the repo's established idiom — and the dev/CI tooling
 uses the `mariadb`/`mariadb-dump` clients (MariaDB 11.x no longer ships the `mysql` symlinks). The
 `.deb` package now depends on `mariadb-server`, `mariadb-client`, and `libmariadb-java`; any

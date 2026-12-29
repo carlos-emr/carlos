@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/export/BcRemittanceExportDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 59,
     "lines": 100.0,
     "instructions": 99.6124031007752,
     "branches": 94.44444444444444,
-    "sourceBlob": "c82cb492045b56359ae35298d1c9c850d2b48228"
+    "sourceBlob": "db72e5c0580cac980cc3a246369c240d6292ca0e"
   },
-  "evidenceSha256": "5f059f289277beaa7c9aef8aa6463d5e2f719b68e94a68d7858d686e9b412cca"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

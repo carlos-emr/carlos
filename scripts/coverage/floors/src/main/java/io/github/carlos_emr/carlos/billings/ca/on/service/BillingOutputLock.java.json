@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOutputLock.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 85,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c0004c51723d496ccd2c3526fb92c5193569acd4"
+    "sourceBlob": "afbd3a46ca03ac68e7abf1029341dae277f2dbbe"
   },
-  "evidenceSha256": "7012f022a57c60188d0e844d045642c2a04f34417e5a3f202f104cc96c70c954"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

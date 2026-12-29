@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -967,20 +968,22 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                 var dao = new io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoImpl();
                 ReflectionTestUtils.setField(dao, "entityManager", session);
                 // information_schema describes the permanent table, so supply the actual temporary
-                // table's known charset cache.
+                // table's known charset and collation cache.
                 // The complete production DAO query and its bound values still execute against real
                 // MariaDB unchanged.
                 var cache =
                         Class.forName(
                                         "io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoImpl$CdsNameCharsets")
-                                .getDeclaredConstructor(String.class, String.class);
+                                .getDeclaredConstructor(
+                                        String.class, String.class, String.class, String.class);
                 cache.setAccessible(true);
                 @SuppressWarnings("unchecked")
                 var reference =
                         (java.util.concurrent.atomic.AtomicReference<Object>)
                                 ReflectionTestUtils.getField(dao, "cdsNameCharsets");
                 assertThat(reference).isNotNull();
-                reference.set(cache.newInstance("latin1", "latin1"));
+                reference.set(cache.newInstance(
+                        "latin1", "latin1_swedish_ci", "latin1", "latin1_swedish_ci"));
                 assertThat(dao.findCdsProviderNosByExactName("Élodie", "Müller"))
                         .containsExactly("T001");
                 assertThat(dao.findCdsProviderNosByExactName("élodie", "Müller")).isEmpty();

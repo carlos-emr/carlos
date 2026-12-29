@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -49,6 +49,7 @@ import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.XMLGregorianCalendar;
 import javax.xml.namespace.QName;
 
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBElement;
@@ -61,6 +62,7 @@ import org.glassfish.jaxb.runtime.v2.model.runtime.RuntimePropertyInfo;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
@@ -77,6 +79,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @Tag("xml")
 @org.junit.jupiter.api.parallel.ResourceLock("java.util.TimeZone")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class JaxbImplementationCompatibilityUnitTest {
     private static final String BASE = "io.github.carlos_emr.carlos.";
     private static final TimeZone TORONTO = TimeZone.getTimeZone("America/Toronto");
@@ -212,10 +215,23 @@ class JaxbImplementationCompatibilityUnitTest {
             String expectedXml = XmlBaselineAssertions.withPublishedMainContracts(type, oldXml);
             assertThat(structure(withoutOptionalRxVersion(type, newXml, populated))).as(type + " populated=" + populated)
                     .isEqualTo(formatterFix ? withoutFormatter(expectedXml) : structure(expectedXml));
+            // The regenerated HRM classes declare their year and year-month fields as xs:gYear and
+            // xs:gYearMonth, and the frozen corpus holds whole timestamps there. Glassfish still reads
+            // those without loss (pinned here); MOXy now drops them. HRM files are validated against the
+            // bundled schema before they are read, so the two readers are compared on the valid form.
+            boolean hrm = (BASE + "hospitalReportManager.xsd").equals(type.getPackageName());
+            String readXml = hrm ? expectedXml : oldXml;
+            if (hrm) {
+                Object frozenRead = glassfish.createUnmarshaller()
+                        .unmarshal(new javax.xml.transform.stream.StreamSource(new StringReader(oldXml)), type).getValue();
+                assertThat(structure(xml(glassfish, type, frozenRead)))
+                        .as(type + " reads the frozen HRM XML, populated=" + populated)
+                        .isEqualTo(structure(expectedXml));
+            }
             Object read = glassfish.createUnmarshaller()
-                    .unmarshal(new javax.xml.transform.stream.StreamSource(new StringReader(oldXml)), type).getValue();
+                    .unmarshal(new javax.xml.transform.stream.StreamSource(new StringReader(readXml)), type).getValue();
             Object oldRead = moxy.createUnmarshaller()
-                    .unmarshal(new javax.xml.transform.stream.StreamSource(new StringReader(oldXml)), type).getValue();
+                    .unmarshal(new javax.xml.transform.stream.StreamSource(new StringReader(readXml)), type).getValue();
             // A few legacy entity setters normalize values or represent aliases for the same field.
             // Compare with the old reader's bound state, not with a DTO's absent equals() method.
             assertThat(structure(xml(glassfish, type, read)))

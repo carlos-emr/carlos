@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -36,20 +36,18 @@
     Request attributes: demographicNo (authorized patient), episode (optional
     stored record), and codingSystems (available diagnosis coding systems).
     Submits method=save and episode.* fields to the Episode action with CSRF
-    protection. Retains the existing authenticated-session and _admin read gate.
+    protection. Episode2Action checks the patient (_demographic) and chart (_eChart)
+    rights before it shows this page; the page itself checks only the session.
     @since 2026-09-17
 --%>
 <!DOCTYPE html>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
+    if (session.getAttribute("userrole") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
 %>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin" rights="r" reverse="<%=true%>">
-    <%response.sendRedirect(request.getContextPath() + "/logoutPage");%>
-</security:oscarSec>
 
 
 
@@ -72,8 +70,7 @@
 
         <link rel="stylesheet" href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css">
         <link rel="stylesheet" href="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/library/jquery/jquery-ui.structure-1.14.2.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/library/jquery/jquery-ui.theme-1.14.2.min.css">
+        <link rel="stylesheet" href="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css">
 
         <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
         <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>

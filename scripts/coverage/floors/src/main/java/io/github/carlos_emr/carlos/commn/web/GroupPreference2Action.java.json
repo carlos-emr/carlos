@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreference2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 45,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "17d1b92eccf896095790644779b507123ba405cb"
+    "sourceBlob": "b7b2fc0b29d0842f3db17a585adaf3ab0fb17ce9"
   },
-  "evidenceSha256": "f5e22b10ba250970ab1b343b834a553f7a90b1aed26ef10b95b53086a8f2f9ee"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

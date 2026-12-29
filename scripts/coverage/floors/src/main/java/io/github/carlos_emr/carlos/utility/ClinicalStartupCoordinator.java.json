@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClinicalStartupCoordinator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 70,
+    "lines": 91.43,
+    "instructions": 89.57,
+    "branches": 80.0,
+    "sourceBlob": "c14bb52eeffe0d4fc9491585744d93eb3ac30aca"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

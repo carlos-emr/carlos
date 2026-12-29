@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnRaSummaryTotalsService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 38,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "56bbb1d72d91ee60b3930d1b1145f090f004540e"
+    "sourceBlob": "30689c274973d3235463316b4367c3daa33bd134"
   },
-  "evidenceSha256": "2463617f13dc20015c388393abe0ddd473f98cb59ba328b7b669fa8c15627415"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

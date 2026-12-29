@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/LegacyBodyMargins.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 95.83,
+    "instructions": 98.4,
+    "branches": 94.74,
+    "sourceBlob": "59ee896eab25b93bbc053e9a6b0fef9d6c1d2a2b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

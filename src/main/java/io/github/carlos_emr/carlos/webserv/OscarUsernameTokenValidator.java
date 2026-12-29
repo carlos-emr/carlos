@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -32,8 +32,6 @@ package io.github.carlos_emr.carlos.webserv;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.cxf.binding.soap.SoapMessage;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.apache.logging.log4j.Logger;
 import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.handler.RequestData;
@@ -61,20 +59,25 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public class OscarUsernameTokenValidator extends UsernameTokenValidator {
     private static final Logger logger = MiscUtils.getLogger();
     
+    static final int MAX_NONCE_LENGTH = 256;
+
     @Autowired
     private SecurityDao securityDao;
 
     @Override
     protected void verifyPlaintextPassword(UsernameToken usernameToken, RequestData data) throws WSSecurityException {
         logger.debug("SOAP username-token authentication attempt");
+        String nonce = usernameToken.getNonce();
+        if (nonce != null && nonce.length() > MAX_NONCE_LENGTH) {
+            throw new WSSecurityException(WSSecurityException.ErrorCode.INVALID_SECURITY_TOKEN);
+        }
 
         try {
             Integer securityUserId = Integer.parseInt(usernameToken.getName());
             Security security = securityDao.find(securityUserId);
 
             // if it's all good just return
-            SoapMessage soapMessage = (SoapMessage) data.getMsgContext();
-            HttpServletRequest request = (HttpServletRequest) soapMessage.get(AbstractHTTPDestination.HTTP_REQUEST);
+            HttpServletRequest request = ((SoapRequestContext) data.getMsgContext()).request();
             if (WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:" + securityUserId, security, usernameToken.getPassword())) return;
         } catch (NumberFormatException e) {
             logger.warn("SOAP username-token account identifier is invalid");

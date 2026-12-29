@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverter.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
+    "executableLines": 1,
     "lines": 100.0,
-    "sourceBlob": "1b67143c7ca553d9d8a29bf5f63a328f952fb3a8"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b668ee03d8435f7a895594f314825dcd6966c5ad"
   },
-  "evidenceSha256": "4f3b960f02a8fa1a6448ae65c3ec6d1e218584b211cceb59ab8f2bf138f11cb8"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

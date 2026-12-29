@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -89,7 +89,7 @@ public final class ViewEditAppointmentWrite2Action extends ViewAppointmentWrite2
                     io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                     SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
                     appointment.getDemographicNo(), "w");
-        } catch (jakarta.ws.rs.ForbiddenException denied) {
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }

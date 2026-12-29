@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/DiseaseRegistryHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 96.0,
+    "instructions": 93.33,
+    "branches": 75.0,
+    "sourceBlob": "971e17dbde31f8540da7cc0ece86781197750239"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

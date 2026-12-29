@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -93,7 +93,7 @@
                 <form action="${pageContext.request.contextPath}/setProviderStaleDate" method="post">
                     <input type="hidden" name="method" value="${carlos:forHtmlAttribute(method)}">
                     <c:forEach var="viewChoice" items="${viewChoices}">
-                        <input type="checkbox" name="valueArray" value="${carlos:forHtmlAttribute(viewChoice.value)}"/> ${carlos:forHtml(viewChoice.label)}
+                        <label><input type="checkbox" name="rxProfileViewProperty.valueArray" value="${carlos:forHtmlAttribute(viewChoice.value)}"<c:forEach var="shownView" items="${rxProfileViewProperty.valueArray}"><c:if test="${shownView eq viewChoice.value}"> checked</c:if></c:forEach>/> ${carlos:forHtml(viewChoice.label)}</label>
                     </c:forEach>
                     <br/>
                     <input type="submit" value="<%=bundle.getString(providerbtnSubmit)%>"/>

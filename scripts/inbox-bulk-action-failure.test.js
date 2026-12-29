@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /**
  * Source tests for what the Inbox does when a bulk File or Forward is refused or fails
  * (share/javascript/oscarMDSIndex.js, issue #6990).
@@ -68,24 +68,26 @@ test('shouldTellTheUser_whenABulkFileIsRefused', () => {
   assert.equal(seen.refreshed, 0);
 });
 
-test('shouldNotBlameTheAccountsAccess_whenA403CarriesNoAnswerFromTheAction', () => {
-  // CSRFGuard (a stale token) or a filter or proxy refuses before the action runs, with no JSON.
-  for (const url of ['/carlos/oscarMDS/FileLabs', '/carlos/oscarMDS/ReportReassign']) {
-    const seen = run(url, { status: 403, body: undefined });
-
-    assert.equal(seen.alerts.length, 1);
-    assert.match(seen.alerts[0], /were not (filed|forwarded)\. The request was blocked\./);
-    assert.match(seen.alerts[0], /Refresh the inbox before trying again\.$/);
-    assert.doesNotMatch(seen.alerts[0], /access/);
-    assert.deepEqual(seen.removed, []);
-  }
-});
-
 test('shouldTellTheUser_whenABulkForwardIsRefused', () => {
   const seen = run('/carlos/oscarMDS/ReportReassign', { status: 403, body: { success: false } });
 
   assert.equal(seen.alerts.length, 1);
   assert.match(seen.alerts[0], /were not forwarded/);
+});
+
+test('shouldSendTheUserToTheInbox_whenTheRequestIsRefusedBeforeTheAction', () => {
+  // An expired security token, an ended session and a proxy also answer 403, with a page and not with
+  // the action's JSON. A refresh or a new sign-in helps there; more access rights do not.
+  for (const [url, body] of [['/carlos/oscarMDS/FileLabs', undefined], ['/carlos/oscarMDS/ReportReassign', undefined],
+    ['/carlos/oscarMDS/FileLabs', { error: 'FAKE proxy answer' }]]) {
+    const seen = run(url, { status: 403, body });
+
+    assert.equal(seen.alerts.length, 1);
+    assert.match(seen.alerts[0], /were not (filed|forwarded)\./);
+    assert.match(seen.alerts[0], /Refresh the inbox/);
+    assert.doesNotMatch(seen.alerts[0], /access/);
+    assert.deepEqual(seen.removed, []);
+  }
 });
 
 test('shouldWarnAgainstFilingAgain_whenTheServerMayHaveFiledPartOfTheSelection', () => {

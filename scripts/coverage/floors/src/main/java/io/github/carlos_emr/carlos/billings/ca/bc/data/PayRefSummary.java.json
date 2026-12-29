@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/PayRefSummary.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 95.65217391304348,
+    "instructions": 95.45454545454545,
+    "branches": 95.45454545454545,
+    "sourceBlob": "37d9086a8c61d6fc614ddcddbdc23ec29cbe30a5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

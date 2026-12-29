@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CppUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 83.33,
+    "instructions": 95.38,
+    "branches": 100.0,
+    "sourceBlob": "a2d56bb134e006b057167665d4bc916c4e2e76f6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

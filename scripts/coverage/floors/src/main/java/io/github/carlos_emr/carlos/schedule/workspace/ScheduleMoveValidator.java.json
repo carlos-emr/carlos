@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMoveValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 124,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 98.50746268656717,
+    "sourceBlob": "cc3161f61dee44a25df7661ae968d1575a798832"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

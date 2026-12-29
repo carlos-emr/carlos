@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -28,17 +28,13 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestFilter;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.Response.ResponseBuilder;
-import jakarta.ws.rs.core.Response.Status;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -51,8 +47,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
  * Admits a call to the session REST surface ({@code /ws/rs}) only when the caller's existing HTTP session
  * holds a signed-in user; anyone else gets a 401.
  *
- * <p>Runs in {@link Phase#READ}, ahead of CXF's {@code JAXRSInInterceptor} ({@link Phase#UNMARSHAL}),
- * matching {@code OAuthInterceptor}. Unauthenticated requests (valid routes, nonexistent routes,
+ * <p>Runs before Spring WebMVC matches resources. Unauthenticated requests (valid routes, nonexistent routes,
  * unsupported HTTP methods, {@code OPTIONS}, unsupported {@code Content-Type}, or malformed JSON/XML
  * bodies) therefore fail with a uniform 401 before route dispatch, content negotiation, or
  * Jackson/JAXB body unmarshalling can execute.</p>
@@ -63,7 +58,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
  * {@code /ws/services}. When the budget closes, one {@code REST WS: NOT AUTHORIZED SUPPRESSED} row records
  * it, so the audit trail still shows a flood without one database write per request.</p>
  */
-public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Message> {
+public class AuthenticationInInterceptor implements RestRequestFilter {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -79,32 +74,22 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
     }
 
     AuthenticationInInterceptor(FailureAuditBudget failureAuditBudget) {
-        super(Phase.READ);
         this.failureAuditBudget = failureAuditBudget;
     }
 
-    private static HttpServletRequest servletRequest(Message message) {
-        return (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-    }
-
     @Override
-    public void handleMessage(Message message) throws Fault {
-        // WADL / service metadata is NOT exempt from authentication. Serving it
-        // to anonymous callers enumerates every REST resource and its paths;
-        // an authenticated client still receives it through the check below.
-        HttpServletRequest request = servletRequest(message);
+    public HttpServletRequest filter(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo info = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean isAuthenticated = info != null && (info.getLoggedInProvider() != null || info.getLoggedInSecurity() != null);
         if (isAuthenticated) {
-            return;
+            return request;
         }
 
         logAccessError(request);
 
-        ResponseBuilder builder = Response.status(Status.UNAUTHORIZED);
-        builder.type(MediaType.TEXT_XML);
-        builder.entity("<error>Not authorized</error>");
-        message.getExchange().put(Response.class, builder.build());
+        throw new RestHttpException(ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .contentType(MediaType.TEXT_XML)
+                .body("<error>Not authorized</error>"));
     }
 
     private void logAccessError(HttpServletRequest request) {
@@ -121,7 +106,9 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
                 oscarLog.setAction(NOT_AUTHORIZED);
                 if (request != null) {
                     oscarLog.setContent(request.getRequestURL().toString());
-                    oscarLog.setData(request.getParameterMap().toString());
+                    if (isSafeForParameterAudit(request)) {
+                        oscarLog.setData(RestAuditIdentifiers.describe(request));
+                    }
                 }
             } else {
                 String scope = decision == FailureAuditBudget.Decision.SUPPRESS_ADDRESS_FROM_NOW
@@ -136,5 +123,15 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
         } catch (Exception e) {
             logger.error("Failed to write REST WS: NOT AUTHORIZED audit entry", e);
         }
+    }
+
+    /** Avoid triggering Tomcat POST form or multipart body parsing on unauthenticated requests. */
+    private static boolean isSafeForParameterAudit(HttpServletRequest request) {
+        String contentType = request.getContentType();
+        if (contentType == null) {
+            return true;
+        }
+        String lower = contentType.trim().toLowerCase(java.util.Locale.ROOT);
+        return !lower.startsWith("application/x-www-form-urlencoded") && !lower.startsWith("multipart/");
     }
 }

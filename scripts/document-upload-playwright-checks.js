@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -112,6 +113,9 @@ const mysqlDatabase = process.env.MYSQL_DATABASE || 'carlos';
 
 const stamp = Date.now();
 const probeName = `carlos-upload-probe-${stamp}.pdf`;
+// The eDocs upload can follow the popup upload within the same second. The stored name starts with the time in
+// seconds, so the same file name would then be refused as already taken.
+const edocsProbeName = `carlos-edocs-probe-${stamp}.pdf`;
 
 let mysqlDefaults = null;
 function initMysqlDefaults() {
@@ -297,7 +301,7 @@ async function checkDocumentForwarding(context, recorder, demographicNo, descrip
 
 // A real, minimal PDF. The action sets contentType and counts pages for .pdf
 // uploads, so a text file with a .pdf name would skip that branch entirely.
-function writeProbePdf(dir) {
+function writeProbePdf(dir, name = probeName) {
   const pdf = Buffer.from(
     '%PDF-1.4\n'
     + '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n'
@@ -308,9 +312,9 @@ function writeProbePdf(dir) {
     'latin1',
   );
   // Both segments are trusted constants: dir comes from fs.mkdtempSync above and
-  // probeName is a fixed prefix plus Date.now() — no user or network input reaches
+  // the name is a fixed prefix plus Date.now() — no user or network input reaches
   // this join, which the taint rule cannot see across the module.
-  const file = path.join(dir, probeName); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
+  const file = path.join(dir, name); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
 
   fs.writeFileSync(file, pdf);
   return file;
@@ -494,7 +498,7 @@ async function main({cancellation}) {
     await cancellation.throwIfCancelled();
     await edocsForm.locator('input[name="docDesc"]').fill(edocsDesc);
     await cancellation.throwIfCancelled();
-    await edocsForm.locator('input[type="file"]').setInputFiles(probePdf);
+    await edocsForm.locator('input[type="file"]').setInputFiles(writeProbePdf(workDir, edocsProbeName));
     await cancellation.throwIfCancelled();
 
     const [edocsResponse] = await Promise.all([

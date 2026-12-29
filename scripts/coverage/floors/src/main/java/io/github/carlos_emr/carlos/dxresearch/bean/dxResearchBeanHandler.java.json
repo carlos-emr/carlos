@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dxresearch/bean/dxResearchBeanHandler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 40,
     "lines": 66.66666666666667,
     "instructions": 66.66666666666667,
     "branches": 100.0,
-    "sourceBlob": "5d66a9d3ca67637b8386a90756b4741c1aa7217f"
+    "sourceBlob": "642492b923274ce0854e78a0c22e967746fa81d8"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

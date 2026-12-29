@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -44,6 +44,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.regex.Pattern;
 import jakarta.persistence.Basic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -115,6 +116,21 @@ public class Document extends AbstractModel<Integer> implements Serializable {
      */
     public static boolean descriptionFits(String description) {
         return description == null || description.codePointCount(0, description.length()) <= DESCRIPTION_MAX_LENGTH;
+    }
+
+    private static final Pattern ECONSULT_IMPORT_MARKER =
+            Pattern.compile("<otn-import sha256=\"[0-9a-f]{64}\"/>");
+
+    /**
+     * Whether {@code docxml} holds the digest by which a repeated eConsult import is recognised
+     * ({@code OtnEconsultConverter}). The content of such a document is its stored file; for every other
+     * document a {@code docxml} that is not blank is the content.
+     *
+     * @param docxml the stored value, or {@code null}
+     * @return {@code true} for the digest alone, {@code false} for any other text
+     */
+    public static boolean isEconsultImportMarker(String docxml) {
+        return docxml != null && ECONSULT_IMPORT_MARKER.matcher(docxml).matches();
     }
 
     @Id

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decisionSupport/model/DSGuideline.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 34.92,
+    "instructions": 32.34,
+    "branches": 33.33,
+    "sourceBlob": "07d47cd8f5217afc318ead21a164c74deeef07c6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

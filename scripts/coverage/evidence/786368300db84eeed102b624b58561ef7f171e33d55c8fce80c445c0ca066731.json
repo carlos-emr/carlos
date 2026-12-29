@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "da1b55107627688c1ec591339b2152dc0c5e56e5",
+  "comparisonSha256": "715a3421c2f8f9150a46431a0e95773b208cdf49a3dc2e42245dba74efe52eea",
+  "baselineCommit": "cde35661728a6977f6f6ffbfd8414d182f46c2ab",
+  "baselineSourceTree": "da1b55107627688c1ec591339b2152dc0c5e56e5",
+  "baselineReportSha256": "094104aed60038d59093b3d03d18c97a0e7a4fc58aeef8d238a00c0e1256b561",
+  "baselineLane": "JDK 25 CDS export and ledger tests (77 unit and 12 live MariaDB 11.8.8 cases) with JaCoCo 0.8.16. Existing higher release floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportStatementWaitReadSupport.java": {
+      "executableLines": 309,
+      "lines": 89.96763754045307,
+      "instructions": 89.49880668257757,
+      "branches": 75.51020408163265,
+      "sourceBlob": "a77078a676e7b9056fd9414631a1a41fb2a5c23e"
+    }
+  }
+}

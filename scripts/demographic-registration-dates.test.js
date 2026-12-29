@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -199,4 +200,28 @@ test('both date-of-birth pathways accept today and leap days and reject future a
     assert.equal(inputs.birthDateAllowed('2024', '00', '11', earliest, today), false);
   }
   assert.equal(inputs.foldName('ÉÇ œ Æ'), 'ecoeae');
+});
+
+test('checkDateYMD rejects impossible calendar dates and accepts valid leap days and blank dates', () => {
+  const { context } = harness([], ['checkDateYear', 'checkDateMonth', 'checkDateDate', 'isValidDate', 'checkDateYMD']);
+  const globalJs = fs.readFileSync(path.join(root, '../../../js/global.js'), 'utf8');
+  const checkTypeNumMatch = globalJs.match(/^function checkTypeNum\([^)]*\) \{[\s\S]*?^\}/m);
+  assert.ok(checkTypeNumMatch, 'Missing production function checkTypeNum in global.js');
+  vm.runInContext(checkTypeNumMatch[0], context);
+  const alerts = [];
+  context.alert = message => alerts.push(message);
+
+  assert.equal(context.checkDateYMD('', '', '', 'Date Joined'), true);
+  assert.equal(context.checkDateYMD('2024', '02', '29', 'Date Joined'), true);
+  assert.equal(context.checkDateYMD('2026', '02', '28', 'End Date'), true);
+  assert.deepEqual(alerts, []);
+
+  assert.equal(context.checkDateYMD('2026', '02', '31', 'Date Joined'), false);
+  assert.equal(context.checkDateYMD('2026', '02', '29', 'End Date'), false);
+  assert.equal(context.checkDateYMD('2026', '04', '31', 'EFF Date'), false);
+  assert.deepEqual(alerts, [
+    "You must type in the right 'Date Joined'.",
+    "You must type in the right 'End Date'.",
+    "You must type in the right 'EFF Date'.",
+  ]);
 });

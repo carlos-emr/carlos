@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SaveAnnotatedDocument2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 117,
+    "lines": 66.67,
+    "instructions": 63.46,
+    "branches": 62.5,
+    "sourceBlob": "2e9546d9392912dca4a2f428aa8ec36479e37486"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

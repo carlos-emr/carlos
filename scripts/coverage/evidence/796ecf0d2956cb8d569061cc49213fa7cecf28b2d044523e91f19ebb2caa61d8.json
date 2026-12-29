@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "61d02919acc9f143f48f78cfcba2fd06a965cfa7",
+  "comparisonSha256": "a3a9c181ead74eaddac5b147c54c701076d74eb9465ad43c67014da91ed4b5e8",
+  "baselineCommit": "50c8f2186b39129366f2a0be24e8359009d22e93",
+  "baselineSourceTree": "61d02919acc9f143f48f78cfcba2fd06a965cfa7",
+  "baselineReportSha256": "a4ddc7045ae20d6c499f7e7fe0d92e46cea36b71c1fe65fd173e10b496a7609b",
+  "baselineLane": "JDK 25 focused SMART, FHIR R4, eReferral and contextual launch tests including H2 persistence (#7562), 95 passed",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/CanadianIdentifierSystems.java": {
+      "executableLines": 24,
+      "lines": 58.333333333333336,
+      "instructions": 82.43243243243244,
+      "branches": 53.57142857142857,
+      "sourceBlob": "d1350f463ea9bcb356db167c4127bf5f6a15607f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestService.java": {
+      "executableLines": 1021,
+      "lines": 72.2820763956905,
+      "instructions": 70.02881844380403,
+      "branches": 54.59825750242013,
+      "sourceBlob": "92ae2310e967cbedca6c87562472f76b0ca8c80a"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingCodeStyleValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 100.0,
+    "instructions": 99.5,
+    "branches": 90.57,
+    "sourceBlob": "3eeca80466181ff2717056b33b8c2b760b841554"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

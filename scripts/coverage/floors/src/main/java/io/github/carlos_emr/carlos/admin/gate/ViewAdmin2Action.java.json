@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewAdmin2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 23,
     "lines": 0.0,
     "instructions": 0.0,
     "branches": 0.0,
-    "sourceBlob": "c715e6c7a2d4badab4d679849986a66d4a89403d"
+    "sourceBlob": "bc0fe7d8a3342b62deba88baf58ed0c8ffdac28e"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

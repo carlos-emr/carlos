@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "27a510f2c755b0411057a619b03fc2af2d93415c",
+  "comparisonSha256": "487e9d041f3bd5aa1f3e0998570f06e8ecbb470e070be69c69bff69cf9a042a0",
+  "baselineCommit": "e5a53409a0abe742f41142059709cc4781253dcd",
+  "baselineSourceTree": "27a510f2c755b0411057a619b03fc2af2d93415c",
+  "baselineReportSha256": "dfd4ff004fb2df03d3b544a48efc7e4b41a784cdd2c94a7f5a97f7403e114694",
+  "baselineLane": "JDK 25 focused prescribing and release regression suites (522 tests)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e5a8d4911887db0ae25c5d36b4fb43c0ef7b729e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "47a91f209c6d6d1af61a19be06da0f9c6e634320"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 56,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e32e7ce30736f7daccc5cc6667caa1cc3c5277a3"
+    }
+  }
+}

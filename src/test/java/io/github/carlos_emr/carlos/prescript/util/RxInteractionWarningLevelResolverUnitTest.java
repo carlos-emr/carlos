@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -91,6 +91,7 @@ class RxInteractionWarningLevelResolverUnitTest {
     @DisplayName("should show every interaction when nothing is configured")
     void shouldResolveNotSpecified_whenNoScopeSetsALevel() {
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.NOT_SPECIFIED);
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("clinic");
     }
 
     @Test
@@ -101,6 +102,7 @@ class RxInteractionWarningLevelResolverUnitTest {
         patientLevel("");
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.MEDIUM);
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("clinic");
     }
 
     @Test
@@ -110,6 +112,7 @@ class RxInteractionWarningLevelResolverUnitTest {
         providerLevel("3");
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.HIGH);
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("prescriber");
     }
 
     @Test
@@ -120,6 +123,18 @@ class RxInteractionWarningLevelResolverUnitTest {
         patientLevel(" 1 ");
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.LOW);
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT).source()).isEqualTo("patient");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,0,clinic", "4,0,prescriber", "4,4,patient", "invalid,invalid,clinic"})
+    void shouldIdentifyTheWinningSetting_evenWhenLevelsMatch(String provider, String patient, String source) {
+        clinicLevel(RxInteractionWarningLevelResolver.NONE);
+        providerLevel(provider);
+        patientLevel(patient);
+
+        assertThat(resolver.resolveWithSource(loggedInInfo, PATIENT))
+                .isEqualTo(new RxInteractionWarningLevelResolver.Setting(RxInteractionWarningLevelResolver.NONE, source));
     }
 
     @Test

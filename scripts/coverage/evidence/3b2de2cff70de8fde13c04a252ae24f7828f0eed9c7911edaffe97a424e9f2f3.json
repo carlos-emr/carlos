@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f46e4ff6d0dbd5bc94dcff5235796bf95eca8fa9",
+  "comparisonSha256": "b0966b9dc23e07289f57edbe11d23e292daf159131c24cbc459f8f73ca211a2a",
+  "baselineCommit": "04d8132e37cb7effe4d554deca0413553b25c1b6",
+  "baselineSourceTree": "f46e4ff6d0dbd5bc94dcff5235796bf95eca8fa9",
+  "baselineReportSha256": "f86b5443d49760d4f8ddb2fb04fff7fb7ad895930e6a688c5f0472964cabf4c9",
+  "baselineLane": "Focused local JDK 25.0.3 Maven Surefire run of 101 selected classes covering SOAP, REST, OAuth, Ontario, and related integrations. 1,619 tests passed without skips. Production and test changes compiled with javac -g -parameters --release 25 against the built application. JaCoCo 0.8.16 XML for the updated production sources. Separate from the full release union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelope.java": {
+      "executableLines": 280,
+      "lines": 93.21428571428571,
+      "instructions": 94.11764705882354,
+      "branches": 81.10749185667753,
+      "sourceBlob": "4dc6971013ae7f3d296e78f0b240b75df6765734"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+      "executableLines": 225,
+      "lines": 95.55555555555556,
+      "instructions": 93.66368805848903,
+      "branches": 77.65957446808511,
+      "sourceBlob": "1d37513dfbc6d0083f5d436bee7e392244eeba85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/MetroOlisSoapClient.java": {
+      "executableLines": 210,
+      "lines": 69.52380952380952,
+      "instructions": 68.82168925964547,
+      "branches": 44.44444444444444,
+      "sourceBlob": "7930164a111356862f29225f1834b101e8becdcb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/SoapMediaType.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5da0abe3c6a7d6335af37844852202a5e6e987e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 146,
+      "lines": 94.52054794520548,
+      "instructions": 94.91279069767442,
+      "branches": 85.0,
+      "sourceBlob": "1142b0ea056a7b135288526f05e0a8e2d6d468f6"
+    }
+  }
+}

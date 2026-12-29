@@ -1,3 +1,21 @@
+/**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
 package io.github.carlos_emr.carlos.commn.model;
 
 import io.github.carlos_emr.carlos.commn.model.converter.EmailLogChartDisplayOptionConverter;
@@ -6,6 +24,8 @@ import io.github.carlos_emr.carlos.commn.model.converter.EmailLogTransactionType
 import jakarta.persistence.*;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 
 import org.apache.commons.codec.binary.Base64;
 
@@ -43,6 +63,7 @@ import java.util.List;
  * @since 2026-01-14
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "emailLog")
 public class EmailLog extends AbstractModel<Integer> implements Comparable<EmailLog> {
 
@@ -51,7 +72,7 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
      * Used for tracking the lifecycle and delivery state of email communications.
      */
     public enum EmailStatus {
-        /** Email was successfully sent and delivered */
+        /** The mail server accepted the email. It can still be returned later, which CARLOS does not learn. */
         SUCCESS,
         /** Email failed to send due to an error */
         FAILED,
@@ -101,6 +122,9 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
         /** Direct email communication not tied to a specific transaction type */
         DIRECT
     }
+
+    /** How long an unconfirmed email may still be on its way to the mail service. */
+    public static final Duration SENDING_TIME = Duration.ofMinutes(15);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -163,6 +187,10 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
     @OneToMany(mappedBy = "emailLog", fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<EmailAttachment> emailAttachments;
 
+    /** Tells the sender of a delivered email that its chart note is missing. Not stored. */
+    @Transient
+    private boolean chartNoteMissing;
+
     /**
      * Default constructor for JPA entity instantiation.
      */
@@ -188,6 +216,20 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
         this.body = java.util.Base64.getEncoder().encode(body.getBytes(StandardCharsets.UTF_8));
         this.status = status;
         this.timestamp = new Date();
+    }
+
+    /**
+     * Whether the email was delivered but its chart note could not be written.
+     *
+     * @return boolean set only on the log returned by the send that failed to write the note
+     */
+    public boolean isChartNoteMissing() {
+        return chartNoteMissing;
+    }
+
+    /** @param chartNoteMissing boolean whether the note of this delivered email could not be written */
+    public void setChartNoteMissing(boolean chartNoteMissing) {
+        this.chartNoteMissing = chartNoteMissing;
     }
 
     /**
@@ -337,6 +379,16 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
      */
     public Date getTimestamp() {
         return timestamp;
+    }
+
+    /**
+     * @return whether the send of this unconfirmed email may still be running, so that nobody can say
+     *         yet that it needs to be resolved or sent again
+     */
+    public boolean isStillSending() {
+        return status == EmailStatus.UNCONFIRMED
+                && timestamp != null
+                && timestamp.toInstant().isAfter(Instant.now().minus(SENDING_TIME));
     }
 
     /**

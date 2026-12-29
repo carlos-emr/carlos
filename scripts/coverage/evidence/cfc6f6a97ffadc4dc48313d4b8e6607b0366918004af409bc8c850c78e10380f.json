@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "79664d310827379ee603548cdcbca4d3fcb41984",
+  "comparisonSha256": "8e3d4f931fe5343387ed55d7925ffe90ece3e38bfe5c2ac5c3077837d1a90c73",
+  "baselineCommit": "e97016cc239acf364fbaf05b6dfaac3fcb98f8e0",
+  "baselineSourceTree": "79664d310827379ee603548cdcbca4d3fcb41984",
+  "baselineReportSha256": "aab5ca1b4f48a4009615b7c9e046796f58f2fa60ca798031bcc944dafa7f4592",
+  "baselineLane": "PR #7541 focused H2 and unit regression tests, 1023 passed",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 419,
+      "lines": 70.16706443914082,
+      "instructions": 67.54143646408839,
+      "branches": 66.66666666666667,
+      "sourceBlob": "9245675f7099f993f168563fba4ba7f6b93719be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/print/OscarChartPrinter.java": {
+      "executableLines": 445,
+      "lines": 68.53932584269663,
+      "instructions": 71.90812720848056,
+      "branches": 50.0,
+      "sourceBlob": "c7ef764ee9c8c3e0176f5c1a4126ce9150d5ac1f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SiteDaoImpl.java": {
+      "executableLines": 295,
+      "lines": 43.389830508474574,
+      "instructions": 43.468468468468465,
+      "branches": 36.111111111111114,
+      "sourceBlob": "655a3dc70a26326ff3df1b59ce09537f74efcbf9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/CacheConfig.java": {
+      "executableLines": 95,
+      "lines": 93.6842105263158,
+      "instructions": 91.64222873900293,
+      "branches": 76.08695652173913,
+      "sourceBlob": "6f6398357ccb1b53a943bb79fbd93255ffe2934e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java": {
+      "executableLines": 185,
+      "lines": 83.78378378378379,
+      "instructions": 84.17047184170472,
+      "branches": 80.35714285714286,
+      "sourceBlob": "16261f04f3ee509477f742f2651f0d1e2b93bd84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java": {
+      "executableLines": 720,
+      "lines": 94.16666666666667,
+      "instructions": 93.86937769562539,
+      "branches": 78.5377358490566,
+      "sourceBlob": "4e80f65f95096b13893e43dde95385df963b4e45"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramManagerImpl.java": {
+      "executableLines": 192,
+      "lines": 18.229166666666668,
+      "instructions": 18.693982074263765,
+      "branches": 15.573770491803279,
+      "sourceBlob": "d7b21b959873c5ec87d34ca254497c93084705f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramAccessService.java": {
+      "executableLines": 206,
+      "lines": 70.87378640776699,
+      "instructions": 73.90396659707724,
+      "branches": 50.85470085470085,
+      "sourceBlob": "e6b29602f6bc88e07115ba7cbf11d8c65cb53fd3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramReferralManagerImpl.java": {
+      "executableLines": 814,
+      "lines": 78.25552825552826,
+      "instructions": 78.03900614480364,
+      "branches": 58.67507886435331,
+      "sourceBlob": "17babf3663a081e44738f65814fb166900255c74"
+    }
+  }
+}

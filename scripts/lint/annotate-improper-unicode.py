@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """
 annotate-improper-unicode.py — suppress the Find Security Bugs ``IMPROPER_UNICODE``
 detector per-site with a justified ``@SuppressFBWarnings`` annotation plus an adjacent

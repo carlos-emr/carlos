@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.cxf.binding.soap.SoapFault;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -61,7 +60,7 @@ final class SoapPatientAccess {
             return security.hasPrivilegeOrThrow(caller, object, privilege, patient.toString())
                     && security.isAllowedAccessToPatientRecord(caller, patient);
         } catch (RuntimeException failure) {
-            throw new SoapFault("Patient access could not be verified", failure, SoapFault.FAULT_CODE_SERVER);
+            throw SoapServiceFaults.server("Patient access could not be verified", failure);
         }
     }
 
@@ -73,7 +72,7 @@ final class SoapPatientAccess {
                 return row != null && decisions.computeIfAbsent(patient.apply(row),
                         id -> allowed(security, caller, object, SecurityInfoManager.READ, id, true));
             } catch (RuntimeException failure) {
-                throw new SoapFault("Patient access could not be verified", failure, SoapFault.FAULT_CODE_SERVER);
+                throw SoapServiceFaults.server("Patient access could not be verified", failure);
             }
         };
     }

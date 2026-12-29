@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -21,16 +22,12 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import org.springframework.mock.web.DelegatingServletInputStream;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.io.DelegatingInputStream;
-import org.apache.cxf.jaxrs.interceptor.JAXRSInInterceptor;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -39,16 +36,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
@@ -62,12 +55,10 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
 
     @Test
-    @DisplayName("should register in RECEIVE phase before JAXRSInInterceptor")
-    void shouldOrderInReceivePhase_beforeJaxRsInInterceptor() {
-        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor();
-
-        assertThat(interceptor.getPhase()).isEqualTo(Phase.RECEIVE);
-        assertThat(interceptor.getBefore()).contains(JAXRSInInterceptor.class.getName());
+    @DisplayName("should guard the handshake before Spring MVC binds request entities")
+    void shouldGuardBeforeDispatch() throws Exception {
+        assertThat(RestConfiguration.classes("oauthEndpoints", "filters"))
+                .containsExactly(OAuthRequestGuardInInterceptor.class.getName());
     }
 
     @Test
@@ -80,16 +71,15 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         req.setServletPath("/ws");
         req.setPathInfo("/oauth/authorize");
         MockHttpServletResponse res = new MockHttpServletResponse();
-        Message message = messageFor(req, res, trackingStream(bodyRead));
+        var input = streaming(req, trackingStream(bodyRead));
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(input, res), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
-        assertThat(fault.getCause()).isInstanceOf(OAuth1Exception.class);
+        assertThat(fault.getHttpCode()).isEqualTo(401);
+        assertThat(fault).hasMessage("login_required");
         assertThat(req.getSession(false)).isNull();
         assertThat(bodyRead.get()).isFalse();
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
         assertThat(res.getHeader("Connection")).isEqualTo("close");
     }
 
@@ -104,11 +94,10 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("user", "  ");
         req.setSession(session);
-        Message message = messageFor(req, null, new ByteArrayInputStream("a=1".getBytes(StandardCharsets.UTF_8)));
+        var input = streaming(req, new ByteArrayInputStream("a=1".getBytes(StandardCharsets.UTF_8)));
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(input, null), OAuth1Exception.class);
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
-
-        assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(fault.getHttpCode()).isEqualTo(401);
     }
 
     @Test
@@ -119,9 +108,7 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         req.setContextPath("/carlos");
         req.setServletPath("/ws");
         req.setPathInfo("/oauth/authorize");
-        Message message = messageFor(req, null, null);
-
-        interceptor.handleMessage(message);
+        assertThat(interceptor.filter(req, null)).isNotNull();
     }
 
     @Test
@@ -131,14 +118,13 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         AtomicBoolean bodyRead = new AtomicBoolean();
         MockHttpServletRequest req = authenticatedAuthorizePost();
         MockHttpServletResponse res = new MockHttpServletResponse();
-        Message message = messageFor(req, res, trackingStream(bodyRead));
-        message.put(Message.PROTOCOL_HEADERS, Map.of("Content-Length", List.of("65")));
+        var input = streaming(req, trackingStream(bodyRead));
+        req.addHeader("Content-Length", "65");
 
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(input, res), OAuth1Exception.class);
 
-        assertThat(fault.getStatusCode()).isEqualTo(413);
+        assertThat(fault.getHttpCode()).isEqualTo(413);
         assertThat(bodyRead.get()).isFalse();
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
         assertThat(res.getHeader("Connection")).isEqualTo("close");
     }
 
@@ -148,17 +134,10 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(64);
         MockHttpServletRequest req = authenticatedAuthorizePost();
         MockHttpServletResponse res = new MockHttpServletResponse();
-        Message message = messageFor(req, res, new ByteArrayInputStream("x".repeat(200).getBytes(StandardCharsets.UTF_8)));
-
-        interceptor.handleMessage(message);
-        InputStream bounded = message.getContent(InputStream.class);
-        assertThat(bounded.markSupported()).isFalse();
-        assertThatThrownBy(bounded::reset).isInstanceOf(IOException.class);
-
-        OAuth1Exception ex = catchThrowableOfType(bounded::readAllBytes, OAuth1Exception.class);
+        var input = streaming(req, new ByteArrayInputStream("x".repeat(200).getBytes(StandardCharsets.UTF_8)));
+        OAuth1Exception ex = catchThrowableOfType(() -> interceptor.filter(input, res), OAuth1Exception.class);
         assertThat(ex).isNotNull();
         assertThat(ex.getHttpCode()).isEqualTo(413);
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
         assertThat(res.getHeader("Connection")).isEqualTo("close");
     }
 
@@ -172,13 +151,11 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         req.setPathInfo("/oauth/initiate");
         req.setContentType("application/x-www-form-urlencoded");
         MockHttpServletResponse res = new MockHttpServletResponse();
-        Message message = messageFor(req, res, new ByteArrayInputStream("k=".concat("v".repeat(200)).getBytes(StandardCharsets.UTF_8)));
-
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        var input = streaming(req, new ByteArrayInputStream("k=".concat("v".repeat(200)).getBytes(StandardCharsets.UTF_8)));
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(input, res), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(413);
-        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
+        assertThat(fault.getHttpCode()).isEqualTo(413);
         assertThat(res.getHeader("Connection")).isEqualTo("close");
     }
 
@@ -195,11 +172,8 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         byte[] body = "oauth_consumer_key=ck&shared=fromBody&scope=demographic.read%20provider.read"
                 .getBytes(StandardCharsets.UTF_8);
         req.setContent(body);
-        Message message = messageFor(req, null, new ByteArrayInputStream(body));
+        HttpServletRequest wrapped = interceptor.filter(req, null);
 
-        interceptor.handleMessage(message);
-
-        HttpServletRequest wrapped = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
         assertThat(wrapped).isNotSameAs(req);
         assertThat(wrapped.getParameter("oauth_consumer_key")).isEqualTo("ck");
         assertThat(wrapped.getParameter("scope")).isEqualTo("demographic.read provider.read");
@@ -207,7 +181,7 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         assertThat(Collections.list(wrapped.getParameterNames()))
                 .containsExactly("shared", "oauth_consumer_key", "scope");
         assertThat(wrapped.getParameterMap()).containsKeys("shared", "oauth_consumer_key", "scope");
-        assertThat(message.getContent(InputStream.class).readAllBytes()).isEqualTo(body);
+        assertThat(wrapped.getInputStream().readAllBytes()).isEqualTo(body);
     }
 
     @Test
@@ -220,12 +194,11 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         req.setPathInfo("/oauth/token");
         req.setContentType("application/x-www-form-urlencoded");
         byte[] body = "a=1&b=2&c=3".getBytes(StandardCharsets.UTF_8);
-        Message message = messageFor(req, null, new ByteArrayInputStream(body));
-
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        var input = streaming(req, new ByteArrayInputStream(body));
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(input, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(413);
+        assertThat(fault.getHttpCode()).isEqualTo(413);
     }
 
     @Test
@@ -238,12 +211,11 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         req.setPathInfo("/oauth/token");
         req.setContentType("application/x-www-form-urlencoded");
         byte[] body = "oauth_token=%ZZ".getBytes(StandardCharsets.UTF_8);
-        Message message = messageFor(req, null, new ByteArrayInputStream(body));
-
-        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+        var input = streaming(req, new ByteArrayInputStream(body));
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(input, null), OAuth1Exception.class);
 
         assertThat(fault).isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(400);
+        assertThat(fault.getHttpCode()).isEqualTo(400);
     }
 
     @Test
@@ -253,11 +225,40 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         byte[] body = "oauth_token=t&session_authenticity_token=n&oauthDecision=allow".getBytes(StandardCharsets.UTF_8);
         MockHttpServletRequest req = authenticatedAuthorizePost();
         req.setContent(body);
-        Message message = messageFor(req, null, new ByteArrayInputStream(body));
+        HttpServletRequest wrapped = interceptor.filter(req, null);
 
-        interceptor.handleMessage(message);
+        assertThat(wrapped.getInputStream().readAllBytes()).isEqualTo(body);
+    }
 
-        assertThat(message.getContent(InputStream.class).readAllBytes()).isEqualTo(body);
+    @Test
+    @DisplayName("should convert malformed query parameter errors to OAuth1Exception 400 invalid_request")
+    void shouldConvertMalformedQueryParameters_toHttp400InvalidRequest() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(1024, 16);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/token");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/token");
+        req.setContentType("application/x-www-form-urlencoded");
+        HttpServletRequest malformed = new HttpServletRequestWrapper(req) {
+            @Override
+            public java.util.Map<String, String[]> getParameterMap() {
+                throw new org.apache.tomcat.util.http.InvalidParameterException("bad % encoding");
+            }
+        };
+
+        OAuth1Exception fault = catchThrowableOfType(() -> interceptor.filter(malformed, null), OAuth1Exception.class);
+        assertThat(fault).isNotNull();
+        assertThat(fault.getHttpCode()).isEqualTo(400);
+        assertThat(fault).hasMessage("invalid_request");
+
+        HttpServletRequest unexpected = new HttpServletRequestWrapper(req) {
+            @Override
+            public java.util.Map<String, String[]> getParameterMap() {
+                throw new IllegalStateException("unrelated");
+            }
+        };
+        assertThat(catchThrowableOfType(() -> interceptor.filter(unexpected, null), IllegalStateException.class))
+                .hasMessage("unrelated");
     }
 
     private static MockHttpServletRequest authenticatedAuthorizePost() {
@@ -272,20 +273,14 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         return req;
     }
 
-    private static Message messageFor(MockHttpServletRequest req, MockHttpServletResponse res, InputStream body) {
-        Message message = new MessageImpl();
-        message.put(AbstractHTTPDestination.HTTP_REQUEST, req);
-        if (res != null) {
-            message.put(AbstractHTTPDestination.HTTP_RESPONSE, res);
-        }
-        message.put(Message.HTTP_REQUEST_METHOD, req.getMethod());
-        message.put(Message.PATH_INFO, req.getPathInfo());
-        if (body != null) {
-            DelegatingInputStream delegating = new DelegatingInputStream(body);
-            message.setContent(InputStream.class, delegating);
-            message.setContent(DelegatingInputStream.class, delegating);
-        }
-        return message;
+    private static HttpServletRequest streaming(MockHttpServletRequest req, InputStream body) {
+        return new HttpServletRequestWrapper(req) {
+            @Override public int getContentLength() { return -1; }
+            @Override public long getContentLengthLong() { return -1; }
+            @Override public jakarta.servlet.ServletInputStream getInputStream() {
+                return new DelegatingServletInputStream(body);
+            }
+        };
     }
 
     private static InputStream trackingStream(AtomicBoolean readFlag) {

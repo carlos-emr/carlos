@@ -5,6 +5,8 @@ document.addEventListener("DOMContentLoaded", function(){
      * Trigger these functions every time this page loads.
      */
     hideElements();
+    nameTicklerWeeksBox();
+    superviseGeneratorTickler();
     addNavElement();
     disableTextareaResize();
     moveSubjectReverse();
@@ -81,10 +83,7 @@ function hideAdminPreviewSaveButton() {
 function getEForm() {
 	let ef = document.forms['saveEForm'];
 	if (!ef) {
-		ef = Array.prototype.find.call(
-			document.forms,
-			f => f.action && f.action.includes('addEForm')
-		);
+		ef = [...document.forms].find(f => f.action && f.action.includes('addEForm'));
 	}
 	return ef;
 }
@@ -265,8 +264,8 @@ if (!eformFormDataEventSupported) {
     // starts a native submission (implicit Enter submission dispatches that click too).
     let pendingSubmitter = null;
     document.addEventListener("click", function (event) {
-        const control = event.target instanceof Element
-            ? event.target.closest("button, input[type=submit], input[type=image]") : null;
+        // Not "instanceof Element": an old Prototype.js in the form puts a function of its own there.
+        const control = event.target.closest?.("button, input[type=submit], input[type=image]");
         if (!control || (control.type !== "submit" && control.type !== "image")) {
             return;
         }
@@ -343,11 +342,19 @@ document.addEventListener("formdata", function (event) {
  */
 // <eform-data-uri-carrier>
 // <eform-field-carrier>
+/*
+ * What is posted here must not depend on array methods that a form's own script may have replaced.
+ * Prototype.js 1.5 and 1.6, which old forms bring along, give Array.from only one argument, make
+ * filter, find and some fail on anything that is not an array, and give arrays a toJSON() that
+ * returns text. So copy a collection or an iterator with [...items], and see toJson() below.
+ */
 /** 128 random bits as 32 lower-case hex digits: carrier nonce shape. */
 function newEFormCarrierNonce() {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+    let nonce = "";
+    for (const byte of crypto.getRandomValues(new Uint8Array(16))) {
+        nonce += (byte < 16 ? "0" : "") + byte.toString(16);
+    }
+    return nonce;
 }
 
 // A preflight FormData must expose the original values to validation, before either carrier rewrites them.
@@ -410,7 +417,7 @@ function collectEFormSubmittableEntries(form, submitter) {
 
 /** Collects enabled text/non-button controls and their [name, value] pairs from an eForm. */
 function collectEFormCarrierControls(form) {
-    const controls = Array.prototype.filter.call(form.elements || [], function (control) {
+    const controls = [...(form.elements || [])].filter(function (control) {
         const tag = control.tagName;
         return control.name && !control.matches(":disabled")
             && (tag === "TEXTAREA" || (tag === "INPUT"
@@ -475,6 +482,11 @@ function createEFormFieldCarrier(options) {
         }, 0);
     }
 
+    /** Whether the submission of this form that is in progress goes to the save route. */
+    function isSavingEForm(form) {
+        return postsToEFormSave(form, submitters.get(form));
+    }
+
     function checkEntriesLimit(entries) {
         if (typeof findLimitViolation !== "function") return null;
         const violation = findLimitViolation(entries);
@@ -497,7 +509,7 @@ function createEFormFieldCarrier(options) {
         if (typeof FormData !== "function") return checkFormLimits(form, submitter);
         eformPreflights.add(form);
         try {
-            const entries = Array.from(new FormData(form).entries());
+            const entries = [...new FormData(form).entries()];
             if (submitter && submitter.form === form && submitter.name && !submitter.matches(":disabled")) {
                 appendEFormControlEntries(entries, submitter, submitter);
             }
@@ -534,7 +546,7 @@ function createEFormFieldCarrier(options) {
 
     /** Rewrites a FormData in place, keeping every entry's position. Returns the number carried. */
     function carryFormData(formData) {
-        const entries = Array.from(formData.entries());
+        const entries = [...formData.entries()];
         const violation = checkEntriesLimit(entries);
         if (violation) {
             throw new RangeError("eForm carrier limit exceeded: " + violation);
@@ -622,7 +634,7 @@ function createEFormFieldCarrier(options) {
             return nativeSubmit.apply(this, arguments);
         };
         document.addEventListener("formdata", function (event) {
-            if (event.formData && !eformPreflights.has(event.target) && postsToEFormSave(event.target, submitters.get(event.target))) {
+            if (event.formData && !eformPreflights.has(event.target) && isSavingEForm(event.target)) {
                 carryFormData(event.formData);
             }
         }, true);
@@ -637,8 +649,7 @@ function createEFormFieldCarrier(options) {
         // submission (implicit Enter submission dispatches that click as well).
         let clicked = null;
         document.addEventListener("click", function (event) {
-            const control = event.target instanceof Element
-                ? event.target.closest("button, input[type=submit], input[type=image]") : null;
+            const control = event.target.closest?.("button, input[type=submit], input[type=image]");
             if (!control || (control.type !== "submit" && control.type !== "image")) return;
             clicked = control;
             setTimeout(function () { clicked = null; }, 0);
@@ -646,6 +657,7 @@ function createEFormFieldCarrier(options) {
         // Bubble phase on document, after the template's own submit handlers have written the pads.
         document.addEventListener("submit", function (event) {
             const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
+            rememberSubmitter(event.target, submitter);
             if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)
                     && carryControls(event.target, submitter) < 0) {
                 event.preventDefault();
@@ -654,7 +666,7 @@ function createEFormFieldCarrier(options) {
     }
 
     return {plan: plan, carryFormData: carryFormData, carryControls: carryControls,
-        checkFormLimits: checkFormLimits, postsToEFormSave: postsToEFormSave};
+        checkFormLimits: checkFormLimits, postsToEFormSave: postsToEFormSave, isSavingEForm: isSavingEForm};
 }
 // </eform-field-carrier>
 const eformDataUriCarrier = (function () {
@@ -763,6 +775,7 @@ const eformProseCarrier = (function () {
         "carlos-image-link",
         "carlos-data-uri",
         "carlos-data-uri-nonce",
+        "carlos-choice-state",
         PARAMETER,
         NONCE_PARAMETER,
     ]);
@@ -835,9 +848,116 @@ const eformProseCarrier = (function () {
 
     return {isCarriable: isCarriable, isReservedName: isReservedName, findLimitViolation: findLimitViolation,
         checkFormLimits: carrier.checkFormLimits, plan: carrier.plan, carryFormData: carrier.carryFormData,
-        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave};
+        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave,
+        isSavingEForm: carrier.isSavingEForm};
 })();
 // </eform-prose-carrier>
+
+/*
+ * What the checkboxes and multiple selects show. A browser posts only what is ticked or chosen, which
+ * leaves the server guessing twice:
+ *
+ * - An unticked box posts nothing, exactly like one the template's script disabled or removed. The
+ *   stored form is built from the template, so a box that starts ticked would come back ticked.
+ * - Boxes that share a name and have no value of their own all post "on", whichever one is ticked.
+ *
+ * Each save therefore also posts one "carlos-choice-state" argument, read by EFormChoiceState:
+ * {"boxes": {name: state}, "emptyLists": [name]}. A state has one character for each box of the name in
+ * page order: "1" ticked, "0" unticked, "-" disabled, which the server leaves as the template has it.
+ * "emptyLists" names the multiple selects that are enabled and have nothing chosen. A lone box that is
+ * ticked or disabled is left out: what the form posts already says so.
+ *
+ * It is one argument, not one per box, because the WAF limits how many a request may have, and it is
+ * base64url text because it repeats field names the template's author chose, which the WAF would scan.
+ */
+// <eform-choice-state>
+const eformChoiceState = (function () {
+    const PARAMETER = "carlos-choice-state";
+
+    function boxState(box) {
+        if (box.matches(":disabled")) return "-";
+        return box.checked ? "1" : "0";
+    }
+
+    function isEmptyList(select) {
+        return !select.matches(":disabled") && ![...select.options].some(function (option) {
+            return option.selected && !option.matches(":disabled");
+        });
+    }
+
+    /** The state to post, or null when the form's own entries say everything. */
+    function describe(form) {
+        const controlsByName = new Map();
+        for (const control of form.elements || []) {
+            if (!control.name) continue;
+            if (!controlsByName.has(control.name)) controlsByName.set(control.name, []);
+            controlsByName.get(control.name).push(control);
+        }
+        const boxes = Object.create(null); // a field may be named "constructor" or "__proto__"
+        const emptyLists = [];
+        controlsByName.forEach(function (controls, name) {
+            const state = controls.filter(function (control) { return control.type === "checkbox"; }).map(boxState).join("");
+            if (state === "0" || (state && controls.length > 1)) {
+                boxes[name] = state;
+            }
+            const lists = controls.filter(function (control) { return control.type === "select-multiple"; });
+            if (lists.length > 0 && lists.every(isEmptyList)) {
+                emptyLists.push(name);
+            }
+        });
+        return Object.keys(boxes).length + emptyLists.length > 0 ? {boxes: boxes, emptyLists: emptyLists} : null;
+    }
+
+    /** The text of JSON.stringify(state), written so that a form's own toJSON() for arrays has no part in it. */
+    function toJson(state) {
+        const boxes = Object.keys(state.boxes).map(function (name) {
+            return JSON.stringify(name) + ":" + JSON.stringify(state.boxes[name]);
+        });
+        const emptyLists = state.emptyLists.map(function (name) { return JSON.stringify(name); });
+        return '{"boxes":{' + boxes.join(",") + '},"emptyLists":[' + emptyLists.join(",") + "]}";
+    }
+
+    /** JSON as base64url text without padding: letters, digits, "-" and "_" only. */
+    function encode(state) {
+        let bytes = "";
+        new TextEncoder().encode(toJson(state)).forEach(function (byte) { bytes += String.fromCodePoint(byte); });
+        return btoa(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    }
+
+    /** Reports through a hidden input that is gone on the next task, for a save that fires no formdata event. */
+    function addTemporaryInput(form) {
+        const state = describe(form);
+        if (!state) return;
+        const earlier = form.querySelector('input[name="' + PARAMETER + '"]');
+        if (earlier) earlier.remove(); // the server takes one report
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = PARAMETER;
+        input.value = encode(state);
+        form.appendChild(input);
+        setTimeout(function () { input.remove(); }, 0);
+    }
+
+    if (eformFormDataEventSupported) {
+        document.addEventListener("formdata", function (event) {
+            if (!event.formData || eformPreflights.has(event.target) || !eformProseCarrier.isSavingEForm(event.target)) return;
+            const state = describe(event.target);
+            if (state) event.formData.set(PARAMETER, encode(state));
+        }, true);
+    } else {
+        const nativeSubmit = HTMLFormElement.prototype.submit;
+        HTMLFormElement.prototype.submit = function () {
+            if (eformProseCarrier.postsToEFormSave(this, null)) addTemporaryInput(this);
+            return nativeSubmit.apply(this, arguments);
+        };
+        document.addEventListener("submit", function (event) {
+            if (!event.defaultPrevented && eformProseCarrier.isSavingEForm(event.target)) addTemporaryInput(event.target);
+        });
+    }
+
+    return {describe: describe, encode: encode, addTemporaryInput: addTemporaryInput};
+})();
+// </eform-choice-state>
 
 function submitEForm() {
 	const ef = getEForm();
@@ -994,6 +1114,7 @@ function eFormValidationBlocked() {
 			&& typeof toolbarSubject.checkValidity === "function") {
 		toolbarSubject.required = true;
 		if (!toolbarSubject.checkValidity()) {
+			reopenHiddenToolbar();
 			toolbarSubject.reportValidity();
 			HideSpin();
 			clearWorkflowFlags();
@@ -1024,6 +1145,7 @@ function eFormValidationBlocked() {
 			toolbarSubject.setCustomValidity(templateSubject.validationMessage || subjectNotAnOptionMessage());
 			toolbarSubject.addEventListener("input", function () { toolbarSubject.setCustomValidity(""); },
 				{ once: true });
+			reopenHiddenToolbar();
 			toolbarSubject.reportValidity();
 			HideSpin();
 			clearWorkflowFlags();
@@ -1036,13 +1158,64 @@ function eFormValidationBlocked() {
 		return false;
 	}
 	// reportValidity focuses the offending control and shows the browser's own message, which names
-	// the field. Do not substitute a generic alert: the clinician needs to know WHICH field.
+	// the field. Do not substitute a generic alert: the clinician needs to know WHICH field. A
+	// browser shows nothing at a field that is not displayed, so that one is named in a message.
+	const hiddenField = hiddenInvalidField(ef);
 	if (typeof ef.reportValidity === "function") {
 		ef.reportValidity();
 	}
 	HideSpin();
 	clearWorkflowFlags();
+	if (hiddenField) {
+		alert(invalidFieldHiddenMessage(hiddenField));
+	}
 	return true;
+}
+
+/**
+ * The invalid field to name when none of the form's invalid fields is displayed, else null. A closed
+ * section (details) that holds the field is opened first; the browser can then show its message there.
+ */
+function hiddenInvalidField(form) {
+	const isDisplayed = field => typeof field.checkVisibility === "function"
+		? field.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true })
+		: field.getClientRects().length > 0;
+	let first = null;
+	// Read through the prototype: a form can have a field named "elements". Loop without array
+	// methods: a form's own old Prototype.js replaces them.
+	for (const field of Reflect.get(HTMLFormElement.prototype, "elements", form)) {
+		if (!field.willValidate || field.validity.valid) continue;
+		if (isDisplayed(field)) return null;
+		first = first || field;
+	}
+	if (!first) return null;
+	for (let section = first.closest("details"); section; section = section.parentElement.closest("details")) {
+		section.open = true;
+	}
+	return isDisplayed(first) ? null : first;
+}
+
+/**
+ * Localized text for an invalid field that is not displayed, rendered by the server like
+ * subjectNotAnOptionMessage(): {0} is what the form calls the field, {1} the browser's own reason.
+ */
+function invalidFieldHiddenMessage(field) {
+	let label = "";
+	if (field.labels && field.labels[0]) {
+		// A label can wrap its field; the choices of a list are not part of its name.
+		const copy = field.labels[0].cloneNode(true);
+		copy.querySelectorAll("input, select, textarea, button").forEach(control => control.remove());
+		label = copy.textContent;
+	}
+	const names = [field.getAttribute("aria-label"), label, field.title, field.name, field.id, field.type];
+	let name = "";
+	for (let i = 0; i < names.length && !name; i++) {
+		name = (names[i] || "").replace(/\s+/g, " ").trim();
+	}
+	const toolbar = document.getElementById("eform_floating_toolbar");
+	const message = (toolbar && toolbar.getAttribute("data-invalid-field-hidden"))
+		|| 'This eForm cannot be saved yet. The field "{0}" is not shown on the page and must be corrected first: {1}';
+	return message.replace(/\{([01])\}/g, (match, index) => index === "0" ? name : field.validationMessage);
 }
 
 // The toolbar fax field can live outside the eForm it will be copied into.
@@ -1052,6 +1225,7 @@ function checkEFormPhoneInputs() {
     const fax = document.getElementById('remoteFaxNumber');
     for (const scope of [form, fax]) {
         if (!scope || window.carlosPhoneInput.check(scope)) continue;
+        if (scope === fax) reopenHiddenToolbar();
         const invalid = scope.querySelector?.('[aria-invalid="true"]') || scope;
         const section = invalid.closest?.('details');
         if (section) section.open = true;
@@ -1059,6 +1233,14 @@ function checkEFormPhoneInputs() {
         return false;
     }
     return true;
+}
+
+/** A form's own save button works while the toolbar is hidden; a field to correct in it must be seen. */
+function reopenHiddenToolbar() {
+	const nav = document.getElementById("eform_floating_toolbar_nav");
+	if (nav && nav.style.display === "none") {
+		openToolbar();
+	}
 }
 
 	/**
@@ -1569,6 +1751,14 @@ function remoteEmail() {
         return;
     }
 
+    // The server does not send to a patient who refused email, so there is nothing to acknowledge.
+    if (emailConsentStatus === "Explicit Opt-Out") {
+        const toolbar = document.getElementById("eform_floating_toolbar");
+        alert((toolbar && toolbar.getAttribute("data-email-refused"))
+            || "This patient refused email. CARLOS does not send any until the consent in the chart is changed. Save this eForm, change the consent, then open the saved eForm to email it.");
+        return;
+    }
+
     if (emailConsentStatus !== "Explicit Opt-In") {
         const userResponse = prompt("This patient has not explicitly opted-in: [" + emailConsentName + "]\nType 'Yes' to acknowledge you understand the risks before proceeding.", "No");
         if (userResponse === null || userResponse.toLowerCase() !== 'yes') {
@@ -1886,6 +2076,113 @@ function hideElements() {
 }
 
 /**
+ * The visual eForm editor once wrote the weeks box of a promised tickler without a name, so the number
+ * the clinician chose was never sent. Forms with the editor's named tickler fields get the name here.
+ */
+function nameTicklerWeeksBox() {
+    const weeks = document.getElementById("tickler_weeks");
+    if (weeks && !weeks.name && document.getElementsByName("tickler_send_to").length > 0) {
+        weeks.name = "tickler_weeks";
+    }
+}
+
+/**
+ * A form of the eForm Generator with "Include automatic ticklers" asks for its tickler itself: its Save
+ * calls setAtickler() and submits the form once that request has succeeded. Templates and saved copies
+ * keep the script they were generated with, so what the older script gets wrong is put right here:
+ *
+ * - A tickler that is refused must not keep the form from being saved. The clinician is told, and the
+ *   form's script is answered as if the request had succeeded, because then it submits the form.
+ * - A saved copy does not ask for a tickler. Every later save, print, download or fax stores a new copy
+ *   and would add one more reminder to that of the first save. The clinician is told that too.
+ * - One page asks for one tickler, however often Save is pressed.
+ */
+function superviseGeneratorTickler() {
+    const setAtickler = window.setAtickler;
+    if (typeof setAtickler !== "function" || !String(setAtickler).includes("/tickler/add")) {
+        return;
+    }
+    // A clinic can have given its form a button that only sets a tickler. That button keeps asking.
+    const askedBySave = String(window.releaseDirtyFlag).includes("setAtickler(");
+    const savedCopy = Boolean(document.getElementById("fdid")?.value);
+    let asked = null;
+    window.setAtickler = function () {
+        const ask = () => withLocalDays(() => setAtickler.apply(this, arguments));
+        if (!askedBySave) {
+            return ask();
+        }
+        if (asked) {
+            return asked;
+        }
+        const outcome = eformToolbarJQuery().Deferred();
+        const saveWithout = function (message) {
+            asked = null;
+            window.alert(message);
+            outcome.resolve(null, "success", {status: 200});
+            return outcome.promise();
+        };
+        if (savedCopy) {
+            return saveWithout(ticklerNotRepeatedMessage());
+        }
+        let request;
+        try {
+            request = ask();
+        } catch {
+            return saveWithout(ticklerNotCreatedMessage());
+        }
+        if (typeof request?.then !== "function") {
+            return request;
+        }
+        asked = outcome.promise();
+        request.then(function (answer) {
+            if (answer?.status === "ERROR") {
+                saveWithout(ticklerNotCreatedMessage());
+            } else {
+                outcome.resolve.apply(outcome, arguments);
+            }
+        }, function () {
+            saveWithout(ticklerNotCreatedMessage());
+        });
+        return asked;
+    };
+}
+
+/**
+ * Runs an older generator script, which cuts its dates out of toISOString(). That is the UTC day: from
+ * the late afternoon on it is tomorrow in the clinic. The REST route reads such a date as a day in the
+ * clinic, so meanwhile toISOString() gives the same moment with the clinic's date, time and offset.
+ */
+function withLocalDays(buildRequest) {
+    const toISOString = Date.prototype.toISOString;
+    Date.prototype.toISOString = function () {
+        const offset = -this.getTimezoneOffset();
+        const twoDigits = (number) => String(Math.floor(number)).padStart(2, "0");
+        return toISOString.call(new Date(this.getTime() + offset * 60000)).slice(0, -1)
+            + (offset < 0 ? "-" : "+") + twoDigits(Math.abs(offset) / 60) + ":" + twoDigits(Math.abs(offset) % 60);
+    };
+    try {
+        return buildRequest();
+    } finally {
+        Date.prototype.toISOString = toISOString;
+    }
+}
+
+/** The texts of superviseGeneratorTickler(), rendered like subjectNotAnOptionMessage(). */
+function ticklerNotCreatedMessage() {
+    const toolbar = document.getElementById("eform_floating_toolbar");
+    const message = toolbar ? toolbar.getAttribute("data-tickler-not-created") : null;
+    return message || "The follow-up tickler for this eForm could not be created. Please arrange this follow-up "
+        + "yourself. The eForm will still be saved.";
+}
+
+function ticklerNotRepeatedMessage() {
+    const toolbar = document.getElementById("eform_floating_toolbar");
+    const message = toolbar ? toolbar.getAttribute("data-tickler-not-repeated") : null;
+    return message || "This eForm was saved before, so saving it now does not create a follow-up tickler. "
+        + "If you still need one, please add it yourself.";
+}
+
+/**
  * True when the form's own SubmitButton is one the toolbar's Save cannot stand in for, so
  * hideElements() must leave it for the clinician.
  *
@@ -1913,10 +2210,10 @@ function isScriptOnlySubmitButton(el) {
 
 /**
  * Runs the toolbar Save's own steps before a script-only SubmitButton's handler does the form's save
- * (see isScriptOnlySubmitButton): the subject check, then the image placeholders and the toolbar's
- * subject copied into the form. Without them that button saved what the toolbar's Save would not:
- * a subject the clinician typed in the toolbar never reached the form, and a form whose subject
- * check fails was saved anyway.
+ * (see isScriptOnlySubmitButton): the subject check, then the image placeholders, the toolbar's
+ * subject and the state of the boxes and lists put into the form. Without them that button saved
+ * what the toolbar's Save would not: a subject the clinician typed in the toolbar never reached the
+ * form, and a form whose subject check fails was saved anyway.
  *
  * <p>A capture listener on the document runs before every listener on the button, its inline
  * onclick included, so a failed check stops the click before the form's handler sees it. The form's
@@ -1938,6 +2235,8 @@ function prepareSaveBeforeScriptOnlySubmit(button) {
         }
         appendImageInputs();
         moveSubject();
+        // The Rourke form posts jQuery's serialize(), which fires no formdata event.
+        eformChoiceState.addTemporaryInput(document.forms[0]);
     }, true);
 }
 
@@ -1961,6 +2260,7 @@ function includeHTML(elmnt) {
                 // event handlers — innerHTML is required for toolbar functionality.
                 toolbarWrapper.innerHTML = this.responseText; // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method
                 elmnt.append(toolbarWrapper);
+                window.__carlosEformTimerCompat?.labelNotice?.();
                 // Initialize only once the asynchronous toolbar input exists.
                 moveSubjectReverse();
                 // The toolbar arrives after DOMContentLoaded, so the preview guard that ran there

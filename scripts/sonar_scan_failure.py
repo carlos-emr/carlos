@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Summarize a failed scanner without retaining its raw output or trusting URLs in its task file."""
 
 import base64

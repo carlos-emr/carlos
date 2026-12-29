@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/PackageScope.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.33333333333333,
+    "instructions": 93.35604770017036,
+    "branches": 86.27450980392157,
+    "missedLines": [
+      174,
+      175
+    ],
+    "missedBranchLines": [
+      145,
+      172,
+      179,
+      194,
+      210,
+      239
+    ],
+    "executableLines": 75,
+    "sourceBlob": "7554dcd2193a76d6ecdd5da0cf415486eb3b7e35"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

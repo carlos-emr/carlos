@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 CARLOS Contributors -->
+
 # CAISI / UofT origin check for requested form classes
 
 Method used:

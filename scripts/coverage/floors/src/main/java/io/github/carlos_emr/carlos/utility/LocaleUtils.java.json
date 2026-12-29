@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/LocaleUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 53,
+    "lines": 75.0,
+    "instructions": 64.28571428571429,
+    "branches": 100.0,
+    "sourceBlob": "11fe4e53693e8840d6b939fb65560ba760d6a017"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisFhirToHl7Converter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.01796407185628,
+    "instructions": 93.35403726708074,
+    "branches": 86.84210526315789,
+    "sourceBlob": "786b7e7b309328b1cf0f6d6b7972cd6b7d025580"
+  },
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
+}

@@ -1,8 +1,9 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.db;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -33,6 +34,61 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
+    @Test
+    void shouldRejectOutput_whenCloseFinishesAfterTheDeadline() throws Exception {
+        var connection = mock(Connection.class);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+        doAnswer(invocation -> {
+            long remaining;
+            while ((remaining = end - System.nanoTime()) > 0) {
+                java.util.concurrent.locks.LockSupport.parkNanos(remaining);
+            }
+            return null;
+        }).when(connection).close();
+        var deadline = new ReportQueryDeadline(connection, end);
+        assertThatThrownBy(deadline::finishReport).isInstanceOf(SQLTimeoutException.class);
+        verify(connection).close();
+        verify(connection, never()).abort(any());
+    }
+
+    @Test
+    void shouldRejectLateJasperOutput_whenTheFillReturnsAfterAbort() throws Exception {
+        var connection = mock(Connection.class);
+        var aborted = new CountDownLatch(1);
+        doAnswer(ignored -> { aborted.countDown(); return null; }).when(connection).abort(any());
+        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenReturn(connection);
+            var session = ReportSession.open("1", 60);
+            assertThat(session.connection()).isSameAs(connection);
+            assertThat(aborted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(session::close).isInstanceOf(SQLTimeoutException.class);
+            verify(connection, timeout(5000)).close();
+        }
+    }
+
+    @Test
+    void shouldStartTheClock_afterABatchHasWaitedForItsTurn() throws Exception {
+        var turn = new java.util.concurrent.atomic.AtomicLong();
+        var end = new java.util.concurrent.atomic.AtomicLong();
+        try (var run = org.mockito.Mockito.mockStatic(ReportRun.class);
+             var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            run.when(ReportRun::awaitTurn).thenAnswer(call -> {
+                Thread.sleep(5);
+                turn.set(System.nanoTime());
+                return null;
+            });
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenAnswer(call -> {
+                        end.set(call.getArgument(0));
+                        return mock(Connection.class);
+                    });
+            ReportSession.open(null, 30).close();
+            run.verify(ReportRun::awaitTurn);
+        }
+        assertThat(end.get() - turn.get()).isGreaterThanOrEqualTo(TimeUnit.SECONDS.toNanos(30));
+    }
+
     @Test
     void shouldAbortConnection_whenDeadlineExpiresInsideStreamingNext() throws Exception {
         Connection connection = mock(Connection.class);

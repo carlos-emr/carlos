@@ -1,183 +1,525 @@
 <%--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
-    Copyright (c) 2008-2012 Indivica Inc.
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; version 3
+  of the License, or (at your option) any later version.
 
-    This software is made available under the terms of the
-    GNU General Public License, Version 2, 1991 (GPLv2).
-    License details are available via "indivica.ca/gplv2"
-    and "gnu.org/licenses/gpl-2.0.html".
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
 
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
-    Now maintained by the CARLOS EMR Project (2026+).
-    https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
 
---%>
-    <%@ page import="io.github.carlos_emr.CarlosProperties" contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8"%>
+  SPDX-License-Identifier: GPL-3.0-or-later
+--%><%@ page contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8" %><%@ taglib uri="jakarta.tags.core" prefix="c" %><%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %><%@ taglib uri="carlos" prefix="carlos" %><c:if test="${not empty requestScope.bundleLocale}"><fmt:setLocale value="${requestScope.bundleLocale}"/></c:if><fmt:setBundle basename="oscarResources"/><fmt:message key="tabletSignature.msgSavedSignatureNotShown" var="signatureNotShownNote"/><fmt:message key="tabletSignature.msgNewSignatureNotAdded" var="signatureNotAddedNote"/><c:if test="${requestScope.eformSignatureEnabled}">
+(function (global) {
+    "use strict";
 
-    <%
-    CarlosProperties props = CarlosProperties.getInstance();
-    if (props.isEFormSignatureEnabled()) {
-    %>
+    var RAW_CONTEXT_PATH = "${carlos:forJavaScript(pageContext.request.contextPath)}";
+    var MSG_SAVED_NOT_SHOWN = "${carlos:forJavaScript(signatureNotShownNote)}";
+    var MSG_NEW_NOT_ADDED = "${carlos:forJavaScript(signatureNotAddedNote)}";
 
-    if (typeof jQuery == "undefined") {
-        alert("The signatureControl library requires jQuery. Please ensure that it is loaded first");
+    var IMAGE_RENDERING_PATH = "/imageRenderingServlet";
+    var TABLET_SIGNATURE_PATH = "/signature_pad/tabletSignature";
+    var LEGACY_TABLET_SIGNATURE_PATH = "/signature_pad/tabletSignature.jsp";
+    var MAX_DIMENSION_PX = 4096;
+    var MAX_DIMENSION_PERCENT = 999;
+
+    function normalizeContextPath(raw) {
+        if (!raw || typeof raw !== "string") {
+            return "";
+        }
+        var trimmed = raw.trim().replace(/\/+$/, "");
+        if (!trimmed || trimmed === "/") {
+            return "";
+        }
+        return trimmed.charAt(0) === "/" ? trimmed : "/" + trimmed;
     }
 
-    var signatureContext = "<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath())%>";
+    var CONTEXT_PATH = normalizeContextPath(RAW_CONTEXT_PATH);
 
-    function signatureUrl(raw, path) {
-        if (typeof raw !== "string" || !raw.trim()) return null;
+    function currentOrigin() {
+        return global.location && global.location.origin ? global.location.origin : "";
+    }
+
+    function currentHref() {
+        return global.location && global.location.href ? global.location.href : currentOrigin() + "/";
+    }
+
+    function expectedPathname(basePath) {
         try {
-            var url = new URL(raw, window.location.href);
-            if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol) ||
-                url.username || url.password || url.hash ||
-                (url.pathname !== signatureContext + path && url.pathname !== path)) return null;
-            url.pathname = signatureContext + path;
-            return url;
-        } catch (invalid) {
+            return new URL(CONTEXT_PATH + basePath, currentOrigin() + "/").pathname;
+        } catch (_e) {
+            return CONTEXT_PATH + basePath;
+        }
+    }
+
+    /**
+     * Whether a pathname is the image servlet of another application on this server. A form signed in
+     * OSCAR 19, or before the clinic changed its application path, keeps the path it was signed under.
+     */
+    function isOtherApplicationImagePath(pathname) {
+        return pathname.endsWith(IMAGE_RENDERING_PATH)
+            && /^\/[^\/]+$/.test(pathname.slice(0, -IMAGE_RENDERING_PATH.length));
+    }
+
+    function validateSameOriginPath(rawUrl, expectedPath, allowLegacyJspSuffix, allowOtherApplication) {
+        if (typeof rawUrl !== "string") {
+            return null;
+        }
+        var trimmed = rawUrl.trim();
+        if (!trimmed) {
+            return null;
+        }
+        var parsed;
+        try {
+            parsed = new URL(trimmed, currentHref());
+        } catch (_e) {
+            return null;
+        }
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+            return null;
+        }
+        if (parsed.origin !== currentOrigin()) {
+            return null;
+        }
+        if (parsed.username || parsed.password || parsed.hash) {
+            return null;
+        }
+
+        var canonicalPath = expectedPathname(expectedPath);
+        var pathMatches = parsed.pathname === canonicalPath || parsed.pathname === expectedPath;
+
+        if (!pathMatches && allowLegacyJspSuffix && expectedPath === TABLET_SIGNATURE_PATH) {
+            var legacyWithContext = expectedPathname(LEGACY_TABLET_SIGNATURE_PATH);
+            if (parsed.pathname === legacyWithContext || parsed.pathname === LEGACY_TABLET_SIGNATURE_PATH) {
+                pathMatches = true;
+            }
+        }
+        if (!pathMatches && allowOtherApplication && isOtherApplicationImagePath(parsed.pathname)) {
+            pathMatches = true;
+        }
+        if (!pathMatches) {
+            return null;
+        }
+        parsed.pathname = canonicalPath;
+        return parsed;
+    }
+
+    function unescapeExactLegacyStoredSignatureQuery(raw) {
+        var trimmed = raw.trim();
+        if (trimmed.indexOf("&amp;") === -1) {
+            return trimmed;
+        }
+        var qIdx = trimmed.indexOf("?");
+        if (qIdx === -1) {
+            return null;
+        }
+        var prefix = trimmed.slice(0, qIdx);
+        var query = trimmed.slice(qIdx);
+        if (prefix.indexOf("&amp;") !== -1) {
+            return null;
+        }
+        var match = /^\?source=signature_stored&amp;digitalSignatureId=([1-9][0-9]*)(?:&amp;r=([0-9]+))?$/.exec(query);
+        if (!match) {
+            match = /^\?source=signature_stored&digitalSignatureId=([1-9][0-9]*)&amp;r=([0-9]+)$/.exec(query);
+        }
+        if (!match) {
+            return null;
+        }
+        return prefix + "?source=signature_stored&digitalSignatureId=" + match[1]
+            + (match[2] ? "&r=" + match[2] : "");
+    }
+
+    /**
+     * This server's own address for a stored signature, or null when the text is not one.
+     *
+     * @param {string} raw the address as saved, or as the signature pad reports it
+     * @param {boolean} [isSavedValue] accept a saved form's address under another application path too;
+     *     only its signature id is used, and the server checks that id for the signed-in user
+     */
+    function storedSignatureUrl(raw, isSavedValue) {
+        if (typeof raw !== "string") {
+            return null;
+        }
+        var normalizedRaw = unescapeExactLegacyStoredSignatureQuery(raw);
+        if (normalizedRaw === null) {
+            return null;
+        }
+        var parsed = validateSameOriginPath(normalizedRaw, IMAGE_RENDERING_PATH, false, isSavedValue === true);
+        if (!parsed) {
+            return null;
+        }
+        var sources = parsed.searchParams.getAll("source");
+        if (sources.length !== 1 || sources[0] !== "signature_stored") {
+            return null;
+        }
+        var ids = parsed.searchParams.getAll("digitalSignatureId");
+        if (ids.length !== 1 || !/^[1-9][0-9]*$/.test(ids[0])) {
+            return null;
+        }
+        return parsed.pathname + "?source=signature_stored&digitalSignatureId=" + ids[0] + "&r=" + Date.now();
+    }
+
+    // EFormPdfSignatureSplicer reads the same options for the PDF, and asks for approval where only a
+    // browser can tell the place. Change both together, and
+    // scripts/fixtures/eform/signature-position-cases.json, which drives the tests of both.
+    var NUMBER = "(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)";
+    var SIZE = new RegExp("^(" + NUMBER + ")(%?)$");
+    var OFFSET = new RegExp("^(-?)(" + NUMBER + ")(px|%|em|rem|cm|mm|in|pt)?$");
+
+    function validateDimension(value) {
+        if (value === null || value === undefined || value === "") {
+            return null;
+        }
+        var match = SIZE.exec(String(value).trim());
+        if (!match) {
+            return null;
+        }
+        var size = Number(match[1]);
+        if (match[2]) {
+            return size > 0 && size <= MAX_DIMENSION_PERCENT ? size + "%" : null;
+        }
+        return size >= 1 && size <= MAX_DIMENSION_PX ? String(size) : null;
+    }
+
+    function normalizeCssOffset(value) {
+        if (value === null || value === undefined || value === "") {
+            return null;
+        }
+        var text = String(value).trim();
+        var match = OFFSET.exec(text);
+        if (match) {
+            return match[1] + Number(match[2]) + (match[3] || "px");
+        }
+        // Any other offset that the browser knows, such as 5vw or calc(50% - 10px).
+        return text === "auto" || (global.CSS && global.CSS.supports("left", text)) ? text : null;
+    }
+
+    function notifyUser(message) {
+        if (typeof global.alert === "function") {
+            global.alert(message);
+        }
+    }
+
+    function readQueryParam(name) {
+        try {
+            return new URL(currentHref()).searchParams.get(name);
+        } catch (_e) {
             return null;
         }
     }
 
-    function storedSignatureUrl(raw, stable) {
-        var parsed = signatureUrl(raw, "/imageRenderingServlet");
-        if (!parsed) return null;
-        var id = parsed.searchParams.get("digitalSignatureId");
-        if (!/^[0-9]+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647 ||
-            parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
-        parsed.search = new URLSearchParams({source: "signature_stored", digitalSignatureId: id});
-        if (!stable) parsed.searchParams.set("r", Date.now());
-        return parsed.pathname + parsed.search;
+    function resolveEformDemographicNo(opts, $) {
+        if (opts && opts.demographicNo !== undefined && opts.demographicNo !== null && String(opts.demographicNo).trim() !== "") {
+            return String(opts.demographicNo).trim();
+        }
+        var formInput = $("[name='efmdemographic_no']");
+        if (formInput.length > 0 && formInput.val()) {
+            return String(formInput.val()).trim();
+        }
+        var fromQuery = readQueryParam("demographic_no");
+        return fromQuery ? fromQuery.trim() : "";
     }
 
-    // A saved pad or letter can carry an OSCAR 19 deployment path. Match it before URL
-    // resolution (which collapses dot segments), then rebuild under our own context.
-    // Keep this in sync with EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl.
-    function savedSignatureUrl(raw, stable) {
-        if (typeof raw !== "string") return null;
-        var value = raw.trim();
-        var query = value.indexOf("?");
-        if (query < 0 || /[#<>"'\s]|%(?![0-9a-f]{2})/i.test(value)) return null;
-        var path = value.slice(0, query);
-        if (path !== signatureContext + "/imageRenderingServlet" &&
-            !/^\/(?:(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/)?imageRenderingServlet$/.test(path)) return null;
-        return storedSignatureUrl("/imageRenderingServlet" + value.slice(query).replace(/&amp;/g, "&"), stable);
+    function renderSignatureElement(displayEl, validatedUrl, widthAttr, heightAttr) {
+        if (!displayEl) {
+            return;
+        }
+        var img = global.document.createElement("img");
+        // Only the server knows whether the signature was imported and belongs to this patient, so a
+        // refusal arrives here. An image that a newer signature has replaced says nothing.
+        img.onerror = function () {
+            if (Array.prototype.indexOf.call(displayEl.children, img) !== -1) {
+                renderPlainNotice(displayEl, MSG_SAVED_NOT_SHOWN, false);
+            }
+        };
+        img.src = validatedUrl;
+        img.alt = "signature";
+        if (widthAttr !== null) {
+            img.setAttribute("width", widthAttr);
+        }
+        if (heightAttr !== null) {
+            img.setAttribute("height", heightAttr);
+        }
+        displayEl.replaceChildren(img);
+    }
+
+    function findExistingNotice(displayEl) {
+        if (!displayEl || !displayEl.children || typeof displayEl.children.length !== "number") {
+            return null;
+        }
+        for (var i = 0; i < displayEl.children.length; i++) {
+            var child = displayEl.children[i];
+            if (!child) {
+                continue;
+            }
+            if (child.className === "carlos-signature-notice"
+                    || child.tag === "span"
+                    || (typeof child.tagName === "string" && child.tagName.toUpperCase() === "SPAN")) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    function renderPlainNotice(displayEl, message, preserveExisting) {
+        if (!displayEl) {
+            return;
+        }
+        var notice = global.document.createElement("span");
+        notice.className = "carlos-signature-notice";
+        notice.textContent = message;
+        if (preserveExisting) {
+            var existing = findExistingNotice(displayEl);
+            if (existing) {
+                existing.textContent = message;
+            } else {
+                displayEl.appendChild(notice);
+            }
+        } else {
+            displayEl.replaceChildren(notice);
+        }
+    }
+
+    function mountSignatureIframe(inputEl, padUrl) {
+        var iframe = global.document.createElement("iframe");
+        iframe.id = "signatureFrame";
+        iframe.setAttribute("width", "500");
+        iframe.setAttribute("height", "132");
+        iframe.setAttribute("title", "Signature Pad");
+        iframe.src = padUrl.pathname + padUrl.search;
+        inputEl.replaceChildren(iframe);
+    }
+
+    function applyDisplayPosition(displayEl, opts, $) {
+        if (!displayEl || !opts) {
+            return;
+        }
+        var left = normalizeCssOffset(opts.left);
+        var right = normalizeCssOffset(opts.right);
+        var top = normalizeCssOffset(opts.top);
+        var bottom = normalizeCssOffset(opts.bottom);
+        if (left !== null || right !== null || top !== null || bottom !== null) {
+            if (displayEl.style) {
+                displayEl.style.position = "absolute";
+                if (left !== null) { displayEl.style.left = left; }
+                if (right !== null) { displayEl.style.right = right; }
+                if (top !== null) { displayEl.style.top = top; }
+                if (bottom !== null) { displayEl.style.bottom = bottom; }
+            } else if (typeof $ === "function") {
+                var cssMap = { position: "absolute" };
+                if (left !== null) { cssMap.left = left; }
+                if (right !== null) { cssMap.right = right; }
+                if (top !== null) { cssMap.top = top; }
+                if (bottom !== null) { cssMap.bottom = bottom; }
+                var jqDisplay = $("#signatureDisplay");
+                if (jqDisplay && typeof jqDisplay.css === "function") {
+                    jqDisplay.css(cssMap);
+                }
+            }
+        }
+    }
+
+    function finalizePadUrl(rawPadUrl, demographicNo, allowLegacyJspSuffix) {
+        var padUrl = validateSameOriginPath(rawPadUrl, TABLET_SIGNATURE_PATH, allowLegacyJspSuffix);
+        if (!padUrl) {
+            return null;
+        }
+        var demoStr = demographicNo === null || demographicNo === undefined ? "" : String(demographicNo).trim();
+        if (/^[1-9][0-9]*$/.test(demoStr)) {
+            padUrl.searchParams.set("demographicNo", demoStr);
+        } else {
+            var reqId = padUrl.searchParams.get("signatureRequestId");
+            if (!reqId || !reqId.trim()) {
+                return null;
+            }
+        }
+        return padUrl;
     }
 
     var signatureControl = {
+        // Installed forms read both flags as plain values, here and on the object that initialize returns:
+        // whether the pad holds a signature that is not saved, and whether its last signature was saved.
+        isSignatureDirty: false,
+        isSignatureSaved: false,
         initialize: function (options) {
-            var element = this;
-            // Generating an eform configuration.
-            if (typeof options == "undefined" || options == null || options.eform) {
-                options = options || {};
-                element.sigHTML = signatureContext + "/signature_pad/tabletSignature?inWindow=true&saveToDB=true";
-                element.signatureDisplay = "#signatureDisplay";
-                element.signatureInput = "#signatureInput";
-                element.signatureValue = "#signatureValue"
-                element.demographicNo = options.demographicNo || jQuery("[name='efmdemographic_no']").val()
-                    || new URL(window.location.href).searchParams.get("demographic_no");
+            if (typeof global.jQuery === "undefined") {
+                notifyUser("Signature control requires jQuery.");
+                return;
+            }
+            var $ = global.jQuery;
+            var opts = options || {};
+            var isEformMode = options === null || options === undefined || Boolean(opts.eform);
+            var controller = {};
+            var setFlags = function (isDirty, isSaved) {
+                [signatureControl, controller].forEach(function (target) {
+                    target.isSignatureDirty = isDirty;
+                    target.isSignatureSaved = isSaved;
+                });
+            };
+            setFlags(false, false);
 
-                var placeholder = jQuery(element.signatureInput);
-                if (!placeholder.length) {
-                    if (jQuery(".DoNotPrint").length) {
-                        placeholder = document.createElement("div");
-                        placeholder.id = "signatureInput";
-                        jQuery(".DoNotPrint").append(placeholder);
+            // A form's own handler gets every pad event and shows and keeps the signature itself.
+            var callOwnHandler = function (noticeEl, saveToDbDisabled) {
+                return function (eventData) {
+                    if (eventData) {
+                        setFlags(Boolean(eventData.isDirty), false);
+                        if (eventData.isSave && !saveToDbDisabled) {
+                            var validated = storedSignatureUrl(eventData.storedImageUrl);
+                            if (!validated) {
+                                renderPlainNotice(noticeEl, MSG_NEW_NOT_ADDED, true);
+                                return;
+                            }
+                            eventData = Object.assign({}, eventData, { storedImageUrl: validated });
+                        }
+                        setFlags(Boolean(eventData.isDirty), Boolean(eventData.isSave));
+                    }
+                    opts.signatureHandler(eventData);
+                };
+            };
+
+            if (isEformMode) {
+                var canonicalPadHref = CONTEXT_PATH + TABLET_SIGNATURE_PATH + "?inWindow=true&saveToDB=true";
+                var demographicNo = resolveEformDemographicNo(opts, $);
+
+                var inputEl = global.document.querySelector("#signatureInput");
+                if (!inputEl) {
+                    var doNotPrint = global.document.querySelector(".DoNotPrint");
+                    if (!doNotPrint) {
+                        notifyUser("Signature input container not found.");
+                        return controller;
+                    }
+                    inputEl = global.document.createElement("div");
+                    inputEl.id = "signatureInput";
+                    doNotPrint.appendChild(inputEl);
+                }
+
+                var displayEl = global.document.querySelector("#signatureDisplay");
+                var valueEl = global.document.querySelector("#signatureValue");
+                var widthAttr = validateDimension(opts.width);
+                var heightAttr = validateDimension(opts.height);
+
+                applyDisplayPosition(displayEl, opts, $);
+
+                var showAndStore = function (validatedUrl) {
+                    renderSignatureElement(displayEl, validatedUrl, widthAttr, heightAttr);
+                    if (valueEl) {
+                        valueEl.value = validatedUrl;
+                    }
+                };
+
+                if (valueEl && valueEl.value && valueEl.value.trim() !== "") {
+                    var initialValidated = storedSignatureUrl(valueEl.value, true);
+                    if (initialValidated) {
+                        showAndStore(initialValidated);
                     } else {
-                        alert("Missing placeholder please ensure a div with the id signatureInput or a div with class DoNotPrint exists on the page .");
+                        renderPlainNotice(displayEl, MSG_SAVED_NOT_SHOWN, false);
+                    }
+                }
+
+                var showNewSignature = function (eventData) {
+                    if (!eventData) {
                         return;
                     }
-                }
-
-                if (options.left != null) {
-                    jQuery(element.signatureDisplay).css("position", "absolute");
-                    jQuery(element.signatureDisplay).css("left", options.left);
-                }
-                if (options.right != null) {
-                    jQuery(element.signatureDisplay).css("position", "absolute");
-                    jQuery(element.signatureDisplay).css("right", options.right);
-                }
-                if (options.top != null) {
-                    jQuery(element.signatureDisplay).css("position", "absolute");
-                    jQuery(element.signatureDisplay).css("top", options.top);
-                }
-                if (options.bottom != null) {
-                    jQuery(element.signatureDisplay).css("position", "absolute");
-                    jQuery(element.signatureDisplay).css("bottom", options.bottom);
-                }
-                function displaySignature(url) {
-                    var display = document.querySelector(element.signatureDisplay);
-                    if (!url || !display) return false;
-                    var image = document.createElement("img");
-                    image.src = url;
-                    image.alt = "signature";
-                    ["width", "height"].forEach(function (dimension) {
-                        var size = Number(options[dimension]);
-                        if (Number.isInteger(size) && size > 0 && size <= 4096) image[dimension] = size;
-                    });
-                    display.replaceChildren(image);
-                    return true;
-                }
-                element.refreshImage = function (event) {
-                    var url = storedSignatureUrl(event.storedImageUrl);
-                    if (displaySignature(url)) jQuery(element.signatureValue).val(url);
-                };
-                // Opening a signed form must not replace its evidence. Only a new capture changes the field.
-                displaySignature(savedSignatureUrl(jQuery(element.signatureValue).val()));
-            } else {
-                if (options.sigHTML == null) {
-                    alert("Error, missing url for tabletSignature.jsp");
-                    return;
-                }
-                if (options.demographicNo == null) {
-                    alert("Error, missing demographic number.");
-                    return;
-                }
-                element.sigHTML = options.sigHTML;
-                element.signatureDisplay = options.signatureDisplay;
-                element.signatureInput = options.signatureInput;
-                element.demographicNo = options.demographicNo;
-                element.isSignatureDirty = false;
-                element.isSignatureSaved = false;
-                element.refreshImage = options.refreshImage == null
-                    ? function (e) {
-                        if (jQuery(element.signatureDisplay)) {
-                            var source = storedSignatureUrl(e.storedImageUrl);
-                            if (source) jQuery(element.signatureDisplay).attr("src", source);
-                        }
-                    } : options.refreshImage;
-            }
-
-            // Inserting a hook into the window that the signature pad will
-            // use to inform us when the signature's state has changed.
-            window.signatureHandler = options.signatureHandler == null
-                ? function (e) {
-                    element.isSignatureDirty = e.isDirty;
-                    element.isSignatureSaved = e.isSave;
-                    if (e.isSave) {
-                        var url = storedSignatureUrl(e.storedImageUrl);
-                        if (url) element.refreshImage(Object.assign({}, e, {storedImageUrl: url}));
+                    setFlags(Boolean(eventData.isDirty), false);
+                    if (!eventData.isSave) {
+                        return;
                     }
+                    var validated = storedSignatureUrl(eventData.storedImageUrl);
+                    if (validated) {
+                        setFlags(Boolean(eventData.isDirty), true);
+                        showAndStore(validated);
+                    } else {
+                        renderPlainNotice(displayEl, MSG_NEW_NOT_ADDED, true);
+                    }
+                };
+
+                global.signatureHandler = typeof opts.signatureHandler === "function"
+                    ? callOwnHandler(displayEl, false)
+                    : showNewSignature;
+
+                var eformPadUrl = finalizePadUrl(canonicalPadHref, demographicNo, false);
+                if (!eformPadUrl) {
+                    return controller;
                 }
-                : options.signatureHandler;
-            var target = document.querySelector(element.signatureInput);
-            var pad = signatureUrl(element.sigHTML, "/signature_pad/tabletSignature");
-            if (target && pad) {
-                if (/^[1-9][0-9]*$/.test(element.demographicNo)) {
-                    pad.searchParams.set("demographicNo", element.demographicNo);
-                } else if (!pad.searchParams.has("signatureRequestId")) {
-                    return element;
-                }
-                var frame = document.createElement("iframe");
-                frame.id = "signatureFrame";
-                frame.title = "Signature";
-                frame.width = 500;
-                frame.height = 132;
-                frame.src = pad.href;
-                target.replaceChildren(document.createTextNode("Signature:"), document.createElement("br"), frame);
+                mountSignatureIframe(inputEl, eformPadUrl);
+                return controller;
             }
-            return element;
+
+            // Non-eForm mode
+            if (!opts.sigHTML || opts.demographicNo === null || opts.demographicNo === undefined
+                    || String(opts.demographicNo).trim() === "") {
+                notifyUser("Signature control requires sigHTML and demographicNo.");
+                return controller;
+            }
+
+            var nonEformPadUrl = finalizePadUrl(opts.sigHTML, opts.demographicNo, true);
+            if (!nonEformPadUrl) {
+                return controller;
+            }
+
+            var targetInputSelector = opts.signatureInput || "#signatureInput";
+            var targetInputEl = $(targetInputSelector).get(0);
+            if (!targetInputEl) {
+                return controller;
+            }
+
+            var targetDisplayEl = opts.signatureDisplay
+                ? $(opts.signatureDisplay).get(0)
+                : global.document.querySelector("#signatureDisplay");
+            var targetValueEl = opts.signatureValue
+                ? $(opts.signatureValue).get(0)
+                : global.document.querySelector("#signatureValue");
+            var nonEformWidth = validateDimension(opts.width);
+            var nonEformHeight = validateDimension(opts.height);
+            var saveToDbDisabled = nonEformPadUrl.searchParams.get("saveToDB") === "false";
+
+            var defaultRefresh = function (validatedEvent) {
+                renderSignatureElement(targetDisplayEl, validatedEvent.storedImageUrl, nonEformWidth, nonEformHeight);
+                if (targetValueEl) {
+                    targetValueEl.value = validatedEvent.storedImageUrl;
+                }
+            };
+
+            var refreshCallback = typeof opts.refreshImage === "function" ? opts.refreshImage : defaultRefresh;
+
+            var handleSignatureEvent = function (eventData) {
+                if (!eventData) {
+                    return;
+                }
+                setFlags(Boolean(eventData.isDirty), false);
+                if (eventData.isSave) {
+                    var validated = storedSignatureUrl(eventData.storedImageUrl);
+                    if (!validated) {
+                        renderPlainNotice(targetDisplayEl, MSG_NEW_NOT_ADDED, true);
+                        return;
+                    }
+                    setFlags(Boolean(eventData.isDirty), true);
+                    var canonicalEvent = Object.assign({}, eventData, { storedImageUrl: validated });
+                    refreshCallback(canonicalEvent);
+                }
+            };
+
+            global.signatureHandler = typeof opts.signatureHandler === "function"
+                ? callOwnHandler(targetDisplayEl, saveToDbDisabled)
+                : handleSignatureEvent;
+
+            mountSignatureIframe(targetInputEl, nonEformPadUrl);
+            return controller;
         }
     };
-    <% } %>
+
+    global.storedSignatureUrl = storedSignatureUrl;
+    global.signatureControl = signatureControl;
+})(window);
+</c:if>

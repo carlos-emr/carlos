@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabRoutingLookupDao.java",
   "kind": "floor",
   "floor": {
-    "lines": 94.66666666666667,
-    "instructions": 93.69747899159664,
-    "branches": 82.8125,
-    "sourceBlob": "1ab3b8dfb803d45f98337b26c3991eb8ad937b44"
+    "lines": 95.18072289156626,
+    "instructions": 94.47731755424063,
+    "branches": 91.17647058823529,
+    "sourceBlob": "7c87f2b46ebc79ededc83fad1f7ba45b49adb7d2"
   },
-  "evidenceSha256": "0ff276b8f6254303c0ec33a71a091fae65329c9a43db5a764dd003563e907c2d"
+  "evidenceSha256": "df0be283f67185804d675f85db9f26c45a92d415b4acdb734e62c867cdd52d84"
 }

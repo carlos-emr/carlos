@@ -2,7 +2,7 @@
 
 Controlled CDS connections use the shipped MariaDB Connector/J transport settings before opening a socket.
 Missing `connectTimeout` receives **5000 ms** and missing `socketTimeout` receives **60000 ms**.
-Explicit positive operator values are retained up to **30000 ms** for connect and **300000 ms**
+The CDS policy accepts positive operator values up to **30000 ms** for connect and **300000 ms**
 for socket reads. An explicit zero, negative, nonnumeric or over-ceiling value is refused with
 `CDS_JDBC_TIMEOUT_CONFIGURATION_INVALID` / SQLState `08001`; it is never silently accepted as
 an unlimited operation. The policy uses the driver's actual query/property/per-host precedence: explicit connection
@@ -10,10 +10,15 @@ properties override URL query options, while single-host descriptors retain the 
 specific host settings. Driver, URL, credentials, SSL, charset and other properties
 are copied without modifying the original factory or shared configuration.
 
-The scope is deliberate:
+The WAR and CLI use the MariaDB compatibility driver. Its pooled connections have a login
+limit that includes the initial server greeting. The pool caps `connectTimeout` at the smaller of its checkout
+wait and Hikari's positive login timeout. Shorter positive connect limits still apply.
+This additional cap leaves socket reads after login and dedicated nonpooled connections unchanged.
+Extensions that inject another driver with `setDriver` must configure its own login limit.
 
-- Ordinary WAR **pooled** connections retain their previous settings when
-  `cds.import.maintenanceGuardEnabled=false` (the existing default).
+- With `cds.import.maintenanceGuardEnabled=false` (the default), ordinary WAR connections
+  keep the configured query socket timeout. If `connectTimeout` is absent or zero, the
+  pool preserves a shorter positive `socketTimeout` for the server greeting.
 - Opting into `cds.import.maintenanceGuardEnabled=true` also opts the **whole primary WAR pool**
   into finite network settings before its first Flyway/JPA connection. This includes ordinary
   requests using that pool; operators with long database queries must choose suitable finite
@@ -44,7 +49,7 @@ opt-in factories, explicit invalid values, both orders of the former secondary-h
 four real loopback silent-handshake paths (maintenance, ordinary lease, opted-in web pool and
 focused CLI). Each test peer retires within three seconds even if a timeout regresses. The HRM
 MariaDB tier additionally reads back the actual 60000 ms network timeout on pooled/nonpooled
-connections while proving abandoned-pool reclamation cannot release a filesystem admission lease.
+connections while verifying that a filesystem admission lease remains independent of pool pressure.
 
 ## Statement deadlines are waits
 

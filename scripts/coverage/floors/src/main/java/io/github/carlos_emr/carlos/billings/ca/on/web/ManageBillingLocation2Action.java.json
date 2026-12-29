@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingLocation2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 100.0,
+    "instructions": 96.61,
+    "branches": 75.0,
+    "sourceBlob": "59b30e113a664a53220a763eb6f5f0cf89cef85f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

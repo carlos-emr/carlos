@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 277,
     "lines": 100.0,
     "instructions": 99.25650557620818,
     "branches": 96.875,
-    "sourceBlob": "326e9486edabd7a10515048f148981cb65ef101a"
+    "sourceBlob": "04937f347bd986a16ae2eb4c2b7ac5b324c052f4"
   },
-  "evidenceSha256": "e1ced3f1f4aec68d5359d69f9cbfa2baef0e546c9c1df0c501c376e7e5acfb1c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

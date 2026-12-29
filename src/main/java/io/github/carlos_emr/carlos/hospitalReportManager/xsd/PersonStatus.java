@@ -1,25 +1,41 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlEnum;
 import jakarta.xml.bind.annotation.XmlType;
 
-/*
- * This class specifies class file version 49.0 but uses Java 6 signatures.  Assumed Java 6.
+
+/**
+ * The patient's status: active ({@code A}), inactive ({@code I}), deceased ({@code D}) or other
+ * ({@code O}).
  */
-@XmlType(name="personStatus")
+@XmlType(name = "personStatus")
 @XmlEnum
 public enum PersonStatus {
+
     A,
     I,
     D,
     O;
 
-
+    /**
+     * Returns the code as an HRM file writes it.
+     */
     public String value() {
-        return this.name();
+        return name();
     }
 
+    /**
+     * Returns the constant for a code as an HRM file writes it.
+     *
+     * @throws IllegalArgumentException if no constant has that code
+     */
     public static PersonStatus fromValue(String v) {
-        return PersonStatus.valueOf(v);
+        return valueOf(v);
     }
+
 }

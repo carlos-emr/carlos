@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPatientInventoryService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 419,
+    "lines": 91.42857142857143,
+    "instructions": 91.24839124839124,
+    "branches": 73.48993288590604,
+    "sourceBlob": "2ea36e9b74a4efd7064a254d50f9ba71b9a0a368"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

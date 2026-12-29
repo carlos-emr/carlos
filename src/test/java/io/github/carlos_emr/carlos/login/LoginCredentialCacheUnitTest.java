@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -146,5 +147,49 @@ class LoginCredentialCacheUnitTest {
 
         assertThat(source).contains(".expireAfterWrite(TTL)");
         assertThat(source).doesNotContain("expireAfterAccess");
+    }
+
+    @Test
+    @DisplayName("should evict only entries matching securityNo and ignore null securityNo")
+    void shouldEvictMatchingEntries_whenEvictingBySecurityNo() {
+        String targetToken = cache.store(new LoginCredentials("target", "h1", "1111", null, 42, "999998", "v1"));
+        String otherToken = cache.store(new LoginCredentials("other", "h2", "2222", null, 99, "999999", "v2"));
+        String nullSecToken = cache.store(new LoginCredentials("legacy", "h3", "3333", null));
+        try {
+            cache.evictBySecurityNo(null);
+            assertThat(cache.peek(targetToken)).isNotNull();
+
+            cache.evictBySecurityNo(42);
+            assertThat(cache.peek(targetToken)).isNull();
+            assertThat(cache.peek(otherToken)).isNotNull();
+            assertThat(cache.peek(nullSecToken)).isNotNull();
+        } finally {
+            cache.invalidate(targetToken);
+            cache.invalidate(otherToken);
+            cache.invalidate(nullSecToken);
+        }
+    }
+
+    @Test
+    @DisplayName("should invalidate credential token attached to an HTTP session and tolerate missing or non-string attributes")
+    void shouldInvalidateToken_whenSessionHoldsCredentialToken() {
+        String token = cache.store(new LoginCredentials("sessuser", "h", "1234", null, 77, "999998", "v1"));
+        try {
+            cache.invalidateFromSession(null);
+
+            var emptySession = new org.springframework.mock.web.MockHttpSession();
+            cache.invalidateFromSession(emptySession);
+            assertThat(cache.peek(token)).isNotNull();
+
+            emptySession.setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, 12345);
+            cache.invalidateFromSession(emptySession);
+            assertThat(cache.peek(token)).isNotNull();
+
+            emptySession.setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+            cache.invalidateFromSession(emptySession);
+            assertThat(cache.peek(token)).isNull();
+        } finally {
+            cache.invalidate(token);
+        }
     }
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -135,6 +135,50 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         } finally {
             transaction.executeWithoutResult(status -> accounts.forEach(
                     account -> entityManager.remove(entityManager.find(Security.class, account.getId()))));
+        }
+    }
+
+    @Test
+    @Tag("update")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldBlockTheAttempt_whenTheLoginWasDeletedMeanwhile() {
+        var transaction = new TransactionTemplate(transactionManager);
+        Security login = transaction.execute(status -> createSecurity("955105", "mfa-deleted", "current"));
+        transaction.executeWithoutResult(status ->
+                entityManager.remove(entityManager.find(Security.class, login.getId())));
+
+        assertThat(securityDao.recordMfaAttempt(login, 42L)).isEqualTo(MfaAttempt.BLOCKED);
+        assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 42L)).isEqualTo(MfaAttempt.BLOCKED);
+    }
+
+    @Test
+    @Tag("update")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldTakeTheCodeOfALoginWithAPendingReset_onlyWhenTheResetIsSavedInTheSameStep() {
+        var transaction = new TransactionTemplate(transactionManager);
+        Security login = transaction.execute(status -> {
+            Security created = createSecurity("955104", "mfa-pending-reset", "current");
+            created.setForcePasswordReset(true);
+            created.setUsingMfa(true);
+            return created;
+        });
+        try {
+            assertThat(securityDao.recordMfaAttempt(login, 42L)).isEqualTo(MfaAttempt.BLOCKED);
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, null)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 42L)).isEqualTo(MfaAttempt.ACCEPTED);
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 42L)).isEqualTo(MfaAttempt.INVALID);
+            login.setPassword("changed-meanwhile");
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            login.setPassword("current");
+            transaction.executeWithoutResult(status -> {
+                Security expired = entityManager.find(Security.class, login.getId());
+                expired.setBExpireset(1);
+                expired.setDateExpiredate(new Date(1_700_000_000_000L));
+            });
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+        } finally {
+            transaction.executeWithoutResult(status ->
+                    entityManager.remove(entityManager.find(Security.class, login.getId())));
         }
     }
 

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.webserv;
@@ -23,7 +23,7 @@ import java.util.stream.IntStream;
 
 import jakarta.xml.ws.BindingProvider;
 
-import org.apache.cxf.message.Message;
+import jakarta.xml.ws.handler.MessageContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -186,7 +186,7 @@ class ScheduleLegacySyncEndpointTest extends CarlosSoapTestBase {
         assertThat(page).extracting(AppointmentTransfer::getId).containsExactly(1, 2, 3, 4, 5);
         @SuppressWarnings("unchecked")
         Map<String, List<String>> headers = (Map<String, List<String>>) ((BindingProvider) proxy)
-                .getResponseContext().get(Message.PROTOCOL_HEADERS);
+                .getResponseContext().get(MessageContext.HTTP_RESPONSE_HEADERS);
         assertThat(headers).containsEntry(ScheduleSyncHeaders.PROFILE, List.of("legacy-timestamp"));
     }
 

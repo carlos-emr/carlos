@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  *
  * Rx "Fax & Paste": the encounter note names the pharmacy's phone number (issue #3974).
@@ -132,8 +132,23 @@ async function writeCustomRxThroughUi(page, testCase) {
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
   await page.locator('#searchString').waitFor({ state: 'visible', timeout: 30000 });
   await page.locator('#searchString').fill(testCase.drugName);
-  await withExpectedDialogs(page, () => page.locator('#customDrug').click());
-  await page.locator("[id^='drugName_'], [id^='quantity_']").first().waitFor({ state: 'attached', timeout: 30000 });
+  const [staged] = await Promise.all([
+    page.waitForRequest(request => {
+      if (request.method() !== 'POST' || !pathOnly(request.url()).endsWith('/rx/WriteScript')) return false;
+      const data = new URLSearchParams(request.postData());
+      return data.get('parameterValue') === 'newCustomDrug' && data.get('name') === testCase.drugName;
+    }),
+    withExpectedDialogs(page, () => page.locator('#customDrug').click()),
+  ]);
+  const cardId = new URLSearchParams(staged.postData()).get('randomId');
+  assert(/^\d+$/.test(cardId), 'The new prescription needs a numeric card ID');
+  // A newly inserted fieldset is briefly unblocked before its first calculation starts.
+  await page.waitForFunction(({ id, drug }) => {
+    const card = document.getElementById('set_' + id);
+    const ack = Number(document.getElementById('calculationAck_' + id)?.value);
+    return card && document.getElementById('drugName_' + id)?.value === drug
+      && ack > 0 && ack === card._rxSequence && !card.hasAttribute('data-calculation-blocked');
+  }, { id: cardId, drug: testCase.drugName }, { timeout: 30000 });
   await page.locator('#saveButton').click();
   const modalFrame = page.frameLocator('#carlosModalBody iframe');
   await modalFrame.locator('#faxPasteButton').waitFor({ state: 'visible', timeout: 30000 });

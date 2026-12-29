@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -30,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -55,11 +57,10 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
  * would submit, and requires every one of those values in the stored form (issue #6988).
  *
  * <p>These are the real forms a clinic loads: the FIT requisition, the thirteen Nipissing
- * developmental screens, the Ontario lab requisition and the Rourke Baby Record. Before the fix
+ * developmental screens and the Ontario lab requisition. Before the fix
  * the lab requisition lost four of 185 submitted values this way; small synthetic forms lose far
  * more (see {@link EFormSubmittedValueSaveUnitTest}), but this is the check that says whether a
- * form in use is affected. {@code RourkeEformNational.sql} holds the same template as
- * {@code RourkeEform.sql} and is not read twice.</p>
+ * form in use is affected.</p>
  *
  * <p>The templates live inside SQL {@code INSERT} statements, so they are read out of the string
  * literals here; nothing is loaded into a database.</p>
@@ -81,8 +82,7 @@ class EFormShippedTemplateRoundTripUnitTest extends CarlosUnitTestBase {
 
     /** Each loader with the number of templates it holds, so that a failed read cannot pass. */
     static Stream<Arguments> shippedLoaders() {
-        return Stream.of(arguments("FIT.sql", 1), arguments("ndss.sql", 13), arguments("ontarioLab.sql", 1),
-                arguments("RourkeEform.sql", 1));
+        return Stream.of(arguments("FIT.sql", 1), arguments("ndss.sql", 13), arguments("ontarioLab.sql", 1));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -120,6 +120,28 @@ class EFormShippedTemplateRoundTripUnitTest extends CarlosUnitTestBase {
             });
             assertThat(notStored).as("submitted fields missing from saved template %d of %s", t + 1, loader).isEmpty();
         }
+    }
+
+    /**
+     * {@code eform_values}, the chart templates and the eForm reports keep one value per name, so two
+     * boxes that share one cannot be told apart there, whatever the saved form shows.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("shippedLoaders")
+    @DisplayName("should give every checkbox of a shipped eForm its own name and id")
+    void shouldNameEveryCheckboxOnce_forEachShippedTemplate(String loader, int expectedTemplates) throws IOException {
+        String sql = Files.readString(resolveProjectPath(Path.of("release", loader)), StandardCharsets.UTF_8);
+        for (String template : stringLiterals(sql).stream()
+                .filter(literal -> literal.toLowerCase(Locale.ROOT).contains("<input")).toList()) {
+            Document form = Jsoup.parse(template);
+            assertThat(repeated(form.select("input[type=checkbox][name]").eachAttr("name"))).as("names").isEmpty();
+            assertThat(repeated(form.select("input[type=checkbox][id]").eachAttr("id"))).as("ids").isEmpty();
+        }
+    }
+
+    private static List<String> repeated(List<String> values) {
+        Set<String> seen = new HashSet<>();
+        return values.stream().filter(value -> !seen.add(value)).toList();
     }
 
     /** What a browser sends for one field name. */

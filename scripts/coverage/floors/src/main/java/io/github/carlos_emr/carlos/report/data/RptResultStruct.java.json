@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/RptResultStruct.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 240,
     "lines": 93.85964912280701,
     "instructions": 95.80952380952381,
     "branches": 86.04651162790698,
-    "sourceBlob": "1fbf42be6984cd2da17605d84c8712edd6eb87bd"
+    "sourceBlob": "1a62719f48a36e8f4ff1cd0292d45ab0d76d7142"
   },
-  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

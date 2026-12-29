@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Execute shipped nginx decisions over isolated operator files and commands."""
 import hashlib
@@ -168,11 +168,15 @@ class TestPublishedConffileCompatibility(unittest.TestCase):
             subprocess.run(command, check=True, capture_output=True)
             self.assertEqual(war.read_bytes(), before)
 
-    def test_payloads_keep_published_beta6_and_beta7_conffile_bytes(self):
-        # Both published tags have these Git blob identities. Byte equality is
-        # what dpkg needs to avoid a merge prompt on locally edited files.
-        files = {"debian/assets/tomcat/Catalina/localhost/carlos.xml": "4abfd10eba11b3589a22a7c4222a36da28e3df4a",
-                 "debian/assets/tomcat/logging.properties": "6f263af4398fcb72a309926d6773819d91c48c78"}
+    def test_payloads_keep_reviewed_conffile_bytes(self):
+        # Byte equality is what dpkg needs to avoid a merge prompt on locally
+        # edited files, so any change to these bytes must be deliberate.
+        # beta6 and beta7 shipped 4abfd10eba11b3589a22a7c4222a36da28e3df4a and
+        # 6f263af4398fcb72a309926d6773819d91c48c78. The release/2026.08 move to
+        # GPL-3.0-or-later headers changed one licence line in each, accepted
+        # with one merge prompt for operators who edited either file.
+        files = {"debian/assets/tomcat/Catalina/localhost/carlos.xml": "1285fd76505f6c3dbefcf1c6fb1f22674a1fd03f",
+                 "debian/assets/tomcat/logging.properties": "e2aacb5e4a064216471d45ba4ab56dcbd80b9990"}
         for filename, expected in files.items():
             with self.subTest(filename=filename):
                 data = (ROOT / filename).read_bytes()

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/PartialDate.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 90.24,
+    "instructions": 91.87,
+    "branches": 100.0,
+    "sourceBlob": "aaf3dc9a01ec30960e8faf25466fe423ec04edb3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

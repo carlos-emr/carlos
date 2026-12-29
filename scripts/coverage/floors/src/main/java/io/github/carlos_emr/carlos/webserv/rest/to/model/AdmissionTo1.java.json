@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/AdmissionTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 75,
+    "lines": 57.33,
+    "instructions": 64.25,
+    "branches": 100.0,
+    "sourceBlob": "0d7d291cd51665cda1fcbe7b37907842563efe10"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

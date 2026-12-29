@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §3.4 immunization-schedule-config: the legacy immunization schedule.
 // User path: E-Chart ▸ Preventions ▸ "Old immunizations" (IMMUNIZATION_IN_PREVENTION=yes)
 // ▸ Manage Immu. Template ▸ Add New ▸ Next Step ▸ Render ▸ set link (display popup); then
@@ -234,7 +234,7 @@ async function workflow(s) {
     await go(imm.locator('input[type="button"][value="Configure"]').first(), 'configure');
     await go(imm.locator('input[value="Manage Immu. Template"]'), 'manage template');
     for (const id of [seededId, uiId]) await imm.locator(`input[name="chkSetId"][value="${id}"]`).check();
-    await go(imm.locator('input[type="submit"][name="action"][value="Delete"]'), 'delete templates');
+    await go(imm.locator('button[type="submit"][name="operation"][value="delete"]'), 'delete templates');
     await expectValue(sql, `SELECT GROUP_CONCAT(archived ORDER BY setId) FROM config_Immunization WHERE setId IN (${seededId},${uiId})`,
       '2,2', 'Delete did not archive the owned templates');
     assert(await imm.locator(`input[name="chkSetId"][value="${seededId}"]`).count() === 0, 'Deleted template is still in the active list');

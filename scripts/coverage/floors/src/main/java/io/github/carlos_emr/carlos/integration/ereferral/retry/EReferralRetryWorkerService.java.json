@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/retry/EReferralRetryWorkerService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.41935483870968,
+    "instructions": 96.32352941176471,
+    "branches": 79.59183673469387,
+    "sourceBlob": "7a7d69c42cb554915ad06c215b1d53f536669972"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

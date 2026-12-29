@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 
 /*
  * Page-health crawl of the patient Master Record, one click deep.
@@ -41,6 +41,7 @@ const PATIENT_PARAMETERS = [
   ['/billing', 'demographic_no'],
   ['/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests', 'de'],
   ['/rx/choosePatient', 'demographicNo'],
+  ['/carlosrx/prescribe', 'demographicNo'],
   ['/encounter/IncomingEncounter', 'demographicNo'],
   ['/prevention/ViewPreventionIndex', 'demographic_no'],
   ['/tickler/ViewTicklerMain', 'demoview'],

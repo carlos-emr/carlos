@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -25,20 +25,19 @@ package io.github.carlos_emr.carlos.webserv.rest.exceptionMapping;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.ExceptionMapper;
-import jakarta.ws.rs.ext.Provider;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestExceptionMapper;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /** Returns a stable client-safe error; diagnostic messages, paths and identifiers stay redacted. */
-@Provider
-public class AccessDeniedExceptionMapper implements ExceptionMapper<AccessDeniedException> {
+public class AccessDeniedExceptionMapper implements RestExceptionMapper<AccessDeniedException> {
     private static final Logger logger = MiscUtils.getLogger();
 
     @Override
-    public Response toResponse(AccessDeniedException exception) {
+    public ResponseEntity<ErrorResponse> toResponse(AccessDeniedException exception) {
         RestErrorDiagnostics.log(logger, Level.WARN, exception);
         ErrorResponse body = ErrorResponse.of("ACCESS_DENIED", "You do not have permission to perform this action.");
         java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
@@ -50,6 +49,6 @@ public class AccessDeniedExceptionMapper implements ExceptionMapper<AccessDenied
             details.put("action", exception.getAction());
         }
         body.withDetails(details);
-        return Response.status(Response.Status.FORBIDDEN).type(MediaType.APPLICATION_JSON).entity(body).build();
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 }

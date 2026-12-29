@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
@@ -109,6 +111,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         registerMock(QueueDocumentLinkDao.class, queues);
         registerMock(HRMDocumentDao.class, reports);
         registerMock(HRMDocumentToDemographicDao.class, patientLinks);
+        registerMock(HRMDocumentToProviderDao.class, mock(HRMDocumentToProviderDao.class));
         registerMock(HrmProviderRoutingService.class, hrmRouting);
         // CommonLabResultData resolves these once, when the class loads; another test in the
         // same fork may have loaded it first, leaving that test's mocks in every one of them.
@@ -303,8 +306,8 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
                 InOrder order = inOrder(reports, hrmRouting);
                 order.verify(reports).findForUpdate(REPORT);
-                order.verify(hrmRouting).assignProvider(REPORT, "991002");
-                order.verify(hrmRouting).assignProvider(REPORT, "991003");
+                order.verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
+                order.verify(hrmRouting).assignProvider(REPORT, "991003", ACTING_PROVIDER);
                 // Neither a lab routing row nor a lab routing lock for a hospital report's number.
                 for (ProviderLabRouting route : labRoutes.constructed()) {
                     verify(route, never()).routeMagic(anyInt(), anyString(), anyString());
@@ -328,7 +331,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(CommonLabResultData.RoutingNotConfirmedException.class)
                     .hasCauseInstanceOf(TransactionSystemException.class);
 
-            verify(hrmRouting).assignProvider(REPORT, "991002");
+            verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
         }
 
         @Test
@@ -362,7 +365,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM", "77:HRM"), new String[]{"991002"}, user)).isTrue();
 
             verify(reports).findForUpdate(REPORT);
-            verify(hrmRouting).assignProvider(REPORT, "991002");
+            verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
         }
 
         @Test
@@ -378,7 +381,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         void shouldReportNothingForwarded_whenHrmRoutingRefusesTheRecipient() {
             // HRM routing refuses a blank provider (a patient with no MRP). The refusal undoes
             // the whole selection and the caller is told nothing was forwarded.
-            when(hrmRouting.assignProvider(REPORT, ""))
+            when(hrmRouting.assignProvider(REPORT, "", ACTING_PROVIDER))
                     .thenThrow(new IllegalArgumentException("an HRM report cannot be routed to a blank provider"));
             try (var labRoutes = mockConstruction(ProviderLabRouting.class)) {
                 assertThat(CommonLabResultData.updateLabRouting(selection("42:DOC", "77:HRM"), "", user)).isFalse();
@@ -435,8 +438,8 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
             assertThat(CommonLabResultData.updateLabRouting(selection("77:HRM"), "991002,991003", user)).isTrue();
 
-            verify(hrmRouting).assignProvider(REPORT, "991002");
-            verify(hrmRouting).assignProvider(REPORT, "991003");
+            verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
+            verify(hrmRouting).assignProvider(REPORT, "991003", ACTING_PROVIDER);
         }
 
         @Test
@@ -454,7 +457,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
                 acquisition.verify(labRouting).lockRoutingReport(42);
                 verify(labRouting, never()).lockRoutingReport(REPORT);
                 verify(labRouting, never()).findByLabNoAndLabTypeAndProviderNo(eq(REPORT), anyString(), anyString());
-                verify(hrmRouting).assignProvider(REPORT, "991002");
+                verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
             }
         }
 
@@ -499,7 +502,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             InOrder order = inOrder(reports, patientLinks, hrmRouting);
             order.verify(reports).findForUpdate(REPORT);
             order.verify(patientLinks, atLeastOnce()).findByHrmDocumentId(REPORT);
-            order.verify(hrmRouting).assignProvider(REPORT, "991002");
+            order.verify(hrmRouting).assignProvider(REPORT, "991002", ACTING_PROVIDER);
         }
 
         @Test

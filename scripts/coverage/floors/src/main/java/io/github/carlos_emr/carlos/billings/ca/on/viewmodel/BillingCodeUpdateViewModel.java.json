@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingCodeUpdateViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 85.71,
+    "instructions": 84.62,
+    "branches": 71.43,
+    "sourceBlob": "9d6a3ab6c5b04b787a9d033e46b0ff19cf2e65b6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

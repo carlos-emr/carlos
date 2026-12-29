@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -77,4 +77,12 @@ test('fragment token failure stops after two attempts without submitting', async
 test('localized delete messages use the JavaScript encoder before entering literals', () => {
   assert.match(jsp, /confirm\("\$\{carlos:forJavaScript\(imageDeleteConfirm\)\}"\)/);
   assert.match(jsp, /alert\("\$\{carlos:forJavaScript\(imageDeleteTokenUnavailable\)\}"\)/);
+});
+test('deletion posts the exact filename when it holds punctuation or markup', async () => {
+  for (const filename of ['a b & c.png', "quote'\".png", '<img onerror=alert(1)>.png']) {
+    const {state, context} = setup();
+    await context.deleteImg(filename);
+    assert.deepEqual(state.posts[0].children.map(input => [input.name, input.value]),
+      [['filename', filename], ['CSRF-TOKEN', 'test-token']]);
+  }
 });

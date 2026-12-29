@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/InboxDateSearchTypeResolver.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 5,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "76a0515fd25712baf8cf6d8863c9fcf576760be3"
+    "sourceBlob": "aa269b3bc07a9aeae0a2c42e0d144a4953ceed24"
   },
-  "evidenceSha256": "83a004f8911c3fa8bc625254327e8df4fe9d6cbc0f6d904341b11a3dbc3de0e0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

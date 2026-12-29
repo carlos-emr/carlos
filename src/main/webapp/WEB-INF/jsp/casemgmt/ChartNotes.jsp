@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -52,6 +52,7 @@
 
 <%@page buffer="1024kb" %>
 <% response.setBufferSize(1024 * 1024); %>
+<%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
@@ -202,17 +203,17 @@
      provides these scripts and explicitly initializes the new panel after insertion. --%>
 <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
 <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-<script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-NNpYV7ZAkR4YoPA1ZOe//TKqTCvLTH/XO/HErgOSLEsSK3TuWViMgzbhr3ef7qa+"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-sgEhFZui4zkmOUamM9GCqyDXYbLuf3mQAMKl+kiCKRWagWPCQShN2n/Ibx4Eh6Z7"></script>
 <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.css">
 <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
 <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
-<script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-UmUWpdGwoVuWAAx8BvA2b2TydiI8j7mND41MT0UTcE0aND6luc5D7DQln0OZ0yde" type="text/javascript"></script>
-<script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-4bWWcdrLahQh0XWa86G5VejZ9H2eLq9YxeVbt3cVUvbkDECaRga5KzkVzzUjsOsU" type="text/javascript"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-wspK2g6Nn7yBPzMrSqBV4wVf6G2lOKO6Zmh+fOPKyxDk6Svy69y8+yEdemGU+BTx" type="text/javascript"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-twtzqDsB5oe4pAW2xWZ6sZtAIHVfV7WaC2EFDwDQkLc/IGtEWZ72y2K0+oZyeIjA" type="text/javascript"></script>
 <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
 <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H" type="text/javascript"></script>
-<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-RYY6j2ITlgjSbso0uInmttl5Gk1wshAICTWhsm5iRA9EyP3Zv4emiY2Mu4gRhezM"
+<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
         data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"></script>
-<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp?v=<%= System.currentTimeMillis() %>"></script>
+<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp?v=${carlos:forUriComponent(carlos:assetVersion())}"></script>
 <% CarlosProperties props = CarlosProperties.getInstance(); %>
 <div id="topContent" data-chart-notes
      data-context="${carlos:forHtmlAttribute(ctx)}"
@@ -242,69 +243,18 @@
                data-print-date="<carlos:encode value='<%=dToday.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()%>' context="htmlAttribute"/>">
         <input type="hidden" id="resetFilter" name="resetFilter" value="false">
 
-        <div id="filteredresults">
-            <c:if test="${not empty caseManagementViewForm.filter_providers}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.providers.title"/></legend>
-                    <c:forEach var="filter_provider" items="${caseManagementViewForm.filter_providers}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_provider == 'a'}">All</c:when>
-                            <c:otherwise>
-                                <c:forEach var="provider" items="${providers}">
-                                    <c:if test="${filter_provider == provider.providerNo}">
-                                        ${provider.formattedName}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
+        <%-- Names the filter in use, so that a shortened list of notes is not read as the whole record.
+             notesTakeAppliedFilter() in newCaseManagementView.js.jsp fills it from the panel below. --%>
+        <div id="filteredresults" role="status" hidden
+             style="margin:0 0 5px;padding:4px 8px;border:1px solid #b8860b;background:#fff8dc;color:#000;">
+            <strong data-filter-notice hidden><fmt:message key="encounter.filterInUse.msg"/></strong>
+            <span data-filter="filter_providers" hidden><strong><fmt:message key="encounter.providers.title"/>:</strong> <span data-filter-values></span></span>
+            <c:if test="${not empty roles}">
+            <span data-filter="filter_roles" hidden><strong><fmt:message key="encounter.roles.title"/>:</strong> <span data-filter-values></span></span>
             </c:if>
-        
-            <c:if test="${not empty caseManagementViewForm.filter_roles}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.roles.title"/></legend>
-                    <c:forEach var="filter_role" items="${caseManagementViewForm.filter_roles}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_role == 'a'}">All</c:when>
-                            <c:otherwise>
-                                <c:forEach var="role" items="${roles}">
-                                    <c:if test="${filter_role == role.id}">
-                                        ${role.name}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
-            </c:if>
-        
-            <c:if test="${not empty caseManagementViewForm.note_sort}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.sort.title"/></legend>
-                    ${caseManagementViewForm.note_sort}<br>
-                </fieldset>
-            </c:if>
-        
-            <c:if test="${not empty caseManagementViewForm.issues}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.issues.title"/></legend>
-                    <c:forEach var="filter_issue" items="${caseManagementViewForm.issues}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_issue == 'a'}">All</c:when>
-                            <c:when test="${filter_issue == 'n'}">None</c:when>
-                            <c:otherwise>
-                                <c:forEach var="issue" items="${cme_issues}">
-                                    <c:if test="${filter_issue == issue.issue.id}">
-                                        ${issue.issueDisplay.description}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
-            </c:if>
-        </div>        
+            <span data-filter="issues" hidden><strong><fmt:message key="encounter.issues.title"/>:</strong> <span data-filter-values></span></span>
+            <span data-filter="note_sort" hidden><strong><fmt:message key="encounter.sort.title"/>:</strong> <span data-filter-values></span></span>
+        </div>
         <button type="button" id="quickChart" data-note-action="quick"><fmt:message key="encounter.fullChart.msg"/></button>
         <button type="button" id="notesFilterToggle" aria-controls="filter" aria-expanded="false"
                 data-note-action="showFilter"><fmt:message key="encounter.Filter.title"/></button>
@@ -341,7 +291,8 @@
              notes below start at the same place for every patient. --%>
         <source:cdsChartSourceLinks demographicNo="<%= demographicNo %>"/>
         <div id="filter" style="display:none;margin-top: 5px; margin-left: 5px;margin-right: 5px;">
-            <input type="button" value="Hide" data-note-action="hideFilter"/>
+            <input type="button" value="<fmt:message key="encounter.applyFilter.title"/>"
+                   data-note-action="hideFilter"/>
             <input type="button" value="<fmt:message key="encounter.resetFilter.title"/>"
                    data-note-action="filter"/>
 
@@ -350,9 +301,12 @@
                     <th>
                         <fmt:message key="encounter.providers.title"/>
                     </th>
+                    <%-- No roles are published while programs are off: notes then carry no role to filter by. --%>
+                    <c:if test="${not empty roles}">
                     <th>
                         Role
                     </th>
+                    </c:if>
                     <th>
                         <fmt:message key="encounter.sort.title"/>
                     </th>
@@ -391,6 +345,7 @@
                             </ul>
                         </div>
                     </td>
+                    <c:if test="${not empty roles}">
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
@@ -416,6 +371,7 @@
                             </ul>
                         </div>
                     </td>
+                    </c:if>
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
@@ -531,6 +487,8 @@
     </form>
 </div>
 
+<c:set var="outdatedDraftDiscard" value="true"/>
+<%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
 
 <%-- Insert smart note templates here --%>
 <div style="display:none;" id="templateContainer">
@@ -591,8 +549,14 @@
     <input type="hidden" name="caseNote.program_no" value="<%=pId%>">
     <input type="hidden" name="noteId" value="0">
     <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
+    <%-- The server knows this page's editor by this name: which draft it stored last, and which form
+         to release when the window closes. --%>
     <input type="hidden" name="encounterDraftEditor"
-           value="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms.openPage(request, demographicNo) %>' context="htmlAttribute"/>">
+           value="<carlos:encode value='<%= cform == null || cform.getPageId() == null ? java.util.UUID.randomUUID().toString() : cform.getPageId() %>' context="htmlAttribute"/>">
+    <input type="hidden" name="releaseEditor" value="false">
+    <%-- A second click on Sign & Save is answered like the first one, which has stored the note. --%>
+    <input type="hidden" name="carlosFormSubmission"
+           value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CHART_NOTE_EXIT, demographicNo) %>' context="htmlAttribute"/>">
     <input type="hidden" name="note_edit" value="">
     <input type="hidden" name="sign" value="off">
     <input type="hidden" name="verify" value="off">
@@ -610,8 +574,8 @@
     <input type="hidden" name="pEndDate" id="pEndDate" value="">
 
     <span id="notesLoading">
-		<img src="${carlos:forHtmlAttribute(ctx)}/images/DMSLoader.gif">Loading Notes...
-	</span>
+        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Loading Notes...
+    </span>
     <%-- Shown by notesLoader() when a notes fetch rendered nothing (issue #3609); the link
          asks for the batch again and re-arms the scroll poll. Hidden until then. --%>
     <span id="notesLoadFailed" role="alert" style="display: none;">
@@ -643,7 +607,7 @@
             <div id="form-control-panel">
                 <div id="save-sign-bill-buttons">
                     <%-- "Display eChart Timer" in the provider's eChart preferences (on by default).
-                         setTime() in newEncounterLayout.js.jsp tolerates the button's absence. --%>
+                         setTime() in newEncounterLayout.js tolerates the button's absence. --%>
                     <% if (SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
                             .resolve(loggedInInfo.getLoggedInProviderNo()).showTimer()) { %>
                     <button type="button" data-note-action="pasteTimer" id="aTimer"
@@ -720,7 +684,7 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-gg/BALMOz+6V3OGLDtYz1WptLdnyY70mzhNqRmPWVW8piEkn9rUMXtfPueRrtXnH"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-00kOjZbwH8TqU0i97qEpYBx35LMPkjVIboBWJDOJjyjtv+96G1dg9DjAJQgOMVuA"></script>
 
 <%
     } catch (Exception e) {

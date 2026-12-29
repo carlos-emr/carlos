@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -73,9 +73,8 @@ class FrmRecordFactoryUnitTest {
                             "LateLifeFDIDisability", "LateLifeFDIFunction",
                             "MMSE", "MentalHealth", "MentalHealthForm1",
                             "MentalHealthForm14", "MentalHealthForm42",
-                            "PalliativeCare", "PeriMenopausal", "Policy",
+                            "PalliativeCare", "PeriMenopausal",
                             "PositionHazard", "ReceptionAssessment", "RhImmuneGlobulin",
-                            "Rourke", "Rourke2006", "Rourke2009", "Rourke2017", "Rourke2020",
                             "SF36", "SF36Caregiver", "SatisfactionScale",
                             "SelfAdministered", "SelfAssessment", "SelfEfficacy",
                             "SelfManagement", "TreatmentPref", "chf"
@@ -88,8 +87,11 @@ class FrmRecordFactoryUnitTest {
             // ALPHA was offered by the Forms menu with no FrmAlphaRecord behind it, so its page threw for
             // every patient (issue #4590). An allowed name with no class is the same defect.
             for (String allowed : FrmRecordFactory.ALLOWED_FORM_CLASSES) {
+                var clinicalForm = ClinicalForms.forFormClass(allowed);
                 String className = "Growth0_36".equals(allowed) ? Growth0To36Form.class.getName()
                         : RehabStudyForms.forFormClass(allowed).isPresent() ? RehabStudyForm.class.getName()
+                        : clinicalForm.isPresent() && !clinicalForm.get().dedicatedRecordClass()
+                                ? ClinicalForm.class.getName()
                         : "io.github.carlos_emr.carlos.form.Frm" + allowed + "Record";
                 assertThatCode(() -> Class.forName(className, false, getClass().getClassLoader()))
                         .as(className)
@@ -99,11 +101,10 @@ class FrmRecordFactoryUnitTest {
 
         @Test
         @DisplayName("should resolve ALPHA to its form record")
-        void shouldResolveAlphaToFormRecord_forAlphaFormClass() throws ClassNotFoundException {
-            // Checked by class rather than through factory(): building a record needs the Spring context.
+        void shouldResolveAlphaToFormRecord_forAlphaFormClass() {
             assertThat(FrmRecordFactory.ALLOWED_FORM_CLASSES).contains("Alpha");
-            assertThat(FrmRecord.class.isAssignableFrom(
-                    Class.forName("io.github.carlos_emr.carlos.form.FrmAlphaRecord"))).isTrue();
+            assertThat(ClinicalForms.forFormClass("Alpha")).isPresent();
+            assertThat(FrmRecord.class.isAssignableFrom(ClinicalForm.class)).isTrue();
         }
 
         @Test

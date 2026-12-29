@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/AgeTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 72.73,
+    "instructions": 66.1,
+    "branches": 100.0,
+    "sourceBlob": "2c4ff7e534bbe6264d9ab505f848ebf1c745b3c3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

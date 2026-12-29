@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -46,12 +46,15 @@
 <fmt:message key="rx.allergyDialog.msgReasonHttpStatus" var="rxAllergyMsgReasonHttpStatus"/>
 <fmt:message key="rx.allergyDialog.msgOpenFormFailed" var="rxAllergyMsgOpenFormFailed"/>
 <fmt:message key="rx.allergyDialog.msgInactivateFailed" var="rxAllergyMsgInactivateFailed"/>
+<fmt:message key="rx.allergyDialog.msgSearchUnavailable" var="rxAllergyMsgSearchUnavailable"/>
 <fmt:message key="rx.allergyDialog.msgSearchFailed" var="rxAllergyMsgSearchFailed"/>
 <fmt:message key="rx.allergyDialog.msgRequestFailed" var="rxAllergyMsgRequestFailed"/>
 <fmt:message key="rx.allergyDialog.msgRequestFailedReload" var="rxAllergyMsgRequestFailedReload"/>
 <fmt:message key="rx.allergyDialog.msgSaveRefused" var="rxAllergyMsgSaveRefused"/>
 <fmt:message key="rx.allergyDialog.msgSaveUnconfirmed" var="rxAllergyMsgSaveUnconfirmed"/>
 <fmt:message key="rx.allergyDialog.msgSaveConflict" var="rxAllergyMsgSaveConflict"/>
+<fmt:message key="rx.allergyDialog.msgSaveInvalidStartDate" var="rxAllergyMsgSaveInvalidStartDate"/>
+<fmt:message key="rx.allergyDialog.msgSaveInvalidAgeOfOnset" var="rxAllergyMsgSaveInvalidAgeOfOnset"/>
 <script type="text/javascript">
     window.CarlosAllergyDialogMessages = {
         msgReasonUnreachable: '${carlos:forJavaScript(rxAllergyMsgReasonUnreachable)}',
@@ -60,11 +63,14 @@
         msgReasonHttpStatus: '${carlos:forJavaScript(rxAllergyMsgReasonHttpStatus)}',
         msgOpenFormFailed: '${carlos:forJavaScript(rxAllergyMsgOpenFormFailed)}',
         msgInactivateFailed: '${carlos:forJavaScript(rxAllergyMsgInactivateFailed)}',
+        msgSearchUnavailable: '${carlos:forJavaScript(rxAllergyMsgSearchUnavailable)}',
         msgSearchFailed: '${carlos:forJavaScript(rxAllergyMsgSearchFailed)}',
         msgRequestFailed: '${carlos:forJavaScript(rxAllergyMsgRequestFailed)}',
         msgRequestFailedReload: '${carlos:forJavaScript(rxAllergyMsgRequestFailedReload)}',
         msgSaveRefused: '${carlos:forJavaScript(rxAllergyMsgSaveRefused)}',
         msgSaveUnconfirmed: '${carlos:forJavaScript(rxAllergyMsgSaveUnconfirmed)}',
-        msgSaveConflict: '${carlos:forJavaScript(rxAllergyMsgSaveConflict)}'
+        msgSaveConflict: '${carlos:forJavaScript(rxAllergyMsgSaveConflict)}',
+        msgSaveInvalidStartDate: '${carlos:forJavaScript(rxAllergyMsgSaveInvalidStartDate)}',
+        msgSaveInvalidAgeOfOnset: '${carlos:forJavaScript(rxAllergyMsgSaveInvalidAgeOfOnset)}'
     };
 </script>

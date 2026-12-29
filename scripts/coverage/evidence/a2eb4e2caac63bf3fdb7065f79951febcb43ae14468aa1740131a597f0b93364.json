@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c5ed867d8e900254106049ce54123cc55ce7193e",
+  "comparisonSha256": "682795049ba7436dab8704c325af2e6ee2a38bef6923a7c5d2fb3b7a8622267e",
+  "baselineCommit": "8bf7c53b2f8ac3addb3d4b31e57c72c33531a649",
+  "baselineSourceTree": "c5ed867d8e900254106049ce54123cc55ce7193e",
+  "baselineReportSha256": "a1a360eb1a8126ab4f1cd279c39d7365be51ac8b7465846effcd97e34ad63ca0",
+  "baselineLane": "GitHub Actions Check Carlos EMR H2 unit and integration tests for PR #7531, changed lines against the reviewed base",
+  "baselineCoverageArtifact": "https://github.com/carlos-emr/carlos/actions/runs/51777526484/artifacts/17847148290",
+  "baselineTestReportsArtifact": "https://github.com/carlos-emr/carlos/actions/runs/51777526484/artifacts/17847178223",
+  "baselineTestCounts": {
+    "tests": 63739,
+    "skipped": 628,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestCountsScope": "Published Surefire XML reports including supplemental test suites",
+  "baselineTestReportsSha256": "a3648944653b47913d1c18a3f44fa5bdddf338e89339c47ad0bd22459feeb2a2",
+  "baselineTestReportsHashFormat": "SHA-256 of the map of XML report paths in the artifact to file SHA-256 digests, encoded as JSON with sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockLoader.java": {
+      "lines": 74.73684210526316,
+      "instructions": 75.67567567567568,
+      "branches": 90.9090909090909,
+      "executableLines": 95,
+      "sourceBlob": "0af4e7d989846b4f277e3549ea488500c3cebcf7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDataDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 4,
+      "sourceBlob": "f1b7b5d0ec93d371b0b9bc893778d5cee2033688"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FlowsheetDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 7,
+      "sourceBlob": "0b1c910a09c74945d5c3edc5ce500e9f8ce2a847"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FlowsheetDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 19,
+      "sourceBlob": "cbe1714634fe609ebeaf4425c7cea13f1ddb314e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 6,
+      "sourceBlob": "578689160c93add2dd1dabf5f3d82a30fd261bbb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 199,
+      "sourceBlob": "6ff345e88a44c706fe984156fa29116b337f436b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 52,
+      "sourceBlob": "54562425172940c5a4d50d2a80c45ead41112f94"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPrevention2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 110,
+      "sourceBlob": "36e726c23b5defa859549e090da2fac6a8e91caa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/HandlerClassFactory.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 65,
+      "sourceBlob": "8a1483c317c4f95e48829e76b38f64488f2efe2e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SpringUtils.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 8,
+      "sourceBlob": "c53cdcd66b67b1721b2387813b69e62524af4ba1"
+    }
+  }
+}

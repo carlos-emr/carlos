@@ -44,8 +44,11 @@ reaches it, is listed under "Prevention holds that remain" below.
 
 Every value the demographic add and edit screens write is exported, never held. Values with a
 Demographics element map to it. The patient alert (`demographiccust.cust3`, the forms' Alert
-box) is one AlertsAndSpecialNeeds occurrence whose AlertDescription is the exact text (a carriage
-return is a character reference); the CARLOS importer files it as a Reminders note. Values that
+box, widened to `TEXT` in V1.0.59.92 with a 16,383-character limit, #6264) is one
+AlertsAndSpecialNeeds occurrence: alerts up to 1,000 characters carry the exact text in
+AlertDescription (a carriage return is a character reference), and longer alerts leave
+AlertDescription out and travel whole in `CARLOS.PatientAlert.v1` in ResidualInfo; the CARLOS
+importer files either as a Reminders note. Values that
 CDS 5.2 Demographics has no element for travel together in one NewCategory record per patient,
 `CARLOS.NativeDemographic.v1` (`CdsExportDemographicSupportingMapper`): its single
 `CARLOS.Demographic.v1` residual is a versioned JSON object in a fixed key order (`version`,
@@ -306,7 +309,9 @@ provider row). A screen can reach it.
 **Imports made before the native baseline.** An import made on 2026.08.0-beta7 or an earlier build
 recorded no native baseline (V1.0.59.40), only its receipt's digest of each row it wrote; a
 missing baseline is never backfilled from today's rows. An unchanged row is proved by its
-digest, as before. Once a row of an imported personal contact changed, the contact is decided
+digest, as before (and a `demographiccust` row receipted before V1.0.59.92 widened `cust3` from
+`VARCHAR(255)` to `TEXT` is proved unchanged when, restated with its pre-widening `cust3`
+definition via `CdsExportPatientAlertColumnHistory`, its digest still equals the receipt). Once a row of an imported personal contact changed, the contact is decided
 from its current rows as any contact added in CARLOS (`Result.current`): the imported element is
 removed, its source fields stay in the import's retained source, replaced, and the contact is
 appended. Content the element held that no column holds (purposes behind the marker, a separate
@@ -750,7 +755,7 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   list shows it (`PartialDateDao.getDatePartial`), and a precision row of another field (the
   registry writes only field 4) names no date the list shows; both stay in the residual. A start
   date that is not a calendar day (MariaDB's zero date, which the packaged non-strict `sql_mode`
-  stores for a date the column cannot hold, as `dxResearchUpdate2Action` saves for a mistyped
+  stores for a date the column cannot hold, as earlier releases of the registry saved for a mistyped
   five-digit year), and a marker with no start date stored, give no OnsetDate, the stored values
   in the residual (rule `STORED_DATE_NOT_A_CALENDAR_DAY_CARRIED_IN_RESIDUAL`). These held the
   patient (`CDS_EXPORT_NATIVE_PROBLEM_REGISTRY_DATE_PRECISION_REQUIRES_REVIEW`,
@@ -888,8 +893,11 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
 - `GroupNoteLink` is `OPERATIONAL` (rule `GROUP_NOTE_RECIPIENT_LINK`; its patient scope is
   removed). A group note is written in one chart and shown read-only in each recipient chart
   a row names (`GroupNoteAction`, `GroupNoteSelect2Action`; `CaseManagementView2Action`
-  shows it only when the facility enables group notes and to a provider with the note's
-  reporter role). The row carries only that linkage (note, recipient, created time,
+  shows it only when the facility enables group notes, to every provider who may open the
+  recipient chart; with programs on, only to one with the note's reporter role). A row names
+  one saved revision. Saving the note again leaves it there, unless the user answers that the
+  other charts get the new version (`GroupNoteCopies`); a recipient chart says when a newer
+  version exists. The row carries only that linkage (note, recipient, created time,
   anonymous placeholder client, active). The note is exported once with the chart that
   wrote it, under its own authorization. Copying it into a recipient's package would
   disclose another chart's note (group notes often name the other members) without that
@@ -1053,7 +1061,8 @@ declared `bin` rather than left undeclared or held. An Add HTML or Add Link docu
 (`AddEditHtml2Action`: status `H`, content in `document.docxml`, no file) is exported as Format
 Text with that HTML as `Content/TextContent` and FileExtensionAndVersion `html`, because the
 chart renders a non-blank `docxml` instead of any file; a link document's stored page carries its
-URL. Media is left out, since nothing in the document records how it was received. Capture reads
+URL. An imported OTN eConsult keeps only the digest of its import in `docxml`
+(`Document.isEconsultImportMarker`), so it is shown and exported as its stored file. Media is left out, since nothing in the document records how it was received. Capture reads
 only the files of live documents whose content is a file (`Plan.DOCUMENT_FILES`). A soft-deleted
 document (`status = 'D'`, `EDocUtil.deleteDocument`) or a deleted patient link is not shown in the
 chart and is not exported, as the legacy exporter exported active documents only; its document
@@ -1309,9 +1318,9 @@ context and schema are now built once):
   parser's routing (`HRMReportParser`) and `HrmProviderRoutingService` write 0; OSCAR 19's
   sign-off screen sent 1 or 0, and the migration copies its rows unchanged.
 - Notes is `[CARLOS HRM report source context]` with the report row (`hrmReport`: description,
-  category id, duplicate count, parent report, recipient, the patient identity the report named,
-  class and subclass names, dates), its patient links, every comment that was not deleted, with
-  its author's public name (`comments`, `providers`), every accompanying subclass with its active
+  category id, duplicate count, parent report, whether it was marked as independent, recipient,
+  the patient identity the report named, class and subclass names, dates), its patient links,
+  every comment that was not deleted, with its author's public name (`comments`, `providers`), every accompanying subclass with its active
   flag (`subClasses`), every sign-off, the message file state and the message values with no
   element (`message`: ReviewedDateTime, ReviewingOHIPPhysicianId, every TransactionInformation
   entry, and any value too long for its element). A comment with `deleted` 1 is not shown in the
@@ -1351,7 +1360,7 @@ still stops the job.
 A message that holds several reports no longer holds the patient
 (`CDS_EXPORT_HRM_REPORT_MULTIPLE_REPORTS_REQUIRES_REVIEW` is gone). The HRM schema allows it
 (`ReportsReceived` is unbounded), the HRM intake stores such a message as any other, and the
-viewer shows its first report. Every report is exported
+viewer shows its first report and says how many the message holds. Every report is exported
 (`CdsExportHospitalReportMapper.map(source, parsed, part, ...)`): the first as the chart's
 record of the message, with everything above and a Notes statement of how many reports the
 message holds; each further one as its own Reports entry from its own message values (content,
@@ -2777,7 +2786,9 @@ digest is the absent descriptor; `formRourke2009` (Aria on ON, MyISAM on BC) is 
 number of rows or fields holds a patient (see
 [Size: stored rows and record parts](#size-stored-rows-and-record-parts)); a row identity that
 proves not unique does (`CDS_EXPORT_DATA_SUMMARY_ROW_IDENTITY_NOT_UNIQUE`, an integrity check: keyed
-paging could skip a row). `CdsExportListedSourceReader` captures, as
+paging could skip a row), and so does a form that continues a visit in the chart of another patient
+(`CDS_EXPORT_DATA_SUMMARY_FORM_CONTINUES_ANOTHER_CHART`: only a change of the database by hand can do
+that, and its answers may belong to either patient). The export of the other patient is not affected. `CdsExportListedSourceReader` captures, as
 the synthetic `listed_sources` scope of every export, only each listed table's name and the
 patient's row count.
 
@@ -2818,8 +2829,9 @@ FileExtensionAndVersion `pdf`, FilePath of the encrypted attachment (staged as
 `REPORT_ATTACHMENT`, the path native documents use), Class of the record kind, SubClass naming the
 kind (or the form table and "revision n of m"), EventDateTime from the record's own date column at
 its true precision (a date stays a date; a local date-time becomes an offset date-time in the
-clinic zone, or stays a date when that local time is ambiguous or skipped; a missing or zero date
-gives none) and Notes stating that it is a CARLOS data summary. Every captured field of the record
+clinic zone, or stays a date when that local time is ambiguous or skipped; the time of an
+eReferral, which is stored in UTC, is converted to the clinic zone, and the summary marks the stored
+value it prints as UTC; a missing or zero date gives none) and Notes stating that it is a CARLOS data summary. Every captured field of the record
 is assessed `MAPPED` to `Reports/FilePath` (a withheld e-mail credential `OPERATIONAL` under
 `CARLOS_DATA_SUMMARY_CREDENTIAL_WITHHELD`) and checked by `CdsExportNativeFieldAssessmentValidator`;
 the patient inventory expects one Reports identity per planned record. The per-patient
@@ -3068,16 +3080,31 @@ stays the lossless accounting. Two printers are registered (web context by compo
   `ConsultationPDFCreatorRequestPathUnitTest` (page text, drawing instructions and images) and
   prints a directory specialist's letter exactly as before; its health-care-team letter is the
   corrected one above.
-- `CdsExportRourkeChartComposer` prints the current (latest saved) `formRourke2017` or
-  `formRourke2020` revision through the form's fixed Jasper pages (`Rourke2017PdfReport`,
-  `Rourke2020PdfReport`; bundled DejaVu fonts only, a character DejaVu lacks or clipped text refuses
-  the PDF). The captured revision row is read into the form's own entity (every persistent field
-  from its stored column; a missing column refuses with `FORM_MAPPING_MISMATCH`) with its captured
-  `form_boolean_value` rows, so `toProperties()` fills the pages exactly as the clinician's print
-  does; the child's name, date of birth, gestational age and FSA come from the captured demographic
-  row as `FrmRourke2017Record`/`FrmRourke2020Record` set them. Text with no stored value prints
-  blank and a checkbox with no stored value prints as an empty box (the 2020 form's own properties
-  cannot hold either); the data summary still shows SQL NULL.
+- `CdsExportRourkeChartComposer` prints at most one attachment for each of
+  `formRourke2017` and `formRourke2020` when Reports is selected. Earlier revisions
+  keep their summaries. The patient, table and latest numeric ID must match the
+  captured `ReportRevision`. A missing identity always refuses the print.
+- `CdsExportEngineFormComposer` resolves a ledger digest to its approved presenter
+  or original release. A missing known release cannot be replaced with the active
+  release. For older CARLOS digests never registered here and identified legacy
+  rows without a digest, the catalogue must supply one approved reader for the
+  captured table and edition. Capture stores the rendering manifest, source,
+  edition, form and selection (or refusal) separately from the visit. Recheck the
+  choice before rendering. A stale rendering pin cannot authorize a different
+  package. A fresh attempt recaptures the chart.
+- Both web and CLI use `CapturedReportService` and the engine's mapped column
+  and child codecs. The report uses the saved name, birth date, FSA, stored
+  ticks, 2017 supplemental notes and 2020 note columns from the summary snapshot.
+  No clinical rows are reloaded, suggested answers applied or ledger entries
+  created. The summary preserves blank, SQL NULL and unknown values. Report
+  `print`, selection `all`, must select only `page1` through `page4` in order.
+  Long answers may add continuation pages. Growth charts are excluded.
+- The guides are licensed work, so an approved installed package is their only
+  source. The export must never read the pages or artwork bundled with the
+  original forms. A legacy visit with no package for its table refuses the print
+  with `FORM_PACKAGE_NOT_INSTALLED`, a process without the engine with
+  `FORM_ENGINE_NOT_RUNNING`. A faulty or ambiguous package refuses it too. See the
+  [operator rollout and rollback procedure](cds-export-operator-guide.md#rourke-package-rollout-and-recovery).
 
 A printed entry is expected and emitted only when `CdsExportRunControl.recordReadable` answers that
 every current identity holds the record's read object (`_con`, `_form`) at role and patient level
@@ -3093,19 +3120,20 @@ and record id.
 
 A printed form that cannot be made never holds the patient: the record is exported as its data
 summary, whose Notes end with "could not be produced (<category>)". Categories are fixed codes
-(`NOT_AUTHORIZED`, `TEXT_OVERFLOW`, `UNSUPPORTED_CHARACTER`, `FONT_UNAVAILABLE`,
-`FORM_MAPPING_MISMATCH`, `CONSULTANT_CONTACT_UNAVAILABLE`, `RENDER_FAILED`), never PHI. The
+(`NOT_AUTHORIZED`, `FORM_PACKAGE_NOT_INSTALLED`, `FORM_MAPPING_MISMATCH`,
+`FORM_ENGINE_NOT_RUNNING`, `FORM_RELEASE_MISSING`,
+`FORM_RELEASE_UNAVAILABLE`, `FORM_REPORT_REFUSED`, `CONSULTANT_CONTACT_UNAVAILABLE`, `RENDER_FAILED`), never PHI. The
 inventory (`identities`) prints each eligible record to decide whether its printed entry is
 expected; the emission prints it again. Both printers are functions of the captured record and
 the reference values, so they reach the same answer; an answer that differs between the two
 (access revoked mid-export, an infrastructure fault) fails the patient's document like any other
 inventory/emission mismatch. The package ReadMe counts data summaries only.
 
-`CdsExportPrintedPdf` makes the printed PDF reproducible: OpenPDF (directly and inside Jasper)
-writes the current time as creation and modification dates, a time-based file identifier and a
-random six-letter tag on each font subset. The export removes the dates, derives the identifier
-from the table and record id, and renames the subset tags in file order, so an unchanged record
-gives the same bytes. The data summary PDF itself (`HtmlPdfRenderService`) is not normalized.
+`CdsExportPrintedPdf` makes the printed PDF reproducible for the same record and rendering
+inputs. OpenPDF writes the current time as creation and modification dates, a time-based file
+identifier and a random six-letter tag on each font subset. The export removes the dates,
+derives the identifier from the table and record id, and renames the subset tags in file order.
+The data summary PDF itself (`HtmlPdfRenderService`) is not normalized.
 
 Consultation responses, archived consultation request versions, other encounter forms and every
 earlier form revision remain data summaries only.
@@ -3522,10 +3550,9 @@ The shared application facade and execution control invoke these boundaries. Bro
 
 The shared `CdsCategoryReadPermission` selects the same read domain for all 16 categories
 in both engines. Import account/provider, patient and invalid-category behavior is
-retained. The SQL admission guard also owns its JSQLParser executor explicitly: the
-pinned library's convenience overload omits executor cleanup when parsing fails. Both
-successful and refused SQL now retire that worker without changing classification or
-executing a normalized statement.
+retained. The SQL admission guard owns its JSqlParser executor and calls
+`shutdownNow()` after both successful and refused SQL. It normalizes statements
+only for classification and executes the original SQL.
 
 `CdsExportPackageComposer` creates STORED ZIP/ZIP64 entries from exact captured encrypted
 members, avoiding a receiving importer's compression-ratio refusal for highly repetitive
@@ -4030,7 +4057,11 @@ The demographics-only `demographiccust` capture now retains actual driver metada
 five selected columns. Its receipt is explicitly partial, with a separate partial-row count.
 An original full-row baseline can qualify comparisons of those five fields; `cust3` remains
 omitted and unverified. Missing legacy baselines and changed column definitions remain
-unqualified. A partial comparison always leaves the import unit in the review set and cannot
+unqualified, with one historical exception: when `AlertsAndSpecialNeeds` is selected and the full
+`demographiccust` row is witnessed, `CdsExportPatientAlertColumnHistory` restates a baseline
+`cust3` receipted before V1.0.59.92 (`VARCHAR(255)`) to the shipped post-migration `TEXT`
+definition (and proves an unchanged pre-baseline row by restating the current row to
+`VARCHAR(255)`). Any other column definition change remains unqualified. A partial comparison always leaves the import unit in the review set and cannot
 be promoted to a whole-row match, even when every selected field is unchanged. Original
 import receipt hashes and baseline documents are unchanged. The installed non-root proof
 compares actual MariaDB metadata and confirms that an alert edit invalidates the original
@@ -5510,10 +5541,12 @@ OBX-5.1 payload when ED.5 is empty, decoded by ED.4 (A, Base64, Hex) or, undecla
 base64 when it decodes to a known signature or document length; raw RTF is a binary `.rtf`;
 anything else, including a declared encoding the payload does not satisfy, is a Text report.
 Bytes are staged as `REPORT_ATTACHMENT` at `Reports/<hash>.<ext>`, declared by their own
-signature; Notes carry the stored accession number and the observation's identification, and the
-report's acknowledgements are its ReportReviewed; its EventDateTime is the first of OBX-14 and
-OBR-7 that is a calendar time, and a sent time passed over or written without its offset is
-listed in the Notes JSON as `collectionTimesSent`. The inventory expects one Reports identity per
+signature; Notes carry the stored accession number and the observation's identification, and,
+because Reports has no counterpart of `BlockedTestResult`, say when the document is blocked (a
+`Blocked:` line and `"blocked":true` in the JSON); the report's acknowledgements are its
+ReportReviewed; its EventDateTime is the first of OBX-14 and OBR-7 that is a calendar time, and a
+sent time passed over or written without its offset is listed in the Notes JSON as
+`collectionTimesSent`. The inventory expects one Reports identity per
 document (`hl7TextMessage` + `lab:ordinal`) and names the document as not exported when Reports
 is not selected. A time is written at the precision the laboratory sent
 (`CdsExportNativeLaboratoryMapper.read`): a year, a month or a date as such, and one with hour or

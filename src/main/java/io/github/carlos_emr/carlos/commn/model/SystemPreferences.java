@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -42,7 +44,13 @@ public class SystemPreferences extends AbstractModel<Integer> {
         rx_show_refill_quantity, rx_methadone_end_date_calc, save_rx_signature
     }
 
-    public enum SCHEDULE_PREFERENCE_KEYS {schedule_display_type, schedule_display_custom_roster_status}
+    /**
+     * Clinic-wide schedule settings. {@code schedule_workspace_default_enabled} ({@code "true"} or
+     * {@code "false"}, off when absent) is the Schedule Workspace choice for a provider who never
+     * chose one in Preferences &gt; Schedule (#7452).
+     */
+    public enum SCHEDULE_PREFERENCE_KEYS {schedule_display_type, schedule_display_custom_roster_status,
+        schedule_workspace_default_enabled}
 
     public enum ECHART_PREFERENCE_KEYS {echart_hide_timer,
         // The enum name is the persisted OSCAR-compatible preference key.
@@ -165,5 +173,24 @@ public class SystemPreferences extends AbstractModel<Integer> {
 
     public void setUpdateDate(Date updateDate) {
         this.updateDate = updateDate;
+    }
+
+    /**
+     * Returns a detached copy of {@code source} preserving raw field values and cloning
+     * {@code updateDate}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source SystemPreferences entity to copy, may be {@code null}
+     * @return SystemPreferences detached copy, or {@code null}
+     */
+    public static SystemPreferences copyOf(SystemPreferences source) {
+        if (source == null) {
+            return null;
+        }
+        SystemPreferences copy = new SystemPreferences();
+        copy.id = source.id;
+        copy.name = source.name;
+        copy.value = source.value;
+        copy.updateDate = source.updateDate == null ? null : new Date(source.updateDate.getTime());
+        return copy;
     }
 }

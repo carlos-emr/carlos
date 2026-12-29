@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewCumulativeLabValues2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 8,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 1,
-    "sourceBlob": "eeaca1752ae227d341abdd72ed307fb40920139f"
+    "sourceBlob": "188d5bb4f30770eeaebbfa00500e43742340ab0c"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

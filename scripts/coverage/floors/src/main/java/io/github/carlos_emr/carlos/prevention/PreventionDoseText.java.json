@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDoseText.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 4,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7d8b278b6484ae58ce9d1278e3f88753d4e72c66"
+    "sourceBlob": "1e69d2c8a8eb202501c17e35eeeea9fab26e0cea"
   },
-  "evidenceSha256": "8efff780ba608af430680ad481eaa2bca87b819fe98fd6fdf0cbc3cc010f89d4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

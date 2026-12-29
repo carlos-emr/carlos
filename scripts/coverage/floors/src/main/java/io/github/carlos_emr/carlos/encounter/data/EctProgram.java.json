@@ -3,20 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgram.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 38,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      61,
-      77,
-      79,
-      84,
-      124,
-      126
-    ],
-    "executableLines": 20,
-    "sourceBlob": "df605083337f5d1f5da5a75701250c5f147f9ed9"
+    "sourceBlob": "852e4660929bab9d56a109f91e65b657f2536959"
   },
-  "evidenceSha256": "fe411fd5b146bf4a7ec62234be46f8296b5af8667131282c370fa76ae2151459"
+  "evidenceSha256": "4a6c38b18d9ecb2eb9188720559baa04ee4a0ab5de91f468040a065dbd1120a1"
 }

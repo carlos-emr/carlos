@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/CdmReportContexts.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 100.0,
+    "instructions": 99.03,
+    "branches": 89.1304347826087,
+    "sourceBlob": "de29bd74fe825f77b71bff7628110e958c92cdfd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

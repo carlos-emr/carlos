@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/LastVisitedPageResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 90.0,
+    "sourceBlob": "33b213f8037ad0cfbf06adf42edfbf81be62b4fa"
+  },
+  "evidenceSha256": "31f0c336b27ef349c21661ed708f4207d8f88766b9e31f9ac895929b72ed8dc0"
+}

@@ -1,0 +1,102 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "grip-layout-example",
+  "url": "https://example.org/fhir/Questionnaire/grip-layout-example",
+  "version": "1.0.0",
+  "name": "GripLayoutExample",
+  "title": "Three synthetic measurements for the dominant hand",
+  "status": "draft",
+  "experimental": true,
+  "subjectType": [
+    "Patient"
+  ],
+  "item": [
+    {
+      "linkId": "dominant-series",
+      "text": "Dominant hand series",
+      "type": "group",
+      "repeats": false,
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/questionnaire-item-control",
+                "code": "list"
+              }
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "linkId": "dom1",
+          "text": "First measurement",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "dom2",
+          "text": "Second measurement",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "dom3",
+          "text": "Third measurement",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "domAvg",
+          "text": "Arithmetic mean",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ],
+          "readOnly": true
+        }
+      ]
+    }
+  ],
+  "extension": [
+    {
+      "url": "https://example.org/fhir/StructureDefinition/carlos-layout",
+      "valueAttachment": {
+        "contentType": "application/json",
+        "data": "eyJsYXlvdXRWZXJzaW9uIjoxLCJwYWdlcyI6W3sibGFiZWwiOiJQYWdlIDEiLCJpdGVtcyI6W3sia2luZCI6ImdyaWQiLCJwZXJjZW50IjoxMDAsInN0eWxlcyI6WyJwYXBlciJdLCJpdGVtcyI6W3sia2luZCI6InJvdyIsIml0ZW1zIjpbeyJraW5kIjoiY2VsbCIsIml0ZW1zIjpbeyJraW5kIjoiZmllbGQiLCJrZXkiOiJkb20xIn1dfSx7ImtpbmQiOiJjZWxsIiwiaXRlbXMiOlt7ImtpbmQiOiJmaWVsZCIsImtleSI6ImRvbTIifV19LHsia2luZCI6ImNlbGwiLCJpdGVtcyI6W3sia2luZCI6ImZpZWxkIiwia2V5IjoiZG9tMyJ9XX0seyJraW5kIjoiY2VsbCIsIml0ZW1zIjpbeyJraW5kIjoiZmllbGQiLCJrZXkiOiJkb21BdmcifV19XX1dfV19XX0="
+      }
+    }
+  ]
+}

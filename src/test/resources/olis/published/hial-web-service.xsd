@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Typed from the types of the web service description printed in the OLIS Interface Specification R01.33, 11.7.1. -->
+<s:schema xmlns:s="http://www.w3.org/2001/XMLSchema" xmlns:tns="http://www.ssha.ca/2005/HIAL/"
+          xmlns:s1="http://www.ssha.ca/2005/HIAL" elementFormDefault="qualified"
+          targetNamespace="http://www.ssha.ca/2005/HIAL/">
+  <s:import namespace="http://www.ssha.ca/2005/HIAL" schemaLocation="hial-messages.xsd"/>
+  <s:element name="OLISRequest">
+    <s:complexType>
+      <s:sequence>
+        <s:element minOccurs="0" maxOccurs="1" ref="s1:HIALRequest"/>
+      </s:sequence>
+    </s:complexType>
+  </s:element>
+  <s:element name="OLISRequestResponse">
+    <s:complexType>
+      <s:sequence>
+        <s:element minOccurs="0" maxOccurs="1" ref="s1:HIALResponse"/>
+      </s:sequence>
+    </s:complexType>
+  </s:element>
+</s:schema>

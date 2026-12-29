@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // #5811: real row/encoded-output limits and a reporting-account SQL timeout.
 // Each run's audit receipt is its row in the `log` audit table (read/query_by_example, finding 357),

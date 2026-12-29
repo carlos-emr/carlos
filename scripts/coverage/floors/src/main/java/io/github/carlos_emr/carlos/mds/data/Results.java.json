@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/data/Results.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 55.17,
+    "instructions": 57.14,
+    "branches": 26.32,
+    "sourceBlob": "aa35562be8e19c14ef86ba5158ed44f858cef89f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

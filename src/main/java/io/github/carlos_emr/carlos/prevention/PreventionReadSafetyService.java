@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -59,10 +59,9 @@ public class PreventionReadSafetyService {
      * <p>Two inspections decide, and either one finding the table is enough. {@link SqlTableReferences}
      * reads the tables named in MariaDB table positions under MariaDB's own lexical rules; JSqlParser
      * inspects the statement structurally. Neither alone matches MariaDB (issue #6344): JSqlParser
-     * rejects both shipped influenza dashboard queries, and it takes text MariaDB runs, after
-     * {@code 1--} or inside an executable comment, for a comment. A definition that names no
-     * prevention table in either view keeps its original execution boundary, so an unparseable
-     * definition is never refused only because the parser could not read it.</p>
+     * can reject legal MariaDB syntax or overlook code after {@code 1--} or inside an executable
+     * comment. If neither inspection finds the table, the original execution boundary applies.
+     * A parse failure alone never causes a refusal.</p>
      *
      * @param sql an SQL definition, possibly holding {@code ${...}} template placeholders; may be null
      * @return true when the definition names {@code preventions} as a table, in any schema or ASCII case

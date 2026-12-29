@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/EpisodeAdvanceOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.61904761904762,
+    "missedLines": [],
+    "missedBranchLines": [
+      72
+    ],
+    "executableLines": 39,
+    "sourceBlob": "75de861bfd31d66d8d8e22abb2c0c5cfb20e9b1f"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

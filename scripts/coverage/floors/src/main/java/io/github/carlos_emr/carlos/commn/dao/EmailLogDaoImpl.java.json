@@ -3,21 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/EmailLogDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 87,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      54,
-      59
-    ],
-    "missedBranchLines": [
-      53,
-      58,
-      63,
-      64
-    ],
-    "executableLines": 33,
-    "sourceBlob": "7451c59d881d6d942ce2a170927098c2b319da3d"
+    "sourceBlob": "d0b7f97dca67c281d920ac168469c1cfd38498a9"
   },
-  "evidenceSha256": "0e110238a42621c2f408bf3d2529c12e6ecd2eb7a39fdac518381c6ec6d8b8e6"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

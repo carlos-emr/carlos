@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/SecurityAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 80.0,
+    "instructions": 67.53,
+    "branches": 25.0,
+    "sourceBlob": "5f4efd43a17bbcc9674cf8952c77dff5e605edac"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

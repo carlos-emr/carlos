@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -27,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalDataRow;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -69,7 +71,8 @@ class PreventionPrecisionDisplayUnitTest extends CarlosUnitTestBase {
     void shouldRetainListAndPrintRecords_whenTimingIsUncertain() {
         when(preventions.findByTypeAndDemoNo("Td", 7)).thenReturn(List.of(
                 record(41, "2019-01-01"), record(42, null), record(43, "2019-01-01")));
-        when(dates.getFormat(4, 41, 7)).thenReturn("YYYY");
+        when(dates.findFormatsByTableFieldAndIds(org.mockito.ArgumentMatchers.eq(4), org.mockito.ArgumentMatchers.eq(7), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Map.of(41, "YYYY"));
         var rows = PreventionData.listForCheckedPatient("Td", 7, Date.valueOf("2000-01-01"));
         assertThat(rows).hasSize(3);
         assertThat(rows.get(0)).containsEntry("prevention_date", "2019")
@@ -85,11 +88,36 @@ class PreventionPrecisionDisplayUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseToAssumeAnExactDate_whenTheBatchLookupReturnsNoResultMap() {
+        when(preventions.findByTypeAndDemoNo("Td", 7)).thenReturn(List.of(record(41, "2019-01-01")));
+        when(dates.findFormatsByTableFieldAndIds(4, 7, List.of(41))).thenReturn(null);
+
+        assertThatThrownBy(() -> PreventionData.listForCheckedPatient("Td", 7, Date.valueOf("2000-01-01")))
+                .isInstanceOf(PreventionSourceUnavailableException.class);
+    }
+
+    @Test
+    void shouldSayWhichRecordsAreDosesGiven_forReadersThatCountThem() {
+        var refused = record(42, "2026-01-01");
+        refused.setRefused(true);
+        var ineligible = record(43, "2026-01-01");
+        ineligible.setIneligible(true);
+        var neverRemind = record(44, "2026-01-01");
+        neverRemind.setNever(true);
+        when(preventions.findByTypeAndDemoNo("Td", 7)).thenReturn(List.of(
+                record(41, "2026-01-01"), refused, ineligible, neverRemind));
+
+        assertThat(PreventionData.listForCheckedPatient("Td", 7, Date.valueOf("2000-01-01")))
+                .extracting(row -> row.get("complete")).containsExactly(true, false, false, false);
+    }
+
+    @Test
     void shouldKeepNativeAnchorAndClinicalCalculations_forYearOnlyHistory() {
         var nativeRecord = record(41, "2019-01-01");
         nativeRecord.getPreventionExts().clear();
         when(preventions.findByTypeAndDemoNo("Td", 7)).thenReturn(List.of(nativeRecord));
-        when(dates.getFormat(4, 41, 7)).thenReturn("YYYY");
+        when(dates.findFormatsByTableFieldAndIds(org.mockito.ArgumentMatchers.eq(4), org.mockito.ArgumentMatchers.eq(7), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.Map.of(41, "YYYY"));
         var rows = PreventionData.listForCheckedPatient("Td", 7, Date.valueOf("2000-01-01"));
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row).containsEntry("prevention_date", "2019")

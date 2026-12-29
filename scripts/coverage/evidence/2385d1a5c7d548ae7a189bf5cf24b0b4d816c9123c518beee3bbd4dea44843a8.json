@@ -1,0 +1,415 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2942672cc557a9d14bada28dcd511e7a1eb7e77c",
+  "comparisonSha256": "9a8fbf595fe65fafb49cf32a55b5785ce75832fcfbaa112dd95b2bea367ef61f",
+  "baselineCommit": "8e2c28d5e49b037f5c8e67532d64ffae6aa0673a",
+  "baselineSourceTree": "2942672cc557a9d14bada28dcd511e7a1eb7e77c",
+  "baselineReportSha256": "03d0bc41e19b2716933e5fc288beae965a3729a5a6fffec5134bce9f8083aee9",
+  "baselineLane": "Full Maven unit and integration suite, OpenJDK 25 on the host, JaCoCo XML on the PR revision; five existing failures in untouched files (Struts method allowlist, two rich-text letter asset copies)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/Address.java": {
+      "executableLines": 10,
+      "lines": 40.0,
+      "instructions": 50.0,
+      "branches": 100.0,
+      "sourceBlob": "47d78db806a2d977aa7a9f50c4bb28cf07037b22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/AddressStructured.java": {
+      "executableLines": 19,
+      "lines": 36.84,
+      "instructions": 46.67,
+      "branches": 100.0,
+      "sourceBlob": "96f495d16bdd1d7b8568089845f376538d8690ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/AddressType.java": {
+      "executableLines": 5,
+      "lines": 80.0,
+      "instructions": 85.71,
+      "branches": 100.0,
+      "sourceBlob": "b184f6b63fcfdf2f278c826d0472e66decc2e443"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/AdverseReactionSeverity.java": {
+      "executableLines": 7,
+      "lines": 71.43,
+      "instructions": 81.82,
+      "branches": 100.0,
+      "sourceBlob": "81c2145919a0de1dd1bb5dfbf28b6d60222b166f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/AdverseReactionType.java": {
+      "executableLines": 5,
+      "lines": 60.0,
+      "instructions": 71.43,
+      "branches": 100.0,
+      "sourceBlob": "532edd7d9982f92611b0c26932e7cf923bba4b4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/AuditFormat.java": {
+      "executableLines": 11,
+      "lines": 54.55,
+      "instructions": 44.64,
+      "branches": 0.0,
+      "sourceBlob": "64f07fe238cbcfb6ca3340d20f79cd50123b6928"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/BloodPressure.java": {
+      "executableLines": 13,
+      "lines": 7.69,
+      "instructions": 9.68,
+      "branches": 100.0,
+      "sourceBlob": "e45b1c6bdcde2e5c948dcb1e8e322c215cd2322c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/Code.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "1abcecc6f052af2907ef0ce9440c59484359f0d4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ContactPersonPurpose.java": {
+      "executableLines": 11,
+      "lines": 90.91,
+      "instructions": 94.74,
+      "branches": 100.0,
+      "sourceBlob": "1a5759bcdd49b5532ff10abf0905229d2776f88e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DateFullOrPartial.java": {
+      "executableLines": 13,
+      "lines": 38.46,
+      "instructions": 48.39,
+      "branches": 100.0,
+      "sourceBlob": "fb9f71d301cfc4a7fe8cdf0f99f5f9896a02678d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/Demographics.java": {
+      "executableLines": 96,
+      "lines": 43.75,
+      "instructions": 55.37,
+      "branches": 100.0,
+      "sourceBlob": "621cdc40b498668e786455a5fed98a923c558e9c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DiabetesComplicationScreening.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "e4dfb611c0e2dd22bd42435277cb2ef4e9f8cfa2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DiabetesEducationalSelfManagement.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "ddb4758b02af313706fdd4302596463baea960b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DiabetesMotivationalCounselling.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "8959ba3b929925fb36a253c24797a9c512df5481"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DiabetesSelfManagementChallenges.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "4b11df51ff2b636733fb586371152accb2f9b291"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DiabetesSelfManagementCollaborative.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "cbc66bde0f1bdd4978fa8bd1c47b54110d5a5129"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DrugMeasure.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "6a6e500d04db8fd12d13027822c694ef861107a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/EnrollmentInfo.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "3225aa7838d6abf022a86a54d6377051e02258a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/Gender.java": {
+      "executableLines": 7,
+      "lines": 85.71,
+      "instructions": 90.91,
+      "branches": 100.0,
+      "sourceBlob": "2ea27391ce98f76238c946ca877ff77321bdf954"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/HealthCard.java": {
+      "executableLines": 13,
+      "lines": 38.46,
+      "instructions": 48.39,
+      "branches": 100.0,
+      "sourceBlob": "b1f6a6b79f34db05ef403dd4131b775c6bd2fdb8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/Height.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "3597d80fc780e94b773e005b6e3ad80dc186daad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/HypoglycemicEpisodes.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "c5687906c1060e0c55d070623d9693aae2dcdbb7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/MedicalSurgicalFlag.java": {
+      "executableLines": 9,
+      "lines": 77.78,
+      "instructions": 86.67,
+      "branches": 100.0,
+      "sourceBlob": "24063962a87df278d1bebcc43a01698c11516e1b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ObjectFactory.java": {
+      "executableLines": 56,
+      "lines": 28.57,
+      "instructions": 29.6,
+      "branches": 100.0,
+      "sourceBlob": "e51699619258395b24712536e2744577541b73a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/OfficialSpokenLanguageCode.java": {
+      "executableLines": 5,
+      "lines": 80.0,
+      "instructions": 85.71,
+      "branches": 100.0,
+      "sourceBlob": "b94c849c6ac5d0928f7b13bdd567ef223b84cd2c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/OmdCds.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5c45e8628ea0d7a059e6b883316d50dbd98d9859"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PatientRecord.java": {
+      "executableLines": 10,
+      "lines": 80.0,
+      "instructions": 87.5,
+      "branches": 100.0,
+      "sourceBlob": "bb2afc905768cfe9c50e405362421cead89edfc3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNamePartQualifierCode.java": {
+      "executableLines": 7,
+      "lines": 85.71,
+      "instructions": 90.91,
+      "branches": 100.0,
+      "sourceBlob": "7292210bfeb4636ab9c3996b521f977537dafb82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNamePartTypeCode.java": {
+      "executableLines": 5,
+      "lines": 80.0,
+      "instructions": 85.71,
+      "branches": 100.0,
+      "sourceBlob": "73cda0f16ea850c84e1fb80a5da670923cdba3a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNamePrefixCode.java": {
+      "executableLines": 21,
+      "lines": 80.95,
+      "instructions": 77.78,
+      "branches": 0.0,
+      "sourceBlob": "b5942f97919c0fb28236b5d262bcb0e14ced6279"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNamePurposeCode.java": {
+      "executableLines": 7,
+      "lines": 85.71,
+      "instructions": 90.91,
+      "branches": 100.0,
+      "sourceBlob": "98c248da636b9cce0b00b82f211af7835665fc54"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNameSimple.java": {
+      "executableLines": 7,
+      "lines": 42.86,
+      "instructions": 52.94,
+      "branches": 100.0,
+      "sourceBlob": "06557d9e021f8cbad805f24f29ecd17f9b749eaa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNameSimpleWithMiddleName.java": {
+      "executableLines": 10,
+      "lines": 40.0,
+      "instructions": 50.0,
+      "branches": 100.0,
+      "sourceBlob": "2a006d8b5d156792eb216e45db79fc237a6b42d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNameStandard.java": {
+      "executableLines": 75,
+      "lines": 49.33,
+      "instructions": 60.42,
+      "branches": 100.0,
+      "sourceBlob": "59759ce3e3f4ea2c70253d9b7816f61df0298136"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNameSuffixCode.java": {
+      "executableLines": 14,
+      "lines": 71.43,
+      "instructions": 63.64,
+      "branches": 0.0,
+      "sourceBlob": "a56dea8066283deb329a481b695e466a11d6f2d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonStatus.java": {
+      "executableLines": 7,
+      "lines": 85.71,
+      "instructions": 90.91,
+      "branches": 100.0,
+      "sourceBlob": "53155774109ffb58dd69b5f7e4605fce849fc21a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PhoneNumber.java": {
+      "executableLines": 7,
+      "lines": 57.14,
+      "instructions": 57.14,
+      "branches": 50.0,
+      "sourceBlob": "9b357c2913c141bafb3417a0d8eab4c4f2fcd1a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PhoneNumberType.java": {
+      "executableLines": 6,
+      "lines": 83.33,
+      "instructions": 88.89,
+      "branches": 100.0,
+      "sourceBlob": "816f3b4206fae54540a38659bffd1c0f5beeef7e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PostalZipCode.java": {
+      "executableLines": 7,
+      "lines": 42.86,
+      "instructions": 52.94,
+      "branches": 100.0,
+      "sourceBlob": "94387e663cf7b1a068dd017cae5076a3c9b26f8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PreferredMethodOfContact.java": {
+      "executableLines": 9,
+      "lines": 77.78,
+      "instructions": 86.67,
+      "branches": 100.0,
+      "sourceBlob": "b68f491847c324ffa7c34a8f1688c335739cd105"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PropertyOfOffendingAgent.java": {
+      "executableLines": 6,
+      "lines": 66.67,
+      "instructions": 77.78,
+      "branches": 100.0,
+      "sourceBlob": "ab529192c9394c9846332497361e792be3c99e42"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ReportClass.java": {
+      "executableLines": 15,
+      "lines": 73.33,
+      "instructions": 66.67,
+      "branches": 0.0,
+      "sourceBlob": "ce142031f866f7a0e4f288b668970de3d042e504"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ReportContent.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "71a090f9d814d42bee5d0d7aef6a6e7d3be29f26"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ReportFormat.java": {
+      "executableLines": 11,
+      "lines": 63.64,
+      "instructions": 50.0,
+      "branches": 0.0,
+      "sourceBlob": "3e35f616a0e12641945f8693a6e965b4fa26581a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ReportMedia.java": {
+      "executableLines": 13,
+      "lines": 69.23,
+      "instructions": 60.0,
+      "branches": 0.0,
+      "sourceBlob": "b8e8cec0d374f4edb16016ae007ffed5736d100e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ReportsReceived.java": {
+      "executableLines": 59,
+      "lines": 55.93,
+      "instructions": 63.64,
+      "branches": 100.0,
+      "sourceBlob": "9a3f9170beeb1d859435307b88278cab30d22ab8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ResidualInformation.java": {
+      "executableLines": 17,
+      "lines": 11.76,
+      "instructions": 13.33,
+      "branches": 0.0,
+      "sourceBlob": "89dfba7b6d3ff03cb16f4c0422f13853f65d3baa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ResultNormalAbnormalFlag.java": {
+      "executableLines": 6,
+      "lines": 66.67,
+      "instructions": 77.78,
+      "branches": 100.0,
+      "sourceBlob": "fe24ed3f1bee628d12e921b522bb2331a3dc2b88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/SelfMonitoringBloodGlucose.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "3ef1bcaeb638b478ea1ce31cce06ad6ae20eb1d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/SmokingPacks.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "fd3b7e116f7a454c40d498a3447d435e03792e91"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/SmokingStatus.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "f2b4117b978ee2e5e9dbd8fda0b18847ffa9964a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/TransactionInformation.java": {
+      "executableLines": 10,
+      "lines": 40.0,
+      "instructions": 50.0,
+      "branches": 100.0,
+      "sourceBlob": "eec21c70563dec30114a0ac086ca1255db353d04"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/WaistCircumference.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "037c656f6628107680ff64ae196a095228f747aa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/Weight.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "a1c197213b1b94867dd7fbc5b80bb4d0562d493a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/YnIndicator.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "80d3209c4c0f02a769ae026f7efbfc4d0fbcb408"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/YnIndicatorAndBlank.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "4733b7eddf9dbd33f6a2d29ef55b8f5afbccde63"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "676e75575b0bad9f97724788af3c11d4b9db0095"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "refusalLineMappings": {},
+  "note": "HRM binding classes regenerated with xjc 4.0.9 from the bundled HRM 1.1.2 schema, replacing the classes recovered from the legacy jar; measured on the commit that adds their CARLOS header and Javadoc"
+}

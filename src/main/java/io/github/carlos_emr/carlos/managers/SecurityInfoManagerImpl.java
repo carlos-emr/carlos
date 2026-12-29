@@ -1,11 +1,13 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Modifications by CARLOS Contributors, 2026.
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -355,7 +357,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
      * ordinary rules ({@link #evaluatePrivilege} without the account-lock side effect, and
      * {@link #allowedAccessToPatientRecord}). The rows are read when the first question is asked,
      * inside the caller's operation, so a failed read is answered as a refusal exactly as
-     * {@link #hasPrivilegeReadOnly} answers it, and is tried again by the next question.
+     * {@link #hasPrivilegeReadOnly} answers it, or thrown to a caller that asked to be told
+     * ({@link #hasPrivilegeOrThrow}), and is tried again by the next question.
      */
     private final class Snapshot implements PrivilegeSnapshot {
         private final LoggedInInfo identityInfo;
@@ -409,15 +412,20 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         @Override
         public boolean hasPrivilege(String objectName, String privilege, String demographicNo) {
             try {
-                load();
-                return evaluatePrivilege(identityInfo, objectName, privilege, demographicNo, false,
-                        resolvedIdentity, this::rows);
+                return hasPrivilegeOrThrow(objectName, privilege, demographicNo);
             } catch (PatientDirectiveException ex) {
                 throw ex;
             } catch (Exception ex) {
                 MiscUtils.getLogger().error("Error checking privileges", ex);
             }
             return false;
+        }
+
+        @Override
+        public boolean hasPrivilegeOrThrow(String objectName, String privilege, String demographicNo) {
+            load();
+            return evaluatePrivilege(identityInfo, objectName, privilege, demographicNo, false,
+                    resolvedIdentity, this::rows);
         }
 
         @Override

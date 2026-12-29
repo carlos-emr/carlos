@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 const teamEditorData = document.currentScript.dataset;
 
 var popupWindow;
@@ -11,12 +11,17 @@ function popUpData(data, onRendered, onError) {
         var target = '#listHealthCareTeam';
         var json = JSON.parse(data);
 
-        var role = json.contactRole.toUpperCase(); // type of doctor - user determined
+        var role = json.contactRole; // type of doctor - user determined
         var type = json.contactType.trim(); // type of contact - pre-determined as 0 = internal | 3 = external
         var contactId = json.contactId; // id number of any contact.
         var contactName = json.contactName.trim(); // name of the contact being added.
         var method = json.method.trim();
         var id = json.demographicContactId;
+
+        // An edited member keeps its stored role: the eChart's doctor panels look for the exact text.
+        if (String(id) === '0') {
+            role = role.toUpperCase();
+        }
 
         // Hoping for Action servlets that consume JSON in the future.
         var demographic_no = teamEditorData.patient;
@@ -193,7 +198,8 @@ jQuery(document).ready(function ($) {
         });
 
     jQuery('#searchHealthCareTeamButton').on('click', function () {
-        searchExternalProviders(this.value);
+        // The button's label is translated; the search window acts on this word.
+        searchExternalProviders('Search');
     });
 
     // The displayed option text is localized. Use the selected provider type instead.

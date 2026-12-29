@@ -1,0 +1,220 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.demographic.cdsexport.service;
+
+import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportRourkeChartComposer.MAPPING_MISMATCH;
+
+import com.google.common.base.Ascii;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.PrintRefusal;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+
+/**
+ * Resolve the paper independently of the release that wrote a visit. Never reload the visit to print it.
+ * The guides are licensed work, so their only source is an approved installed package. Without one there
+ * is no PDF, and the visit's data summary says why.
+ */
+@Service
+public class CdsExportEngineFormComposer {
+    static final String ENGINE_NOT_RUNNING = "FORM_ENGINE_NOT_RUNNING";
+    static final String PACKAGE_NOT_INSTALLED = "FORM_PACKAGE_NOT_INSTALLED";
+    static final String RELEASE_MISSING = "FORM_RELEASE_MISSING";
+    static final String RELEASE_UNAVAILABLE = "FORM_RELEASE_UNAVAILABLE";
+    static final String REPORT_REFUSED = "FORM_REPORT_REFUSED";
+    private static final List<String> GUIDES = List.of("page1", "page2", "page3", "page4");
+
+    private final ObjectProvider<CapturedReportService> reports;
+    private final ObjectProvider<FormCatalog> catalogs;
+    private final ObjectProvider<RecordDirectory> directories;
+
+    /**
+     * Defers lookup so that an export can start even when the form engine is absent. Every visit is
+     * then refused by name and keeps its data summary.
+     *
+     * @param reports provider of the {@link CapturedReportService} used for an approved rendering
+     * @param catalogs provider of the {@link FormCatalog} that resolves releases and source readers
+     * @param directories provider of the {@link RecordDirectory} that identifies tables and saved releases
+     */
+    public CdsExportEngineFormComposer(ObjectProvider<CapturedReportService> reports, ObjectProvider<FormCatalog> catalogs,
+                                       ObjectProvider<RecordDirectory> directories) {
+        this.reports = reports;
+        this.catalogs = catalogs;
+        this.directories = directories;
+    }
+
+    /** Always one outcome: the approved rendering of the visit, or the reason that it has none. */
+    ReportRendering resolve(ReportRevision revision) {
+        try {
+            Presenter approved = presenter(revision);
+            requireReports();
+            return approved.rendering();
+        } catch (PrintRefusal refusal) {
+            return ReportRendering.refused(refusal.reason());
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (RuntimeException failure) {
+            // A catalogue or directory failure must not prevent the summary.
+            return ReportRendering.refused(RELEASE_UNAVAILABLE);
+        }
+    }
+
+    private record Presenter(FormPlan plan, ReportRendering rendering) { }
+
+    /** A catalogue can resolve a plan even if this process has no report service. */
+    private CapturedReportService requireReports() throws PrintRefusal {
+        var service = reports.getIfAvailable();
+        if (service == null) throw new PrintRefusal(ENGINE_NOT_RUNNING);
+        return service;
+    }
+
+    /** Resolve again on use. A removed or replaced reader must never change the paper chosen at capture. */
+    byte[] print(Supplier<LoggedInInfo> reader, ReportRevision revision, CapturedRecord rows) throws PrintRefusal {
+        ReportRendering pin = revision.rendering();
+        if (pin != null && pin.refusal() != null) throw new PrintRefusal(pin.refusal());
+        Presenter presenter = presenter(revision);
+        if (!presenter.rendering().equals(pin)) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+        var command = new ReportCommand(pin.form(), revision.patient(), Integer.toString(revision.record()), pin.source(),
+                null, null, pin.report(), pin.selection());
+        try {
+            byte[] pdf = requireReports().render(reader.get(), presenter.plan(), command, rows);
+            if (pdf == null || pdf.length == 0) throw new PrintRefusal(REPORT_REFUSED);
+            return pdf;
+        } catch (FormRefusal refused) {
+            throw new PrintRefusal(switch (refused.code()) {
+                case UNAVAILABLE -> RELEASE_UNAVAILABLE;
+                case REPORT, CHECK -> REPORT_REFUSED;
+                case DENIED -> CdsExportDataSummaryOccurrenceService.NOT_AUTHORIZED;
+                default -> MAPPING_MISMATCH;
+            });
+        }
+    }
+
+    private Presenter presenter(ReportRevision revision) throws PrintRefusal {
+        FormCatalog catalog = catalogs.getIfAvailable();
+        RecordDirectory directory = directories.getIfAvailable();
+        if (catalog == null || directory == null) throw new PrintRefusal(ENGINE_NOT_RUNNING);
+        String generation = catalog.generation();
+        Presenter result = find(catalog, directory, revision);
+        if (!Objects.equals(generation, catalog.generation())) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+        return result;
+    }
+
+    private static Presenter find(FormCatalog catalog, RecordDirectory directory, ReportRevision revision) throws PrintRefusal {
+        String table = revision.table();
+        String digest = revision.digest();
+        var problems = catalog.problems();
+        if (problems.stream().anyMatch(problem -> problem.formId() == null
+                && (problem.label() == null || table.equals(problem.label())))) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+        if (digest != null) {
+            var release = catalog.presenter(digest).or(() -> catalog.release(digest));
+            if (release.isPresent()) {
+                FormPlan plan = release.get();
+                if (!plan.id().equals(revision.form())) throw new PrintRefusal(RELEASE_MISSING);
+                var keys = Stream.concat(Stream.of(plan), plan.alternates().values().stream()).map(FormPlan::numbering).distinct()
+                        .filter(key -> directory.source(key).filter(source -> isKeptIn(source, table)).isPresent()).toList();
+                if (keys.size() != 1) throw new PrintRefusal(MAPPING_MISMATCH);
+                if (problems.stream().anyMatch(problem -> problem.formId() == null && keys.contains(problem.label())))
+                    throw new PrintRefusal(RELEASE_UNAVAILABLE);
+                return guides(plan, keys.getFirst(), revision);
+            }
+            if (catalog.releaseProblem(digest).filter(problem -> problem.state() != HandlerState.RELEASE_MISSING).isPresent())
+                throw new PrintRefusal(RELEASE_UNAVAILABLE);
+            if (directory.savedReleases().containsKey(digest)
+                    || catalog.installed().stream().anyMatch(entry -> digest.equals(entry.manifest())))
+                throw new PrintRefusal(RELEASE_MISSING);
+        }
+
+        return sourceReader(catalog, directory, revision);
+    }
+
+    private static Presenter sourceReader(FormCatalog catalog, RecordDirectory directory, ReportRevision revision) throws PrintRefusal {
+        String table = revision.table();
+        // An earlier CARLOS may have named a release that this engine has never saved with.
+        // A genuine legacy row uses the same table reader, without acquiring ledger provenance.
+        var sources = directory.sources().stream().filter(source -> isKeptIn(source, table)).map(HistorySource::key).toList();
+        if (catalog.problems().stream().anyMatch(problem -> problem.formId() == null && (problem.label() == null || sources.contains(problem.label())))
+                || catalog.nameProblem(table).isPresent())
+            throw new PrintRefusal(RELEASE_UNAVAILABLE);
+        var readers = new ArrayList<Presenter>();
+        for (String key : sources) {
+            var reader = catalog.reader(key);
+            // A retired release may remain revoked alongside its approved successor.
+            if (catalog.sourceProblem(key).filter(problem -> reader.isEmpty() || problem.state() != HandlerState.REVOKED).isPresent())
+                throw new PrintRefusal(RELEASE_UNAVAILABLE);
+            if (reader.isPresent()) readers.add(guides(reader.get(), key, revision));
+        }
+        if (readers.size() > 1) throw new PrintRefusal(MAPPING_MISMATCH);
+        if (readers.isEmpty()) {
+            if (catalog.sourceProblem(table).isPresent() || catalog.installed().stream().anyMatch(entry -> entry.sources().contains(table)
+                    || entry.sources().stream().anyMatch(sources::contains) || entry.formId().equals("rourke-" + edition(table))))
+                throw new PrintRefusal(RELEASE_UNAVAILABLE);
+            throw new PrintRefusal(revision.digest() == null ? PACKAGE_NOT_INSTALLED : RELEASE_MISSING);
+        }
+        return readers.getFirst();
+    }
+
+    private static boolean isKeptIn(HistorySource source, String table) {
+        HistorySource.Relation records = source.relations().get("record");
+        // This identifies candidates. The captured reader checks physical table identity before decoding.
+        return records != null && Ascii.equalsIgnoreCase(records.table(), table);
+    }
+
+    private static String edition(String table) {
+        return table.substring("formRourke".length());
+    }
+
+    /** The renderer walks report order and skips conditional sheets. Require exactly the four unconditional guides.
+     * Continuation pages for long answers are generated separately by the renderer. */
+    private static Presenter guides(FormPlan plan, String source, ReportRevision revision) throws PrintRefusal {
+        FormPlan shown = plan.readerFor(source);
+        if (!source.equals(shown.numbering()) || !edition(revision.table()).equals(shown.edition())
+                || revision.edition() != null && !revision.edition().equals(shown.edition()))
+            throw new PrintRefusal(MAPPING_MISMATCH);
+        var report = shown.reports() == null ? null : shown.reports().reports().get("print");
+        var all = report == null ? null : report.selections().get("all");
+        if (all == null || !GUIDES.equals(all.sheets())) throw new PrintRefusal(REPORT_REFUSED);
+        var actual = new ArrayList<String>();
+        for (var sheet : report.source().path("sheets")) {
+            String id = sheet.path("id").asText();
+            if (!GUIDES.contains(id)) continue;
+            if (sheet.has("when")) throw new PrintRefusal(REPORT_REFUSED);
+            actual.add(id);
+        }
+        if (!GUIDES.equals(actual)) throw new PrintRefusal(REPORT_REFUSED);
+        return new Presenter(plan, new ReportRendering(plan.id(), shown.edition(), plan.manifest(), source, "print", "all", null));
+    }
+}

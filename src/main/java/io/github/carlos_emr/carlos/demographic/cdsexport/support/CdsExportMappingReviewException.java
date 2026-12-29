@@ -1,4 +1,4 @@
-/** Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/** Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.demographic.cdsexport.support;
 
 /** A known unrepresentable clinical mapping, distinct from storage or integrity failure. */

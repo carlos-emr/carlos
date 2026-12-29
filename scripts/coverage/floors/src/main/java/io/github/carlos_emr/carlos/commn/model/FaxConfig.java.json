@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/FaxConfig.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 65,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4511965c4bb88291eb0cb91da4a41a552cc6305f"
+    "sourceBlob": "dc6b27f68d070d21cc0064a247d560ba9f4a2529"
   },
-  "evidenceSha256": "1dee05c92b59d9206482d1ec004775e90dbd3ed0a26a99ae2fa2f64244a1545b"
+  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
 }

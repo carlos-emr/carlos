@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.lab.service;
 
 import java.util.ArrayList;
@@ -67,6 +67,24 @@ public final class LabPatientAccess {
         if (!isAllowedLab(security, routings, info, labNo, labType)) {
             throw new SecurityException("access to patient record is restricted");
         }
+    }
+
+    /**
+     * The patient to name in the audit log for a lab: the one it is filed under, whatever patient the
+     * request names, so that the entry appears in that patient's audit trail.
+     *
+     * @return the patient's number, or {@code null} for a lab that is not matched to a patient
+     */
+    public static String auditPatient(PatientLabRoutingDao routings, int labNo, String labType) {
+        String patient = null;
+        List<PatientLabRouting> owners = routings.findByLabNoAndLabType(labNo, labType);
+        if (owners != null) {
+            for (PatientLabRouting owner : owners) {
+                Integer demographic = owner == null ? null : owner.getDemographicNo();
+                if (demographic != null && demographic > 0) patient = demographic.toString();
+            }
+        }
+        return patient;
     }
 
     /**

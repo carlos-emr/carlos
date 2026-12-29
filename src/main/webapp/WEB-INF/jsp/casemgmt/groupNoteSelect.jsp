@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -31,6 +31,8 @@
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelect2Action.Member" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%
     List<Member> members = (List<Member>) request.getAttribute("groupNoteMembers");
     List<Member> current = (List<Member>) request.getAttribute("groupNoteCurrentMembers");
@@ -55,11 +57,12 @@
 <table border="1" width="80%">
     <tr><th>Name</th><th>Anonymous</th></tr>
     <% for (Member member : current) { %>
-    <tr><td><%= SafeEncode.forHtml(member.name()) %></td><td><%= member.anonymous() %></td></tr>
+    <tr><td><%= SafeEncode.forHtml(member.name()) %><% if (member.earlierVersion()) { %> (<fmt:message key="encounter.groupNote.earlierVersion.label"/>)<% } %></td><td><%= member.anonymous() %></td></tr>
     <% } %>
 </table>
 <% } %>
 <h5>Select clients for group note</h5>
+<p><fmt:message key="encounter.groupNote.selectHint.msg"/></p>
 <form action="<%= request.getContextPath() %>/casemgmt/SaveGroupNoteSelection" method="post">
     <% if (chartContext != null) { %>
     <input type="hidden" name="chartContext" value="<%= SafeEncode.forHtmlAttribute(chartContext) %>"/>

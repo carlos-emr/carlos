@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eca14fa8f2152909b093e344c59423eb1c8754e5",
+  "comparisonSha256": "0f9bc97879448bb298bffcf3e358e2454ccd3fb59392418f24e29d7bd17b0e09",
+  "baselineCommit": "f707648f80b46eed949971d2ccc49a4a19bd1c14",
+  "baselineSourceTree": "eca14fa8f2152909b093e344c59423eb1c8754e5",
+  "baselineReportSha256": "344c77dcd27486ad69caa4d3c341fbc3b9ac03117905846d243c9d304a5d99be",
+  "baselineLane": "Focused Corretto 25 Maven SOAP, REST and integration contract run with JaCoCo 0.8.16, 1357 tests passed, 0 skipped. Measures the review fixes including both validator paths and the production EDT socket factory. Prior higher thresholds retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "executableLines": 75,
+      "lines": 90.66666666666667,
+      "instructions": 87.38532110091744,
+      "branches": 72.5,
+      "sourceBlob": "4fcaaf971d011d6ed0dc877a4a4d6f38586e3b37"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 37,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0996ff1ceb955eb898bb33fc39dfef8856494ae9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java": {
+      "executableLines": 131,
+      "lines": 86.25954198473282,
+      "instructions": 85.84905660377359,
+      "branches": 61.627906976744185,
+      "sourceBlob": "eced9588805b63ca03ca42a6bf3468abefa438eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 122,
+      "lines": 90.1639344262295,
+      "instructions": 90.23508137432188,
+      "branches": 74.0,
+      "sourceBlob": "710cf797503079f9e5c66b477d51f3ddee1348de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestRequestContext.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 93.84615384615384,
+      "branches": 83.33333333333333,
+      "sourceBlob": "1367dfef55f718ec8dea74ed686b08081ef831bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestServlet.java": {
+      "executableLines": 58,
+      "lines": 93.10344827586206,
+      "instructions": 91.82879377431907,
+      "branches": 66.66666666666667,
+      "sourceBlob": "6b0ba729d96e21386c3a9beb54da550e7aff924e"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/APExecute.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 75,
+    "lines": 57.33,
+    "instructions": 60.64,
+    "branches": 57.5,
+    "sourceBlob": "b6b2d484852275e73fd3feae537bdb23c14041ca"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.form;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -42,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -63,6 +65,22 @@ import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmRecordHelp {
+    private final Set<String> preservedText;
+
+    public FrmRecordHelp() {
+        this(Set.of());
+    }
+
+    /** Opt selected narrative fields out of the legacy trim-to-empty conversion. */
+    FrmRecordHelp(Set<String> preservedText) {
+        this.preservedText = Set.copyOf(preservedText);
+    }
+
+    String readText(ResultSet rs, int index, String name) throws SQLException {
+        return preservedText.contains(name) ? Objects.toString(rs.getString(index), "")
+                : Misc.getString(rs, index);
+    }
+
     private static final Pattern INSERT_ROW_ID_FILTER = Pattern.compile("(?i)\\bID\\s*=\\s*0\\b");
 
     /**
@@ -75,6 +93,7 @@ public class FrmRecordHelp {
 
     private String _dateFormat = "yyyy/MM/dd";
     private String _newDateFormat = "yyyy-MM-dd"; //handles both date formats, but yyyy/MM/dd is displayed to avoid deprecation
+    private Set<String> unansweredWhenEmpty = Set.of();
 
     private static final HashSet VALID_ACTION_VALUES = new HashSet<String>() {
         {
@@ -98,6 +117,16 @@ public class FrmRecordHelp {
 
     public void setDateFormat(String s) {
         _dateFormat = s;
+    }
+
+    /**
+     * Names number columns whose empty answer is stored as no answer. Everything else that is empty is written as an empty
+     * text. A database that is not strict makes 0 of it in a number column, and a strict one refuses the row.
+     *
+     * @param columns columns in which 0 is an answer of its own
+     */
+    void setUnansweredWhenEmpty(Set<String> columns) {
+        unansweredWhenEmpty = Set.copyOf(columns);
     }
 
     /**
@@ -140,7 +169,7 @@ public class FrmRecordHelp {
                     else if (md.getColumnTypeName(i).equalsIgnoreCase("timestamp"))
                         value = UtilDateUtilities.DateToString(rs.getTimestamp(i), "yyyy/MM/dd HH:mm:ss");
                     else
-                        value = Misc.getString(rs, i);
+                        value = readText(rs, i, name);
 
                     if (value != null)
                         props.setProperty(name, value);
@@ -176,6 +205,7 @@ public class FrmRecordHelp {
             int insertedId;
             try (PreparedStatement ps = prepareResultSetStatement(connection, saveSql, true, params);
                  ResultSet rs = ps.executeQuery()) {
+                SpringUtils.getBean(OriginalFormTable.class).requireWritable(rs.getMetaData().getTableName(1));
                 rs.moveToInsertRow();
                 updateResultSet(props, rs, true);
                 rs.insertRow();
@@ -373,7 +403,7 @@ public class FrmRecordHelp {
                 continue;
             }
 
-            if (value == null)
+            if (value == null || (value.isBlank() && unansweredWhenEmpty.contains(name)))
                 rs.updateNull(name);
             else
                 rs.updateString(name, value);
@@ -484,7 +514,7 @@ public class FrmRecordHelp {
             } else if (md.getColumnTypeName(i).equalsIgnoreCase("date"))
                 value = UtilDateUtilities.DateToString(rs.getDate(i), _dateFormat);
             else
-                value = Misc.getString(rs, i);
+                value = readText(rs, i, name);
 
             if (value != null)
                 p.setProperty(name, value);

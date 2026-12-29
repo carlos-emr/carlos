@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/GroupNoteCopies.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 53,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 81.48148148148148,
+    "sourceBlob": "fae02e4de6f412be1f7ee1d40270b40c71d5e123"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/QuickListDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 70.59,
+    "instructions": 75.0,
+    "branches": 50.0,
+    "sourceBlob": "0ab0ffdf8345b62313ac553fe8bb10d2fa7eb322"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

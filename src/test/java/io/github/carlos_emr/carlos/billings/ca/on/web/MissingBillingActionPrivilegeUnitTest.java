@@ -1,7 +1,8 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
@@ -116,9 +117,14 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
 
     Stream<Arguments> actionFactories() {
         return Stream.of(
-                Arguments.of("BillingLegacyReport2Action", "_admin.billing",
-                        (ActionHarnessFactory) security -> harness(
-                                () -> new BillingLegacyReport2Action(security).execute())),
+                Arguments.of("OnMohLReport2Action", "_admin.billing",
+                        (ActionHarnessFactory) security -> {
+                            io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator validator =
+                                    mock(io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator.class);
+                            io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler assembler =
+                                    mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class);
+                            return harness(() -> new OnMohLReport2Action(security, validator, assembler).execute(), validator, assembler);
+                        }),
                 Arguments.of("ViewBenefitScheduleUpload2Action", "_admin.billing",
                         (ActionHarnessFactory) security -> harness(
                                 () -> new ViewBenefitScheduleUpload2Action(security).execute())),

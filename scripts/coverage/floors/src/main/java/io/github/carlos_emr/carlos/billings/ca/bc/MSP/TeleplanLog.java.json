@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanLog.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 46.88,
+    "instructions": 47.37,
+    "branches": 100.0,
+    "sourceBlob": "20b955384c2ac7a177396181de124438ebcec7b5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

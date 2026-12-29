@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c38df4218b1199302734688bd32b993ad58cf8e4",
+  "comparisonSha256": "062c241a9782153fe1a0323fca07135bb6ff8d199aad917f2293abc9acd060cd",
+  "baselineCommit": "6e971ff7c536b8d9525a5a420f3c19fe9aeefd79",
+  "baselineSourceTree": "c38df4218b1199302734688bd32b993ad58cf8e4",
+  "baselineReportSha256": "3a81841a5ada2fb15b3be3ed62ce7d1d7f55c93bc5c0f4e6dca9c7dfbfc2d378",
+  "baselineLane": "focused H2 JaCoCo run of the classes that test these sources (1466 tests, none failed)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/QueryPage.java": {
+      "executableLines": 36,
+      "lines": 72.22,
+      "instructions": 75.89,
+      "branches": 68.75,
+      "sourceBlob": "98dfdbb590d2a4240d81f7e1a81798a0eb5c7a1f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/ReferralLabelChecklist.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "751a429e3b88859416f7fb9b600e17453eb013a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/AttachmentSelectionAccess.java": {
+      "executableLines": 47,
+      "lines": 87.23,
+      "instructions": 91.2,
+      "branches": 77.97,
+      "sourceBlob": "cf25312f5a91478d8011db7496d15f66026397d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/data/LabAttachmentReference.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 96.97,
+      "branches": 82.14,
+      "sourceBlob": "82add9651bbe703ce58fe8b84ff14eb87a4aa303"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFormPatientResolver.java": {
+      "executableLines": 18,
+      "lines": 94.44,
+      "instructions": 85.71,
+      "branches": 71.43,
+      "sourceBlob": "bd6513a564a618e0ce6395842154b4468b4f8b40"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationHrmAttachmentPersister.java": {
+      "executableLines": 38,
+      "lines": 97.37,
+      "instructions": 93.48,
+      "branches": 81.58,
+      "sourceBlob": "2ba52418ff158efc57ae59ef9d65a09f3b2b3e03"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationHrmDetach2Action.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33,
+      "sourceBlob": "8584bb87c0577cedebbf54d2b9f0518ca9059b56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ServerTablePage.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e0be0c091e7c6c25aaa6ade055dff6a20b941aab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SpecialistContactAddress.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 86.36,
+      "sourceBlob": "0f84df131ecf0160e2d58ac31114b95c9446252c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SpecialistContactEditPersister.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4853380ee78cbd05fb169cd6712c292794b39c94"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SpecialistContactEditVersion.java": {
+      "executableLines": 12,
+      "lines": 83.33,
+      "instructions": 94.69,
+      "branches": 100.0,
+      "sourceBlob": "79621f805a61021f6b22602891698ad165398692"
+    }
+  }
+}

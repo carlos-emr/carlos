@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/service/ScheduleDateOverrideService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 33,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "54378680308d34a76ba9e1e246f960d0a93ade4d"
+    "sourceBlob": "8f4c9380acc96a78d8af8bbd6dbd9b11bc3a74e0"
   },
-  "evidenceSha256": "04339a3957f43cd299c5ba33ef4936e65fc43f27323fc50e32e068f4bad16584"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

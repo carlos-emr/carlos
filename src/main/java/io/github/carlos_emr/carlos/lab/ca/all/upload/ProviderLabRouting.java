@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -42,7 +42,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Set;
@@ -241,22 +240,5 @@ public class ProviderLabRouting {
             throw new SQLException("Invalid numeric lab identifier");
         }
         routeMagic(numericLabId, provider_no, labType);
-    }
-
-    public static HashMap<String, Object> getInfo(String lab_no, String lab_type) {
-        HashMap<String, Object> info = new HashMap<String, Object>();
-        ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-        ProviderLabRoutingModel r = dao.findByLabNoAndLabType(ConversionUtils.fromIntString(lab_no), lab_type);
-
-        if (r != null) {
-            info.put("lab_no", lab_no);
-            info.put("provider_no", r.getProviderNo());
-            info.put("status", r.getStatus());
-            info.put("comment", r.getComment());
-            info.put("timestamp", r.getTimestamp());
-            info.put("lab_type", r.getLabType());
-            info.put("id", r.getId());
-        }
-        return info;
     }
 }

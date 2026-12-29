@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/ManageBillingLocationViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 80.77,
+    "instructions": 84.54,
+    "branches": 50.0,
+    "sourceBlob": "f7d68ad40edde69a384c8343d33fd96047d99acb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

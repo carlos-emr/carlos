@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicExtArchiveDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 45.45,
+    "instructions": 41.18,
+    "branches": 100.0,
+    "sourceBlob": "1f2804e412d6abb66f88b32100801cd412eafc9d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

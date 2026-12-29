@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -47,9 +47,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -60,6 +63,32 @@ public class RxUpdateDrugref2Action extends ActionSupport {
 
     /** RFC 8259 JSON content type. Replaces the legacy non-standard {@code text/x-json}. */
     private static final String JSON_CONTENT_TYPE = "application/json;charset=UTF-8";
+    private static final String LAST_UPDATE = "lastUpdate";
+
+    /**
+     * Short TTL for successful {@code verify()} metadata probes fired by {@code TopLinks2.jspf}
+     * on every Rx page load. The header rechecks a cache hit once after this interval so
+     * a cached success cannot mask an existing outage until the page is reloaded.
+     */
+    private static final long VERIFY_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(60);
+
+    // Ordinary probes share a generation until a failure, rebuild or explicit refresh.
+    // A late failure may invalidate a sibling's success, never a later admin refresh.
+    private record VerifyCacheEntry(Map<String, String> payload, long expiresAtNanos,
+                                    int pendingRefreshes, Object generation) {
+        private VerifyCacheEntry(int pendingRefreshes) {
+            this(null, 0L, pendingRefreshes, new Object());
+        }
+
+        private VerifyCacheEntry verified(Map<String, String> result, long now) {
+            // A healthy never-updated DrugRef returns a null lastUpdate.
+            Map<String, String> snapshot = Collections.unmodifiableMap(new HashMap<>(result));
+            return new VerifyCacheEntry(snapshot, now + VERIFY_CACHE_TTL_NANOS, 0, generation);
+        }
+    }
+
+    private static final AtomicReference<VerifyCacheEntry> VERIFY_CACHE =
+            new AtomicReference<>(new VerifyCacheEntry(0));
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -68,6 +97,37 @@ public class RxUpdateDrugref2Action extends ActionSupport {
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    /** A new entry invalidates outstanding probes. The count tracks overlapping admin calls. */
+    private static VerifyCacheEntry beginRefresh() {
+        return VERIFY_CACHE.updateAndGet(current -> new VerifyCacheEntry(current.pendingRefreshes() + 1));
+    }
+
+    private static void endRefresh(VerifyCacheEntry started, VerifyCacheEntry completed) {
+        // Only a refresh that ran alone can safely publish. Otherwise leave the next
+        // ordinary request to probe once every overlapping refresh has finished.
+        VERIFY_CACHE.updateAndGet(current -> current == started && current.pendingRefreshes() == 1
+                ? completed : new VerifyCacheEntry(current.pendingRefreshes() - 1));
+    }
+
+    static void resetVerifyCacheForTesting() {
+        VERIFY_CACHE.set(new VerifyCacheEntry(0));
+    }
+
+    /** Monotonic clock for the verify cache, overridable for deterministic expiry tests. */
+    long verifyTimeNanos() {
+        return System.nanoTime();
+    }
+
+    /**
+     * Creates the {@link RxDrugRef} client used by action methods. Package-private so unit tests
+     * can stub DrugRef responses without opening network sockets.
+     *
+     * @return RxDrugRef a new DrugRef client
+     */
+    RxDrugRef createDrugRefClient() {
+        return new RxDrugRef();
+    }
 
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -176,7 +236,7 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         Map<String, Object> d = new HashMap<>();
         // A null result means the call itself failed (DrugRef down, unreachable, or a fault):
         // the page shows that as an error rather than the silent nothing it used to render.
-        d.put("result", runOrFallback("updateDB", () -> new RxDrugRef().updateDB(), null));
+        d.put("result", runAndInvalidate("updateDB", () -> createDrugRefClient().updateDB(), null));
         writeJson(d);
         return NONE;
     }
@@ -198,26 +258,69 @@ public class RxUpdateDrugref2Action extends ActionSupport {
      */
     private String status() throws IOException, ServletException {
         Map<String, String> fallback = RxDrugRef.unavailableStatus();
-        writeJson(runOrFallback("getUpdateStatus", () -> new RxDrugRef().getUpdateStatus(), fallback));
+        writeJson(runAndInvalidate("getUpdateStatus", () -> createDrugRefClient().getUpdateStatus(), fallback));
         return NONE;
     }
 
+    private <T> T runAndInvalidate(String operation, Callable<T> call, T fallback) {
+        VerifyCacheEntry started = beginRefresh();
+        try {
+            return runOrFallback(operation, call, fallback);
+        } finally {
+            endRefresh(started, new VerifyCacheEntry(0));
+        }
+    }
+
     private String verify() throws IOException, ServletException {
+        String freshParam = request.getParameter("fresh");
+        boolean bypassCache = "1".equals(freshParam) || "true".equals(freshParam) || "TRUE".equals(freshParam);
+        VerifyCacheEntry cached = bypassCache ? beginRefresh() : VERIFY_CACHE.get();
+        if (cached.payload() != null && verifyTimeNanos() - cached.expiresAtNanos() < 0L) {
+            response.setHeader("X-DrugRef-Verify-Cache", "HIT");
+            writeJson(cached.payload());
+            return NONE;
+        }
+
         // On failure, supply a payload with null fields — existing clients
         // (TopLinks2.jspf, updateDrugref.jsp) treat a null lastUpdate as
         // "DrugRef unavailable" and render a friendly banner instead of
         // the HTTP 500 errorpage.jsp painted into the Rx print-preview iframe.
         Map<String, String> fallback = new HashMap<>();
-        fallback.put("lastUpdate", null);
+        fallback.put(LAST_UPDATE, null);
         fallback.put("drugDatabase", null);
         fallback.put("version", null);
-        writeJson(runOrFallback("verify", () -> new RxDrugRef().verify(), fallback));
+        Map<String, String> result;
+        VerifyCacheEntry completed = new VerifyCacheEntry(0);
+        try {
+            result = runOrFallback("verify", () -> createDrugRefClient().verify(), null);
+            if (result != null && !"updating".equals(result.get(LAST_UPDATE))) {
+                completed = cached.verified(result, verifyTimeNanos());
+            }
+        } finally {
+            if (bypassCache) {
+                endRefresh(cached, completed);
+            } else {
+                finishOrdinaryProbe(cached, completed);
+            }
+        }
+        writeJson(result == null ? fallback : result);
         return NONE;
+    }
+
+    private static void finishOrdinaryProbe(VerifyCacheEntry started, VerifyCacheEntry completed) {
+        if (completed.payload() == null) {
+            // A prescriber may have started during an admin refresh. Invalidate that
+            // generation whether or not the refresh has finished, keeping its count.
+            VERIFY_CACHE.updateAndGet(current -> current.generation() == started.generation()
+                    ? new VerifyCacheEntry(current.pendingRefreshes()) : current);
+        } else if (started.pendingRefreshes() == 0) {
+            VERIFY_CACHE.compareAndSet(started, completed);
+        }
     }
 
     private String getLastUpdate() throws IOException, ServletException {
         Map<String, String> d = new HashMap<>();
-        d.put("lastUpdate", runOrFallback("getLastUpdateTime", () -> new RxDrugRef().getLastUpdateTime(), null));
+        d.put(LAST_UPDATE, runOrFallback("getLastUpdateTime", () -> createDrugRefClient().getLastUpdateTime(), null));
         writeJson(d);
         return NONE;
     }

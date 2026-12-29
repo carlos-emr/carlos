@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportAllergyMappingDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 75.0,
+    "instructions": 80.0,
+    "branches": 70.0,
+    "sourceBlob": "49b61840f12d910092feb35796ca4f8b0376b11b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

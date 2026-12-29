@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralClinicalDetailLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 93.75,
+    "instructions": 91.71974522292993,
+    "branches": 92.85714285714286,
+    "sourceBlob": "d60524f4a35fff7ec225caf592ca8ba9f69455ca"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

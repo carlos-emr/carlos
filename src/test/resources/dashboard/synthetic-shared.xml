@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 CARLOS Contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<indicatorTemplateXML>
+    <heading>
+        <category>Workshop</category>
+        <subCategory>Orders</subCategory>
+        <name>Open orders</name>
+        <definition>Count orders assigned to a shipping provider.</definition>
+        <framework>Inventory</framework>
+        <frameworkVersion>06-01-2026</frameworkVersion>
+        <notes>Test provider selection and shared label mapping.</notes>
+    </heading>
+    <indicatorQuery>
+        <version>1</version>
+        <params>
+            <parameter id="provider" name="Shipping provider" value="loggedInProvider"/>
+        </params>
+        <query>SELECT COUNT(*) AS "Local label" FROM test_open_orders WHERE carrier LIKE '${provider}'</query>
+    </indicatorQuery>
+    <drillDownQuery>
+        <version>1</version>
+        <params>
+            <parameter id="provider" name="Shipping provider" value="loggedInProvider"/>
+        </params>
+        <query>SELECT order_id FROM test_open_orders WHERE carrier LIKE '${provider}'</query>
+    </drillDownQuery>
+    <shared>true</shared>
+    <sharedMetricSetName>Synthetic Metric Set</sharedMetricSetName>
+    <sharedMetricDataId>Status</sharedMetricDataId>
+    <sharedMappings>
+        <sharedMapping fromLabel="Local label" toLabel="Shared label"/>
+    </sharedMappings>
+</indicatorTemplateXML>

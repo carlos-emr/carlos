@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -57,10 +58,12 @@ class CdsExportDataSummaryRegistryUnitTest {
         var catalogue = CdsExportSourceCatalogue.current();
         assertThat(CdsExportDataSummaryRegistry.tables())
                 .containsExactlyInAnyOrderElementsOf(catalogue.tables(Disposition.DOCUMENT));
+        // Personal Invoice joins the existing patient-owned, revisioned encounter forms, and so do
+        // the revisions, answers and notes of the native forms.
         // 97 records of current features (including clinical_program_referral and the archived
         // consultation request versions and their extensions), 23 legacy tables of older releases
         // and admissions with a narrative.
-        assertThat(catalogue.tables(Disposition.DOCUMENT)).hasSize(121);
+        assertThat(catalogue.tables(Disposition.DOCUMENT)).hasSize(128);
         assertThat(catalogue.tables(Disposition.LISTED)).hasSize(37);
         assertThat(catalogue.required(Set.of(CdsCategory.REPORTS)))
                 .containsAll(catalogue.tables(Disposition.DOCUMENT));
@@ -83,6 +86,84 @@ class CdsExportDataSummaryRegistryUnitTest {
     }
 
     @Test
+    void shouldCoverImportedInvoicesAndBothAntenatalChildren_inBothProvinceContracts() {
+        var catalogue = CdsExportSourceCatalogue.current();
+        for (var profile : catalogue.profiles()) {
+            assertThat(profile.tables()).as(profile.name()).containsKeys(
+                    "formInvoice", "formBCAR2020", "formBCAR2020Data", "formBCAR2020Text");
+        }
+        // The package may be absent, the Flyway history tables may not. Never silently
+        // treat a lost table as a valid provincial difference while reading a chart.
+        var validator = new CdsExportSourceSchemaValidator();
+        for (String table : List.of("formInvoice", "formBCAR2020", "formBCAR2020Data", "formBCAR2020Text")) {
+            var absent = new CdsExportTableSchemaDto(table, CdsExportDataSummaryReadDao.ABSENT,
+                    List.of(), List.of());
+            var expected = columns(catalogue, table);
+            assertThatThrownBy(() -> validator.verify(table, absent, expected))
+                    .isInstanceOf(java.io.IOException.class)
+                    .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
+        }
+        assertThat(catalogue.patientScopes().get("formInvoice")).containsExactly("demographic_no");
+        var invoice = CdsExportDataSummaryRegistry.rule("formInvoice");
+        assertThat(invoice.root()).isTrue();
+        assertThat(invoice.revisioned()).isTrue();
+        var plan = CdsExportDataSummaryReadDao.plan("formInvoice");
+        assertThat(plan.keys()).containsExactly("ID");
+        assertThat(plan.columns()).hasSize(21).contains("amountBilled", "date_service", "signature");
+        for (String table : List.of("formBCAR2020Data", "formBCAR2020Text")) {
+            assertThat(CdsExportDataSummaryRegistry.rule(table).links())
+                    .extracting(CdsExportDataSummaryRegistry.Link::parent)
+                    .containsExactly("formBCAR2020");
+        }
+    }
+
+    @Test
+    void shouldRejectAnIncompleteDiscriminator_forNotesOnAFormRevision() {
+        var child = List.of("demographic_no", "form_id");
+        var parent = List.of("demographic_no", "ID");
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
+                        "formRourke2017", child, parent, "form_class", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
+                        "formRourke2017", child, parent, null, "Rourke2017"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+    }
+
+    @Test
+    void shouldRejectEmptyOrMismatchedKeys_whenLinkingAnswersToAFormRevision() {
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
+                        "formBCAR2020", List.of(), List.of(), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+        var childKeys = List.of("form_id", "page_no");
+        var parentKeys = List.of("id");
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
+                        "formBCAR2020", childKeys, parentKeys, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+    }
+
+    @Test
+    void shouldRejectRevisionGrouping_forNonRevisionedRootsAndChildRows() {
+        assertInvalidGrouping(CdsExportDataSummaryRegistry.rule("formInvoice"), false, "invoiceRef");
+        assertInvalidGrouping(CdsExportDataSummaryRegistry.rule("formBCAR2020Data"), true, "form_id");
+    }
+
+    private static void assertInvalidGrouping(CdsExportDataSummaryRegistry.Rule base, boolean revisioned, String group) {
+        var table = base.table();
+        var kind = base.kind();
+        var links = base.links();
+        var event = base.event();
+        var binaries = base.binaries();
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Rule(
+                        table, kind, revisioned, links, event, binaries, group))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_RULE_INVALID");
+    }
+
+    @Test
     void shouldReadEveryDocumentTable_throughAPatientScopeAndARowIdentity() {
         for (String table : CdsExportDataSummaryRegistry.tables()) {
             assertThat(CdsExportDataSummaryReadDao.linked(table)).as(table).isTrue();
@@ -102,6 +183,8 @@ class CdsExportDataSummaryRegistryUnitTest {
             if (CdsExportDataSummaryRegistry.rule(table).root())
                 assertThat(plan.numericIdentity()).as(table).isTrue();
         }
+        assertThat(CdsExportDataSummaryReadDao.plan("native_form_note").keys())
+                .containsExactly("form_class", "demographic_no", "form_id", "note_key");
         assertThat(CdsExportDataSummaryReadDao.plan("form_boolean_value").keys())
                 .containsExactly("form_name", "form_id", "field_name");
         assertThat(CdsExportDataSummaryReadDao.plan("formBCAR2020Data").keys())

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -51,6 +51,7 @@
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -253,11 +254,23 @@
         }
     </style>
 
+    <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
 </head>
 
 <body>
 <div class="container">
     <h3><fmt:message key="admin.admin.editInvoices"/></h3>
+
+    <%-- The checked bills that need a correction first. The mass edit saved the others. --%>
+    <c:if test="${not empty billsNotSaved}">
+        <div class="alert alert-warning" role="alert">
+            <c:forEach items="${billsNotSaved}" var="bill">
+                <fmt:message key="billing.billingCorrection.alert.notSaved" var="notSaved"><fmt:param value="${bill.key}"/></fmt:message>
+                <fmt:message key="${bill.value}" var="reason"/>
+                <div><carlos:encode value="${notSaved} ${reason}"/></div>
+            </c:forEach>
+        </div>
+    </c:if>
 
     <div class="row card card-body bg-body-tertiary d-print-none">
 
@@ -499,42 +512,48 @@
         <input type="hidden" id="hiddenFilterType" name="hiddenFilterType"
                value="<carlos:encode value='<%= request.getParameter("billTypes") != null ? request.getParameter("billTypes") : "" %>' context="htmlAttribute"/>"><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
 
+        <%
+            String dateBegin = request.getParameter("xml_vdate");
+            String dateEnd = request.getParameter("xml_appointment_date");
+            String demoNo = request.getParameter("demographicNo");
 
-        <table class="table table-striped table-sm sortable" id="resultsTable">
+            MSPReconcile.BillSearch bSearch = msp.getBills(billTypes, providerview, dateBegin, dateEnd, demoNo, !showWCB, !showMSP, !showPRIV, !showICBC);
+            boolean listsUnsentClaims = false;
+            for (Object bill : bSearch.list) {
+                listsUnsentClaims |= MSPReconcile.ICBCUNSENT.equals(((MSPReconcile.Bill) bill).reason);
+            }
+            if (listsUnsentClaims) {
+        %>
+        <div class="alert alert-warning" role="alert"><fmt:message key="billing.billingCorrection.alert.icbcUnsent"/></div>
+        <% } %>
+
+        <table class="table table-striped table-sm carlos-sort-arrows" data-carlos-table id="resultsTable">
             <thead>
-
-            <th class="no-sort"><div class="form-check form-check-inline">
-                <input class="form-check-input" type="checkbox" id="checkAll" name="checkAll"><label for="checkAll" class="form-check-label">Select All</label></div></th>
-            <th title="INVOICE #">INVOICE #</th>
-            <th title="LINE #">SEQ #</th>
-            <th title="APP. DATE">APP. DATE</th>
-            <th title="TYPE">TYPE</th>
-            <%
-                if (!"true".equals(readonly)) {
-            %>
-            <th title="PATIENT">PATIENT</th>
-            <%}%>
-            <th title="PRACT">PRACT.</th>
-            <th title="Status">STAT</th>
-
-
-            <th title="Fee Code">FEE CODE</th>
-            <th title="QTY">QTY</th>
-            <th title="Amount Billed">AMT</th>
-            <th title="Amount Paid">PAID</th>
-            <th>OWED</th>
-            <th>DX CODE</th>
-            <th>MSGS</th>
-
+            <tr>
+                <th scope="col"><div class="form-check form-check-inline">
+                    <input class="form-check-input" type="checkbox" id="checkAll" name="checkAll"><label for="checkAll" class="form-check-label">Select All</label></div></th>
+                <th scope="col" title="INVOICE #"><span data-table-sort>INVOICE #</span></th>
+                <th scope="col" title="LINE #"><span data-table-sort>SEQ #</span></th>
+                <th scope="col" title="APP. DATE"><span data-table-sort>APP. DATE</span></th>
+                <th scope="col" title="TYPE"><span data-table-sort>TYPE</span></th>
+                <%
+                    if (!"true".equals(readonly)) {
+                %>
+                <th scope="col" title="PATIENT"><span data-table-sort>PATIENT</span></th>
+                <%}%>
+                <th scope="col" title="PRACT"><span data-table-sort>PRACT.</span></th>
+                <th scope="col" title="Status"><span data-table-sort>STAT</span></th>
+                <th scope="col" title="Fee Code"><span data-table-sort>FEE CODE</span></th>
+                <th scope="col" title="QTY"><span data-table-sort>QTY</span></th>
+                <th scope="col" title="Amount Billed"><span data-table-sort>AMT</span></th>
+                <th scope="col" title="Amount Paid"><span data-table-sort>PAID</span></th>
+                <th scope="col"><span data-table-sort>OWED</span></th>
+                <th scope="col"><span data-table-sort>DX CODE</span></th>
+                <th scope="col">MSGS</th>
+            </tr>
             </thead>
             <tbody>
             <%
-
-                String dateBegin = request.getParameter("xml_vdate");
-                String dateEnd = request.getParameter("xml_appointment_date");
-                String demoNo = request.getParameter("demographicNo");
-
-                MSPReconcile.BillSearch bSearch = msp.getBills(billTypes, providerview, dateBegin, dateEnd, demoNo, !showWCB, !showMSP, !showPRIV, !showICBC);
                 Map<Integer, BillingHistoryDao.PaymentTotals> paymentTotals = msp.getPaymentHistoryTotals(bSearch);
 
                 Properties p2 = bSearch.getCurrentErrorMessages();
@@ -593,7 +612,7 @@
                                value="<%=b.getBilling_no() + "_" + b.getBillMasterNo()%>">
                     </div>
                 </td>
-                <td>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(b.billing_no)%>">
                     <%if ("Pri".equals(b.billingtype)) {%>
                     <a href="javascript:popupPage(800,800, '<%=request.getContextPath()%>/billing/CA/BC/billingView?billing_no=<%=b.billing_no%>&receipt=yes')"><%=b.billing_no%>
                     </a>
@@ -607,7 +626,7 @@
                 <td><a href="javascript: function myFunction() {return false; }"
                        onClick="popupPage2(500,1020,'<%= request.getContextPath() %>/billing/CA/BC/ViewGenTAS00ByOfficeNo?officeNo=<%=b.billMasterNo%>','RecValues');"><%=b.seqNum%>
                 </a></td>
-                <td><%=b.apptDate%>
+                <td data-sort-type="date" data-sort-value="<%=SafeEncode.forHtmlAttribute(TableSortValues.dateValue(b.apptDate))%>"><%=b.apptDate%>
                 </td>
                 <td><%=b.billingtype%>
                 </td>
@@ -626,13 +645,17 @@
 
                 <td><%=b.code%>
                 </td>
-                <td <%=isBadVal(incorrectVal)%> ><%=b.quantity%>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(b.quantity)%>"
+                    <%=isBadVal(incorrectVal)%>><%=b.quantity%>
                 </td>
-                <td <%=isBadVal(incorrectVal)%> ><%=incorrectVal ? "Unknown" : nf.format(valueToAdd)%>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(incorrectVal ? "" : valueToAdd.toPlainString())%>"
+                    <%=isBadVal(incorrectVal)%>><%=incorrectVal ? "Unknown" : nf.format(valueToAdd)%>
                 </td>
-                <td <%=isBadVal(paidinCorrectval)%> ><%=paidinCorrectval ? "Unknown" : nf.format(valueToPaidAdd)%>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(paidinCorrectval ? "" : valueToPaidAdd.toPlainString())%>"
+                    <%=isBadVal(paidinCorrectval)%>><%=paidinCorrectval ? "Unknown" : nf.format(valueToPaidAdd)%>
                 </td>
-                <td <%=isBadVal(amtOwed == null)%> ><%=amtOwed == null ? "Unknown" : nf.format(amtOwed)%>
+                <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(amtOwed == null ? "" : amtOwed.toPlainString())%>"
+                    <%=isBadVal(amtOwed == null)%>><%=amtOwed == null ? "Unknown" : nf.format(amtOwed)%>
                 </td>
                 <td><%=s(b.dx1)%>
                 </td>
@@ -660,7 +683,7 @@
             <% }%>
             </tbody>
             <tfoot>
-            <tr class="sortbottom">
+            <tr>
                 <td></td>
                 <td></td>
                 <td></td>
@@ -705,37 +728,16 @@
         flatpickr("#xml_vdate", {dateFormat: "Y-m-d", allowInput: true});
         flatpickr("#xml_appointment_date", {dateFormat: "Y-m-d", allowInput: true});
     </script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js"></script>
 </div><!--container-->
 </body>
 </html>
 <%!
-    String getReasonEx(String reason) {
-        if (reason.equals("N")) reason = "Do Not Bill ";
-        if (reason.equals("O")) reason = "Bill MSP ";
-        if (reason.equals("W")) reason = "Bill WCB ";
-        if (reason.equals("H")) reason = "Capitated Bill ";
-        if (reason.equals("P")) reason = "Bill Patient";
-        return reason;
-    }
-
     String isRejected(String billingNo, Properties p, boolean wcb, String contextPath) {
         String s = "";
         if (p.containsKey(billingNo)) {
             s = "<a href=\"javascript: popupPage(700,1000,'" + contextPath + "/billing/CA/BC/reprocessBill?billingmaster_no=" + billingNo + "')\" > " + p.getProperty(billingNo) + "</a>";
         }
         return s;
-    }
-
-    String moneyFormat(String str) {
-        String moneyStr = "0.00";
-        try {
-            moneyStr = new java.math.BigDecimal(str).movePointLeft(2).toString();
-        } catch (Exception moneyException) {
-        }
-        return moneyStr;
     }
 
     String s(String str) {

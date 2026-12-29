@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -50,6 +50,9 @@ public class SpokenLangProperties extends Properties {
     private static SpokenLangProperties spokenLangProperties = new SpokenLangProperties();
     private static SortedSet<String> langSorted = new TreeSet<String>();
     private static HashMap<String, String> langToCode = new HashMap<String, String>();
+    /** Patients kept this name while the list was read in the wrong character set: its spelling then, and now. */
+    private static final String MISREAD_BOKMAL = "Bokm\u00c3\u00a5l, Norwegian";
+    private static final String BOKMAL = "Bokm\u00e5l, Norwegian";
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -94,7 +97,17 @@ public class SpokenLangProperties extends Properties {
     }
 
     public String getCodeByLang(String lang) {
-        return langToCode.get(lang);
+        return langToCode.get(correctSpelling(lang));
+    }
+
+    /**
+     * The list's spelling of a stored language, so that a name stored in its misread form is still found.
+     *
+     * @param lang String the stored language (may be null)
+     * @return String the corrected name, or {@code lang} itself for every other value
+     */
+    public String correctSpelling(String lang) {
+        return MISREAD_BOKMAL.equals(lang) ? BOKMAL : lang;
     }
 
     public String getLangByCode(String code) {

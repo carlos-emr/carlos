@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/services/security/RolesManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 35.71,
+    "instructions": 20.75,
+    "branches": 100.0,
+    "sourceBlob": "1762c9e64a5077c8d605e808d69c22d88e50e2ea"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

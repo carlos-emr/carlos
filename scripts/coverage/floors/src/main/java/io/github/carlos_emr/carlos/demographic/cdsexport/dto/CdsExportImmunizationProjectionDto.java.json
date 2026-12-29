@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportImmunizationProjectionDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 75.0,
+    "instructions": 84.0909090909091,
+    "branches": 50.0,
+    "sourceBlob": "30b47803bfa47f94afd28fb5812859b26b600dae"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

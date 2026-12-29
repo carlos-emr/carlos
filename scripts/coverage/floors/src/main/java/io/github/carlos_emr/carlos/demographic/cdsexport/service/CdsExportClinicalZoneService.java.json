@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportClinicalZoneService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 93.88,
+    "instructions": 95.42,
+    "branches": 65.0,
+    "sourceBlob": "91f944bc3b42005a22c898ea5f05a8e53c5ed849"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -30,6 +30,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -38,7 +39,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
@@ -135,6 +139,7 @@ class DefaultNoteServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @ResourceLock("ProgramAccessCache")
     @DisplayName("should save notes via CaseManagementManager without error")
     void shouldSaveNotes_viaCaseManagementManagerWithoutError() {
         LoggedInInfo loggedInInfo = AuthUtils.initLoginContext();
@@ -157,17 +162,28 @@ class DefaultNoteServiceIntegrationTest extends CarlosTestBase {
         pp.setRoleId((long) 1);
         programProviderDao.saveProgramProvider(pp);
 
-        // These are used by the CaseManagementManager so they need to be initialized
-        RoleCache.reload();
-        ProgramAccessCache.setAccessMap(10016);
+        // A previous test can initialize the static cache before its Spring DAO is available.
+        // Use the real DAO for this transaction and keep its access map out of later tests.
+        Object previousDao = ReflectionTestUtils.getField(ProgramAccessCache.class, "programAccessDAO");
+        Object previousMaps = ReflectionTestUtils.getField(ProgramAccessCache.class, "accessMaps");
+        try {
+            ReflectionTestUtils.setField(ProgramAccessCache.class, "programAccessDAO",
+                    SpringUtils.getBean(ProgramAccessDAO.class));
+            ReflectionTestUtils.setField(ProgramAccessCache.class, "accessMaps", new ConcurrentHashMap<>());
+            RoleCache.reload();
+            ProgramAccessCache.setAccessMap(10016);
 
-        // Add notes via the real CaseManagementManager - should not throw
-        Calendar calendar = new GregorianCalendar(2011, 11, 9);
-        for (int i = 0; i < 5; i++) {
-            String noteText = "note #" + i;
-            Date obsDate = calendar.getTime();
-            createNote(noteText, obsDate, demographicNo, provider, providerNo, programId);
-            calendar.add(Calendar.DAY_OF_YEAR, 1);
+            // Add notes via the real CaseManagementManager - should not throw
+            Calendar calendar = new GregorianCalendar(2011, 11, 9);
+            for (int i = 0; i < 5; i++) {
+                String noteText = "note #" + i;
+                Date obsDate = calendar.getTime();
+                createNote(noteText, obsDate, demographicNo, provider, providerNo, programId);
+                calendar.add(Calendar.DAY_OF_YEAR, 1);
+            }
+        } finally {
+            ReflectionTestUtils.setField(ProgramAccessCache.class, "accessMaps", previousMaps);
+            ReflectionTestUtils.setField(ProgramAccessCache.class, "programAccessDAO", previousDao);
         }
 
         logger.info("Successfully saved 5 notes via CaseManagementManager");

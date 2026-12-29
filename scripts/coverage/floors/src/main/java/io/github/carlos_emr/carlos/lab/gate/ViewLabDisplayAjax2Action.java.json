@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabDisplayAjax2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 86.67,
+    "instructions": 91.53,
+    "branches": 66.67,
+    "sourceBlob": "a8dc4693fa582263e5f12d2c88af43affb68b331"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

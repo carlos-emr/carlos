@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -21,7 +22,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.PrescriptionConverter;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
-import jakarta.ws.rs.NotFoundException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -81,7 +83,7 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"watermark", "print"})
     void shouldRejectForgedPatient_beforeReadingDrugOrDemographicData(String endpoint) {
         when(service.securityInfoManager.hasPrivilege(info, "_rx", "r", 99)).thenReturn(true);
-        assertThatThrownBy(() -> invoke(endpoint, 99)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> invoke(endpoint, 99)).isInstanceOf(RestNotFoundException.class);
         verify(service.prescriptionManager, never()).getDrugsByScriptNo(any(), anyInt(), any());
         verifyNoInteractions(service.demographicManager);
     }
@@ -99,7 +101,7 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
         Drug foreign = new Drug();
         foreign.setDemographicId(99);
         when(service.prescriptionManager.getDrugsByScriptNo(info, 7, null)).thenReturn(List.of(foreign));
-        assertThatThrownBy(() -> invoke("watermark", 42)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> invoke("watermark", 42)).isInstanceOf(RestNotFoundException.class);
     }
 
     @Test
@@ -116,13 +118,12 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturn403_withoutDisclosingDenialDetails() {
         var denial = new AccessDeniedException("_rx", "r", 42);
-        try (var response = new AccessDeniedExceptionMapper().toResponse(denial)) {
-            assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(response.getEntity()).isInstanceOf(ErrorResponse.class);
-            ErrorResponse body = (ErrorResponse) response.getEntity();
-            assertThat(body.getCode()).isEqualTo("ACCESS_DENIED");
-            assertThat(body.getMessage()).doesNotContain("42");
-        }
+        var response = new AccessDeniedExceptionMapper().toResponse(denial);
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
+        assertThat(response.getBody()).isInstanceOf(ErrorResponse.class);
+        ErrorResponse body = (ErrorResponse) response.getBody();
+        assertThat(body.getCode()).isEqualTo("ACCESS_DENIED");
+        assertThat(body.getMessage()).doesNotContain("42");
     }
 
     private Object invoke(String endpoint, int patient) {
@@ -134,7 +135,7 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseRecordingPrint_withReadOnlyAccess() {
         when(service.securityInfoManager.hasPrivilege(info, "_rx", "r", 42)).thenReturn(true);
-        assertThatThrownBy(() -> service.recordPrescriptionPrint(7)).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        assertThatThrownBy(() -> service.recordPrescriptionPrint(7)).isInstanceOf(RestForbiddenException.class);
         verify(service.prescriptionManager, never()).print(any(), anyInt());
         verifyNoInteractions(service.prescriptionConverter);
     }

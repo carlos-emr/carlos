@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -29,7 +29,7 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.net.URL;
+import java.io.InputStream;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.core.io.ClassPathResource;
 import org.w3c.dom.Document;
 import org.xml.sax.SAXException;
 
@@ -56,9 +57,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 /**
  * Unit tests for {@link IndicatorTemplateXML}.
  *
- * <p>Tests XML parsing of indicator templates using the diabetes_hba1c_test.xml
- * template resource. Validates that all heading, indicator query, and drilldown
- * query elements are correctly parsed from the XML document.
+ * <p>Tests heading, indicator query and drilldown parsing with a fictional
+ * board game catalogue.
  *
  * <p>Migrated from legacy JUnit 4 IndicatorTemplateXMLTest.
  *
@@ -80,12 +80,13 @@ class IndicatorTemplateXMLUnitTest {
                 .thenReturn(Mockito.mock(DashboardManager.class));
         springUtilsMock.when(() -> SpringUtils.getBean(DemographicExtDao.class))
                 .thenReturn(Mockito.mock(DemographicExtDao.class));
-        URL url = Thread.currentThread().getContextClassLoader()
-                .getResource("indicatorXMLTemplates/diabetes_hba1c_test.xml");
+        var fixture = new ClassPathResource("dashboard/synthetic-template.xml");
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
         DocumentBuilder builder = factory.newDocumentBuilder();
-        xmlDocument = builder.parse(url.openStream());
+        try (InputStream input = fixture.getInputStream()) {
+            xmlDocument = builder.parse(input);
+        }
         indicatorTemplateXML = new IndicatorTemplateXML(xmlDocument);
     }
 
@@ -107,52 +108,52 @@ class IndicatorTemplateXMLUnitTest {
         @DisplayName("should return author from XML template")
         void shouldReturnAuthor_fromXmlTemplate() {
             assertThat(indicatorTemplateXML.getAuthor())
-                    .isEqualTo("Colcamex Resources Inc. Copyright 2016");
+                    .isEqualTo("CARLOS Contributors");
         }
 
         @Test
         @DisplayName("should return category from heading element")
         void shouldReturnCategory_fromHeadingElement() {
-            assertThat(indicatorTemplateXML.getCategory()).isEqualTo("CDM");
+            assertThat(indicatorTemplateXML.getCategory()).isEqualTo("Inventory");
         }
 
         @Test
         @DisplayName("should return sub-category from heading element")
         void shouldReturnSubCategory_fromHeadingElement() {
-            assertThat(indicatorTemplateXML.getSubCategory()).isEqualTo("Diabetes");
+            assertThat(indicatorTemplateXML.getSubCategory()).isEqualTo("Board games");
         }
 
         @Test
         @DisplayName("should return framework description from heading element")
         void shouldReturnFramework_fromHeadingElement() {
             assertThat(indicatorTemplateXML.getFramework())
-                    .isEqualTo("Based on and adapted from HQO's PCPM: Priority Measures for System and Practice Levels (Oct 2015)");
+                    .isEqualTo("Fictional game library catalogue");
         }
 
         @Test
         @DisplayName("should return framework version from heading element")
         void shouldReturnFrameworkVersion_fromHeadingElement() {
-            assertThat(indicatorTemplateXML.getFrameworkVersion()).isEqualTo("10-01-2015");
+            assertThat(indicatorTemplateXML.getFrameworkVersion()).isEqualTo("08-14-2026");
         }
 
         @Test
         @DisplayName("should return indicator name from heading element")
         void shouldReturnName_fromHeadingElement() {
-            assertThat(indicatorTemplateXML.getName()).isEqualTo("Diabetes with HbA1C Testing");
+            assertThat(indicatorTemplateXML.getName()).isEqualTo("Games for a short session");
         }
 
         @Test
         @DisplayName("should return definition from heading element")
         void shouldReturnDefinition_fromHeadingElement() {
             assertThat(indicatorTemplateXML.getDefinition())
-                    .isEqualTo("% of patients with diabetes aged 40 years and older who have had two or more HbA1C tests within the past 12 months");
+                    .isEqualTo("Count of active games that fit the player, piece and time limits.");
         }
 
         @Test
         @DisplayName("should return notes from heading element")
         void shouldReturnNotes_fromHeadingElement() {
             assertThat(indicatorTemplateXML.getNotes())
-                    .isEqualTo("This is a test template for the Diabetes with HbA1C Testing Indicator query");
+                    .isEqualTo("The test catalogue contains two shelves of games.");
         }
     }
 
@@ -164,35 +165,39 @@ class IndicatorTemplateXMLUnitTest {
         @Test
         @DisplayName("should return indicator query version")
         void shouldReturnIndicatorQueryVersion_fromIndicatorQueryElement() {
-            assertThat(indicatorTemplateXML.getIndicatorQueryVersion()).isEqualTo("07-15-2016");
+            assertThat(indicatorTemplateXML.getIndicatorQueryVersion()).isEqualTo("08-15-2026");
         }
 
         @Test
         @DisplayName("should return non-null indicator query string")
         void shouldReturnIndicatorQuery_whenParsed() {
             assertThat(indicatorTemplateXML.getIndicatorQuery()).isNotNull();
-            assertThat(indicatorTemplateXML.getIndicatorQuery()).contains("SELECT");
-            assertThat(indicatorTemplateXML.getIndicatorQuery()).contains("demographic");
+            assertThat(indicatorTemplateXML.getIndicatorQuery()).contains("SELECT COUNT(*) AS games");
+            assertThat(indicatorTemplateXML.getIndicatorQuery()).contains("FROM synthetic_games");
         }
 
         @Test
         @DisplayName("should return provider as first indicator parameter")
         void shouldReturnProvider_asFirstIndicatorParameter() {
-            assertThat(indicatorTemplateXML.getIndicatorParameters().get(0).getId())
-                    .isEqualTo("provider");
+            var provider = indicatorTemplateXML.getIndicatorParameters().get(0);
+            assertThat(provider.getId()).isEqualTo("provider");
+            assertThat(provider.getValue()).containsExactly("%");
         }
 
         @Test
         @DisplayName("should return excludedPatient as fourth indicator parameter")
         void shouldReturnExcludedPatient_asFourthIndicatorParameter() {
-            assertThat(indicatorTemplateXML.getIndicatorParameters().get(3).getId())
-                    .isEqualTo("excludedPatient");
+            var excluded = indicatorTemplateXML.getIndicatorParameters().get(3);
+            assertThat(excluded.getId()).isEqualTo("excludedPatient");
+            assertThat(excluded.getValue()).containsExactly("(-1)");
         }
 
         @Test
         @DisplayName("should return four indicator parameters")
         void shouldReturnFourParameters_fromIndicatorQuery() {
-            assertThat(indicatorTemplateXML.getIndicatorParameters()).hasSize(4);
+            var parameters = indicatorTemplateXML.getIndicatorParameters();
+            assertThat(parameters).hasSize(4);
+            assertThat(parameters.get(2).getValue()).containsExactly("Oak", "Pine");
         }
     }
 
@@ -202,11 +207,11 @@ class IndicatorTemplateXMLUnitTest {
     class IndicatorRanges {
 
         @Test
-        @DisplayName("should contain a1c range in indicator ranges")
-        void shouldContainA1cRange_inIndicatorRanges() {
+        @DisplayName("should contain minutes range in indicator ranges")
+        void shouldContainMinutesRange_inIndicatorRanges() {
             boolean found = false;
             for (RangeInterface range : indicatorTemplateXML.getIndicatorRanges()) {
-                if ("a1c".equals(range.getId())) {
+                if ("minutes".equals(range.getId())) {
                     found = true;
                 }
             }
@@ -253,14 +258,14 @@ class IndicatorTemplateXMLUnitTest {
         @DisplayName("should return non-null drilldown query string")
         void shouldReturnDrilldownQuery_whenParsed() {
             assertThat(indicatorTemplateXML.getDrilldownQuery()).isNotNull();
-            assertThat(indicatorTemplateXML.getDrilldownQuery()).contains("SELECT");
-            assertThat(indicatorTemplateXML.getDrilldownQuery()).contains("demographic");
+            assertThat(indicatorTemplateXML.getDrilldownQuery()).contains("SELECT game_id, title, shelf, players, minutes");
+            assertThat(indicatorTemplateXML.getDrilldownQuery()).contains("FROM synthetic_games");
         }
 
         @Test
         @DisplayName("should return drilldown query version")
         void shouldReturnDrilldownQueryVersion_fromDrilldownElement() {
-            assertThat(indicatorTemplateXML.getDrilldownQueryVersion()).isEqualTo("07-20-2016");
+            assertThat(indicatorTemplateXML.getDrilldownQueryVersion()).isEqualTo("08-16-2026");
         }
 
         @Test
@@ -290,10 +295,10 @@ class IndicatorTemplateXMLUnitTest {
     class DrilldownColumns {
 
         @Test
-        @DisplayName("should return demographic as first display column")
-        void shouldReturnDemographic_asFirstDisplayColumn() {
+        @DisplayName("should return gameId as first display column")
+        void shouldReturnGameId_asFirstDisplayColumn() {
             assertThat(indicatorTemplateXML.getDrilldownDisplayColumns().get(0).getId())
-                    .isEqualTo("demographic");
+                    .isEqualTo("gameId");
         }
 
         @Test
@@ -303,10 +308,10 @@ class IndicatorTemplateXMLUnitTest {
         }
 
         @Test
-        @DisplayName("should return lastName as third export column")
-        void shouldReturnLastName_asThirdExportColumn() {
+        @DisplayName("should return title as third export column")
+        void shouldReturnTitle_asThirdExportColumn() {
             assertThat(indicatorTemplateXML.getDrilldownExportColumns().get(2).getId())
-                    .isEqualTo("lastName");
+                    .isEqualTo("title");
         }
 
         @Test
@@ -322,11 +327,11 @@ class IndicatorTemplateXMLUnitTest {
     class DrilldownActions {
 
         @Test
-        @DisplayName("should contain dxUpdate action with value 250")
-        void shouldContainDxUpdateAction_withValue250() {
+        @DisplayName("should contain dxUpdate action with value Pine")
+        void shouldContainDxUpdateAction_withValuePine() {
             boolean found = false;
             for (DrillDownAction action : indicatorTemplateXML.getDrilldownActions()) {
-                if ("dxUpdate".equals(action.getId()) && "250".equals(action.getValue())) {
+                if ("dxUpdate".equals(action.getId()) && "Pine".equals(action.getValue())) {
                     found = true;
                 }
             }

@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -101,7 +101,7 @@
 
         <tr>
             <td><fmt:message key="provider.providerDefaultDxCode.labelDxCode"/>&nbsp;&nbsp;
-                <input type="text" name="dxCode" size="5" maxlength="5" ondblClick="dxScriptAttach('dxCode')"
+                <input type="text" name="dxCode" size="5" maxlength="4" ondblClick="dxScriptAttach('dxCode')"
                        value="<carlos:encode value='<%= defaultDxCode %>' context="htmlAttribute"/>"/>
                 <a href="#" onclick="dxScriptAttach('dxCode');"><fmt:message key="provider.providerDefaultDxCode.btnSearch"/></a>
             </td>

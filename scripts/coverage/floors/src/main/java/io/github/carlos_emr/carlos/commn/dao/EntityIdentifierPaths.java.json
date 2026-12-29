@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/EntityIdentifierPaths.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 89.8,
+    "instructions": 84.54,
+    "branches": 79.17,
+    "sourceBlob": "47cd7b5ed0f379bcaaadd7922d3066e23ed242d1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

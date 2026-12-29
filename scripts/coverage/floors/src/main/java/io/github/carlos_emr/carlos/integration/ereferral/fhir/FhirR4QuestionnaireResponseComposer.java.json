@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4QuestionnaireResponseComposer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.00249376558604,
+    "branches": 85.41666666666667,
+    "sourceBlob": "87899f8894a4f3a4d68e929f4eca4cb6447565a6"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

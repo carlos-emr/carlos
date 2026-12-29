@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -30,7 +30,7 @@
 <%@ page
         import="java.util.*, io.github.carlos_emr.carlos.prevention.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*" %>
 <%@ page
-        import="org.jdom2.Element, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.*, org.jdom2.output.Format, org.jdom2.output.XMLOutputter, io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.*" %>
+        import="io.github.carlos_emr.carlos.utility.xml.tree.XmlElement, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.*, io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat, io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.*" %>
 <%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
 <%@ page import="org.springframework.web.context.WebApplicationContext" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.*,io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization" %>
@@ -212,16 +212,6 @@
 
     String flowsheet = temp;
     MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
-    // Reject missing/deleted templates before rendering or applying any saved customizations.
-    if (templateConfig.getFlowSheet(flowsheet) == null) {
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND);
-        return;
-    }
-    // Resolve from the saved template: customization POSTs do not carry its display name.
-    String displayNameValue = templateConfig.getDisplayName(flowsheet);
-    if (displayNameValue == null) displayNameValue = "";
-    String encodedDisplayNameForUri = SafeEncode.forUriComponent(displayNameValue);
-    String encodedDisplayNameForJsUri = SafeEncode.forJavaScript(SafeEncode.forUriComponent(displayNameValue));
     String demographic = request.getParameter("demographic");
     Object demographicAttribute = request.getAttribute("demographic");
     if ((demographic == null || demographic.trim().isEmpty()) && demographicAttribute != null) {
@@ -237,6 +227,23 @@
         %> <script> alert("Invalid demographic number. Please enter a valid number."); </script> <%
         return;
     }
+    // A flowsheet made for one patient or provider is known only through them.
+    String flowsheetProvider = (String) session.getAttribute("user");
+    Integer flowsheetPatient = hasDemographic && demographicIsNumeric ? Integer.valueOf(demographic) : null;
+    MeasurementFlowSheet savedFlowsheet = templateConfig.getFlowSheet(flowsheet, flowsheetProvider, flowsheetPatient);
+    // Reject missing/deleted templates before rendering or applying any saved customizations.
+    if (savedFlowsheet == null) {
+        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND);
+        return;
+    }
+    boolean isForAllPatients = templateConfig.getFlowSheet(flowsheet) != null;
+    boolean isForYourPatients = flowsheetPatient == null
+            || templateConfig.getFlowSheet(flowsheet, flowsheetProvider, null) != null;
+    // Resolve from the saved template: customization POSTs do not carry its display name.
+    String displayNameValue = isForAllPatients ? templateConfig.getDisplayName(flowsheet) : savedFlowsheet.getDisplayName();
+    if (displayNameValue == null) displayNameValue = "";
+    String encodedDisplayNameForUri = SafeEncode.forUriComponent(displayNameValue);
+    String encodedDisplayNameForJsUri = SafeEncode.forJavaScript(SafeEncode.forUriComponent(displayNameValue));
     String scope = request.getParameter("scope");
     Hashtable<String, String> flowsheetNames = templateConfig.getFlowsheetDisplayNames();
 
@@ -260,9 +267,6 @@
     if (hasDemographic && demographicIsNumeric) {
         demographicStr = "&demographic=" + SafeEncode.forUriComponent(demographic);
     }
-
-    XMLOutputter outp = new XMLOutputter();
-    outp.setFormat(Format.getPrettyFormat());
 
     DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
     Demographic demo = null;
@@ -439,8 +443,12 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                 if (demographic != null) { %>
 							Patient
 						<security:oscarSec roleName="<%=roleName2$%>" objectName="_flowsheet" rights="w">
+                            <% if (isForYourPatients) { %>
                             | <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/>">Your Patients</a>
+                            <% } %>
+							<% if (isForAllPatients) { %>
 							| <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/>&scope=clinic&displayName=<%=encodedDisplayNameForUri%>">All Patients</a>
+							<% } %>
                         </security:oscarSec>
 
 		            <%} else {%>
@@ -449,7 +457,9 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 						</security:oscarSec>
 							| Your Patients
 						<security:oscarSec roleName="<%=roleName2$%>" objectName="_flowsheet" rights="w">
+							<% if (isForAllPatients) { %>
 							| <a href="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=<carlos:encode value='<%= flowsheet %>' context="uriComponent"/>&scope=clinic&displayName=<%=encodedDisplayNameForUri%>">All Patients</a>
+							<% } %>
                         </security:oscarSec>
 		            <%
                         }
@@ -521,8 +531,8 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 
 		<tbody>
 		            <%
-		            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp,custList);
-		            Element va = templateConfig.getExportFlowsheet(mFlowsheet);
+		            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp, flowsheetProvider, flowsheetPatient, custList);
+		            XmlElement va = templateConfig.getExportFlowsheet(mFlowsheet);
 
 		            List<String> measurements = mFlowsheet.getMeasurementList();
 
@@ -718,9 +728,9 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                         <%}%>
 
 
-                        <h4>Select a Measurement</h4>
-                        <select name="measurement" class="measurement-select">
-                            <option value="0">choose:</option>
+                        <h4><label for="measurementToAdd">Select a Measurement</label></h4>
+                        <select name="measurement" id="measurementToAdd" class="measurement-select" required>
+                            <option value="">choose:</option>
                             <% for (EctMeasurementTypesBean measurementTypes : vec) { %>
                             <option value="<carlos:encode value='<%= measurementTypes.getType() %>' context="htmlAttribute"/>"><carlos:encode value='<%= measurementTypes.getTypeDisplayName() %>' context="html"/>
                                 (<carlos:encode value='<%= measurementTypes.getType() %>' context="html"/>)
@@ -828,7 +838,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 
     <!-- flowsheet xml output -->
     <textarea style="display:none;" cols="200" rows="200">
-            <carlos:encode value='<%= outp.outputString(va) %>' context="html"/>
+            <carlos:encode value='<%= va.toXml(XmlFormat.pretty()) %>' context="html"/>
         </textarea><!-- flowsheet xml output END-->
 </div>
     <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>

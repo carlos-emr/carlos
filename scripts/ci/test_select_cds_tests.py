@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise CDS selection against real Git changes without starting the CDS jobs."""
 import importlib.util
 import json
@@ -142,11 +142,23 @@ class CdsPathInventoryTest(unittest.TestCase):
         patterns = SELECT.related_paths()
         paths = [
             'src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java',
+            'src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/FormCatalog.java',
+            'src/main/resources/native-forms/report.properties',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java',
+            'src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java',
+            'src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java',
+            'src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java',
+            'src/test/java/io/github/carlos_emr/carlos/prescript/data/RxUniquePrescriptionsUnitTest.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java',
             'src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java',
-            'src/main/java/io/github/carlos_emr/carlos/utility/OscarTrackingBasicDataSource.java',
+            'src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java',
+            'src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java',
+            'src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidatorUnitTest.java',
+            'src/main/java/io/github/carlos_emr/carlos/eform/data/DatabaseAP.java',
+            'src/main/java/io/github/carlos_emr/carlos/eform/data/EFormApConfig.java',
+            'src/main/resources/oscar/eform/apconfig.xml',
+            'scripts/build/GenerateJdbcRows.java',
             'src/main/resources/cds-import/schema/EMR_Data_Migration_Schema.xsd',
             'src/main/resources/spring_cds_export.xml',
             'src/main/webapp/WEB-INF/jsp/demographic/demographicImport.jsp',

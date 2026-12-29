@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationOccurrenceService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 379,
+    "lines": 94.72295514511873,
+    "instructions": 96.24387588459444,
+    "branches": 75.22123893805309,
+    "sourceBlob": "792e546055e2dbde0eb9cdb6300b5e99db3d226e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

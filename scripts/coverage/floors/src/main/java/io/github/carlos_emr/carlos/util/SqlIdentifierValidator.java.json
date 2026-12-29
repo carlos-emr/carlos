@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/SqlIdentifierValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 145,
+    "lines": 95.17,
+    "instructions": 97.59,
+    "branches": 90.24,
+    "sourceBlob": "9aa87681dafbc93d8162567f549c751f96105fb3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

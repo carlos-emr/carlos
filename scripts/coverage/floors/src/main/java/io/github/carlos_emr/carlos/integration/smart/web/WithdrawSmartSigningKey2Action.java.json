@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/WithdrawSmartSigningKey2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.46153846153847,
+    "instructions": 88.88888888888889,
+    "branches": 62.5,
+    "sourceBlob": "7f602300d685dcfd42b57547f9f4f2f5164070e5"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

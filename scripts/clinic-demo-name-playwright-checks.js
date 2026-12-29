@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Flyway V1.0.29 (2026.08.0-alpha14) renames the genesis placeholder clinic from the upstream
  * "McMaster Hospital" to "CARLOS Demo Clinic", guarded on the exact seeded value so a clinic

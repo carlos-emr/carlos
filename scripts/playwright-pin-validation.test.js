@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
@@ -34,11 +34,6 @@ const CASES = [
     good: ['', 'alpha', 'cesd.restore,falls.restore'], run: 'workflow({})' },
   { script: 'form-catalog-smoke-playwright-checks.js', variable: 'FORM_CATALOG_EXCEPT', label: 'FormCatalogExcept',
     good: ['', 'alpha', 'cesd.restore,falls.restore'], run: 'workflow({})' },
-  // form-rourke2020-growth selects its pairs the same way.
-  { script: 'form-rourke2020-growth-playwright-checks.js', variable: 'ROURKE_GROWTH_ONLY', label: 'RourkeGrowthOnly',
-    good: ['', 'rourke2020', 'rourke2020.printnull,growthchart.printbmi'], run: 'workflow({})' },
-  { script: 'form-rourke2020-growth-playwright-checks.js', variable: 'ROURKE_GROWTH_EXCEPT', label: 'RourkeGrowthExcept',
-    good: ['', 'growth036', 'rourke2020.measuredate,growth036.printdob'], run: 'workflow({})' },
   { script: 'clinical-forms-save-reopen-playwright-checks.js', variable: 'CLINICAL_FORMS_ONLY', label: 'ClinicalFormsOnly',
     good: ['', 'vt', 'mhc.problems,mh14.problems'], run: 'workflow({})' },
   { script: 'clinical-forms-save-reopen-playwright-checks.js', variable: 'CLINICAL_FORMS_EXCEPT', label: 'ClinicalFormsExcept',

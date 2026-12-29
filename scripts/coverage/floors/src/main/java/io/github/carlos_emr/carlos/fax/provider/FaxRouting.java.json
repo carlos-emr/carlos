@@ -3,24 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 36,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      77,
-      78,
-      79
-    ],
-    "missedBranchLines": [
-      18,
-      23,
-      36,
-      70,
-      71,
-      72
-    ],
-    "executableLines": 36,
-    "sourceBlob": "7700bba6780e6683d03ce0d86073013e3cf91b75"
+    "sourceBlob": "19935258329d0d9140f062417ffebf339d75de50"
   },
-  "evidenceSha256": "908e1f4363a2e181a91a62b1acfa69c230034dcc074029b00df3bf641f30561f"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

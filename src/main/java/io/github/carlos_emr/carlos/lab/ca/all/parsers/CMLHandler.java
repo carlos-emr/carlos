@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -47,7 +47,11 @@ import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -55,14 +59,19 @@ import java.util.stream.IntStream;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
+import ca.uhn.hl7v2.model.Type;
+import ca.uhn.hl7v2.model.v23.datatype.FT;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
+import ca.uhn.hl7v2.parser.EncodingCharacters;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -77,6 +86,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class CMLHandler implements MessageHandler {
 
     ORU_R01 msg = null;
+    private final Map<FT, String> displayedNotes = new IdentityHashMap<>();
     Logger logger = MiscUtils.getLogger();
 
     /** Creates a new instance of CMLHandler */
@@ -85,9 +95,65 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public void init(String hl7Body) throws HL7Exception {
-        Parser p = new PipeParser();
+        displayedNotes.clear();
+        Parser p = new PipeParser() {
+            @Override
+            public void parse(Type field, String wire, EncodingCharacters encoding) throws HL7Exception {
+                super.parse(field, wire, encoding);
+                // HAPI passes null for an empty repetition between two note values.
+                if (field instanceof FT note && wire != null && wire.contains(".br")) {
+                    // Keep display markers out of the original message and its encoded form.
+                    var displayed = new FT(note.getMessage());
+                    // The display marker itself can contain a sender's field delimiters.
+                    String marker = getParserConfiguration().getEscaping().escape("<br />", encoding);
+                    super.parse(displayed, noteBreaks(wire, encoding.getEscapeCharacter(), marker), encoding);
+                    displayedNotes.put(note, displayed.getValue());
+                }
+            }
+        };
         p.setValidationContext(new NoValidation());
         msg = (ORU_R01) p.parse(hl7Body.replaceAll( "\n", "\r\n" ));
+    }
+
+    /**
+     * Read whole escape sequences before HAPI decodes them. A literal {@code \.br\}
+     * entered in a note arrives as {@code \E\.br\E\}, two escaped backslashes.
+     */
+    private static String noteBreaks(String wire, char escape, String marker) {
+        StringBuilder result = new StringBuilder(wire.length());
+        int copied = 0;
+        int start = wire.indexOf(escape);
+        while (start >= 0) {
+            int end = wire.indexOf(escape, start + 1);
+            if (end < 0) {
+                // Preserve an unfinished break. Leave other delimiters alone:
+                // HAPI may use the last one to close an escape after malformed text.
+                if (start + 4 == wire.length() && wire.startsWith(".br", start + 1)) {
+                    result.append(wire, copied, start).append(escape).append('E').append(escape);
+                    copied = start + 1;
+                }
+                break;
+            }
+            if (end == start + 4 && wire.startsWith(".br", start + 1)) {
+                result.append(wire, copied, start).append(marker);
+                copied = end + 1;
+            }
+            // A stray opener can share a delimiter with the next break. Keep
+            // all other complete sequences paired and let HAPI decode them.
+            char code = wire.charAt(start + 1);
+            boolean paired = ".CMXZ".indexOf(code) >= 0
+                    || (end == start + 2 && "FSTREHN".indexOf(code) >= 0);
+            boolean sharedBreak = !paired && wire.startsWith(".br", end + 1)
+                    && (end + 4 == wire.length() || wire.charAt(end + 4) == escape);
+            start = sharedBreak ? end : wire.indexOf(escape, end + 1);
+        }
+        return result.append(wire, copied, wire.length()).toString();
+    }
+
+    private String commentText(FT[] comments) {
+        return Arrays.stream(comments).map(note -> displayedNotes.getOrDefault(note, note.getValue()))
+                .filter(text -> text != null && !text.isEmpty())
+                .collect(Collectors.joining("\n"));
     }
 
     @Override
@@ -239,7 +305,7 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBXResult(int i, int j){
-        return getObxField(i, j, 5, 1); // OBX-5: Observation Value
+        return Hl7Utils.safeHl7String(() -> TextObservationValue.read(getOBXSegment(i, j), this::getString));
     }
 
     @Override
@@ -303,11 +369,10 @@ public class CMLHandler implements MessageHandler {
 
                 for (j=0; j < msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps(); j++){
                     // only check the obx segment for a header if it is one that will be displayed
-                    if (getOBXName(i, j) != null && getOBXName(i, j).length() != 0) {
+                    if (!MessageHandler.displayName(this, i, j, "unnamed").isEmpty()) {
                         currentHeader = getObservationHeader(i, j);
 
                         if (!headers.contains(currentHeader)){
-                            logger.info("Adding header: '"+currentHeader+"' to list");
                             headers.add(currentHeader);
                         }
                     }
@@ -328,22 +393,18 @@ public class CMLHandler implements MessageHandler {
      */
     @Override
     public int getOBRCommentCount(int i){
-        /*try {
-            int lastOBX = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps() - 1;
-            return(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(lastOBX).getNTEReps());
-        } catch (Exception e) {*/
-        return(0);
-        // }
+        try {
+            return msg.getRESPONSE().getORDER_OBSERVATION(i).getNTEReps();
+        } catch (RuntimeException unreadable) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(unreadable);
+            return 0;
+        }
     }
 
     @Override
     public String getOBRComment(int i, int j){
-       /* try {
-            int lastOBX = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps() - 1;
-            return(getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(lastOBX).getNTE(j).getComment(0).getValue()));
-        } catch (Exception e) {*/
-        return("");
-        //}
+        return Hl7Utils.safeHl7String(() -> commentText(
+                msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment()));
     }
 
     /**
@@ -358,8 +419,7 @@ public class CMLHandler implements MessageHandler {
             // a bug in getNTEReps() causes it to return 1 instead of 0 so we check to make
             // sure there actually is a comment there
             if (count == 1){
-                String comment = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE().getComment(0).getValue();
-                if (comment == null)
+                if (getOBXComment(i, j, 0).isEmpty())
                     count = 0;
             }
 
@@ -371,12 +431,8 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBXComment(int i, int j, int k){
-        try {
-            //int lastOBX = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps() - 1;
-            return(getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment(0).getValue()));
-        } catch (Exception e) {
-            return("");
-        }
+        return Hl7Utils.safeHl7String(() -> commentText(
+                msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment()));
     }
 
 
@@ -401,7 +457,7 @@ public class CMLHandler implements MessageHandler {
     @Override
     public String getDOB(){
         try{
-            return(formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return DefaultGenericHandler.birthDateAsSent(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue());
         }catch(Exception e){
             return("");
         }
@@ -411,13 +467,17 @@ public class CMLHandler implements MessageHandler {
     public String getAge(){
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
             java.util.Date date = formatter.parse(dob);
             age = UtilDateUtilities.calcAge(date);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -487,6 +547,28 @@ public class CMLHandler implements MessageHandler {
             return(getString(msg.getRESPONSE().getORDER_OBSERVATION(0).getORC().getOrderStatus().getValue()));
         }catch(Exception e){
             return("");
+        }
+    }
+
+    /** Final observations can still accompany a cancellation. Only compare completed CML orders with OLIS. */
+    public boolean canCompareOrderWithOlis(int i) {
+        try {
+            var order = msg.getRESPONSE().getORDER_OBSERVATION(i);
+            var orc = order.getORC();
+            // CML also sends result-only orders with no ORC or OBR status. Check each OBX separately.
+            String orderStatus = getString(orc.getOrderStatus().getValue());
+            String resultStatus = getString(order.getOBR().getResultStatus().getValue());
+            if (!Set.of("", "NW", "RE").contains(getString(orc.getOrderControl().getValue()))
+                    || !Set.of("", "F", "CM", "C").contains(orderStatus)
+                    || !Set.of("", "F", "C").contains(resultStatus)) return false;
+            // A correction to the order itself is not captured by comparing final observations.
+            if ("C".equals(orderStatus) || "C".equals(resultStatus)) {
+                return IntStream.range(0, getOBXCount(i)).anyMatch(j -> "C".equalsIgnoreCase(getOBXResultStatus(i, j)));
+            }
+            return true;
+        } catch (RuntimeException unreadable) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(unreadable);
+            return false;
         }
     }
 
@@ -602,9 +684,9 @@ public class CMLHandler implements MessageHandler {
 
     protected String formatDateTime(String plain){
         if (plain == null || plain.trim().isEmpty()) return "";
-        String trimmed = plain.trim();
-        // Acceptable lengths: 8 (yyyyMMdd), 12 (yyyyMMddHHmm), 14 (yyyyMMddHHmmss)
-        if (!(trimmed.matches("\\d{8}") || trimmed.matches("\\d{12}") || trimmed.matches("\\d{14}"))) {
+        String trimmed = ObservationTime.serverDigits(plain.trim());
+        // Acceptable lengths: 8 (yyyyMMdd), 10 (yyyyMMddHH), 12 (yyyyMMddHHmm), 14 (yyyyMMddHHmmss)
+        if (!(trimmed.matches("\\d{8}") || trimmed.matches("\\d{10}") || trimmed.matches("\\d{12}") || trimmed.matches("\\d{14}"))) {
             // Unexpected format, return empty string or handle as needed
             return "";
         }
@@ -614,6 +696,10 @@ public class CMLHandler implements MessageHandler {
             case 8:
                 dateFormat = "yyyyMMdd";
                 stringFormat = "yyyy-MM-dd";
+                break;
+            case 10:
+                dateFormat = "yyyyMMddHH";
+                stringFormat = "yyyy-MM-dd HH";
                 break;
             case 12:
                 dateFormat = "yyyyMMddHHmm";
@@ -736,7 +822,11 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getNteForPID() {
-    	return "";
+        var patient = msg.getRESPONSE().getPATIENT();
+        return IntStream.range(0, patient.getNTEReps())
+                .mapToObj(i -> Hl7Utils.safeHl7String(() -> commentText(patient.getNTE(i).getComment())))
+                .filter(note -> !note.isEmpty())
+                .collect(Collectors.joining("\n"));
     }
     
     

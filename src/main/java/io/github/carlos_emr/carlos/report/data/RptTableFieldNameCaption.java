@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -36,7 +36,9 @@ package io.github.carlos_emr.carlos.report.data;
 import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
 
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Vector;
 
@@ -57,6 +59,8 @@ public class RptTableFieldNameCaption {
     private static final Logger logger = MiscUtils.getLogger();
     private static EncounterFormDao encounterFormDao;
     private ReportTableFieldCaptionDao dao;
+    /** Checking every selected field asks for the same table again. An instance serves one request. */
+    private final Map<String, List<String>> columnsByTable = new HashMap<>();
 
     String table_name;
     String name;
@@ -152,13 +156,19 @@ public class RptTableFieldNameCaption {
             return ret;
         }
 
-        String sql = metaNameListSql(trustedTableName);
-        try {
-            ret.addAll(ConfiguredReportQuery.columnNames(sql));
-        } catch (SQLException e) {
-            logger.error("getMetaNameList() error for table: {}", LogSafe.sanitize(tableName), e);
-            throw new IllegalStateException("Report fields could not be loaded; retry the report", e);
+        List<String> columns = columnsByTable.get(trustedTableName);
+        if (columns == null) {
+            try {
+                columns = ConfiguredReportQuery.columnNames(metaNameListSql(trustedTableName));
+            } catch (SQLException e) {
+                if (!ReportBusyNotice.causedBy(e)) {
+                    logger.error("getMetaNameList() error for table: {}", LogSafe.sanitize(tableName), e);
+                }
+                throw new IllegalStateException("Report fields could not be loaded; retry the report", e);
+            }
+            columnsByTable.put(trustedTableName, columns);
         }
+        ret.addAll(columns);
         return ret;
     }
 

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -117,7 +117,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 
 /**
  * Proves that a demographic update is one unit of work (issue #5298), with the production
@@ -465,6 +465,32 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         assertThat(waitingListNotes("Y")).containsExactly("Original note", "First note");
     }
 
+    /** MariaDB before 11.6.2 does not refuse the second save, so the save itself must read the newer row. */
+    @Test
+    @DisplayName("should keep identifiers that another save stored after this transaction first read the patient")
+    void shouldKeepNewerIdentifiers_whenRestUpdateStartedFromAnOlderSnapshot() {
+        TransactionTemplate olderSnapshot = new TransactionTemplate(transactions);
+        olderSnapshot.setIsolationLevel(physicalMariaDb() ? TransactionDefinition.ISOLATION_REPEATABLE_READ
+                : TransactionDefinition.ISOLATION_READ_COMMITTED);
+        TransactionTemplate otherSave = new TransactionTemplate(transactions);
+        otherSave.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        olderSnapshot.executeWithoutResult(status -> {
+            if (physicalMariaDb()) {
+                jdbc.execute("SET SESSION innodb_snapshot_isolation = OFF");
+            }
+            assertThat(patients.getDemographicById(patientId).getSin()).isNotEqualTo("FAKE-NEW-SIN");
+            otherSave.executeWithoutResult(inner -> jdbc.update(
+                    "update demographic set sin = ?, hin = ? where demographic_no = ?",
+                    "FAKE-NEW-SIN", "FAKE-NEW-HIN", patientId));
+            put(restPayload("Second"));
+        });
+
+        assertThat(jdbc.queryForMap("select sin, hin, first_name from demographic where demographic_no = ?", patientId))
+                .containsEntry("sin", "FAKE-NEW-SIN").containsEntry("hin", "FAKE-NEW-HIN")
+                .containsEntry("first_name", "Second");
+    }
+
     @Test
     @DisplayName("should retire the replacement row when removal starts before the REST note write commits")
     void shouldRetireTheLatestWaitingListEntry_whenRemovalOverlapsRestUpdate() {
@@ -660,9 +686,9 @@ class DemographicUpdateDaoTransactionIntegrationTest {
 
         if (physicalMariaDb()) {
             // The contract clients are given: the same answer as for two new extensions with one key.
-            assertThat(refusal).isInstanceOfSatisfying(WebApplicationException.class, conflict -> {
-                assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
-                assertThat(conflict.getResponse().getEntity()).isInstanceOfSatisfying(ErrorResponse.class,
+            assertThat(refusal).isInstanceOfSatisfying(RestHttpException.class, conflict -> {
+                assertThat(conflict.getStatus()).isEqualTo(409);
+                assertThat(conflict.getResponse().getBody()).isInstanceOfSatisfying(ErrorResponse.class,
                         error -> assertThat(error.getCode()).isEqualTo("DUPLICATE_DEMOGRAPHIC_EXTENSION_KEY"));
             });
         } else {
@@ -704,7 +730,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         jdbc.update("DELETE FROM waitingList WHERE listID=? AND demographic_no=?", waitingListId, patientId);
 
         // Saving the patient and answering success would lose the note the client sent, silently.
-        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(RestHttpException.class,
                 refusal -> assertConflict(refusal, "WAITING_LIST_ENTRY_NOT_FOUND"));
 
         assertNothingOfTheUpdateRemains(auditsBefore);
@@ -727,7 +753,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         jdbc.update("UPDATE waitingList SET is_history='Y' WHERE listID=? AND demographic_no=?", waitingListId, patientId);
 
         // Recording the note would put the patient back on the list they were taken off.
-        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(RestHttpException.class,
                 refusal -> assertConflict(refusal, "WAITING_LIST_ENTRY_NOT_FOUND"));
 
         assertNothingOfTheUpdateRemains(auditsBefore);
@@ -746,7 +772,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         DemographicTo1 data = restPayload("Changed");
         jdbc.update("UPDATE waitingList SET is_history=NULL WHERE listID=? AND demographic_no=?", waitingListId, patientId);
 
-        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(RestHttpException.class,
                 refusal -> assertConflict(refusal, "WAITING_LIST_ENTRY_NOT_FOUND"));
 
         assertNothingOfTheUpdateRemains(updateAuditsBefore);
@@ -775,6 +801,28 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     }
 
     @Test
+    @DisplayName("should save and archive full-length four-byte character alerts whole through REST updates")
+    void shouldSaveAndArchiveFullLengthFourByteAlertsWhole_whenUpdatedThroughRest() {
+        String firstAlert = "\uD83D\uDE00".repeat(DemographicCust.ALERT_MAX_LENGTH);
+        String secondAlert = "\uD83C\uDFE5".repeat(DemographicCust.ALERT_MAX_LENGTH);
+        DemographicTo1 first = restPayload("First");
+        first.setWaitingListID(0);
+        first.setAlert(firstAlert);
+        put(first);
+
+        assertThat(customFieldAlert()).isEqualTo(firstAlert);
+        assertThat(archivedCustomFieldAlerts()).containsExactly("Original alert");
+
+        DemographicTo1 second = restPayload("Second");
+        second.setWaitingListID(0);
+        second.setAlert(secondAlert);
+        put(second);
+
+        assertThat(customFieldAlert()).isEqualTo(secondAlert);
+        assertThat(archivedCustomFieldAlerts()).containsExactly("Original alert", firstAlert);
+    }
+
+    @Test
     @DisplayName("should refuse the REST update before either chart changes when a stored extension is another patient's")
     void shouldRefuseBeforeEitherChartChanges_whenAStoredExtensionIsAnotherPatients() {
         long auditsBefore = audits(UPDATE_AUDIT);
@@ -784,7 +832,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         // Sent as this patient's: the id alone would re-point the other patient's row and overwrite it.
         data.getExtras().add(extensionPayload(foreignExtension, HELD_KEY, "555-0188"));
 
-        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(RestHttpException.class,
                 refusal -> assertConflict(refusal, "DEMOGRAPHIC_EXTENSION_NOT_FOUND"));
 
         assertNothingOfTheUpdateRemains(auditsBefore);
@@ -847,8 +895,8 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         DemographicTo1 data = restPayload("Changed");
         data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
 
-        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
-                refusal -> assertThat(refusal.getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(RestHttpException.class,
+                refusal -> assertThat(refusal.getStatus()).isEqualTo(403));
 
         assertNothingOfTheUpdateRemains(auditsBefore);
         assertNoCompanionWriteRemains(customFieldAuditsBefore);
@@ -863,8 +911,8 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         DemographicTo1 data = restPayload("Changed");
         data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
 
-        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
-                refusal -> assertThat(refusal.getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(RestHttpException.class,
+                refusal -> assertThat(refusal.getStatus()).isEqualTo(403));
         assertNothingOfTheUpdateRemains(auditsBefore);
         assertNoCompanionWriteRemains(customFieldAuditsBefore);
     }
@@ -895,8 +943,8 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         DemographicTo1 data = restPayload("Changed");
         data.setDemographicNo(missing);
 
-        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
-                refusal -> assertThat(refusal.getResponse().getStatus()).isEqualTo(404));
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(RestHttpException.class,
+                refusal -> assertThat(refusal.getStatus()).isEqualTo(404));
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM demographiccust WHERE demographic_no=?", Long.class, missing))
                 .as("custom fields of the missing patient").isZero();
@@ -1117,9 +1165,9 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     }
 
     /** The resource's refusal of a request that no longer matches what is stored: HTTP 409 with a code. */
-    private static void assertConflict(WebApplicationException refusal, String code) {
-        assertThat(refusal.getResponse().getStatus()).isEqualTo(409);
-        assertThat(refusal.getResponse().getEntity()).isInstanceOfSatisfying(ErrorResponse.class,
+    private static void assertConflict(RestHttpException refusal, String code) {
+        assertThat(refusal.getStatus()).isEqualTo(409);
+        assertThat(refusal.getResponse().getBody()).isInstanceOfSatisfying(ErrorResponse.class,
                 error -> assertThat(error.getCode()).isEqualTo(code));
     }
 
@@ -1170,6 +1218,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     private DemographicTo1 put(Writes resource, DemographicTo1 data) {
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(WaitingListDao.class)).thenReturn(waitingLists);
+            beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
             beans.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(patients);
             beans.when(() -> SpringUtils.getBean(PhoneOriginalDao.class)).thenReturn(phoneOriginals);
             return resource.updateDemographicData(data);

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -139,6 +139,8 @@ class DemographicIdentifierPreservationMariaDbIntegrationTest {
     @Test
     void shouldReportConflict_withoutOverwritingAnOlderTransactionSnapshot() {
         assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            // The default since MariaDB 11.6.2. DemographicUpdateDaoTransactionIntegrationTest covers servers without it.
+            jdbc.execute("SET SESSION innodb_snapshot_isolation = ON");
             Demographic cached = patients.getDemographicById(patientId);
             assertThat(cached.getSin()).isEqualTo("FAKE-SIN");
             try (var connection = source.getConnection();
@@ -148,8 +150,8 @@ class DemographicIdentifierPreservationMariaDbIntegrationTest {
                 assertThat(update.executeUpdate()).isEqualTo(1);
             } catch (java.sql.SQLException failure) { throw new IllegalStateException(failure); }
             api.updateDemographicData(payload("Changed"));
-        })).isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, failure ->
-                assertThat(failure.getResponse().getStatus()).isEqualTo(409));
+        })).isInstanceOfSatisfying(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.class, failure ->
+                assertThat(failure.getStatus()).isEqualTo(409));
         assertThat(jdbc.queryForMap("select sin, hin, first_name from demographic where demographic_no=?", patientId))
                 .containsEntry("sin", "NEW-SIN").containsEntry("hin", "NEW-HIN").containsEntry("first_name", "Original");
     }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/BookingScheduleTemplateCodeTransfer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 73.68,
+    "instructions": 56.41,
+    "branches": 0.0,
+    "sourceBlob": "2bbb3caf9e7a6f8e74e6175e1a6e059a2b7d99c0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

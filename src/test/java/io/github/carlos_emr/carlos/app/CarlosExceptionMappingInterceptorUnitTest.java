@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -31,10 +32,13 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionInvocation;
 import org.apache.struts2.ActionProxy;
 import org.apache.struts2.ServletActionContext;
@@ -118,6 +122,7 @@ class CarlosExceptionMappingInterceptorUnitTest {
         assertThat(result).isEqualTo("error");
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("exception")).isNull();
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isNull();
         Object incidentId = request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE);
         assertThat(incidentId).isInstanceOf(String.class);
         assertThat((String) incidentId).matches("[0-9a-f-]{36}");
@@ -129,6 +134,30 @@ class CarlosExceptionMappingInterceptorUnitTest {
                 .contains("POST")
                 .doesNotContain("/carlos/encounter/RequestConsultation")
                 .contains("provider=999998");
+    }
+
+    @Test
+    @DisplayName("answers a report refused by a full queue with a 503, the busy notice and one WARN line")
+    void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse() throws Exception {
+        when(invocation.invoke()).thenThrow(new IllegalStateException("Clinical report could not be completed",
+                new ReportCapacityException()));
+
+        String result;
+        try (LogCapture logCapture = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
+            result = interceptor.intercept(invocation);
+            assertThat(logCapture.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getThrown()).isNull();
+                assertThat(event.getMessage().getFormattedMessage())
+                        .contains((String) request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE))
+                        .contains("db_report_max_active", "Some2Action", "POST", "provider=999998")
+                        .doesNotContain("Clinical report could not be completed");
+            });
+        }
+
+        assertThat(result).isEqualTo("error");
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
     }
 
     @Test

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -32,6 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -45,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -155,9 +158,17 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         assertThat(model.getBalanceAmount()).isEqualTo("87.00");
         assertThat(model.getInvoiceItems()).hasSize(1);
         verify(paymentDao, never()).find3rdPartyPayRecordsByBill(any(BillingONCHeader1.class));
+        // Keep invoice rendering independent of the service that recalculates balances.
+        assertThat(BillingOnThirdPartyInvoiceViewModelAssembler.class.getDeclaredConstructors())
+                .allSatisfy(constructor -> assertThat(constructor.getParameterTypes())
+                        .doesNotContain(BillingOnInvoiceTotalsService.class));
     }
 
     private BillingOnThirdPartyInvoiceViewModel assembleWithPayMethodDescription(String description) {
+        return assemble(description, null);
+    }
+
+    private BillingOnThirdPartyInvoiceViewModel assemble(String description, Demographic patient) {
         BillingONCHeader1Dao headerDao = mock(BillingONCHeader1Dao.class);
         BillingONExtDao extDao = mock(BillingONExtDao.class);
         BillingONPaymentDao paymentDao = mock(BillingONPaymentDao.class);
@@ -177,6 +188,10 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         when(header.getDemographicNo()).thenReturn(null);
         when(header.getDemographicName()).thenReturn("Patient One");
         when(header.getSex()).thenReturn("1");
+        if (patient != null) {
+            when(header.getDemographicNo()).thenReturn(7);
+            when(demographicDao.getDemographic("7")).thenReturn(patient);
+        }
         when(headerDao.find((Object) 42)).thenReturn(header);
         when(headerDao.findActiveItems(42)).thenReturn(Collections.emptyList());
         Properties clinicProperties = new Properties();
@@ -193,6 +208,17 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
                 headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
                 providerDao, siteDao, thirdPartyRecordService)
                 .assemble(invoiceRequest(), null);
+    }
+
+    @Test
+    void shouldPrintTheProvinceSymbol_whenTheInvoiceGoesToThePatient() {
+        properties.setProperty("useDemoClinicInfoOnInvoice", "true");
+        Demographic patient = new Demographic();
+        patient.setCity("Toronto");
+        patient.setProvince("CA-ON");
+        patient.setPostal("M5V 1A1");
+
+        assertThat(assemble("FAKE Cheque", patient).getBillTo()).contains("Toronto,ON\nM5V 1A1");
     }
 
     @Test

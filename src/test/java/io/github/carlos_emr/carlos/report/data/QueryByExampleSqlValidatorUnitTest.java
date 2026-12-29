@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -60,7 +61,22 @@ class QueryByExampleSqlValidatorUnitTest {
             "appuser",
             "casemgmt_note_lock",
             "clinical_program_referral",
+            "forminvoice",
             "labmeasurementfilingqueue",
+            "mobile_authorization",
+            "mobile_client",
+            "mobile_device",
+            "mobile_proof",
+            "mobile_revocation",
+            "native_form_answer",
+            "native_form_delivery",
+            "native_form_draft",
+            "native_form_instance",
+            "native_form_ledger",
+            "native_form_note",
+            "native_form_release",
+            "native_form_revision",
+            "native_form_source",
             "rx_submission_receipt",
             "cds_export_attempt",
             "cds_export_event",
@@ -83,11 +99,57 @@ class QueryByExampleSqlValidatorUnitTest {
             "cds_import_unit",
             "cds_import_upload",
             "cds_laboratory_result",
+            "cms_context_log",
+            "cms_context_session",
+            "dhdr_config",
+            "dhdr_consent_override",
+            "dhdr_transaction_log",
+            "dhdr_viewlet_attempt",
             "emailconfig",
             "emaillog",
+            "ereferral_audit_log",
+            "ereferral_communication",
+            "ereferral_config",
+            "ereferral_credential_vault",
+            "ereferral_message_log",
+            "ereferral_questionnaire_response",
+            "ereferral_request",
             "fax_config",
+            "fhir_smart_audit_log",
+            "fhir_smart_authorization",
+            "fhir_smart_client",
+            "fhir_smart_config",
+            "fhir_smart_jti_replay",
+            "fhir_smart_launch_context",
+            "fhir_smart_signing_key",
+            "hrm_alert_event",
+            "hrm_poll_item",
+            "hrm_poll_lock",
+            "hrm_poll_run",
+            "hrm_sftp_config",
             "oceansetting",
             "o19_imported_signature_owner",
+            "olis_alert_event",
+            "olis_config",
+            "olis_consent_override_log",
+            "olis_poll_lock",
+            "olis_poll_run",
+            "olis_provider_poll_state",
+            "olis_request_nomenclature",
+            "olis_result_nomenclature",
+            "olis_transaction_log",
+            "oneid_account_link",
+            "oneid_account_link_history",
+            "oneid_auth_attempt",
+            "oneid_browser_grant",
+            "oneid_consumed_token_jti",
+            "oneid_gateway_transaction_log",
+            "oneid_notification_outbox",
+            "oneid_profile_config",
+            "oneid_security_audit",
+            "oneid_security_epoch",
+            "oneid_token_cleanup_queue",
+            "oneid_uao_authority",
             "oscarcommlocations",
             "oscarjob",
             "oscarkeys",
@@ -677,34 +739,69 @@ class QueryByExampleSqlValidatorUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT GROUP_CONCAT(last_name) FROM demographic",
+            "SELECT group_concat(DISTINCT last_name, first_name ORDER BY first_name SEPARATOR ';') FROM demographic"
+    })
+    void shouldPreserveReportGroupConcat_whenUsingReadOnlyExpressions(String sql) throws Exception {
+        assertThat(QueryByExampleSqlValidator.validate(sql, properties("carlos")).sql()).isEqualTo(sql);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql()).isEqualTo(sql);
+        assertThat(QueryByExampleSqlValidator.isKnownReadOnlyBuiltin("GROUP_CONCAT")).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT carlos.GROUP_CONCAT(last_name) FROM demographic",
+            "SELECT `GROUP_CONCAT`(last_name) FROM demographic",
+            "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",
+            "SELECT GROUP_CONCAT(last_name ORDER BY synthetic_forbidden_function(first_name)) FROM demographic",
+            "SELECT GROUP_CONCAT(last_name SEPARATOR first_name) FROM demographic",
+            "SELECT GROUP_CONCAT(last_name SEPARATOR synthetic_forbidden_function(first_name)) FROM demographic",
+            "SELECT GROUP_CONCAT(last_name ORDER BY first_name LIMIT 10) FROM demographic"
+    })
+    void shouldRefuseGroupConcat_whenOutsideTheSupportedReportSyntax(String sql) {
+        assertRefusedByBoth(sql, "The query uses a function outside the allowed set");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
             // MariaDB runs a WITH clause before VALUES: its expressions are checked as on a SELECT.
             "WITH demographic AS (SELECT password FROM security) VALUES ((SELECT last_name FROM demographic LIMIT 1))",
             "SELECT t.x FROM (WITH demographic AS (SELECT password FROM security)"
                     + " VALUES ((SELECT last_name FROM demographic LIMIT 1))) t (x)",
             // MariaDB runs VALUES with an ORDER BY, and a subquery there reads a table like any other.
-            "SELECT t.x FROM (VALUES (1) ORDER BY (SELECT COUNT(*) FROM security)) t (x)"
+            "VALUES (1) ORDER BY (SELECT COUNT(*) FROM security)"
     })
     @DisplayName("checks the WITH clause and the ORDER BY of a VALUES list like those of a SELECT")
-    void shouldRefuseTheTemplate_whenAValuesListReadsARestrictedTable(String sql) {
-        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
-                .isInstanceOf(QueryByExampleValidationException.class)
-                .hasMessage("Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
+    void shouldRefuseTheQuery_whenAValuesListReadsARestrictedTable(String sql) {
+        assertRefusedByBoth(sql,
+                "Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT t.x FROM (VALUES (1) ORDER BY (SELECT COUNT(*) FROM security)) t (x)",
             "SELECT * FROM (FROM security |> AGGREGATE COUNT(*)) t",
-            "SELECT * FROM (FROM demographic |> AGGREGATE COUNT(*)) t",
-            "WITH tokens AS (FROM securitytoken |> AGGREGATE COUNT(*)) SELECT * FROM tokens"
+            "SELECT * FROM (FROM demographic |> AGGREGATE COUNT(*)) t"
     })
-    @DisplayName("refuses a pipe-syntax query, whose tables the checks cannot see")
-    void shouldRefuseTheQuery_whenItHoldsAPipeSyntaxQuery(String sql) {
-        // Neither MariaDB nor MySQL runs pipe syntax, so this refuses no query that works.
+    @DisplayName("reports the parse failure before checking tables in unsupported derived queries")
+    void shouldReportParseFailure_whenTheParserRejectsTheDerivedQuery(String sql) {
+        assertRefusedByBoth(sql, "The query could not be parsed as a single SELECT");
+    }
+
+    @Test
+    @DisplayName("refuses pipe syntax even when the parser accepts it in a WITH clause")
+    void shouldRefuseTheQuery_whenItHoldsAPipeSyntaxQuery() {
+        assertRefusedByBoth("WITH tokens AS (FROM securitytoken |> AGGREGATE COUNT(*)) SELECT * FROM tokens",
+                "The query could not be fully analyzed");
+    }
+
+    private static void assertRefusedByBoth(String sql, String message) {
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
                 .isInstanceOf(QueryByExampleValidationException.class)
-                .hasMessage("The query could not be fully analyzed");
+                .hasMessage(message);
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(sql, properties("carlos")))
-                .isInstanceOf(QueryByExampleValidationException.class);
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage(message);
     }
 
     @ParameterizedTest

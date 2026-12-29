@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -81,13 +81,9 @@
         props = ((FrmLabReqRecord) rec).getFormCustRecord(props, provNo);
         CarlosProperties oscarProps = CarlosProperties.getInstance();
 
-        if (request.getParameter("labType") != null) {
-            if (formId == 0) {
-                FrmLabReqPreSetDao preSetDao = (FrmLabReqPreSetDao) SpringUtils.getBean(FrmLabReqPreSetDao.class);
-                String labPreSet = request.getParameter("labType");
-                props = preSetDao.fillPropertiesByLabType(labPreSet, props);
-            }
-        }
+        LegacyLabOrder order = new LegacyLabOrder(formClass, formId, props, false, false,
+                request.getParameter("labType"), SpringUtils.getBean(FrmLabReqPreSetDao.class));
+        props = order.values();
 
         if (request.getParameter("readOnly") != null) {
             readOnly = true;
@@ -96,7 +92,7 @@
         String patientName = props.getProperty("patientName", " , ");
         String[] patientNames = patientName.split(",");
 
-        String[] patientDOB = props.getProperty("birthDate", " / / ").split("/");
+        String[] patientDOB = LegacyLabOrder.birthDateParts(props.getProperty("birthDate"));
         request.removeAttribute("submit");
     %>
 
@@ -106,28 +102,13 @@
         temp = "";
 
 
-        function onPrint(pdf) {
-
-            var ret = checkAllDates();
-            if (ret == true) {
-
-                //ret = confirm("Do you wish to save this form and view the print preview?");
-                //popupFixedPage(650,850,'<%= request.getContextPath() %>/provider/notice.htm');
-                temp = document.forms[0].action;
-
-                if (pdf) {
-                    document.forms[0].action = '<%= request.getContextPath() %>/form/formname?__title=Lab+Request&__cfgfile=labReqPrint&__template=newReqLab';
-                    document.forms[0].submit.value = "printall";
-                    document.forms[0].target = "_self";
-                } else {
-                    document.forms[0].action = '<%= request.getContextPath() %>/form/formname';
-                    document.forms[0].submit.value = "printLabReq";
-                    document.forms[0].target = "labReqPrint";
-                }
-
-
-            }
-            return ret;
+        function onPrint() {
+            if (!checkAllDates()) return false;
+            temp = document.forms[0].action;
+            document.forms[0].action = '<%= request.getContextPath() %>/form/formname';
+            document.forms[0].submit.value = "printall";
+            document.forms[0].target = "_self";
+            return true;
         }
 
         function onSave() {
@@ -298,6 +279,19 @@
     </script>
 
     <body style="page: doublepage; page-break-after: right">
+    <% if (!order.warnings().isEmpty()) { %>
+        <div role="alert" class="alert alert-warning">
+            <strong>Review the requested tests before signing.</strong>
+            <ul>
+                <% for (String warning : order.warnings()) { %>
+                    <li><carlos:encode value='<%= warning %>' context="html"/></li>
+                <% } %>
+            </ul>
+        </div>
+    <% } %>
+    <% if (patientDOB[0].isEmpty()) { %>
+        <div role="alert" class="alert alert-warning"><strong><fmt:message key="encounter.form.labreq.birthDateMissing"/></strong></div>
+    <% } %>
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
 
         <input type="hidden" name="demographic_no"
@@ -335,7 +329,7 @@
                     <input type="submit" value="<fmt:message key='global.btnExit'/>"
                            onclick="javascript:return onExit();"/> <input type="submit"
                                                                           value="Print Pdf"
-                                                                          onclick="javascript:return onPrint(true);"/>
+                                                                          onclick="javascript:return onPrint();"/>
                 </td>
             </tr>
         </table>
@@ -406,7 +400,7 @@
                                     <tr>
                                         <td colspan="3">Additional Clinical Information<br>
                                             <textarea name="aci"
-                                                      style="width: 100%; height: 59px;"><carlos:encode value='<%= props.getProperty("aci", "") %>' context="html"/></textarea>
+                                                      style="width: 100%; height: 59px;"><carlos:encode value='<%= "\n" + props.getProperty("aci", "") %>' context="html"/></textarea>
                                         </td>
                                     </tr>
                                 </table>
@@ -847,7 +841,7 @@
                                 </tr>
                                 <tr>
                                     <td rowspan="9"><textarea name="otherTest"
-                                                              style="width: 100%; height: 159px; overflow: auto;"><carlos:encode value='<%= props.getProperty("otherTest", "") %>' context="html"/></textarea>
+                                                              style="width: 100%; height: 159px; overflow: auto;"><carlos:encode value='<%= "\n" + props.getProperty("otherTest", "") %>' context="html"/></textarea>
                                     </td>
                                     <td>&nbsp;</td>
                                     <td>&nbsp;</td>
@@ -1009,7 +1003,7 @@
                     <input type="submit" value="<fmt:message key='global.btnExit'/>"
                            onclick="javascript:return onExit();"/> <input type="submit"
                                                                           value="Print Pdf"
-                                                                          onclick="javascript:return onPrint(true);"/>
+                                                                          onclick="javascript:return onPrint();"/>
                 </td>
             </tr>
         </table>

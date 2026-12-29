@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -21,7 +21,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
+import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -31,8 +31,10 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.MissingResourceException;
+import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -50,6 +52,7 @@ import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -67,9 +70,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li><b>Logout broadcast:</b> When any window detects a logout (manual or timeout),
  *       it broadcasts via BroadcastChannel and localStorage to all other open windows,
  *       causing popups to close and tabs to redirect to the login page.</li>
- *   <li><b>Session heartbeat:</b> Each window polls {@code /status/SessionHeartbeat}
- *       every 60 seconds to detect server-side session loss (restart, timeout, invalidation).
- *       On detection, the window broadcasts logout to all others.</li>
+ *   <li><b>Session heartbeat:</b> One window per application context polls
+ *       {@code /status/SessionHeartbeat} every 60 seconds. Other windows poll directly
+ *       when coordination is unavailable or a successful response is overdue.</li>
  * </ol>
  *
  * <p>Injection conditions (all must be true after downstream rendering completes):
@@ -121,14 +124,23 @@ public class LogoutBroadcastFilter implements Filter {
     /** Default inactivity limit in minutes when INACTIVITY_LIMIT_MINS is not configured. */
     private static final int DEFAULT_INACTIVITY_LIMIT_MINS = 60;
 
+    /** Precompiled pattern for stripping matrix/path parameters (e.g. {@code ;jsessionid=...}). */
+    private static final Pattern PATH_PARAM_PATTERN = Pattern.compile(";[^/]*");
+
     /** Request marker used to avoid duplicate server-side injection across REQUEST/FORWARD dispatches. */
     private static final String SCRIPT_INJECTED_REQUEST_ATTRIBUTE =
             LogoutBroadcastFilter.class.getName() + ".scriptInjected";
+
+    private record CachedInactivityLimit(String rawValue, int parsedMinutes) {
+    }
 
     private Set<String> exclusions = Collections.synchronizedSet(new HashSet<String>());
 
     /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
     private volatile String configuredContextPath;
+
+    /** Reactive cache of the last observed raw INACTIVITY_LIMIT_MINS property value and its parsed integer. */
+    private volatile CachedInactivityLimit cachedInactivityLimit;
 
     /**
      * Initializes the filter, reading exclusion list from init-param.
@@ -153,21 +165,28 @@ public class LogoutBroadcastFilter implements Filter {
 
     /**
      * Returns the current inactivity limit in minutes, reading from CarlosProperties
-     * on each call to stay consistent with LoginFilter's per-request reading.
+     * on each call to stay consistent with LoginFilter's per-request reading while
+     * caching the parsed integer reactively against the last observed raw property value.
      *
      * @return int the inactivity limit in minutes
      */
     private int getInactivityLimitMins() {
         String limitProp = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
+        CachedInactivityLimit cached = this.cachedInactivityLimit;
+        if (cached != null && Objects.equals(cached.rawValue(), limitProp)) {
+            return cached.parsedMinutes();
+        }
+        int parsed = DEFAULT_INACTIVITY_LIMIT_MINS;
         if (limitProp != null && !limitProp.trim().isEmpty()) {
             try {
-                return Integer.parseInt(limitProp.trim());
+                parsed = Integer.parseInt(limitProp.trim());
             } catch (NumberFormatException e) {
                 logger.warn("Invalid INACTIVITY_LIMIT_MINS value '{}', using default {}",
                         limitProp, DEFAULT_INACTIVITY_LIMIT_MINS, e);
             }
         }
-        return DEFAULT_INACTIVITY_LIMIT_MINS;
+        this.cachedInactivityLimit = new CachedInactivityLimit(limitProp, parsed);
+        return parsed;
     }
 
     /**
@@ -204,7 +223,7 @@ public class LogoutBroadcastFilter implements Filter {
         chain.doFilter(request, delegatingResponse);
         delegatingResponse.markChainComplete();
 
-        if (Boolean.TRUE.equals(httpRequest.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))) {
+        if (Boolean.TRUE.equals(httpRequest.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))) {
             // Skip-injection responses are passed through unchanged, so an explicitly-supplied
             // Content-Length is still correct and must be replayed. Do NOT discard it here (only the
             // SCRIPT_INJECTED / append paths below, which lengthen the body, discard). Routing straight
@@ -306,7 +325,7 @@ public class LogoutBroadcastFilter implements Filter {
      * @return true when the response should be wrapped for possible script injection
      */
     private boolean isResponseWrappingCandidate(HttpServletRequest request) {
-        if (Boolean.TRUE.equals(request.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))) {
+        if (Boolean.TRUE.equals(request.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))) {
             return false;
         }
         if (isExcluded(request) || isStaticAssetPath(request) || RequestNegotiation.isAjax(request)) {
@@ -369,6 +388,10 @@ public class LogoutBroadcastFilter implements Filter {
             return false;
         }
 
+        if (matchesExcludedPath(servletPath, "/oneid/logoutreturn")
+                || matchesExcludedPath(servletPath, "/web-inf/jsp/login/oneidlogoutreturn.jsp")) {
+            return true;
+        }
         for (String ex : exclusions) {
             if (matchesExcludedPath(servletPath, ex)) {
                 return true;
@@ -456,7 +479,7 @@ public class LogoutBroadcastFilter implements Filter {
         if (path.indexOf(';') < 0) {
             return path;
         }
-        return path.replaceAll(";[^/]*", "");
+        return PATH_PARAM_PATTERN.matcher(path).replaceAll("");
     }
 
     /**
@@ -581,11 +604,15 @@ public class LogoutBroadcastFilter implements Filter {
         return value.isEmpty() ? "" : " nonce=\"" + value + "\"";
     }
 
-    /** Link the same immutable script for every session. Only the HTML attributes vary. */
+    /**
+     * Link the same immutable script for every session. Only the HTML attributes vary. The address names the
+     * build: a copy that a browser kept from an earlier build would not match the hash, and would not run.
+     */
     private String buildScript(String contextPath, Locale locale, String nonce) {
         String context = SafeEncode.forHtmlAttribute(contextPath);
-        return "<script" + nonce + " src=\"" + context + "/share/javascript/logoutBroadcast.js\"" +
-                " integrity=\"sha384-s5Z6tdZhwMB5ykSiHRus/hd2DJvSMRq9X1CgQmDKNLn93mijeMadRr5tySXPsTVV\"" +
+        return "<script" + nonce + " src=\"" + context + "/share/javascript/logoutBroadcast.js?v="
+                + BuildInfo.assetVersion() + "\"" +
+                " integrity=\"sha384-+sH9E/IES+gE2aqM/tyv1+RRXtTNxVlf3IzOFXi/qTLrsNIJ0m0DX8CcyLiB1n9L\"" +
                 " data-context-path=\"" + context + "\" data-inactivity-minutes=\"" + getInactivityLimitMins() +
                 "\" data-logout-message=\"" + SafeEncode.forHtmlAttribute(getLoggedOutMessage(locale)) + "\"></script>";
     }

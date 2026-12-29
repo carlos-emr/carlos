@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -629,6 +629,11 @@ public class FormRourke2017 extends AbstractModel<Integer> implements Serializab
 
     public void setProviderNo(String providerNo) {
         this.providerNo = providerNo;
+    }
+
+    @Override
+    public Integer choiceOwner() {
+        return demographicNo;
     }
 
     public int getDemographicNo() {
@@ -2147,10 +2152,8 @@ public class FormRourke2017 extends AbstractModel<Integer> implements Serializab
         setFormProperty(props, "p4_wt24m", getP4Wt24m());
         setFormProperty(props, "p4_wt48m", getP4Wt48m());
 
-        for (FormBooleanValue booleanValue : getBooleanValueMap().values()) {
-            setFormProperty(props, booleanValue.getId().getFieldName(),
-                    Boolean.TRUE.equals(booleanValue.getValue()) ? "checked='checked'" : "");
-        }
+        projectBooleanValues(props, FormRourke2017Constants.BOOLEAN_FIELD_NAMES,
+                FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);
         return props;
     }
 }

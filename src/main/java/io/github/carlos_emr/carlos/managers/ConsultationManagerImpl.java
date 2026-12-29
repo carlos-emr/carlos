@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -241,16 +241,24 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private List<ConsultationRequestSearchResult> convertRequestPage(LoggedInInfo loggedInInfo, List<Object[]> result,
             Predicate<Integer> readable) {
         var r = new ArrayList<ConsultationRequestSearchResult>();
-        for (Object[] items : result) {
-            ConsultationRequest consultRequest = (ConsultationRequest) items[0];
-            Integer patient = consultRequest.getDemographicId();
-            if (!readable.test(patient)) {
-                continue;
+        var auditData = new ArrayList<String>();
+        try {
+            for (Object[] items : result) {
+                ConsultationRequest consultRequest = (ConsultationRequest) items[0];
+                Integer patient = consultRequest.getDemographicId();
+                if (!readable.test(patient)) {
+                    continue;
+                }
+                auditData.add("id=" + consultRequest.getId());
+                r.add(convertToRequestSearchResult(loggedInInfo, items));
             }
-            LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchRequest", "id=" + consultRequest.getId());
-            r.add(convertToRequestSearchResult(loggedInInfo, items));
+            return r;
+        } finally {
+            // Retain the audit of rows already accessed if a later check or conversion fails.
+            if (!auditData.isEmpty()) {
+                LogAction.addLogsSynchronous(loggedInInfo, "ConsultationManager.searchRequest", auditData);
+            }
         }
-        return r;
     }
 
     @Override
@@ -277,16 +285,23 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private List<ConsultationResponseSearchResult> convertResponsePage(LoggedInInfo loggedInInfo, List<Object[]> result,
             Predicate<Integer> readable) {
         var r = new ArrayList<ConsultationResponseSearchResult>();
-        for (Object[] items : result) {
-            ConsultationResponse consultResponse = (ConsultationResponse) items[0];
-            Integer patient = consultResponse.getDemographicNo();
-            if (!readable.test(patient)) {
-                continue;
+        var auditData = new ArrayList<String>();
+        try {
+            for (Object[] items : result) {
+                ConsultationResponse consultResponse = (ConsultationResponse) items[0];
+                Integer patient = consultResponse.getDemographicNo();
+                if (!readable.test(patient)) {
+                    continue;
+                }
+                auditData.add("id=" + consultResponse.getId());
+                r.add(convertToResponseSearchResult(loggedInInfo, items));
             }
-            LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchResponse", "id=" + consultResponse.getId());
-            r.add(convertToResponseSearchResult(loggedInInfo, items));
+            return r;
+        } finally {
+            if (!auditData.isEmpty()) {
+                LogAction.addLogsSynchronous(loggedInInfo, "ConsultationManager.searchResponse", auditData);
+            }
         }
-        return r;
     }
 
     @Override
@@ -692,6 +707,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
 
         result.setAppointmentDate(joinDateAndTime(consultRequest.getAppointmentDate(), consultRequest.getAppointmentTime()));
+        result.setAppointmentTimeSet(result.getAppointmentDate() != null && consultRequest.getAppointmentTime() != null);
         result.setConsultantSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.professionalSpecialist(loggedInInfo, professionalSpecialist));
         result.setDemographicSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.demographic(loggedInInfo, demographic));
         result.setId(consultRequest.getId());
@@ -727,6 +743,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
 
         result.setAppointmentDate(joinDateAndTime(consultResponse.getAppointmentDate(), consultResponse.getAppointmentTime()));
+        result.setAppointmentTimeSet(result.getAppointmentDate() != null && consultResponse.getAppointmentTime() != null);
         result.setReferringDoctorSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.professionalSpecialist(loggedInInfo, professionalSpecialist));
         result.setDemographicSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.demographic(loggedInInfo, demographic));
         result.setId(consultResponse.getId());
@@ -746,19 +763,23 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
     /**
      * Merges date-only and time-only Date values into a single Date. The legacy schema
-     * stores appointment date and time in separate columns; this combines them.
+     * stores appointment date and time in separate columns; this combines them. An appointment
+     * whose time is not known yet keeps its date.
      *
      * @param date Date the date component (year, month, day)
-     * @param time Date the time component (hour, minute, second)
-     * @return Date the combined date-time, or null if either input is null
+     * @param time Date the time component (hour, minute, second), or null
+     * @return Date the combined date-time, the date alone without a time, or null without a date
      */
     private Date joinDateAndTime(Date date, Date time) {
 
-        if (date == null || time == null) {
+        if (date == null) {
             return null;
         }
         Calendar cal = Calendar.getInstance();
         cal.setTime(date);
+        if (time == null) {
+            return cal.getTime();
+        }
 
         Calendar timeCal = Calendar.getInstance();
         timeCal.setTime(time);
@@ -855,6 +876,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private List<EctFormData.PatientForm> filterAttachedForms(LoggedInInfo loggedInInfo, int demographicNo,
             List<ConsultDocs> attachedForms) {
         List<EctFormData.PatientForm> filteredForms = new ArrayList<>(attachedForms.size());
+        // Forms that cannot be read stop only a consultation that has some attached.
+        if (attachedForms.isEmpty()) return filteredForms;
         /*
          * Sure wish we didn't have to do this.  It's the only option without having to refactor a
          * whole string of dated code.

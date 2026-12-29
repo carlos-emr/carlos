@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -212,17 +211,7 @@ public class UserAdminTargetValidator {
         if (normalized == null) {
             return Collections.emptySet();
         }
-        List<Site> sites = siteDao.getActiveSitesByProviderNo(normalized);
-        if (sites == null || sites.isEmpty()) {
-            return Collections.emptySet();
-        }
-        Set<Integer> ids = new HashSet<>();
-        for (Site site : sites) {
-            if (site != null && site.getSiteId() != null) {
-                ids.add(site.getSiteId());
-            }
-        }
-        return Collections.unmodifiableSet(ids);
+        return siteDao.findActiveSiteIdsByProviderNo(normalized);
     }
 
     /**

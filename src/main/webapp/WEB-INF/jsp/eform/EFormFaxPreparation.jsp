@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later.
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later.
      Internal result of a CSRF-protected eForm save, never a GET staging endpoint.
      Do not replay the original form's clinical text or signature data to the fax route. --%>
 <%@ page contentType="text/html; charset=UTF-8" %>

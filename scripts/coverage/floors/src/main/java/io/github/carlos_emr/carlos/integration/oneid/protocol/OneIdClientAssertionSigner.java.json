@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/protocol/OneIdClientAssertionSigner.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 83.33,
+    "instructions": 79.55,
+    "branches": 50.0,
+    "sourceBlob": "5cd3bbb6e305a87001e415fb85aa5ae47f5cc67c"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

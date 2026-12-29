@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -526,7 +526,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     public String getDosageDisplay() {
         if (cdsDoseText != null) return cdsDoseText;
-        return DoseText.range(this.getTakeMin(), this.getTakeMax());
+        // The Rx record already shows the written directions. Missing bounds are not a zero dose.
+        return getTakeMin() > 0 && getTakeMax() > 0 ? DoseText.range(getTakeMin(), getTakeMax()) : "";
     }
 
     public boolean isDeleted() {
@@ -680,6 +681,11 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
     public Date getEndDate() {
         if (this.isDiscontinued()) return archivedDate;
         else return endDate;
+    }
+
+    /** The original scheduled end before a later archival event overrides getEndDate(). */
+    public Date scheduledEndDate() {
+        return endDate;
     }
 
     public void setEndDate(Date endDate) {

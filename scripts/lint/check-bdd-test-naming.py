@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Validate BDD-style test method names in billing, CDS import and HTML-to-PDF scopes."""
 
 from __future__ import annotations

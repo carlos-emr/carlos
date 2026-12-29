@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -114,6 +114,25 @@ public class DiagnosticCode extends AbstractCodeSystemModel<Integer> implements 
     @Transient
     public void setCode(String code) {
         setDiagnosticCode(code);
+    }
+
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source DiagnosticCode entity to copy, may be {@code null}
+     * @return DiagnosticCode detached copy, or {@code null}
+     */
+    public static DiagnosticCode copyOf(DiagnosticCode source) {
+        if (source == null) {
+            return null;
+        }
+        DiagnosticCode copy = new DiagnosticCode();
+        copy.id = source.id;
+        copy.diagnosticCode = source.diagnosticCode;
+        copy.description = source.description;
+        copy.status = source.status;
+        copy.region = source.region;
+        return copy;
     }
 
 }

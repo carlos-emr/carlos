@@ -3,24 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 2,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      826,
-      827,
-      828,
-      829,
-      830,
-      832,
-      833
-    ],
-    "missedBranchLines": [
-      827,
-      829
-    ],
-    "executableLines": 171,
-    "sourceBlob": "724c1b9b4d70830fed081ba2579f9f94d03e51ff"
+    "sourceBlob": "97947dda8010fd54b04868ee3620106bc11e6a23"
   },
-  "evidenceSha256": "e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -26,6 +26,8 @@
  */
 
 package io.github.carlos_emr.carlos.commn.model;
+
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 
 import jakarta.persistence.*;
 import java.io.Serializable;
@@ -67,12 +69,12 @@ public class EForm extends AbstractModel<Integer> implements Serializable {
 
     @Column(name = "form_time")
     @Temporal(TemporalType.TIME)
-    private Date formTime = formDate;
+    private Date formTime = TimeOfDay.of(formDate);
 
     @Column(name = "form_creator")
     private String creator;
 
-    @Column(name = "form_html")
+    @Column(name = "form_html", columnDefinition = "longtext")
     private String formHtml;
 
     private boolean showLatestFormOnly;
@@ -137,7 +139,7 @@ public class EForm extends AbstractModel<Integer> implements Serializable {
     }
 
     public void setFormTime(Date formTime) {
-        this.formTime = formTime;
+        this.formTime = TimeOfDay.of(formTime);
     }
 
     public String getCreator() {

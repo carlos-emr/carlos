@@ -1,0 +1,26 @@
+{
+  "layoutVersion": 1,
+  "pages": [
+    {
+      "label": "Page 1",
+      "items": [
+        {
+          "kind": "grid",
+          "percent": 100,
+          "styles": ["paper"],
+          "items": [
+            {
+              "kind": "row",
+              "items": [
+                {"kind": "cell", "items": [{"kind": "field", "key": "dom1"}]},
+                {"kind": "cell", "items": [{"kind": "field", "key": "dom2"}]},
+                {"kind": "cell", "items": [{"kind": "field", "key": "dom3"}]},
+                {"kind": "cell", "items": [{"kind": "field", "key": "domAvg"}]}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

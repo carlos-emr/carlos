@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ReportTempDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 15.38,
+    "instructions": 9.76,
+    "branches": 100.0,
+    "sourceBlob": "041cf69e876003e493d272085698dd1ac3116cc2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

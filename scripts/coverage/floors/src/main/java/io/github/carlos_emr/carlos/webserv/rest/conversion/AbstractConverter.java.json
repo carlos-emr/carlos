@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/AbstractConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 54.55,
+    "instructions": 53.06,
+    "branches": 50.0,
+    "sourceBlob": "ea84fc3e68a562d9e223d121f899d56bd163008b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

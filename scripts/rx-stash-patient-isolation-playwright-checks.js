@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -72,6 +73,24 @@ async function stageCustomDrug(page, name) {
   const added = after.filter((id) => !before.includes(id));
   h.assert(added.length === 1, `staging ${name} added ${added.length} cards`);
   return added[0].split('_')[1];
+}
+
+// A committed Save & Print can add the still-staged custom drugs to the
+// unchecked current list. Review only that expected change before retrying.
+async function retryCommittedSave(page, button, response, names) {
+  await button.click();
+  const review = page.locator('#rxSaveStatus[data-state="review"]');
+  const paused = await Promise.race([
+    response.then(() => false),
+    review.waitFor({state: 'visible'}).then(() => true),
+  ]);
+  if (paused) {
+    const warning = page.locator('#interactingDrugErrorMsg[data-has-unchecked="true"]');
+    const text = await warning.innerText();
+    h.assert(names.every(name => text.includes(name)), 'Unexpected warning during committed save recovery');
+    await button.click();
+  }
+  return response;
 }
 
 /**
@@ -307,7 +326,7 @@ async function workflow(session) {
   await session.step('duplicate same-card save is refused after Save And Print changes the revisions', async () => {
     const name = `${marker}-duplicate-save`;
     const first = await openRx(session, patient);
-    const key = await stageCustomDrug(first, name);
+    const key = await stageCustomDrugSettled(first, name);
     const stale = await openRx(session, patient);
     const revision = await stale.locator(`input[name="draftRevision_${key}"]`).inputValue();
     const response = first.waitForResponse(response => response.request().method() === 'POST'
@@ -330,8 +349,7 @@ async function workflow(session) {
     const dialogs = await h.withExpectedDialogs(stale, async () => {
       const pending = stale.waitForResponse(response => response.request().method() === 'POST'
         && response.url().includes('parameterValue=updateSaveAllDrugs'));
-      await stale.locator('#saveOnlyButton').click();
-      refusal = await pending;
+      refusal = await retryCommittedSave(stale, stale.locator('#saveOnlyButton'), pending, [name]);
       h.assert(refusal.status() === 409, 'a duplicate submission of the same card version was accepted');
     });
     h.assert((await refusal.json()).error === 'RX_ALREADY_SAVED', 'Duplicate save lost its durable receipt acknowledgement');
@@ -554,4 +572,4 @@ async function workflow(session) {
 }
 
 if (require.main === module) runWorkflow('rx-stash-patient-isolation', workflow);
-module.exports = { workflow, openRx, stageCustomDrug, stageCustomDrugSettled, saveOnly, consumeExpectedConflict, clearOwnedPrescriptionRows };
+module.exports = { workflow, retryCommittedSave, openRx, stageCustomDrug, stageCustomDrugSettled, saveOnly, consumeExpectedConflict, clearOwnedPrescriptionRows };

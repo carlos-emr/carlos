@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -47,5 +47,24 @@ public class ProviderSite extends AbstractModel<ProviderSitePK> {
 
     public void setId(ProviderSitePK id) {
         this.id = id;
+    }
+
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source ProviderSite the instance to copy
+     * @return ProviderSite detached copy with a cloned composite key
+     * @since 2026-12-25
+     */
+    public static ProviderSite copyOf(ProviderSite source) {
+        if (source == null) {
+            return null;
+        }
+        ProviderSite unproxied = org.hibernate.Hibernate.unproxy(source, ProviderSite.class);
+        ProviderSite copy = new ProviderSite();
+        if (unproxied.id != null) {
+            copy.id = new ProviderSitePK(unproxied.id.getProviderNo(), unproxied.id.getSiteId());
+        }
+        return copy;
     }
 }

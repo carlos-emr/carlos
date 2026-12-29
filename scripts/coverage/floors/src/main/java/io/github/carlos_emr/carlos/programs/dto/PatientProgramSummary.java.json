@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/programs/dto/PatientProgramSummary.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 87.5,
-    "instructions": 86.66666666666667,
+    "instructions": 86.67,
     "branches": 100.0,
-    "sourceBlob": "72f95527103883ab08cc1c052c2a628bf51f7b91"
+    "sourceBlob": "4680b30df9b3d02c69c216ab06f7791e60557a94"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNamePartTypeCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 80.0,
+    "instructions": 85.71,
+    "branches": 100.0,
+    "sourceBlob": "73cda0f16ea850c84e1fb80a5da670923cdba3a2"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

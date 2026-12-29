@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -303,6 +303,9 @@ final class CdsExportLaboratoryDocumentMapper {
             identification.put("orderNumber", order);
             identification.put("subId", scalar(obx, 4));
             identification.put("resultStatus", scalar(obx, 11));
+            boolean blocked = CdsExportNativeLaboratoryMapper.blocked(source, document);
+            // Only a blocked document gains this entry, so every other one keeps its Notes bytes.
+            if (blocked) identification.put("blocked", true);
             // Only a document whose collection time is not written as sent gains this entry, so
             // every other document keeps its Notes bytes.
             var sentTimes = new ArrayList<String>();
@@ -351,6 +354,9 @@ final class CdsExportLaboratoryDocumentMapper {
             // (hl7TextInfo.accessionNum is a varchar(255); an order number from OBR-3 has no
             // width), and a character XML cannot carry is written as U+FFFD there.
             String lead = "[CARLOS embedded laboratory document]\n";
+            // Reports has no element for a blocked result, so a person reads it here.
+            if (blocked)
+                lead += "Blocked: the patient or the laboratory restricted access to this result.\n";
             if (accession.codePointCount(0, accession.length()) <= 255)
                 lead += "Accession number: " + CdsExportXmlText.element(accession) + "\n";
             return CdsExportReportContext.notes(

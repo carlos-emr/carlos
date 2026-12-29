@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisPollRun.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 57,
+    "lines": 85.96491228070175,
+    "instructions": 86.41975308641975,
+    "branches": 100.0,
+    "sourceBlob": "a8d7ce1d57279fc51ae71b57ddce230ffe49f8e0"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

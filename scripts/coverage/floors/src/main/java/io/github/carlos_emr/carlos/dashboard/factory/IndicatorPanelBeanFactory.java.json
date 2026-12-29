@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/factory/IndicatorPanelBeanFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 76,
+    "lines": 68.42,
+    "instructions": 68.0,
+    "branches": 47.62,
+    "sourceBlob": "f87d7874aea644015b430762e4ac5cfc9cd57e58"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -38,6 +38,10 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         var service = new DefaultNoteService();
         var loggedIn = mock(LoggedInInfo.class);
         when(loggedIn.getLoggedInProviderNo()).thenReturn("test-provider");
+        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(security.hasPrivilege(loggedIn, "_form", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(loggedIn, "_eform", "r", "101")).thenReturn(true);
+        ReflectionTestUtils.setField(service, "securityInfoManager", security);
         var manager = mock(CaseManagementManager.class);
         when(manager.filterNotes1(eq(loggedIn), anyCollection(), eq("test-program")))
                 .thenAnswer(invocation -> invocation.getArgument(1));
@@ -52,7 +56,7 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         criteria.setUserName("test-user");
         criteria.setProgramId("test-program");
         try (var forms = mockStatic(EctFormData.class); var eForms = mockStatic(EFormUtil.class)) {
-            forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(101))
+            forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(loggedIn, 101))
                     .thenAnswer(ignored -> new ArrayList<>(patientForms));
             eForms.when(() -> EFormUtil.listPatientEFormsNoData(loggedIn, "101"))
                     .thenReturn(new ArrayList<>());
@@ -75,6 +79,16 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
             criteria.setEndDate(edited);
             assertThat(service.findNotes(loggedIn, criteria).getNotes()).extracting(NoteDisplay::getNoteId)
                     .containsExactly(1);
+
+            // The forms that could not be read may belong to any of these days.
+            forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(loggedIn, 101)).thenAnswer(ignored -> new ArrayList<>(
+                    List.of(patientForms.get(2), new PatientForm("FAKE not read", -2, 101, null, new java.util.Date()))));
+            var notes = service.findNotes(loggedIn, criteria).getNotes();
+            assertThat(notes).extracting(NoteDisplay::getNoteId).containsExactly(1, -2);
+            assertThat(notes.getLast().getNote()).isEqualTo("FAKE not read");
+            // No form is shown for a provider, so nothing is missing there.
+            criteria.setProviders(new ArrayList<>(List.of("101")));
+            assertThat(service.findNotes(loggedIn, criteria).getNotes()).isEmpty();
         }
     }
 }

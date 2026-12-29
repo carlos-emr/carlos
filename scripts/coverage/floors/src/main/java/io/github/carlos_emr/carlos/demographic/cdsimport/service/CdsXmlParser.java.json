@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsXmlParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 534,
+    "lines": 96.7741935483871,
+    "instructions": 91.77489177489177,
+    "branches": 89.58333333333333,
+    "sourceBlob": "5bfd430e4f00bb839da4b9690a492fa3a0b951fc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

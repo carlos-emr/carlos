@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -39,9 +39,11 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import io.github.carlos_emr.carlos.lab.ca.all.LabReportPages;
 import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -65,10 +67,8 @@ import ca.uhn.hl7v2.HL7Exception;
 class PATHL7HandlerUnitTest {
 
     static Stream<String> hl7MessageProvider() {
-        URL url = Thread.currentThread().getContextClassLoader().getResource("EXCELLERIS_test_data.zip");
-        if (url == null) {
-            return Stream.empty();
-        }
+        URL url = Thread.currentThread().getContextClassLoader().getResource("excelleris_test_lab_data.zip");
+        assertThat(url).as("Excelleris test archive").isNotNull();
 
         List<String> messages = new ArrayList<>();
         try (ZipFile zipFile = new ZipFile(url.getPath())) {
@@ -194,5 +194,59 @@ class PATHL7HandlerUnitTest {
     void shouldPassAuditCheck(String hl7Body) throws HL7Exception {
         PATHL7Handler handler = createHandler(hl7Body);
         assertThat(handler.audit()).isNotNull();
+    }
+
+    /** The inbox marks a report as abnormal, and the upload accepts it, by the results that are counted here. */
+    @Test
+    @DisplayName("should count the only result of an order when it has no code")
+    void shouldCountTheOnlyResultOfAnOrder_whenItHasNoCode() throws HL7Exception {
+        PATHL7Handler handler = createHandler(LabReportPages.singleResultWithoutCode("PATHL7"));
+
+        assertThat(handler.getOBXCount(0)).isEqualTo(1);
+        assertThat(handler.getOBXCount(1)).isEqualTo(1);
+        assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isTrue();
+    }
+
+    /** Looking for a result that was not sent makes the message object hold an empty one. */
+    @Test
+    @DisplayName("should count no result when the order holds only a comment")
+    void shouldCountNoResult_whenTheOrderHoldsOnlyAComment() throws HL7Exception {
+        String report = LabReportPages.singleResultWithoutCode("PATHL7");
+        PATHL7Handler handler = createHandler(
+                report.substring(0, report.lastIndexOf("OBX|")) + "NTE|1|L|FAKE sample not received\r");
+
+        assertThat(handler.getOBXCount(1)).isZero();
+        assertThat(handler.getOBXResult(1, 0)).isEmpty();
+        assertThat(handler.getOBXCount(1)).isZero();
+        assertThat(handler.getOBRComment(1, 0)).isEqualTo("FAKE sample not received");
+    }
+
+    @Test
+    @DisplayName("should preserve partial and malformed birth dates via birthDateAsSent and guard getAge")
+    void shouldPreserveBirthDateAsSentAndGuardAge_whenDobIsPartialOrInvalid() throws HL7Exception {
+        String template = String.join("\r",
+                "MSH|^~\\&|FAKELAB|TEST|CARLOS|TEST|20260310120000||ORU^R01|FAKE-DOB|P|2.3",
+                "PID|1|9999999999|9999999999||FAKE^PATIENT||%s|F",
+                "OBR|1||FAKEACC|CHEM^Chemistry|||20260310080000",
+                "OBX|1|NM|K^Potassium||4.1|mmol/L|3.5-5.0|N|||F") + "\r";
+
+        PATHL7Handler full = createHandler(String.format(template, "19800102000000+1400"));
+        assertThat(full.getDOB()).isEqualTo("1980-01-02");
+        assertThat(full.getAge()).isNotBlank().isNotEqualTo("N/A");
+
+        for (String[] pair : new String[][]{
+                {"1980", "1980"},
+                {"198001", "1980-01"},
+                {"19800230", "19800230"},
+                {"198013", "198013"},
+                {"19800615XYZ", "19800615XYZ"},
+                {"10-05-1980", "10-05-1980"},
+                {"", ""},
+                {"\"\"", ""}
+        }) {
+            PATHL7Handler handler = createHandler(String.format(template, pair[0]));
+            assertThat(handler.getDOB()).as(pair[0]).isEqualTo(pair[1]);
+            assertThat(handler.getAge()).as(pair[0]).isEqualTo("N/A");
+        }
     }
 }

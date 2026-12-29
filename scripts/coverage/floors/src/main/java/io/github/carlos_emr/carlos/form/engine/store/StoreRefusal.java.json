@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/StoreRefusal.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.42857142857143,
+    "instructions": 93.30143540669856,
+    "branches": 58.333333333333336,
+    "missedLines": [
+      97,
+      105
+    ],
+    "missedBranchLines": [
+      91,
+      97
+    ],
+    "executableLines": 29,
+    "sourceBlob": "6b60353a3fe07eba1bd347eb64877bdd10081a2b"
+  },
+  "evidenceSha256": "4da0f024fd88d4e525b3d32572b8bed69f9f253de598122344c715784c5c6273"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/model/OneIdConsumedTokenJti.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 5.2631578947368425,
+    "instructions": 6.122448979591836,
+    "branches": 100.0,
+    "sourceBlob": "05ba3baedc9ffe9476807740fc390fdf92f78f40"
+  },
+  "evidenceSha256": "e66b29b598d6ae6176af988d20ce74ea030b51890eb2cb241af4190cad37135d"
+}

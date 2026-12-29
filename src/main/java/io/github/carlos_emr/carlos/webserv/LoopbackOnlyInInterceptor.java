@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -21,11 +21,8 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.phase.AbstractPhaseInterceptor;
-import org.apache.cxf.phase.Phase;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
+import java.net.InetAddress;
+
 import org.apache.logging.log4j.Logger;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,40 +43,32 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
  *
  * <p>The Host-level {@code RemoteIpValve} runs before this interceptor and has
  * already replaced the peer address with the real client address from
- * {@code X-Forwarded-For}. A request that arrived through nginx therefore presents
- * the browser's public address here and is refused, while a local process calling
- * Tomcat directly on 127.0.0.1 presents the loopback address and is allowed. This
- * backs up the nginx rule that 404s the endpoint at the edge, so — as with
- * DrugRef — neither gate is load-bearing on its own.
+ * {@code X-Forwarded-For}. As defense-in-depth when Tomcat runs behind a reverse
+ * proxy without {@code RemoteIpValve}, any request carrying client-IP forwarding
+ * headers ({@code X-Forwarded-For}, {@code X-Real-IP}, or {@code Forwarded}) is
+ * also refused even when {@code getRemoteAddr()} is loopback.</p>
  */
-public class LoopbackOnlyInInterceptor extends AbstractPhaseInterceptor<Message> {
+public class LoopbackOnlyInInterceptor {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    public LoopbackOnlyInInterceptor() {
-        // RECEIVE is the earliest phase: reject an off-host caller before the
-        // message body is read or unmarshalled.
-        super(Phase.RECEIVE);
+    public void handleMessage(HttpServletRequest request) {
+        if (isLoopback(request.getRemoteAddr()) && !hasClientForwardingHeader(request)) {
+            return;
+        }
+        logger.warn("Refused off-host or forwarded request to a loopback-only web service from {}",
+                LogSafe.sanitize(request.getRemoteAddr()));
+        throw new SoapRequestRejection(HttpServletResponse.SC_FORBIDDEN, "Server", "loopback-only endpoint");
     }
 
-    @Override
-    public void handleMessage(Message message) throws Fault {
-        HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-        if (request == null) {
-            // Outbound message (there is no servlet request); nothing to gate.
-            return;
-        }
-        if (isLoopback(request.getRemoteAddr())) {
-            return;
-        }
-        logger.warn("Refused off-host request to a loopback-only web service from {}", LogSafe.sanitize(request.getRemoteAddr()));
-        // Set the status explicitly: org.apache.cxf.interceptor.Fault defaults to
-        // 500, which reads as an outage in monitoring rather than a deliberate
-        // refusal. 403 says what actually happened, matching the deliberate
-        // status mapping in AuthenticationInWSS4JInterceptor.
-        Fault fault = new Fault(new SecurityException("loopback-only endpoint"));
-        fault.setStatusCode(HttpServletResponse.SC_FORBIDDEN);
-        throw fault;
+    private static boolean hasClientForwardingHeader(HttpServletRequest request) {
+        return isNonBlank(request.getHeader("X-Forwarded-For"))
+                || isNonBlank(request.getHeader("X-Real-IP"))
+                || isNonBlank(request.getHeader("Forwarded"));
+    }
+
+    private static boolean isNonBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     /**
@@ -90,9 +79,10 @@ public class LoopbackOnlyInInterceptor extends AbstractPhaseInterceptor<Message>
         if (ip == null) {
             return false;
         }
-        return ip.startsWith("127.")
-                || "::1".equals(ip)
-                || "0:0:0:0:0:0:0:1".equals(ip)
-                || ip.startsWith("::ffff:127.");
+        try {
+            return InetAddress.ofLiteral(ip).isLoopbackAddress();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 }

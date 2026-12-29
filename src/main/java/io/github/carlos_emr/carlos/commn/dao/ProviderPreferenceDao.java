@@ -1,11 +1,13 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * <p>
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -34,4 +36,13 @@ import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 
 public interface ProviderPreferenceDao extends AbstractDao<ProviderPreference> {
 
+    /**
+     * Reads a provider's preference row and holds its lock until the transaction ends, so a change
+     * based on it cannot write back a column another session has just saved.
+     *
+     * @param providerNo the provider
+     * @return the row as last committed, or {@code null} when the provider has none
+     * @since 2026-12-22
+     */
+    ProviderPreference findForUpdate(String providerNo);
 }

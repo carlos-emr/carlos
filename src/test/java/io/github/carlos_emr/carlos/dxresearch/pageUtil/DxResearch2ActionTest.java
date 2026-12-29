@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -14,6 +14,10 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.model.Dxresearch;
+import io.github.carlos_emr.carlos.commn.model.Icd9;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -38,6 +42,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,6 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -153,6 +159,41 @@ class DxResearch2ActionTest extends CarlosUnitTestBase {
         Object actionErrors = mockRequest.getAttribute("actionErrors");
         assertThat(actionErrors).isInstanceOf(Collection.class);
         assertThat((Collection<?>) actionErrors).isNotEmpty();
+    }
+
+    /** The patient's Audit Information page selects log rows by patient number. */
+    @Test
+    @DisplayName("should log an added diagnosis with the patient's number")
+    void shouldLogThePatient_whenADiagnosisIsAdded() throws Exception {
+        action.setXml_research1("250");
+        Icd9 diabetes = new Icd9();
+        when(mockIcd9Dao.findByCode("250")).thenReturn(diabetes);
+        doAnswer(saved -> {
+            saved.<Dxresearch>getArgument(0).setDxresearchNo(501);
+            return null;
+        }).when(mockDxresearchDao).persist(any());
+
+        action.execute();
+
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, "DX", "501", mockRequest.getRemoteAddr(), "12345"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    @Test
+    @DisplayName("should log a re-activated diagnosis with the patient's number")
+    void shouldLogThePatient_whenADiagnosisIsReactivated() throws Exception {
+        action.setXml_research1("250");
+        Dxresearch resolved = new Dxresearch();
+        resolved.setDxresearchNo(502);
+        resolved.setStatus('C');
+        when(mockDxresearchDao.findByDemographicNoResearchCodeAndCodingSystem(12345, "250", "icd9"))
+                .thenReturn(List.of(resolved));
+
+        action.execute();
+
+        assertThat(resolved.getStatus()).isEqualTo('A');
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "502", mockRequest.getRemoteAddr(), "12345"));
+        logActionMock.verifyNoMoreInteractions();
     }
 
     @Test

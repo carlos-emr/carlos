@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartKeyEnvelopeService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 82.6086956521739,
+    "instructions": 84.32708688245314,
+    "branches": 73.52941176470588,
+    "sourceBlob": "9f75c06fe776222db35b14f7e7a21b31543548b8"
+  },
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
+}

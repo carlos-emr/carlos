@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Verify billing report migrations on disposable local MariaDB schemas.
 
 Requires CREATE DATABASE access. MYSQL_HOST must be local; MYSQL_USER defaults

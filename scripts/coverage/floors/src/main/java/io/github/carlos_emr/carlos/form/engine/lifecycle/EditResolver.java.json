@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/EditResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.61904761904762,
+    "instructions": 93.9568345323741,
+    "branches": 93.58974358974359,
+    "missedLines": [
+      98,
+      99
+    ],
+    "missedBranchLines": [
+      97,
+      129,
+      143
+    ],
+    "executableLines": 84,
+    "sourceBlob": "4b894b242941fe71f3edbc6ace92d2fc8499b542"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise interrupted unpublished CDS DDL on the harness's newly owned MariaDB."""
 import hashlib
 from pathlib import Path

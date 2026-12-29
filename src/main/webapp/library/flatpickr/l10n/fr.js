@@ -1,3 +1,8 @@
+/*!
+ * flatpickr v4.6.13 (https://flatpickr.js.org), Copyright (c) 2017 Gregory Petrosyan.
+ * Licensed under the MIT License; see ../LICENSE.md.
+ * SPDX-License-Identifier: MIT
+ */
 (function (global, factory) {
   typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports) :
   typeof define === 'function' && define.amd ? define(['exports'], factory) :

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.test.context.TestPropertySource;
 
+import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.mockito.MockitoAnnotations;
@@ -168,6 +169,9 @@ public abstract class CarlosTestBase {
         this.testInfo = testInfo;
         // Also rebind reused test instances after another test context ran.
         initializeSpringUtils();
+        // LogAction keeps the first audit DAO of the JVM. Without this, a mock left by an earlier class
+        // swallows the audit rows of this test. A subclass may still set its own DAO in @BeforeEach.
+        LogActionTestHooks.useOscarLogDao(null);
         MockitoAnnotations.openMocks(this);
 
         logger.info("Running test: {} in class: {}",

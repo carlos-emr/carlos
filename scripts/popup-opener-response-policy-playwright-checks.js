@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Application-wide COOP coverage for static pages, JSP forwards, redirects,
  * error responses and early authentication rejection. Uses an owned patient
  * only to open an unsaved form; the workflow harness removes its fixture. */
@@ -8,8 +8,8 @@ const { runWorkflow } = require('./lib/workflow-session');
 
 async function workflow(s) {
   const routes = [
-    ['/admin/picker.html', 200],
-    [`/form/formrourke2017complete?demographic_no=${s.patient}&formId=0`, 200],
+    ['/close.html', 200],
+    [`/form/formmmse?demographic_no=${s.patient}&formId=0`, 200],
     ['/popup-policy-missing-page', 404],
     ['/ws/popup-policy-missing-resource', 404],
   ];

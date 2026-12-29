@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -34,6 +34,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -77,6 +78,15 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
     public List<Hl7TextInfo> searchByAccessionNumberOrderByObrDate(String accessionNumber);
 
     /**
+     * Reports of one observation time and patient surname, for a feed without a lasting accession number.
+     *
+     * @param obrDate the time as it is stored, {@code yyyy-MM-dd HH:mm:ss}
+     * @param lastName the surname as the message sent it
+     * @return the matching reports of every feed, in no particular order
+     */
+    List<Hl7TextInfo> findByObrDateAndLastName(String obrDate, String lastName);
+
+    /**
      * The earlier reports whose labels a new report of the same accession inherits.
      *
      * <p>For any feed but ExcellerisON this is every non-Ontario report of the accession, as before.
@@ -115,6 +125,18 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
     public List<Hl7TextInfo> findByLabId(Integer labNo);
 
     public List<Object[]> findByLabIdViaMagic(Integer labNo);
+
+    /** A lightweight history row. The group key uses the database's accession collation. */
+    record VersionCandidate(int labNumber, String obrDate, Long accessionGroup) { }
+
+    /**
+     * Fetches each candidate once per batch in the same order as findByLabIdViaMagic.
+     * Only for ordinary feeds, never those with their own matching rules.
+     */
+    List<VersionCandidate> findVersionCandidatesByLabIds(Collection<Integer> labNos);
+
+    /** Reports with multiple nonempty accession rows require the original per-report join. */
+    List<Integer> findLabIdsWithMultipleVersionRows(Collection<Integer> labNos);
 
     public List<Object[]> findByDemographicId(Integer demographicNo);
 

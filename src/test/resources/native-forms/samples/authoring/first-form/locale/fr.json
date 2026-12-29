@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "language": "fr",
+  "messages": {
+    "todayPage": "Aujourd'hui",
+    "walksPage": "Marches",
+    "visitDate": "Date de la visite",
+    "weight": "Poids",
+    "hasPain": "Douleur à la marche ?",
+    "painWhere": "Où avez-vous mal ?",
+    "remarks": "Remarques",
+    "walkDay": "Jour",
+    "walkMinutes": "Minutes",
+    "totalMinutes": "Minutes en tout",
+    "reviewedOn": "Revu le",
+    "oneWalk": "1 marche.",
+    "walkCount": "{count} marches.",
+    "printDiary": "Imprimer le journal",
+    "diaryTitle": "Journal de marche",
+    "weightNeeded": "Poids : à entrer avant d'enregistrer.",
+    "walkInFuture": "Jour : une marche ne peut pas être dans le futur.",
+    "noWalks": "Marches : entrez-en au moins une avant de terminer le formulaire."
+  }
+}

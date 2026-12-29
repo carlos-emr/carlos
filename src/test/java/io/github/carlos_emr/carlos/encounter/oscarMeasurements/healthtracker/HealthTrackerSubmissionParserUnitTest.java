@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -61,6 +62,7 @@ class HealthTrackerSubmissionParserUnitTest {
     void setUp() {
         flowSheet = mock(MeasurementFlowSheet.class);
         measurementTypes = mock(EctMeasurementTypeBeanHandler.class);
+        when(measurementTypes.getEntryType(anyString())).thenCallRealMethod();
         parser = new HealthTrackerSubmissionParser(measurementTypes);
     }
 
@@ -129,6 +131,18 @@ class HealthTrackerSubmissionParserUnitTest {
         assertThat(parser.parse(flowSheet, params::get, "2026-09-20"))
                 .extracting(HealthTrackerEntry::measurementType, HealthTrackerEntry::value)
                 .containsExactly(tuple("WT", "82.5"), tuple("CEDW", "Yes"));
+    }
+
+    @Test
+    void shouldLabelNotesAndValidationWithTheVisibleCode_whenAnItemHasNoDisplayName() {
+        var params = Map.of("WT", "72", "WT_note", "addtonote");
+        for (String label : new String[] {null, "  "}) {
+            givenMeasurement("WT", label, "kg");
+            var entries = parser.parse(flowSheet, params::get, "2026-09-20");
+            assertThat(entries).extracting(HealthTrackerEntry::displayName).containsExactly("WT");
+            assertThat(new HealthTrackerNoteComposer().compose(entries, new java.util.Date(0)))
+                    .contains("WT: 72 kg");
+        }
     }
 
     @Test

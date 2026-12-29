@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/AddTickler2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 55,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      139
-    ],
-    "missedBranchLines": [
-      138
-    ],
-    "executableLines": 26,
-    "sourceBlob": "ef80cb9fa4852a76a30170b22c4b6c9ace9c7e5f"
+    "sourceBlob": "faf4b4142342f711b174af9ae83e371d9f0210c1"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

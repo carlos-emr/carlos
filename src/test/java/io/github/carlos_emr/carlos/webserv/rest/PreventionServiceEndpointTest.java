@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -29,7 +30,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -72,10 +73,9 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldReturnExplicitConflict_whenStructuredImmunizationsCannotBeProjected() {
         when(mockPreventionManager.getPreventionsByDemographicNo(any(LoggedInInfo.class), eq(123))).thenReturn(List.of());
-        org.mockito.Mockito.doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
-                .type("text/plain").entity("Structured projection requires review").build()))
+        org.mockito.Mockito.doThrow(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.text(409, "Structured projection requires review"))
                 .when(projections).requireRestSupported(123,java.util.Set.of("Immunizations"));
-        Response response=request().path("/preventions/active/precision").query("demographicNo",123).get();
+        RestTestResponse response=request().path("/preventions/active/precision").query("demographicNo",123).get();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.readEntity(String.class)).contains("requires review");
     }
@@ -85,7 +85,7 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
         Prevention record = partialRecord();
         when(mockPreventionManager.getPreventionsByDemographicNo(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(List.of(record));
-        Response response = request().path("/preventions/active").query("demographicNo", 123).get();
+        RestTestResponse response = request().path("/preventions/active").query("demographicNo", 123).get();
         assertThat(response.getStatus()).isEqualTo(200);
         var expected = new io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionTo1();
         expected.setId(41);
@@ -105,7 +105,7 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
         markImported(record);
         when(mockPreventionManager.getPreventionsByDemographicNo(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(List.of(record));
-        Response response = request().path("/preventions/active").query("demographicNo", 123).get();
+        RestTestResponse response = request().path("/preventions/active").query("demographicNo", 123).get();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.readEntity(String.class)).contains("precision-aware", "/precision");
     }
@@ -117,7 +117,7 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
         undated.setPreventionType("Td");
         when(mockPreventionManager.getPreventionsByDemographicNo(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(List.of(partial, undated));
-        Response response = request().path("/preventions/active/precision").query("demographicNo", 123).get();
+        RestTestResponse response = request().path("/preventions/active/precision").query("demographicNo", 123).get();
         assertThat(response.getStatus()).isEqualTo(200);
         var json = responseJson(response);
         assertThat(json.at("/preventions")).hasSize(2);
@@ -134,7 +134,7 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
         markImported(record);
         when(mockPreventionManager.getImmunizationsByDemographic(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(List.of(record));
-        Response response = request().path("/preventions/immunizations/123").get();
+        RestTestResponse response = request().path("/preventions/immunizations/123").get();
         assertThat(response.getStatus()).isEqualTo(409);
     }
 
@@ -166,7 +166,7 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(List.of(prevention));
 
-            Response response = request().path("/preventions/active")
+            RestTestResponse response = request().path("/preventions/active")
                 .query("demographicNo", 123)
                 .get();
 
@@ -183,7 +183,7 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(LoggedInInfo.class), eq(456)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/preventions/active")
+            RestTestResponse response = request().path("/preventions/active")
                 .query("demographicNo", 456)
                 .get();
 
@@ -206,7 +206,7 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
             when(mockPreventionManager.getImmunizationsByDemographic(any(LoggedInInfo.class), eq(789)))
                 .thenReturn(List.of(immunization));
 
-            Response response = request().path("/preventions/immunizations/789").get();
+            RestTestResponse response = request().path("/preventions/immunizations/789").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -221,7 +221,7 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
             when(mockPreventionManager.getImmunizationsByDemographic(any(LoggedInInfo.class), eq(100)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/preventions/immunizations/100").get();
+            RestTestResponse response = request().path("/preventions/immunizations/100").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             PreventionResponse body = response.readEntity(PreventionResponse.class);

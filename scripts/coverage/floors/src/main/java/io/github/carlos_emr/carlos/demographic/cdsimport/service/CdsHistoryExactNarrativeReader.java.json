@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryExactNarrativeReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 142,
+    "lines": 95.77464788732394,
+    "instructions": 89.55,
+    "branches": 66.92307692307692,
+    "sourceBlob": "389d76f9b5d3485df6b6a607277110816c17500d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

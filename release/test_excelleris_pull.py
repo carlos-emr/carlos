@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 CARLOS Contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """
 Unit tests for release/excelleris_pull.py. No network: both remote systems are
 replaced by an in-memory fake transport with the same ``request`` signature.
@@ -2547,10 +2547,9 @@ class LiveRedirectTest(TempEnv):
 
 
 @unittest.skipUnless(shutil.which("curl"), "curl not installed")
-class ShellScriptWireParityTest(TempEnv):
-    """The Excelleris requests are the shell script's requests. Run curl with
-    ExcellerisDownload.sh's exact flags and the tool's real transport against
-    one recording server and compare the request heads."""
+class CurlWireParityTest(TempEnv):
+    """Compare the tool's Excelleris requests with an independent curl session
+    against the same local TLS server."""
 
     def setUp(self):
         super().setUp()
@@ -2574,19 +2573,9 @@ class ShellScriptWireParityTest(TempEnv):
         lines = head.decode().split("\r\n")[1:]
         return {k.strip().lower(): v.strip() for k, v in (line.split(":", 1) for line in lines)}
 
-    @staticmethod
-    def _script_user_agent() -> str:
-        """The header ExcellerisDownload.sh sends, read from the script itself:
-        bash keeps the backslashes inside double quotes, so they are on the wire."""
-        script = Path(__file__).with_name("ExcellerisDownload.sh").read_text()
-        match = re.search(r'^USER_AGENT="([^"]*)"', script, re.MULTILINE)
-        assert match, "USER_AGENT line not found in ExcellerisDownload.sh"
-        return match.group(1)
-
-    def test_requests_match_the_shell_script_except_the_user_agent(self):
+    def test_requests_match_curl(self):
         _, _, c, srv = make_keys()
-        # A password without reserved characters: the script sent the value raw,
-        # the tool URL-encodes it, so only plain values can be compared.
+        # curl --data sends the value verbatim. Use only URL-safe characters here.
         self.write_conf(c, srv, url=self.url, password="clinicpass")
         text = self.conf.read_text().replace(
             "[excelleris]\n", f"[excelleris]\nca_file = {self.ca_pem}\n", 1
@@ -2605,13 +2594,11 @@ class ShellScriptWireParityTest(TempEnv):
         tool = self.recorder.heads[:]
         del self.recorder.heads[:]
 
-        # ExcellerisDownload.sh, step by step, with its own User-Agent. --cacert
-        # and --noproxy only make the stand-in reachable; they add nothing to
-        # the request.
+        # Spell out the four requests independently of the Python session.
         jar = self.tmp / "cookie.txt"
-        script_ua = self._script_user_agent()
+        expected_ua = f"Mozilla/5.0 (Windows NT 6.2; CARLOS; {ep.VERSION}) Gecko/20100101 Firefox/32.0"
         common = [
-            "curl", "-s", "-S", "-G", "-L", "-A", script_ua,
+            "curl", "-s", "-S", "-G", "-L", "-A", expected_ua,
             "--cert-type", "P12", "--cert", f"{self.pfx}:pfx-secret",
             "--cacert", str(self.ca_pem), "--noproxy", "*",
         ]  # fmt: skip
@@ -2625,23 +2612,18 @@ class ShellScriptWireParityTest(TempEnv):
         for extra in steps:
             run = subprocess.run(common + extra + [self.url], capture_output=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr.decode())
-        script = self.recorder.heads[:]
+        curl = self.recorder.heads[:]
 
         self.assertEqual(len(tool), 4)
-        self.assertEqual(len(script), 4)
-        for ours, theirs in zip(tool, script):
+        self.assertEqual(len(curl), 4)
+        for ours, theirs in zip(tool, curl):
             # Request line: method, path and query string, parameter order included.
             self.assertEqual(ours.split(b"\r\n", 1)[0], theirs.split(b"\r\n", 1)[0])
             h_ours, h_theirs = self._headers(ours), self._headers(theirs)
             for name in ("host", "accept", "cookie"):
                 self.assertEqual(h_ours.get(name), h_theirs.get(name), name)
-            # The one header that differs, on purpose: the script's carries a
-            # literal backslash before every slash, which is not the format
-            # Excelleris requires; the tool sends the required format.
-            self.assertEqual(h_theirs["user-agent"], script_ua)
-            self.assertIn("\\/", script_ua)
-            self.assertEqual(h_ours["user-agent"], ep.USER_AGENT)
-            self.assertNotIn("\\", ep.USER_AGENT)
+            self.assertEqual(h_theirs["user-agent"], expected_ua)
+            self.assertEqual(h_ours["user-agent"], expected_ua)
             # urllib's connection handling adds exactly these two; curl adds none.
             self.assertEqual(set(h_ours) - set(h_theirs), {"accept-encoding", "connection"})
             self.assertEqual(h_ours["accept-encoding"], "identity")

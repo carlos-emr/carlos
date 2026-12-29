@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation file (package-info.java) has no executable Java bytecode; package behavior is exercised by the form engine test suite.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/catalog/InstalledFormsUnitTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/catalog/VerifyFormsMainUnitTest.java"
+    ]
+  },
+  "sourceBlob": "97bed24e19b5608f1606858163f933725159663f",
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

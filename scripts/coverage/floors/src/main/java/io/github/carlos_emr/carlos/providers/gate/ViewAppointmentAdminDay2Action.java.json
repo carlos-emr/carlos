@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewAppointmentAdminDay2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 66.67,
+    "instructions": 72.73,
+    "branches": 100.0,
+    "sourceBlob": "b384cf877ddf5c8ab665dc1895abb1b7f5e46fb9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "474c963efcc48ce676409e66e95c32ed180273bf",
+  "comparisonSha256": "2a7c0b765ffd1b526fc4f458ce6bfac358c0469bb58c30af54d57df1dc8216e6",
+  "baselineCommit": "b0c50ad9afe9e4788eb82c0ae480a0a847c2e5bf",
+  "baselineSourceTree": "474c963efcc48ce676409e66e95c32ed180273bf",
+  "baselineReportSha256": "e6011068f6be809f2865d0cd1ee0779ab1e83221ea7085cb974fbf595c4eeaea",
+  "baselineLane": "JDK 25 focused SMART, FHIR and demographic DAO unit and H2 integration tests (#7562)",
+  "testCounts": {
+    "tests": 188,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
+      "lines": 20.0,
+      "instructions": 60.0,
+      "branches": 0.0,
+      "executableLines": 5,
+      "sourceBlob": "9dd8cd6a41ccb748e77805d2c365ea6711054683"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 65.26946107784431,
+      "instructions": 64.41908713692946,
+      "branches": 55.86206896551724,
+      "executableLines": 334,
+      "sourceBlob": "4a4f92b64ed1e7be6a5e651bdc6ef9754ba2f3db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestService.java": {
+      "lines": 72.14566929133858,
+      "instructions": 69.8986975397974,
+      "branches": 54.42176870748299,
+      "executableLines": 1016,
+      "sourceBlob": "a98f4c78a4b7790eb80b3f732f4dab43497428f0"
+    }
+  }
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormReportTool;
@@ -44,7 +45,10 @@ public interface EFormReportToolDao extends AbstractDao<EFormReportTool> {
 
     void addNew(EFormReportTool eformReportTool, EForm eform, List<String> fields, String providerNo);
 
-    void populateReportTableItem(EFormReportTool eft, List<EFormValue> values, Integer fdid, Integer demographicNo, Date dateFormCreated, String providerNo);
+    /** The columns the report table has. Tables made in different versions name long fields differently. */
+    Set<String> getColumnNames(EFormReportTool eft);
+
+    void populateReportTableItem(EFormReportTool eft, Set<String> tableColumns, List<EFormValue> values, Integer fdid, Integer demographicNo, Date dateFormCreated, String providerNo);
 
     void deleteAllData(EFormReportTool eft);
 

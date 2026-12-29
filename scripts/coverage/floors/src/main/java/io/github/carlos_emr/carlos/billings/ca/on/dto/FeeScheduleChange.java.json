@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/FeeScheduleChange.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 60.0,
+    "instructions": 61.83,
+    "branches": 50.0,
+    "sourceBlob": "d24518dd9ee16f3af7a9eb6189eb8a029ef56c0d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

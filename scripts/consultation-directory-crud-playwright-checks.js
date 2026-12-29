@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §3.3: institution and department CRUD through the consultation
 // configuration menu, including cancelled deletes and isolation of unselected rows.
 const { assert, sqlString, withExpectedDialogs } = require('./lib/playwright-harness');
@@ -57,12 +57,13 @@ async function workflow(s) {
       await clickAndAwaitReload(page, page.locator('input[type="submit"]'));
       await expectValue(sql, saved(), `${name}-EDIT`, `${def.table} edit did not persist`);
       if (def.table === 'Institution') assert(sql.value(`SELECT phone FROM Institution WHERE id=${id}`) === '+16135550143', 'Institution phone edit was lost');
-      await navigate(def.edit);
+      // Update answers with the list: an emptied form there would store its empty boxes when pressed again.
       await page.getByRole('link', { name: `${name}-EDIT`, exact: true }).waitFor({ state: 'visible' });
+      assert(await page.locator(def.name).count() === 0, `${def.table} Update left an edit form open`);
     });
     await s.step(`${def.table}: cancel preserves; delete affects only the checked row`, async () => {
       await page.locator(`input[name="${def.checkbox}"][value="${id}"]`).check();
-      const remove = page.locator('input[name="delete"]');
+      const remove = page.locator('button[name="delete"]');
       const cancel = await withExpectedDialogs(page, () => remove.click(), { accept: false });
       assert(cancel.length === 1 && cancel[0].type === 'confirm', `${def.table} delete omitted confirmation`);
       assert(sql.value(saved()) === `${name}-EDIT`, `Cancelled ${def.table} delete changed the row`);

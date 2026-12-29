@@ -1,0 +1,261 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.casemgmt.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.EmailComposeManager;
+import io.github.carlos_emr.carlos.managers.EmailManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.web.context.WebApplicationContext;
+
+/**
+ * What the pages say about a group note that was saved again after it was entered in other charts: the question the
+ * editor asks before its next save, the notice in a chart with an earlier version, and the group window.
+ *
+ * @since 2026-12-24
+ */
+@Tag("integration")
+@Tag("casemgmt")
+class GroupNoteVersionsJspIntegrationTest {
+    private static final String CLASSIC_EDITOR = "/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp";
+    private static final String NOTES = "/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp";
+    private static final String GROUP_WINDOW = "/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp";
+    private static final String GROUP_SAVED = "/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp";
+    private static final String PATIENT = "1001";
+    private static final String PROVIDER = "999998";
+    private static final int OPEN_NOTE = 502;
+
+    private static final SystemPreferencesDao PREFERENCES = mock(SystemPreferencesDao.class);
+    private static final SecurityInfoManager SECURITY = mock(SecurityInfoManager.class);
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        GroupNoteDao links = mock(GroupNoteDao.class);
+        when(links.findLinksOfEveryRevision(OPEN_NOTE)).thenReturn(List.of(
+                link(501, 2002), link(OPEN_NOTE, 2002), link(501, 2003), link(501, 2004)));
+        when(SECURITY.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(SECURITY.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        when(SECURITY.isAllowedAccessToPatientRecord(any(), eq(2004))).thenReturn(false);
+        CaseManagementManager notes = mock(CaseManagementManager.class);
+        when(notes.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        server = JspRenderServer.builder(directory)
+                .jsp(CLASSIC_EDITOR, NOTES, GROUP_WINDOW, GROUP_SAVED)
+                .grantRole("doctor", "x", SECURITY)
+                .bean(CaseManagementManager.class, notes)
+                .bean(GroupNoteDao.class, links)
+                .bean(SystemPreferencesDao.class, PREFERENCES)
+                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(ProgramManager2.class, mock(ProgramManager2.class))
+                .bean(ProgramDao.class, mock(ProgramDao.class))
+                .bean(EmailManager.class, mock(EmailManager.class))
+                .bean(EmailComposeManager.class, mock(EmailComposeManager.class))
+                .bean(EchartDisplayPreferenceResolver.class, mock(EchartDisplayPreferenceResolver.class))
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @BeforeEach
+    void switchGroupNotesOn() {
+        groupNotes(true);
+    }
+
+    /** Three charts hold the note; this user may write in two of them. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNameHowManyChartsASaveCanUpdate_inTheChartEditor(boolean enabled) throws Exception {
+        groupNotes(enabled);
+
+        Document html = render(NOTES, List.of());
+
+        assertThat(html.getElementById("noteIssues").attr("data-group-note-charts")).isEqualTo(enabled ? "2" : "0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPutTheQuestionOnTheForm_inTheClassicEditor(boolean enabled) throws Exception {
+        groupNotes(enabled);
+
+        Element answer = render(CLASSIC_EDITOR, List.of())
+                .selectFirst("form[name=caseManagementEntryForm] input[type=hidden][name=replaceGroupNote]");
+
+        assertThat(answer.val()).isEqualTo("false");
+        assertThat(answer.attr("data-group-note-charts")).isEqualTo(enabled ? "2" : "0");
+        assertThat(answer.attr("data-question")).startsWith("Other charts that hold this group note: {0}.\n");
+    }
+
+    @Test
+    void shouldSayThatANewerVersionExists_onlyOnTheOutdatedGroupNote() throws Exception {
+        Document html = render(NOTES, List.of(groupNote(601, true), groupNote(602, false)));
+
+        assertThat(html.select(".group-note-newer-version")).hasSize(1);
+        assertThat(html.getElementById("n601").select(".group-note-newer-version").text())
+                .startsWith("A newer version of this note was saved in the chart it came from.");
+    }
+
+    @Test
+    void shouldTellToSignFirstAndMarkEarlierVersions_inTheGroupWindow() throws Exception {
+        Document html = server.request(GROUP_WINDOW).parameter("demographicNo", PATIENT).render(request -> {
+            signIn(request);
+            request.setAttribute("groupNoteMembers", List.of());
+            request.setAttribute("groupNoteCurrentMembers", List.of(
+                    new GroupNoteSelect2Action.Member("2002", "FAKE-CURRENT, One", false, false),
+                    new GroupNoteSelect2Action.Member("2003", "FAKE-EARLIER, Two", false, true)));
+            request.setAttribute("groupNotePatient", PATIENT);
+            request.setAttribute("groupNoteProgram", "7");
+            request.setAttribute("groupNoteId", String.valueOf(OPEN_NOTE));
+        }).assertOk().document();
+
+        assertThat(html.text()).contains("Later changes and a later signature are not carried over by themselves",
+                "sign the note first", "FAKE-EARLIER, Two (earlier version)");
+        assertThat(html.text()).doesNotContain("FAKE-CURRENT, One (");
+    }
+
+    @Test
+    void shouldEncodeTheSavedSelection_forTheChartWindow() throws Exception {
+        String hostile = "1');</script><b id=injected>FAKE</b>";
+        Document html = server.request(GROUP_SAVED).parameter("groupNoteId", hostile).parameter("groupNoteCharts", hostile)
+                .render(GroupNoteVersionsJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(html.getElementById("injected")).isNull();
+        assertThat(html.select("script").html()).contains("window.opener.groupNoteShared('").doesNotContain("1');</");
+    }
+
+    private static void groupNotes(boolean enabled) {
+        when(PREFERENCES.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(enabled);
+    }
+
+    private static Document render(String page, List<NoteDisplay> shown) throws Exception {
+        return server.request(page)
+                .parameter("method", "edit")
+                .parameter("from", "casemgmt")
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .parameter("offset", "0")
+                .render(request -> openChart(request, shown))
+                .assertOk()
+                .document();
+    }
+
+    /** The session and request state the chart actions leave for both pages, with a stored note open. */
+    private static void openChart(HttpServletRequest request, List<NoteDisplay> shown) {
+        signIn(request);
+        LoggedInInfo login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider(PROVIDER));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        ChartProgramContext.remember(request, "7");
+        CaseManagementNote open = new CaseManagementNote();
+        open.setId((long) OPEN_NOTE);
+        open.setDemographic_no(PATIENT);
+        open.setNote("FAKE group visit");
+        CaseManagementEntryFormBean form = new CaseManagementEntryFormBean();
+        form.setCaseNote(open);
+        form.setIssueCheckList(new ArrayList<>());
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, PATIENT), form);
+        request.setAttribute("notesToDisplay", new ArrayList<>(shown));
+        request.setAttribute("change_flag", "false");
+        request.setAttribute("from", "casemgmt");
+        request.setAttribute("demoName", "FAKE, Patient");
+        request.setAttribute("newNote", "false");
+        request.setAttribute("noteId", String.valueOf(OPEN_NOTE));
+        WebApplicationContext web = mock(WebApplicationContext.class);
+        when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
+        request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
+    }
+
+    private static void signIn(HttpServletRequest request) {
+        HttpSession session = request.getSession();
+        session.setAttribute("userrole", "doctor");
+        session.setAttribute("user", PROVIDER);
+    }
+
+    private static NoteDisplay groupNote(int id, boolean newerRevision) {
+        NoteDisplay note = mock(NoteDisplay.class);
+        when(note.getNoteId()).thenReturn(id);
+        when(note.getNote()).thenReturn("FAKE group text");
+        when(note.getProviderNo()).thenReturn(PROVIDER);
+        when(note.getObservationDate()).thenReturn(new Date());
+        when(note.getEncounterType()).thenReturn("");
+        when(note.isSigned()).thenReturn(true);
+        when(note.isReadOnly()).thenReturn(true);
+        when(note.isGroupNote()).thenReturn(true);
+        when(note.getLocation()).thenReturn("2001");
+        when(note.hasNewerRevision()).thenReturn(newerRevision);
+        return note;
+    }
+
+    private static GroupNoteLink link(int noteId, int patient) {
+        GroupNoteLink link = new GroupNoteLink();
+        link.setNoteId(noteId);
+        link.setDemographicNo(patient);
+        link.setActive(true);
+        return link;
+    }
+}

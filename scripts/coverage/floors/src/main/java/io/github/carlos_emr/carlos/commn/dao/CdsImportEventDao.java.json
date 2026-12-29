@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportEventDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 57.69230769230769,
+    "instructions": 52.27272727272727,
+    "branches": 50.0,
+    "sourceBlob": "0cd77d9ff87d3887c9de14d94365379be3bdceb0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

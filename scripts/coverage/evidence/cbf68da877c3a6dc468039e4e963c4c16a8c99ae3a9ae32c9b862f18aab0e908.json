@@ -1,0 +1,3946 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b8339a1f27c5554af3e72f342cf338952913ca56",
+  "comparisonSha256": "e4b56dbc6e27079a6a7e88098f40f84dd0634bdba45f3cc2da7eea99f136d000",
+  "baselineCommit": "c2d42488973756401fa72df36a111e504070f662",
+  "baselineSourceTree": "b8339a1f27c5554af3e72f342cf338952913ca56",
+  "baselineReportSha256": "a076604c1e77657980ed1906fd89bd66e7bc678cedc7af55f43871f406fdb6b7",
+  "baselineLane": "JDK 25 focused unit suite (12,934 tests) + retained higher floors",
+  "files": {
+    "src/main/java/io/github/carlos_emr/MyDateFormat.java": {
+      "executableLines": 259,
+      "lines": 21.24,
+      "instructions": 19.38,
+      "branches": 17.65,
+      "sourceBlob": "1e10035676cb9658979c1b9d5c538c2fee7b35ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoImpl.java": {
+      "executableLines": 336,
+      "lines": 0.89,
+      "instructions": 0.68,
+      "branches": 0.0,
+      "sourceBlob": "89c3d20ddd5e23e32d3cb0e47c86b12115fc7437"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManager.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "59a7469199c5727ca1d6ec2d40b43c5d0987445a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManagerImpl.java": {
+      "executableLines": 122,
+      "lines": 24.59,
+      "instructions": 18.46,
+      "branches": 20.0,
+      "sourceBlob": "94ef26674f033d311460bf870c757e0bb5b51cf2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramProviderService.java": {
+      "executableLines": 3,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "07fe818455fe0a18596bec6edd87714208f152df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityUpdate2Action.java": {
+      "executableLines": 87,
+      "lines": 94.25,
+      "instructions": 94.43,
+      "branches": 91.67,
+      "sourceBlob": "a0e3bf7c59dbce6cd6994c810d27029c2ea62e4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/CsrfGuardScriptSessionGateFilter.java": {
+      "executableLines": 22,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5484dc55c391ea05c2424a365f259aba7e2290b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 243,
+      "lines": 95.06,
+      "instructions": 98.56,
+      "branches": 73.53,
+      "sourceBlob": "a5d44966b3acb98c220491000d91537dd8fee9b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/RateLimitFilter.java": {
+      "executableLines": 351,
+      "lines": 92.88,
+      "instructions": 92.68,
+      "branches": 88.35,
+      "sourceBlob": "dff674d8f9adbad28c7840be6080eb1d3d877336"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/BillingHistoryDao.java": {
+      "executableLines": 59,
+      "lines": 6.78,
+      "instructions": 6.08,
+      "branches": 0.0,
+      "sourceBlob": "a2f9df2aff21f4a22aa6b719bfef6f4ea58a2c07"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/Hl7LinkDao.java": {
+      "executableLines": 56,
+      "lines": 69.64,
+      "instructions": 71.43,
+      "branches": 100.0,
+      "sourceBlob": "b6fa0b217a22d581c17c5d488eaec790b4558336"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {
+      "executableLines": 114,
+      "lines": 1.75,
+      "instructions": 0.66,
+      "branches": 0.0,
+      "sourceBlob": "e9c92a18333e6548cf192197652b3453fca5d115"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/BcClaimStatus.java": {
+      "executableLines": 3,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a6dcc630b422e1153a9110c4c90b26a721101bc0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/Wcb.java": {
+      "executableLines": 164,
+      "lines": 76.83,
+      "instructions": 72.89,
+      "branches": 100.0,
+      "sourceBlob": "34ce3cf1884750be94e0daec41181d132aa3d57d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
+      "executableLines": 1029,
+      "lines": 54.42,
+      "instructions": 58.75,
+      "branches": 52.62,
+      "sourceBlob": "e56ab1e15320b8ee2126e48fdbaac8f9a5c3f083"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "executableLines": 278,
+      "lines": 0.72,
+      "instructions": 0.4,
+      "branches": 0.0,
+      "sourceBlob": "34693ee497ccec8c60c4167b71a13934564967c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanLogOnException.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9deb477be454f85333cbec96816c6c08ac49cfbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanService.java": {
+      "executableLines": 33,
+      "lines": 84.85,
+      "instructions": 85.51,
+      "branches": 100.0,
+      "sourceBlob": "b10d85a14800b2a6f328eea303bfde2339d6b2d4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/GstReport.java": {
+      "executableLines": 54,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "158166e4fa38d9f236e560030e3bbda669619862"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+      "executableLines": 395,
+      "lines": 74.94,
+      "instructions": 86.31,
+      "branches": 94.94,
+      "sourceBlob": "b78da55957e07a9ec62a768f67048ced3089ee67"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingHistoryDAO.java": {
+      "executableLines": 97,
+      "lines": 83.51,
+      "instructions": 82.2,
+      "branches": 70.83,
+      "sourceBlob": "f76f263c44932ea6cb4edba07dd8ea3d9855cca3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "executableLines": 344,
+      "lines": 4.94,
+      "instructions": 4.53,
+      "branches": 3.62,
+      "sourceBlob": "18501bb065f369ac4a4b9dfe23bb61ca447fce3d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillStaging.java": {
+      "executableLines": 159,
+      "lines": 99.37,
+      "instructions": 99.86,
+      "branches": 88.89,
+      "sourceBlob": "1bdc35f318c593d8a77889a8c7d8073776c5c381"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCorrectionStaging.java": {
+      "executableLines": 42,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44,
+      "sourceBlob": "330e946efca8a18eac9c239b6ecc12c80e024b21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
+      "executableLines": 443,
+      "lines": 22.35,
+      "instructions": 24.2,
+      "branches": 28.05,
+      "sourceBlob": "c9f1e667897aeef3ea7996d87509966348025500"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingDeleteNoAppt2Action.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "83205a54a4725c78afd22d028b314570b73c0514"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingDeleteWithoutNo2Action.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7f3ebba20a38b5dc6315f84cd1c901fa8e60b517"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingReProcessBill2Action.java": {
+      "executableLines": 613,
+      "lines": 73.25,
+      "instructions": 72.72,
+      "branches": 93.23,
+      "sourceBlob": "18607d88388e2939aa538dc0adb4868962bab94f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBilling2Action.java": {
+      "executableLines": 443,
+      "lines": 83.97,
+      "instructions": 85.84,
+      "branches": 69.44,
+      "sourceBlob": "fa04cce284172c955aa817ef2ffc509aca7484cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ManageTeleplan2Action.java": {
+      "executableLines": 418,
+      "lines": 80.86,
+      "instructions": 81.35,
+      "branches": 73.56,
+      "sourceBlob": "e23e442db045d077bf3fde6b39ea82ac2898aa56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ReceivePayment2Action.java": {
+      "executableLines": 116,
+      "lines": 94.83,
+      "instructions": 97.0,
+      "branches": 96.23,
+      "sourceBlob": "966c059d769b4f1728d162cd21d5cc11dcb21c95"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingCorrection2Action.java": {
+      "executableLines": 13,
+      "lines": 92.31,
+      "instructions": 89.58,
+      "branches": 75.0,
+      "sourceBlob": "84f69a15df768895e5ceab8a78167089f5e902d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatement2Action.java": {
+      "executableLines": 208,
+      "lines": 83.65,
+      "instructions": 84.02,
+      "branches": 51.95,
+      "sourceBlob": "6662b266877201c1201feff4183c57ece296bd03"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatementRepository.java": {
+      "executableLines": 81,
+      "lines": 2.47,
+      "instructions": 2.43,
+      "branches": 0.0,
+      "sourceBlob": "523e5b0bbf1e6ad6485378d777a8c2c9e4d01480"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcClaimUnbillService.java": {
+      "executableLines": 84,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "eabd89a97f0212ed9871e7fd4385cdafd23d9eca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcPrivatePaymentService.java": {
+      "executableLines": 28,
+      "lines": 32.14,
+      "instructions": 29.27,
+      "branches": 0.0,
+      "sourceBlob": "5e1efb135ee6969973de6cbda341d356c8b8cbe9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchSendService.java": {
+      "executableLines": 138,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "463d84adf97180f1d0ecae8c9eafb7a59935bcec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/AddEditServiceCodeViewModelAssembler.java": {
+      "executableLines": 124,
+      "lines": 94.35,
+      "instructions": 94.46,
+      "branches": 78.85,
+      "sourceBlob": "67c3523d2034122904599d6194488c8274e09cec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormViewModelAssembler.java": {
+      "executableLines": 375,
+      "lines": 74.4,
+      "instructions": 72.54,
+      "branches": 51.79,
+      "sourceBlob": "ed8eac5efb206bc3eb5fb65d0d318a772af81350"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnStatusViewModelAssembler.java": {
+      "executableLines": 391,
+      "lines": 78.01,
+      "instructions": 73.4,
+      "branches": 49.12,
+      "sourceBlob": "7ac18141dd8ebae0a5f30b94540680d7e3e8497c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnThirdPartyInvoiceViewModelAssembler.java": {
+      "executableLines": 187,
+      "lines": 66.84,
+      "instructions": 62.78,
+      "branches": 36.0,
+      "sourceBlob": "e526b9e283239fef474652f01a0742350737d5b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/GenerateRaDescriptionViewModelAssembler.java": {
+      "executableLines": 73,
+      "lines": 57.53,
+      "instructions": 59.07,
+      "branches": 38.89,
+      "sourceBlob": "986a4dea101c6ca0ee897958443a7cab756aa200"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohFilesViewModelAssembler.java": {
+      "executableLines": 98,
+      "lines": 2.04,
+      "instructions": 1.55,
+      "branches": 0.0,
+      "sourceBlob": "ff10f0a653e797e95075af24215f845c739bbe8c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohLReportViewModelAssembler.java": {
+      "executableLines": 55,
+      "lines": 1.82,
+      "instructions": 1.08,
+      "branches": 0.0,
+      "sourceBlob": "215f5979164f1f230ae00477f89c0a230103f027"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/BillingClaimHeaderDto.java": {
+      "executableLines": 85,
+      "lines": 84.71,
+      "instructions": 85.75,
+      "branches": 90.0,
+      "sourceBlob": "119646fa1442a18e6b276e25d4e8b714dcc06d43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/BillingClaimReportFilter.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 80.0,
+      "sourceBlob": "6840d14ef778c44af21e9150e1370879ef12bb9d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionRefusedException.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6d6c03ab6809da245cb676acce3a39b5d685e0cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java": {
+      "executableLines": 518,
+      "lines": 72.01,
+      "instructions": 70.99,
+      "branches": 56.94,
+      "sourceBlob": "24619686b17b4795245a27afee7303434e2304ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingMohReportHtmlComposer.java": {
+      "executableLines": 55,
+      "lines": 89.09,
+      "instructions": 94.47,
+      "branches": 77.78,
+      "sourceBlob": "ce85213fc10d6b45eeda366137ee3fdaf9999af9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnClaimLoader.java": {
+      "executableLines": 381,
+      "lines": 54.59,
+      "instructions": 56.13,
+      "branches": 43.33,
+      "sourceBlob": "54a61811f102a4df08b344dd93a122075cb1be80"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnLookupService.java": {
+      "executableLines": 388,
+      "lines": 56.19,
+      "instructions": 55.9,
+      "branches": 49.02,
+      "sourceBlob": "09b6f35fca76bc3fb502a756c8d7e9285ca27c30"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingShortcutPg2Service.java": {
+      "executableLines": 488,
+      "lines": 86.07,
+      "instructions": 84.21,
+      "branches": 71.22,
+      "sourceBlob": "dc885f0d286fdc0c2274da5d1bbada513d4e4c15"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/FeeScheduleImportService.java": {
+      "executableLines": 250,
+      "lines": 97.6,
+      "instructions": 98.14,
+      "branches": 94.02,
+      "sourceBlob": "69ce2b47208b82b336366edbc59efe6b774bade2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java": {
+      "executableLines": 937,
+      "lines": 87.19,
+      "instructions": 84.08,
+      "branches": 75.65,
+      "sourceBlob": "e3e30be297611bcf22d4357c0f8bf4c4bebaf533"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/RaDescriptionFileParser.java": {
+      "executableLines": 194,
+      "lines": 90.72,
+      "instructions": 94.16,
+      "branches": 74.73,
+      "sourceBlob": "ff0755e7b993bbd74b5420a9fa9adc48bbd15ad4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/RaHeaderTotalsPersister.java": {
+      "executableLines": 52,
+      "lines": 96.15,
+      "instructions": 97.03,
+      "branches": 75.0,
+      "sourceBlob": "8269c0bfe0c7c517a47d007cd63ba1e1a5c88fe1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/ServiceCodePersister.java": {
+      "executableLines": 355,
+      "lines": 88.17,
+      "instructions": 88.07,
+      "branches": 87.05,
+      "sourceBlob": "1de29c7e4c11cd3e0e4189bc685b6381a06cf7b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingOnConstants.java": {
+      "executableLines": 76,
+      "lines": 94.74,
+      "instructions": 89.0,
+      "branches": 93.75,
+      "sourceBlob": "262766d53e3a26e6fde495400663180191db5dc4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/validator/BillingValidationException.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d6fcc858813eeaf6bf4e7eac9a0757d28afe4690"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/validator/OnMohFilenameValidator.java": {
+      "executableLines": 19,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "669d041b5e6f8179b4e79ec49bf6af86f24ba288"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnStatusViewModel.java": {
+      "executableLines": 169,
+      "lines": 88.76,
+      "instructions": 88.58,
+      "branches": 75.0,
+      "sourceBlob": "b0775381cb22f6c8fe060e648d70403bba155296"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingShortcutPg2ViewModel.java": {
+      "executableLines": 127,
+      "lines": 74.02,
+      "instructions": 81.22,
+      "branches": 94.44,
+      "sourceBlob": "5897452d6604e98cb7a7cc088ba8623b69fd2318"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/AddThirdPartyPayment2Action.java": {
+      "executableLines": 33,
+      "lines": 96.97,
+      "instructions": 99.27,
+      "branches": 100.0,
+      "sourceBlob": "0be06d7eabb28efb42c00a8598ddd1dea3055d25"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteNoAppt2Action.java": {
+      "executableLines": 39,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b44dcf542c64792c4af4452bc6161f7407abd3ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithBillNo2Action.java": {
+      "executableLines": 59,
+      "lines": 88.14,
+      "instructions": 91.86,
+      "branches": 88.37,
+      "sourceBlob": "c39d84df54e73f5ed40227bb9fec5696d5db0fc9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithoutNo2Action.java": {
+      "executableLines": 64,
+      "lines": 73.44,
+      "instructions": 77.49,
+      "branches": 60.0,
+      "sourceBlob": "e54528fff3497aedb7b126d94dfd95b0010c5116"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPayments2Action.java": {
+      "executableLines": 497,
+      "lines": 71.63,
+      "instructions": 74.09,
+      "branches": 68.18,
+      "sourceBlob": "7f5114de456023a02babbb90a96589727cdfaa36"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnSave2Action.java": {
+      "executableLines": 111,
+      "lines": 93.69,
+      "instructions": 90.59,
+      "branches": 81.93,
+      "sourceBlob": "5918a13a9e405a9482afedf26f81b85e46bc5e15"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohLReport2Action.java": {
+      "executableLines": 41,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "fc4543727c5bfc421fb568ef5691d41ed0ce2fc2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUpdate2Action.java": {
+      "executableLines": 61,
+      "lines": 72.13,
+      "instructions": 67.99,
+      "branches": 50.0,
+      "sourceBlob": "53fcc0e52086a72aa5bf0444984f0d60162d4fd4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewSearchRefDoc2Action.java": {
+      "executableLines": 83,
+      "lines": 57.83,
+      "instructions": 49.6,
+      "branches": 35.71,
+      "sourceBlob": "7399c46a52727705412217e2e043c0111f8d302e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewSearchRefDocAjax2Action.java": {
+      "executableLines": 91,
+      "lines": 90.11,
+      "instructions": 91.32,
+      "branches": 71.88,
+      "sourceBlob": "7a26c711f1b978c22080f6bfd63cf833ae748c61"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/NoteMarkdown.java": {
+      "executableLines": 128,
+      "lines": 98.44,
+      "instructions": 99.01,
+      "branches": 92.39,
+      "sourceBlob": "086fc261eea5e7e914531487e0f237747d469ae0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "executableLines": 1096,
+      "lines": 8.94,
+      "instructions": 9.41,
+      "branches": 5.61,
+      "sourceBlob": "2a608b8ab1698d687f40219f6ca048dacad92fe7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewAction.java": {
+      "executableLines": 232,
+      "lines": 19.4,
+      "instructions": 14.59,
+      "branches": 2.98,
+      "sourceBlob": "251fe182a04a1b7cd661f7796132e9ae4a5d4b93"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteLockLease.java": {
+      "executableLines": 64,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3184d201e18c7f7246f4e530ab549f635bca09cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockAction.java": {
+      "executableLines": 90,
+      "lines": 96.67,
+      "instructions": 95.96,
+      "branches": 91.67,
+      "sourceBlob": "66d1938a8a088ac0edd8854b11eab55e67f79620"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockContext.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0e341404b7a54aba1b90f6394cac1b52304643ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceIssuedWidgets.java": {
+      "executableLines": 41,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "53ac0276fb6b79982a64bef14bdef7f4b6f6fb8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/LinksWidgetType.java": {
+      "executableLines": 52,
+      "lines": 88.46,
+      "instructions": 90.29,
+      "branches": 77.59,
+      "sourceBlob": "22c14360e1955c657fb56d2284ae45518b7cbbb0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementBlockLoader.java": {
+      "executableLines": 28,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "f1db03c309367b8e172266b8ca851fc25b98607b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementReadingLoader.java": {
+      "executableLines": 30,
+      "lines": 86.67,
+      "instructions": 85.03,
+      "branches": 66.67,
+      "sourceBlob": "af9e578f075f5d7f048215b888863e4db5fad369"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockDto.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 94.17,
+      "branches": 60.0,
+      "sourceBlob": "e8274a0b3fff1d671b23a841817ecc851173cd6e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockLoader.java": {
+      "executableLines": 112,
+      "lines": 72.32,
+      "instructions": 75.14,
+      "branches": 89.19,
+      "sourceBlob": "35615962b45ae36043df429804c9f0f17d5fb464"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AdmissionDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c42f0b02c3dde15083ccbb18846933de08e084af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AdmissionDaoImpl.java": {
+      "executableLines": 403,
+      "lines": 0.74,
+      "instructions": 0.44,
+      "branches": 0.0,
+      "sourceBlob": "64c1c29ec86a83259f08a3aaa026bf506e9d5c96"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ce137c9d45509c28376ae3a65f8caad44aa0e5a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDaoImpl.java": {
+      "executableLines": 287,
+      "lines": 0.7,
+      "instructions": 0.28,
+      "branches": 0.0,
+      "sourceBlob": "8211087a857118b9b3119bfc9c4864ee218c1bc0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1a7f86572b065a0f34ce2d65f95cd26da444c815"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java": {
+      "executableLines": 31,
+      "lines": 74.19,
+      "instructions": 67.11,
+      "branches": 100.0,
+      "sourceBlob": "f5fb388cbbd28df7f1b68dcfaab8caa1e9a1d1ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CasemgmtNoteLockDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0d507ae9a1057f5e4478177bf2c2a550b3ee0dc9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CasemgmtNoteLockDaoImpl.java": {
+      "executableLines": 89,
+      "lines": 2.25,
+      "instructions": 1.21,
+      "branches": 0.0,
+      "sourceBlob": "ba49d1c364ab6c13767e41e36918c597a56cb860"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportIndirectPatientScopeReadSupport.java": {
+      "executableLines": 271,
+      "lines": 94.83,
+      "instructions": 96.84,
+      "branches": 88.79,
+      "sourceBlob": "f77497cc7dfd2006986d928c8d43ec991c6ada2d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportNativeMetadataReadSupport.java": {
+      "executableLines": 68,
+      "lines": 100.0,
+      "instructions": 99.75,
+      "branches": 91.67,
+      "sourceBlob": "c2b1cbc7278fb01376dd2f213c38a7b666f520bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportO19ArchiveReadSupport.java": {
+      "executableLines": 22,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "34cc7497e0460d951038c7ff9cafa42d6cbe0a06"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportSourceCatalogueDao.java": {
+      "executableLines": 285,
+      "lines": 1.05,
+      "instructions": 0.55,
+      "branches": 0.0,
+      "sourceBlob": "83eb5aab15803e9662dabdb06531d07d2167c03d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 1349,
+      "lines": 4.89,
+      "instructions": 4.49,
+      "branches": 3.95,
+      "sourceBlob": "0e32bd7512119e9ffca46c7cf4dc003b0cd7a50e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DiagnosticCodeDaoImpl.java": {
+      "executableLines": 62,
+      "lines": 3.23,
+      "instructions": 1.72,
+      "branches": 0.0,
+      "sourceBlob": "5b7e9cd55bdb778aa5064e9acd4308ffb0060db4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDao.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9040960d1302e8cf45a287e06f457ba29aff5321"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDocsDaoImpl.java": {
+      "executableLines": 53,
+      "lines": 3.77,
+      "instructions": 1.73,
+      "branches": 0.0,
+      "sourceBlob": "f0957e5ab5de2f3ec15d75fdd5d0d18939a62203"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EncounterTemplateDaoImpl.java": {
+      "executableLines": 17,
+      "lines": 11.76,
+      "instructions": 6.56,
+      "branches": 0.0,
+      "sourceBlob": "7bc813185e2e5edaf02f6d763177f0f7a0895371"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoImpl.java": {
+      "executableLines": 33,
+      "lines": 6.06,
+      "instructions": 2.47,
+      "branches": 0.0,
+      "sourceBlob": "ec5be91c41780bbd4dadfe089a6e6a42806dce55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDao.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6ef878cced48fee9ba3c9078282b1a54e6b58585"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoImpl.java": {
+      "executableLines": 122,
+      "lines": 1.64,
+      "instructions": 0.79,
+      "branches": 0.0,
+      "sourceBlob": "8b12f4856c5d9b2b5395550a9979295f23084586"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxCategoryDao.java": {
+      "executableLines": 319,
+      "lines": 84.01,
+      "instructions": 84.71,
+      "branches": 73.33,
+      "sourceBlob": "1e8799603c1f022bd6c3a9de851422c3e03bd677"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDao.java": {
+      "executableLines": 210,
+      "lines": 4.76,
+      "instructions": 2.14,
+      "branches": 0.0,
+      "sourceBlob": "5dc56903cf9d01f0a59185311ba715688897ed82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDao.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5d44cd549c160433361fdd4e94dab14c8c4f9107"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 526,
+      "lines": 4.94,
+      "instructions": 4.82,
+      "branches": 11.72,
+      "sourceBlob": "29ce2223d960ea0809dccac94bf90dfc27f9d329"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "executableLines": 127,
+      "lines": 1.57,
+      "instructions": 0.66,
+      "branches": 0.0,
+      "sourceBlob": "72731ca2cf4162feeface4136ec4b8546bc1d48c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalSpecialistDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b8e9357fb9a477cb68fccdee86fb0eeec6ffc266"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalSpecialistDaoImpl.java": {
+      "executableLines": 143,
+      "lines": 1.4,
+      "instructions": 0.62,
+      "branches": 0.0,
+      "sourceBlob": "89dee0a5b38538f09fb1cf67c3c625796260d95c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderDataDao.java": {
+      "executableLines": 2,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "a787742bd61b8c2d74dd572830ca9adc1d955fdb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderDataDaoImpl.java": {
+      "executableLines": 144,
+      "lines": 1.39,
+      "instructions": 0.56,
+      "branches": 0.0,
+      "sourceBlob": "99c8bfb8a169f0b71c84b6db54955a95cd22487e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingJpaDao.java": {
+      "executableLines": 113,
+      "lines": 1.77,
+      "instructions": 0.78,
+      "branches": 0.0,
+      "sourceBlob": "1a8df3ee637e6ac39537521bcecc336b841e2203"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoImpl.java": {
+      "executableLines": 68,
+      "lines": 35.29,
+      "instructions": 34.15,
+      "branches": 50.0,
+      "sourceBlob": "c215bcc44f38c5a951935a64d93f60194c9cabbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2017Dao.java": {
+      "executableLines": 22,
+      "lines": 9.09,
+      "instructions": 4.65,
+      "branches": 0.0,
+      "sourceBlob": "65613b113158e83f65d6181d0a4d72b85f5bf7d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/exception/UserSessionNotFoundException.java": {
+      "executableLines": 2,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "0a24824acd7a361c08a1a86ed0cf741bd7c3bf07"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Admission.java": {
+      "executableLines": 130,
+      "lines": 5.38,
+      "instructions": 4.48,
+      "branches": 0.0,
+      "sourceBlob": "69f57ea9980a9f7d762fe87ac1448d81903f2c97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": {
+      "executableLines": 140,
+      "lines": 84.29,
+      "instructions": 77.54,
+      "branches": 34.38,
+      "sourceBlob": "03c8bb2d2ed0fa1edeb9e0d4cb453a34b5aa7a7d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/AppointmentArchive.java": {
+      "executableLines": 85,
+      "lines": 24.71,
+      "instructions": 27.4,
+      "branches": 50.0,
+      "sourceBlob": "5063aa62d22cd1d60545e8019d98130a4c100ce7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/CVCImmunization.java": {
+      "executableLines": 28,
+      "lines": 32.14,
+      "instructions": 33.33,
+      "branches": 100.0,
+      "sourceBlob": "f15332c6a1d77385c3fff766d0ab463b833bab6c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ConsultationRequest.java": {
+      "executableLines": 111,
+      "lines": 91.89,
+      "instructions": 92.17,
+      "branches": 83.33,
+      "sourceBlob": "bc227ed17343ff7399804c82f9372ce765ec111d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ConsultationRequestArchive.java": {
+      "executableLines": 105,
+      "lines": 69.52,
+      "instructions": 64.66,
+      "branches": 0.0,
+      "sourceBlob": "037a2142d7bb9cf4b14de6cbda71bd0f4a1a2408"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": {
+      "executableLines": 766,
+      "lines": 86.68,
+      "instructions": 85.02,
+      "branches": 61.5,
+      "sourceBlob": "f6824344cddd7c343bae1ae63d9dd21409ccd13a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExt.java": {
+      "executableLines": 82,
+      "lines": 87.8,
+      "instructions": 87.97,
+      "branches": 65.38,
+      "sourceBlob": "e280d2628bad1f3a80fb953eb2c1b95dad544175"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExtArchive.java": {
+      "executableLines": 36,
+      "lines": 61.11,
+      "instructions": 66.36,
+      "branches": 75.0,
+      "sourceBlob": "478ab152404b189cf3b54227d044571bfc304e53"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": {
+      "executableLines": 133,
+      "lines": 77.44,
+      "instructions": 65.62,
+      "branches": 30.0,
+      "sourceBlob": "174e5c689b3133c4ef029df5767bdc44b7ed3bec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Encounter.java": {
+      "executableLines": 25,
+      "lines": 4.0,
+      "instructions": 5.08,
+      "branches": 100.0,
+      "sourceBlob": "f6c06639a6bd35e6a13bdb08a4fd75a98655f8e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Relationships.java": {
+      "executableLines": 38,
+      "lines": 7.89,
+      "instructions": 11.83,
+      "branches": 100.0,
+      "sourceBlob": "5d29adec5140244a4b7a60996306602f529df435"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Site.java": {
+      "executableLines": 102,
+      "lines": 50.0,
+      "instructions": 46.91,
+      "branches": 36.36,
+      "sourceBlob": "5ab1bd63184abfc374a2aace28511a97f9fcfb0a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/converter/LegacyCharZeroOneBooleanConverter.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c26f5cfbc6494dd478f76e9c2806be3c83e65f28"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/ConsultationRequestExtKey.java": {
+      "executableLines": 16,
+      "lines": 93.75,
+      "instructions": 97.5,
+      "branches": 75.0,
+      "sourceBlob": "ca32d08d97a38a71434722a2920b59a7e82dd25d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/CppCode.java": {
+      "executableLines": 23,
+      "lines": 78.26,
+      "instructions": 81.89,
+      "branches": 50.0,
+      "sourceBlob": "96466262929afb339894ea424288cfee803224c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DocumentType.java": {
+      "executableLines": 16,
+      "lines": 68.75,
+      "instructions": 67.06,
+      "branches": 0.0,
+      "sourceBlob": "291f117a9ab79e02040596dfc172822b637576cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEdit2Action.java": {
+      "executableLines": 114,
+      "lines": 85.96,
+      "instructions": 87.5,
+      "branches": 75.0,
+      "sourceBlob": "a7069c9002639670dc0543e04e82a28079cddfd9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "executableLines": 696,
+      "lines": 93.39,
+      "instructions": 93.67,
+      "branches": 86.46,
+      "sourceBlob": "260033353530833193f0495941cf0f83eac04e13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/BulkPatientDashboard2Action.java": {
+      "executableLines": 170,
+      "lines": 85.88,
+      "instructions": 88.84,
+      "branches": 85.53,
+      "sourceBlob": "90e0e3b7b0987d5ba331eb845010641b59b30989"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/MessageHandler.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33,
+      "sourceBlob": "726c24228830c9bd94e6f458e65121d6284d4f8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/LegacyJdbcQuery.java": {
+      "executableLines": 344,
+      "lines": 72.97,
+      "instructions": 74.79,
+      "branches": 79.75,
+      "sourceBlob": "a35fd4083029720d725f2f18e73727f35ed57539"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelAccess.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3427e4ca8e3e7afd184bfb26cf2713b952b05954"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/FamilyDoctorColumn.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3bae5982e57018af9bd4cc21d628c318c9710510"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java": {
+      "executableLines": 191,
+      "lines": 97.38,
+      "instructions": 98.32,
+      "branches": 76.92,
+      "sourceBlob": "0e81350cc5a2f95355a9606a41d103d42283fb5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java": {
+      "executableLines": 353,
+      "lines": 92.63,
+      "instructions": 93.77,
+      "branches": 75.93,
+      "sourceBlob": "bf676bf03248e2405ad96df7ccb5d7201eef5907"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreventionClassifier.java": {
+      "executableLines": 276,
+      "lines": 94.2,
+      "instructions": 95.0,
+      "branches": 87.45,
+      "sourceBlob": "5173f295c05ba91db4ecfe31bc6b6602147d9d4f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceSchemaValidator.java": {
+      "executableLines": 139,
+      "lines": 74.82,
+      "instructions": 80.57,
+      "branches": 53.45,
+      "sourceBlob": "5838096847c4d920245bc42ee1ba3b11fee02142"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": {
+      "executableLines": 114,
+      "lines": 92.98,
+      "instructions": 87.13,
+      "branches": 76.79,
+      "sourceBlob": "2bc46bdbf94d6121518b0f435d2a5691f0b6392d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "executableLines": 79,
+      "lines": 75.95,
+      "instructions": 93.12,
+      "branches": 64.0,
+      "sourceBlob": "f1718afd8b7876111c67911d56e0f7c3425d8a93"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 547,
+      "lines": 48.45,
+      "instructions": 55.93,
+      "branches": 40.94,
+      "sourceBlob": "dffb7c1bea31c1e019f8bf134f6702bdc19a54e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsImportMaintenanceFilter.java": {
+      "executableLines": 69,
+      "lines": 91.3,
+      "instructions": 93.95,
+      "branches": 82.09,
+      "sourceBlob": "1bab1dc282511b11e2caabca0207512a7739ed10"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java": {
+      "executableLines": 106,
+      "lines": 97.17,
+      "instructions": 95.85,
+      "branches": 83.19,
+      "sourceBlob": "862c8f2bad51cba71bbc75638b6e874bf7d523f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "executableLines": 413,
+      "lines": 95.88,
+      "instructions": 93.76,
+      "branches": 78.17,
+      "sourceBlob": "65072ec39627b401533f7db37e88c804df8ea550"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/HL7CreateFile.java": {
+      "executableLines": 217,
+      "lines": 8.76,
+      "instructions": 7.1,
+      "branches": 2.9,
+      "sourceBlob": "d0d6803ac029e240cc2e23d1b7b8fd7fa150cb5f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordAddressDirectory.java": {
+      "executableLines": 62,
+      "lines": 93.55,
+      "instructions": 95.96,
+      "branches": 92.31,
+      "sourceBlob": "1ecdc9282983058011fcbd481077074d83dc626f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/ReadHRMFile.java": {
+      "executableLines": 373,
+      "lines": 72.65,
+      "instructions": 76.13,
+      "branches": 57.84,
+      "sourceBlob": "57512f99d6ce45403e096ce6a89040256391c3d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttach.java": {
+      "executableLines": 209,
+      "lines": 87.08,
+      "instructions": 85.28,
+      "branches": 78.57,
+      "sourceBlob": "02217185469b4c5d06264435b2e1f2d0f410da95"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManager.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "03a48155a3e8ef07bab57a238d9174742c23253e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachmentManagerImpl.java": {
+      "executableLines": 472,
+      "lines": 59.11,
+      "instructions": 61.18,
+      "branches": 64.39,
+      "sourceBlob": "f44e5ced3b7ca833048175e1ca56117667eabb32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java": {
+      "executableLines": 725,
+      "lines": 57.24,
+      "instructions": 56.66,
+      "branches": 37.8,
+      "sourceBlob": "3cd56de0e425822903929b5fbc4c4aeb090e4ee7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+      "executableLines": 443,
+      "lines": 93.0,
+      "instructions": 94.95,
+      "branches": 82.24,
+      "sourceBlob": "fd6490b7172c605957a20b22cee793ea2e7b088d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/StoredDocumentPageMutation2Action.java": {
+      "executableLines": 106,
+      "lines": 20.75,
+      "instructions": 16.24,
+      "branches": 5.0,
+      "sourceBlob": "cf68647ed3e2e5f9fe7b592ca0c3178d0721c936"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/inbox/InboxPageViewModel.java": {
+      "executableLines": 15,
+      "lines": 80.0,
+      "instructions": 78.12,
+      "branches": 50.0,
+      "sourceBlob": "016b2c025dbd249adacc8f2bc7843b492f0583c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/inbox/InboxViewModelAssembler.java": {
+      "executableLines": 178,
+      "lines": 42.7,
+      "instructions": 47.63,
+      "branches": 26.27,
+      "sourceBlob": "8d89ed348012719702ce8e34d09390df8d4a7d05"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/mutation/StoredDocumentPdfStagingService.java": {
+      "executableLines": 139,
+      "lines": 3.6,
+      "instructions": 1.64,
+      "branches": 0.0,
+      "sourceBlob": "65bda0ca1f6c5ee42ec2e5693b02915478115cf9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java": {
+      "executableLines": 217,
+      "lines": 62.67,
+      "instructions": 63.74,
+      "branches": 48.21,
+      "sourceBlob": "777dface993740d91afa0a5e486552e7ba628d54"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchUpdate2Action.java": {
+      "executableLines": 53,
+      "lines": 47.17,
+      "instructions": 47.08,
+      "branches": 35.71,
+      "sourceBlob": "d0f86b88cfcce48e64fc51f6ad8069b36765e487"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormAttachDocs2Action.java": {
+      "executableLines": 120,
+      "lines": 7.5,
+      "instructions": 6.67,
+      "branches": 1.52,
+      "sourceBlob": "97cdf4ac154c9f6d06472a8bffac1e0b2dbeeb16"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormInstanceService.java": {
+      "executableLines": 599,
+      "lines": 99.0,
+      "instructions": 98.43,
+      "branches": 90.39,
+      "sourceBlob": "28f820df43743da80052476b5414ad35f3a6bfd3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormSubmissionGuard.java": {
+      "executableLines": 60,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.67,
+      "sourceBlob": "bb66a17804435056e0a4893f34d3a370a46e4ebc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "executableLines": 1044,
+      "lines": 56.99,
+      "instructions": 57.49,
+      "branches": 53.34,
+      "sourceBlob": "f8825528e65962b618ba72e8da32fe8595d0d626"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "executableLines": 399,
+      "lines": 89.72,
+      "instructions": 89.48,
+      "branches": 85.8,
+      "sourceBlob": "576c9e0e711696d979af3fcd9555ba2fde2e4246"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RemEForm2Action.java": {
+      "executableLines": 27,
+      "lines": 77.78,
+      "instructions": 50.0,
+      "branches": 60.0,
+      "sourceBlob": "265e52db9528f0ed45cf03a2a01572d6b3d1463b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/UnRemEForm2Action.java": {
+      "executableLines": 27,
+      "lines": 40.74,
+      "instructions": 34.65,
+      "branches": 25.0,
+      "sourceBlob": "c9c5492e9b12d1094790c0d8af28e065d77d3e1e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetReferences.java": {
+      "executableLines": 214,
+      "lines": 94.39,
+      "instructions": 96.45,
+      "branches": 81.67,
+      "sourceBlob": "1d60fdc1b425a54861452bfd2939843e5d710d81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java": {
+      "executableLines": 130,
+      "lines": 80.77,
+      "instructions": 85.71,
+      "branches": 63.83,
+      "sourceBlob": "a59a7c797cadcd9bb350caba825e67144ea12356"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPDFServlet.java": {
+      "executableLines": 447,
+      "lines": 86.35,
+      "instructions": 86.83,
+      "branches": 79.08,
+      "sourceBlob": "f5d18539c92453fe30737f7a1c98426ec69c5d95"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfAssetUrlRewriter.java": {
+      "executableLines": 213,
+      "lines": 20.19,
+      "instructions": 20.42,
+      "branches": 13.53,
+      "sourceBlob": "59864f26620ab179f649a3ea11937f7fa87798c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfRenderGrantScanner.java": {
+      "executableLines": 257,
+      "lines": 22.57,
+      "instructions": 21.85,
+      "branches": 12.68,
+      "sourceBlob": "45dd99aeb0a68867b7c5ce94fc6c9a468ae3f564"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfSignatureSplicer.java": {
+      "executableLines": 325,
+      "lines": 14.15,
+      "instructions": 15.02,
+      "branches": 14.91,
+      "sourceBlob": "b8609ac0aaa3e7e036a100d1a0dc08a212602e14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPrintPDFUtil.java": {
+      "executableLines": 115,
+      "lines": 60.87,
+      "instructions": 72.99,
+      "branches": 63.24,
+      "sourceBlob": "6c60d22813a1dfbac0f30c373fb3f7f74529d166"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/core/EmailData.java": {
+      "executableLines": 86,
+      "lines": 55.81,
+      "instructions": 55.0,
+      "branches": 30.0,
+      "sourceBlob": "999bdb1228eab5b60c08265f7e8a29084363ce47"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/core/EmailSender.java": {
+      "executableLines": 49,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "a8031f1e877b8bd905e0df1f031a55ce08c6f694"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/APISendGridEmailSender.java": {
+      "executableLines": 119,
+      "lines": 9.24,
+      "instructions": 8.5,
+      "branches": 22.22,
+      "sourceBlob": "00d4342d49116c3fac7184f46e9bd407d9f91d0d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSender.java": {
+      "executableLines": 94,
+      "lines": 41.49,
+      "instructions": 36.68,
+      "branches": 63.64,
+      "sourceBlob": "24272df1401e82c306b81bab99bb9eee5cf4f1b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/util/EmailNoteUtil.java": {
+      "executableLines": 173,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "ffde0a01881cfec6701c0373ec2e0340a4fe6e35"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmissionService.java": {
+      "executableLines": 278,
+      "lines": 6.47,
+      "instructions": 7.38,
+      "branches": 2.68,
+      "sourceBlob": "f8730470bfefdf498884d8eca7e821113138f23c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterDataAssembler.java": {
+      "executableLines": 309,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "16b0d6f0b97cf1b3da6e2001470104df7a32dab6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterPdfRenderer.java": {
+      "executableLines": 459,
+      "lines": 55.99,
+      "instructions": 58.56,
+      "branches": 27.54,
+      "sourceBlob": "b98c8d3e12190ea88c4781c8bbdb8d11687aa245"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPacketAssemblerService.java": {
+      "executableLines": 290,
+      "lines": 0.34,
+      "instructions": 0.24,
+      "branches": 0.0,
+      "sourceBlob": "864be814ce87d3f513461928ac322a7daa130a23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EConsult2Action.java": {
+      "executableLines": 62,
+      "lines": 54.84,
+      "instructions": 61.33,
+      "branches": 43.75,
+      "sourceBlob": "6d19482df788159f4ab88642a231c50a718bd1c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtil.java": {
+      "executableLines": 426,
+      "lines": 42.25,
+      "instructions": 49.24,
+      "branches": 40.24,
+      "sourceBlob": "2210699a6131144c751c83b1e7b0ad4e2ded6300"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java": {
+      "executableLines": 166,
+      "lines": 76.51,
+      "instructions": 76.42,
+      "branches": 54.76,
+      "sourceBlob": "44582dd6be4032dac78ea8873795e198079408d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java": {
+      "executableLines": 224,
+      "lines": 92.86,
+      "instructions": 89.58,
+      "branches": 85.5,
+      "sourceBlob": "b5880ee67000f606ee3ea970a2de12587c4b27b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java": {
+      "executableLines": 42,
+      "lines": 90.48,
+      "instructions": 93.03,
+      "branches": 62.5,
+      "sourceBlob": "fb7541a1e63756aee1ade7909f8e22e8ba3ac6e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDocs2Action.java": {
+      "executableLines": 93,
+      "lines": 84.95,
+      "instructions": 82.16,
+      "branches": 74.0,
+      "sourceBlob": "e89004ff08f82759c36e7fbdcae8924ed4664473"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEconsult2Action.java": {
+      "executableLines": 67,
+      "lines": 76.12,
+      "instructions": 80.47,
+      "branches": 55.77,
+      "sourceBlob": "b76c5127b66942f32363bbdc424dc0782b8d577c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java": {
+      "executableLines": 117,
+      "lines": 78.63,
+      "instructions": 83.01,
+      "branches": 58.49,
+      "sourceBlob": "64cb3ad117d39d29b35f142db6590071827815aa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction22Action.java": {
+      "executableLines": 117,
+      "lines": 62.39,
+      "instructions": 60.64,
+      "branches": 34.62,
+      "sourceBlob": "87fc10bb6ca71e7c46c7e07156d26acd8b48330b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPrevention2Action.java": {
+      "executableLines": 131,
+      "lines": 95.42,
+      "instructions": 97.78,
+      "branches": 93.94,
+      "sourceBlob": "a5a32cce521190278620cd13ae751721d3f49501"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2Action.java": {
+      "executableLines": 356,
+      "lines": 92.13,
+      "instructions": 92.33,
+      "branches": 82.44,
+      "sourceBlob": "6e415e25773737c43d8e019f2d162a5ae6a0ee22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java": {
+      "executableLines": 197,
+      "lines": 87.31,
+      "instructions": 90.38,
+      "branches": 78.43,
+      "sourceBlob": "b3d7557d24c760f7c1becb106a8ae52e105dba25"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxImporter.java": {
+      "executableLines": 540,
+      "lines": 81.11,
+      "instructions": 83.98,
+      "branches": 79.09,
+      "sourceBlob": "5b786d5c160efe73044d0479ad2db6abac34d253"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxSender.java": {
+      "executableLines": 108,
+      "lines": 87.96,
+      "instructions": 87.3,
+      "branches": 86.36,
+      "sourceBlob": "63e9f03a00a2fbb2859c01978ce33a94353834bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java": {
+      "executableLines": 57,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "43ec0744fdb1dc1e0f8f0c401a259c6b55aa38e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java": {
+      "executableLines": 36,
+      "lines": 91.67,
+      "instructions": 91.67,
+      "branches": 84.78,
+      "sourceBlob": "19935258329d0d9140f062417ffebf339d75de50"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewForm2Action.java": {
+      "executableLines": 45,
+      "lines": 97.78,
+      "instructions": 97.38,
+      "branches": 86.11,
+      "sourceBlob": "263e0cd4c282ce15ab30354e5d18375ea25064c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/FormRourke2017.java": {
+      "executableLines": 852,
+      "lines": 39.91,
+      "instructions": 41.99,
+      "branches": 37.5,
+      "sourceBlob": "50a00a3cd7ad01b6bbd17b86763acca11cf3d2d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/tagLib/FormRourkeDiscussionRadioSelect.java": {
+      "executableLines": 61,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "32c5853b964bedec0b32c8fb0e7dfd15cc76d953"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "executableLines": 372,
+      "lines": 94.35,
+      "instructions": 94.31,
+      "branches": 86.58,
+      "sourceBlob": "5792829391af1740837830ec3e6974cf09dcbd42"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMPDFCreator.java": {
+      "executableLines": 185,
+      "lines": 84.32,
+      "instructions": 83.35,
+      "branches": 52.63,
+      "sourceBlob": "4c8074477348cdea731b161e9cc96efa55004a66"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmXmlReader.java": {
+      "executableLines": 126,
+      "lines": 81.75,
+      "instructions": 85.49,
+      "branches": 60.34,
+      "sourceBlob": "aa4b0ccb18d5e3f78d5da2999e0ae431f5623f07"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentDao.java": {
+      "executableLines": 125,
+      "lines": 64.8,
+      "instructions": 64.02,
+      "branches": 35.0,
+      "sourceBlob": "7dda5b403cb9f4fe124906b0934fe6c7a95e137b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java": {
+      "executableLines": 145,
+      "lines": 67.59,
+      "instructions": 63.2,
+      "branches": 44.78,
+      "sourceBlob": "ce7e596781389e261694058e828f0a6ea520bcc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HrmFacilitySubClassRuleRepository.java": {
+      "executableLines": 66,
+      "lines": 56.06,
+      "instructions": 49.63,
+      "branches": 32.35,
+      "sourceBlob": "36dad793cd099deea34d0e17cd1eb7906bbf27b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/gate/ViewHRMDocList2Action.java": {
+      "executableLines": 47,
+      "lines": 95.74,
+      "instructions": 94.71,
+      "branches": 78.12,
+      "sourceBlob": "f635f5a842d10dc28f68a84bd0faea669190ba22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentSubClass.java": {
+      "executableLines": 27,
+      "lines": 77.78,
+      "instructions": 81.54,
+      "branches": 100.0,
+      "sourceBlob": "aad0d1d23d18f600e527f4c2b516ecda79ed280b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentToProvider.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "18e967d21b9384fe3bf05349d12b6127a1c9031d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/service/HrmReportMutationOutcome.java": {
+      "executableLines": 12,
+      "lines": 75.0,
+      "instructions": 75.81,
+      "branches": 33.33,
+      "sourceBlob": "830318cc952642529d0ef910f069b648dfe4a2a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/service/HrmReportMutationService.java": {
+      "executableLines": 307,
+      "lines": 69.71,
+      "instructions": 72.41,
+      "branches": 47.75,
+      "sourceBlob": "d9d5a19422f899b133b4867bfd220e38d4eb1726"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/service/HrmRoutingService.java": {
+      "executableLines": 231,
+      "lines": 49.78,
+      "instructions": 50.99,
+      "branches": 31.03,
+      "sourceBlob": "c4900006ab84df3242103babfca874e7728af19b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2Action.java": {
+      "executableLines": 99,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "db26b9a9a0606c4d408c0bf6107d429e266a3cb2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplayViewModelAssembler.java": {
+      "executableLines": 265,
+      "lines": 55.47,
+      "instructions": 54.74,
+      "branches": 26.75,
+      "sourceBlob": "96fd8df51832fbd932b9c04a710b08a565f58edd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportModify2Action.java": {
+      "executableLines": 95,
+      "lines": 78.95,
+      "instructions": 82.73,
+      "branches": 71.05,
+      "sourceBlob": "aa805378826c2b84505722dea05ed16a8e7315a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dto/DhdrSettings.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 89.33,
+      "branches": 33.33,
+      "sourceBlob": "db9067b378c236e0d9f39d3ca9363a5cfc2f22a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrFramePolicyResolver.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d263590e6eae9f020fec1d3fa07c341473c366ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/PcoiViewletLaunchResolver.java": {
+      "executableLines": 47,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44,
+      "sourceBlob": "89cf411276ec4669e9c43523f31da6b1953b644f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhir/DhirSubmissionService.java": {
+      "executableLines": 69,
+      "lines": 94.2,
+      "instructions": 92.75,
+      "branches": 80.0,
+      "sourceBlob": "461f772a72c3c14e5c811266cb35790107885b06"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCachingInterceptor.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dc91e9470161908ed2467b852099e42b0f7b0928"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentCleanupInterceptor.java": {
+      "executableLines": 29,
+      "lines": 89.66,
+      "instructions": 90.7,
+      "branches": 66.67,
+      "sourceBlob": "f6bb30876319491c8bf7a1eef0593dd055a5fe56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/ClientPasswordCallback.java": {
+      "executableLines": 18,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "07470e601b9a99334e9c752b1593db3ddf8b65a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/analytics/CwmAnalyticsContributorService.java": {
+      "executableLines": 68,
+      "lines": 75.0,
+      "instructions": 82.41,
+      "branches": 53.12,
+      "sourceBlob": "6b27fef0f16cdb733992d516c1009fb79e0088a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/analytics/CwmAnalyticsEvent.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1adbb6e25c451c73d43114dbdb7d6cb5a37dd7cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralCommunicationDao.java": {
+      "executableLines": 20,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "2a796240e5099f8a16989fcd5a9eadb5c02b4866"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralMessageLogDao.java": {
+      "executableLines": 45,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "fe87c0225dbad82d49f28a4d5e704c1c1e2dd9b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralQuestionnaireResponseDao.java": {
+      "executableLines": 21,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "8597cd4a33e7060273cb180e434f7c296469530b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralRequestDao.java": {
+      "executableLines": 110,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "d877b81f558b9110178e457f5ad5784ae82cd751"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4RestEndpointDispatcher.java": {
+      "executableLines": 52,
+      "lines": 86.54,
+      "instructions": 80.89,
+      "branches": 46.43,
+      "sourceBlob": "eb875ead7a757decc8c1468be48d7b94c3b4ef82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4RestResourceMapper.java": {
+      "executableLines": 206,
+      "lines": 64.08,
+      "instructions": 63.54,
+      "branches": 35.14,
+      "sourceBlob": "c1d1f63250f07c5e23b708e4fb31b3566e6219c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4RestService.java": {
+      "executableLines": 540,
+      "lines": 51.3,
+      "instructions": 49.98,
+      "branches": 30.5,
+      "sourceBlob": "e3cd7c9008f93a3be1498d5fdabf2a3680486721"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/messaging/EReferralActorRole.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "912f934fa8f62ed345cc6ac80c3f101b9fabf656"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/messaging/EReferralEventCode.java": {
+      "executableLines": 36,
+      "lines": 91.67,
+      "instructions": 96.88,
+      "branches": 62.5,
+      "sourceBlob": "e4f10c3cd39a4f99bfe702ddc1a327124d72646b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/messaging/EReferralMessageBundleBuilder.java": {
+      "executableLines": 112,
+      "lines": 84.82,
+      "instructions": 85.94,
+      "branches": 54.88,
+      "sourceBlob": "78109669e33b83fa9f73cb2e025abe3a4995d18d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/messaging/EReferralMessageValidationException.java": {
+      "executableLines": 8,
+      "lines": 75.0,
+      "instructions": 72.73,
+      "branches": 100.0,
+      "sourceBlob": "ba8a2f0f11faa0810c7845d9a62376a76be23875"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/model/EReferralCommunication.java": {
+      "executableLines": 32,
+      "lines": 90.62,
+      "instructions": 89.66,
+      "branches": 100.0,
+      "sourceBlob": "742cb5f59b74e35579b6b9744836eb2eb03c5462"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/model/EReferralMessageLog.java": {
+      "executableLines": 47,
+      "lines": 89.36,
+      "instructions": 87.9,
+      "branches": 100.0,
+      "sourceBlob": "4deea1adfd311cb99003695412c92beeed517a0a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/model/EReferralQuestionnaireResponse.java": {
+      "executableLines": 32,
+      "lines": 87.5,
+      "instructions": 85.54,
+      "branches": 100.0,
+      "sourceBlob": "e3c9b7713942a8cb865f2811e50beedc4041c517"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/model/EReferralRequest.java": {
+      "executableLines": 56,
+      "lines": 91.07,
+      "instructions": 91.16,
+      "branches": 100.0,
+      "sourceBlob": "99f009b4b733335f4aa7e663ba50a409afe77b80"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/pdf/EReferralPdfComposer.java": {
+      "executableLines": 140,
+      "lines": 72.86,
+      "instructions": 71.43,
+      "branches": 40.82,
+      "sourceBlob": "3dca800d0864a1b015dba75e5d26ed805f60b5ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/retry/EReferralMaintenanceActiveSupplier.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bd8ee99bc7ffbc3215f8821f303dd20edddc3be0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/retry/EReferralOutboundRetryDeliveryHandler.java": {
+      "executableLines": 87,
+      "lines": 70.11,
+      "instructions": 70.6,
+      "branches": 48.72,
+      "sourceBlob": "9f2e834971ad733b74a4cccac0cc486edbed6cc1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/retry/EReferralRetryWorkerService.java": {
+      "executableLines": 144,
+      "lines": 70.83,
+      "instructions": 70.76,
+      "branches": 48.44,
+      "sourceBlob": "15894c898a2bc6de477b79a700a4d870588b3703"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/schedule/EReferralRetryBootstrap.java": {
+      "executableLines": 25,
+      "lines": 36.0,
+      "instructions": 40.0,
+      "branches": 12.5,
+      "sourceBlob": "a69990bf68b80dcbe8f0a9864bbbfe87fa464c86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/schedule/EReferralRetryScheduler.java": {
+      "executableLines": 37,
+      "lines": 37.84,
+      "instructions": 43.06,
+      "branches": 28.57,
+      "sourceBlob": "f810bdcfb6fbf7b6f26221bd46ce8b8c2e062f52"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/sdc/SdcPatientPopulationContext.java": {
+      "executableLines": 9,
+      "lines": 55.56,
+      "instructions": 70.31,
+      "branches": 50.0,
+      "sourceBlob": "8a5634a4af524fafb7c5a9ab926c3ce9834f3275"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/sdc/SdcQuestionnaireService.java": {
+      "executableLines": 216,
+      "lines": 69.44,
+      "instructions": 67.07,
+      "branches": 47.27,
+      "sourceBlob": "2a826734bd4d9f51c86cc500616a698ab5281a69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralDirectMessagingService.java": {
+      "executableLines": 578,
+      "lines": 74.74,
+      "instructions": 72.71,
+      "branches": 44.89,
+      "sourceBlob": "af519e57fafa42d1b446ff845a03927373b82b77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralOutboundTransport.java": {
+      "executableLines": 202,
+      "lines": 19.8,
+      "instructions": 19.63,
+      "branches": 14.79,
+      "sourceBlob": "eced75d8ae5af5cf4299a740014a510708d23c81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralRevocationService.java": {
+      "executableLines": 93,
+      "lines": 65.59,
+      "instructions": 63.85,
+      "branches": 40.62,
+      "sourceBlob": "b9d68bf26c3353f3ad7a2d54497c1f9170d6debd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralStagedAttachmentPurger.java": {
+      "executableLines": 45,
+      "lines": 75.56,
+      "instructions": 74.74,
+      "branches": 47.73,
+      "sourceBlob": "43841800915470018f7847fbedd223740323d45f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ConvertEConsultToReferral2Action.java": {
+      "executableLines": 88,
+      "lines": 20.45,
+      "instructions": 21.95,
+      "branches": 6.52,
+      "sourceBlob": "7db90a6be1d918ca09af4f733d3d30fb6f79e0e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/EReferralPdfDownload2Action.java": {
+      "executableLines": 122,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "96f35b9019ae9857a4f63276b7f55c72d2acf2ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/FhirProcessMessageDispatcher.java": {
+      "executableLines": 55,
+      "lines": 76.36,
+      "instructions": 78.81,
+      "branches": 59.38,
+      "sourceBlob": "1679f5de5afd4183a8f01292e11e6c49144f8a61"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/PrintEReferralPacket2Action.java": {
+      "executableLines": 118,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "4cf7abbd66b1bf7db07cfb3428279dc4b893a58c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ReconcileEReferralCorrection2Action.java": {
+      "executableLines": 88,
+      "lines": 20.45,
+      "instructions": 21.95,
+      "branches": 6.52,
+      "sourceBlob": "29e1ec749eddf92ff4f4a477f96837071aeaf3d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/RequeueEReferralMessage2Action.java": {
+      "executableLines": 37,
+      "lines": 35.14,
+      "instructions": 38.17,
+      "branches": 12.5,
+      "sourceBlob": "c09185c0153e7de17cfd6f4fb7b24c7f1ed5d81c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ResumeEConsultLaunch2Action.java": {
+      "executableLines": 4,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "1059a1f89ed5dd2795519228ffed44bb1ba02268"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/RevokeEReferralRequest2Action.java": {
+      "executableLines": 44,
+      "lines": 31.82,
+      "instructions": 33.53,
+      "branches": 9.09,
+      "sourceBlob": "046adb2d8fd43517f85c4cf0d4476c7cb8cbe173"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/SaveEReferralSettings2Action.java": {
+      "executableLines": 123,
+      "lines": 37.4,
+      "instructions": 38.36,
+      "branches": 34.0,
+      "sourceBlob": "f1a57838639e394c89ff095f28c572a5a668fc82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/SendEReferralMessage2Action.java": {
+      "executableLines": 107,
+      "lines": 82.24,
+      "instructions": 85.84,
+      "branches": 50.0,
+      "sourceBlob": "84d976f8c47309500c8bbbb46dd13162452acd95"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ViewEReferralDetail2Action.java": {
+      "executableLines": 52,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "18a4b2287aa2959d7e14cae96374e48a72665455"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ViewEReferralSettings2Action.java": {
+      "executableLines": 32,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "5f096feb3f6901e1258ae97f709779ebaecefd9c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ViewEReferralWorkqueue2Action.java": {
+      "executableLines": 47,
+      "lines": 57.45,
+      "instructions": 60.0,
+      "branches": 41.67,
+      "sourceBlob": "3db74ba7b1c9dbf66d8b4f6a1ce73fc1d3573482"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java": {
+      "executableLines": 659,
+      "lines": 37.63,
+      "instructions": 40.83,
+      "branches": 25.19,
+      "sourceBlob": "9bb839f23e36b78178a96856bd3dad4c5112ecd5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmConfigUpdateRequest.java": {
+      "executableLines": 60,
+      "lines": 91.67,
+      "instructions": 82.82,
+      "branches": 100.0,
+      "sourceBlob": "b23ee9b5f61b0b03c3894db8d3faf2864a3f00c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmCredentialVaultException.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b4a41dba11e669e54b4a915ca7902eabdaca9c92"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmCredentialVaultService.java": {
+      "executableLines": 241,
+      "lines": 78.84,
+      "instructions": 76.87,
+      "branches": 58.78,
+      "sourceBlob": "dbe17f42db623e6415899fddc12cf7a2b5f06a6f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmDecryptedCredentials.java": {
+      "executableLines": 32,
+      "lines": 96.88,
+      "instructions": 94.07,
+      "branches": 75.0,
+      "sourceBlob": "350fe6e40cd0db3d60a073806582d0b842f31bb4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmDecryptionException.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3224ac9520df4c8689edb4143c6475552c941f89"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmPayloadDecryptor.java": {
+      "executableLines": 63,
+      "lines": 79.37,
+      "instructions": 77.02,
+      "branches": 51.79,
+      "sourceBlob": "53d673c648c20a7f4270902af2e13f72e5e1e785"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmVaultStatus.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f366928e2e9c9c1f0d7765ca1d6a4c2229e9d09c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmAlertEventDao.java": {
+      "executableLines": 24,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "c614e9e6d097084839e419c4170e427ebc02d4b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollItemDao.java": {
+      "executableLines": 23,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "5c6a0ab2b3d633249f6253537446237a61e51b4e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollLockDao.java": {
+      "executableLines": 53,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "6fa3b68d9e43d7b4efd6b6fb1c231157b93abce2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollRunDao.java": {
+      "executableLines": 9,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "1b01b7b4f436ab2118dd835754676656046fa3db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmSftpConfigDao.java": {
+      "executableLines": 12,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "e6232a0b1054d55e4aa7805f74a170a345fb15e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmDigestCalculator.java": {
+      "executableLines": 20,
+      "lines": 75.0,
+      "instructions": 77.65,
+      "branches": 50.0,
+      "sourceBlob": "7ac85a2da9665d3a7151728adf112dfb21c329fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmDocumentStorageHelper.java": {
+      "executableLines": 49,
+      "lines": 65.31,
+      "instructions": 68.89,
+      "branches": 37.5,
+      "sourceBlob": "68d804af94d3ce3b8476c09f1383e9c3e372418f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmIngestionPipelineService.java": {
+      "executableLines": 347,
+      "lines": 66.86,
+      "instructions": 65.96,
+      "branches": 32.59,
+      "sourceBlob": "6e2391ca14f48f4b6ec9c8807f4232ce6a99ca4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmIngestionResult.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "616a035edb7581eb4dc70e7f6ea203f6f31706be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmReportDigests.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a8c9fbea0eeeb293ba25b8f75222104390d21df5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmSchemaValidationException.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3e09b41844e00e6cd55e0b7fc76d66e1b63da0eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmSchemaValidator.java": {
+      "executableLines": 72,
+      "lines": 81.94,
+      "instructions": 82.03,
+      "branches": 50.0,
+      "sourceBlob": "cd7edea1002345fc75ca7b0192dcd2e18621aca1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmAlertEvent.java": {
+      "executableLines": 41,
+      "lines": 65.85,
+      "instructions": 70.25,
+      "branches": 100.0,
+      "sourceBlob": "135353e2ee08fddda63c629bd687a9018154843f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmPollItem.java": {
+      "executableLines": 44,
+      "lines": 72.73,
+      "instructions": 74.05,
+      "branches": 100.0,
+      "sourceBlob": "904ee5be837f3b4440f00efb4a106b434d0ebc85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmPollLock.java": {
+      "executableLines": 22,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "23efbeeb5ec88f894dc89e5af2b819bea361d635"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmPollRun.java": {
+      "executableLines": 54,
+      "lines": 88.89,
+      "instructions": 88.39,
+      "branches": 100.0,
+      "sourceBlob": "7a1584d4f75c18f82fb0ad0325b6218f5b6de1f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmSftpConfig.java": {
+      "executableLines": 78,
+      "lines": 92.31,
+      "instructions": 85.57,
+      "branches": 100.0,
+      "sourceBlob": "1980f63c21ff49c8b25d48a9dc2930ba7216ee96"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/schedule/HrmSftpPollingBootstrap.java": {
+      "executableLines": 25,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "14bed0cafdc4faf47197a4b5a96a5c93af4fdea6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/schedule/HrmSftpPollingScheduler.java": {
+      "executableLines": 40,
+      "lines": 2.5,
+      "instructions": 2.19,
+      "branches": 0.0,
+      "sourceBlob": "b88fd3ae79d1e1ea48abf0274555d5134904398f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/service/HrmENotificationClassifier.java": {
+      "executableLines": 108,
+      "lines": 74.07,
+      "instructions": 75.05,
+      "branches": 51.11,
+      "sourceBlob": "5041d200cdeff6a6f99428a653aaea6ffa478865"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/service/HrmFeatureAvailability.java": {
+      "executableLines": 7,
+      "lines": 71.43,
+      "instructions": 75.0,
+      "branches": 75.0,
+      "sourceBlob": "fbca9514799ac3809e79810b58867f4335c384ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/service/HrmReportStatusBanner.java": {
+      "executableLines": 16,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "e6b808423a62e122c6247e1126a8bcfa7e364f85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/service/HrmSftpPollingOrchestrator.java": {
+      "executableLines": 318,
+      "lines": 78.93,
+      "instructions": 75.26,
+      "branches": 44.96,
+      "sourceBlob": "9367d104bafe228ee80507ffbe86148520c8ccb3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmRemoteFile.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8ce57d0f60a3e7eb80d3d2e5e3d30da5632de997"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmRemoteFilenameValidator.java": {
+      "executableLines": 53,
+      "lines": 56.6,
+      "instructions": 63.81,
+      "branches": 53.23,
+      "sourceBlob": "47d728c14b04f4400e955916d99fc1e38254196a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmSftpClient.java": {
+      "executableLines": 1,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "1ddc30960fd9cbef71263b61dc82f6ee4218fa88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmSftpClientFactory.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6ff5a66b6849ed05a91b8df1df427b6e33672d48"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmSftpConnectionSpec.java": {
+      "executableLines": 26,
+      "lines": 57.69,
+      "instructions": 48.21,
+      "branches": 37.5,
+      "sourceBlob": "0e917b916d7157ca7bdbbe94909401812a7d19a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmSftpException.java": {
+      "executableLines": 16,
+      "lines": 81.25,
+      "instructions": 88.41,
+      "branches": 100.0,
+      "sourceBlob": "80f2dce03270db6b13cb712611e27145f7ed3570"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClient.java": {
+      "executableLines": 184,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "549c789cf14fe6ca827c42719074841ff0a37f8e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactory.java": {
+      "executableLines": 2,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "a441e9f6b326bcf3a334f393fa18cbec1cd003f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/AcknowledgeHrmAlert2Action.java": {
+      "executableLines": 29,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "d3b9cb13ccf33cc982365b5dec1d06e68d553e4a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/DeleteHrmSubClassMapping2Action.java": {
+      "executableLines": 32,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "44226600973693eae9e2dea38d7a0b2d9e7da827"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmAdminCategoriesViewModel.java": {
+      "executableLines": 12,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "e25c88d6bf53b704a4353fb9c9e1bd8fdf704d1f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmAdminConfigViewModel.java": {
+      "executableLines": 9,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "90077720ba2b10c8ab2b4524494ead4c30c876b7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmAdminSupport.java": {
+      "executableLines": 59,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "366b03d1b1be2d68003b49ed814a47d0462a3e90"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmBinaryDownload2Action.java": {
+      "executableLines": 157,
+      "lines": 78.34,
+      "instructions": 82.66,
+      "branches": 64.66,
+      "sourceBlob": "dfa1d95ce31afb46fbf9c2639869efc34892f483"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmInboxListAndCategory2Action.java": {
+      "executableLines": 390,
+      "lines": 69.74,
+      "instructions": 74.36,
+      "branches": 51.38,
+      "sourceBlob": "93974cbc99b5cb7664be243231667d476a1a8bab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/SaveHrmCategory2Action.java": {
+      "executableLines": 57,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "4d90ef5fae7d157e46f85fc257b1bb7bc2cd1d7e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/SaveHrmConfig2Action.java": {
+      "executableLines": 73,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "7291f39ad7f66dc9b9caa5d7b7b8b78fb6b1b151"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/SaveHrmSubClassMapping2Action.java": {
+      "executableLines": 74,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "6463ce2f8746ec4f22b43d2fba001513223fbf91"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/TriggerHrmPoll2Action.java": {
+      "executableLines": 25,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "2c2436486b9b63246a08ca3332bcd7a918aa0827"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/ViewHrmCategories2Action.java": {
+      "executableLines": 59,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "48de8d7198af0d67555731b3c764078acb3b42fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/ViewHrmConfig2Action.java": {
+      "executableLines": 79,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "3c0bb1df100f39ac57c13b589d4e08dd85b1f878"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/launch/dto/ContextualLaunchException.java": {
+      "executableLines": 4,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "78f3ab4da6930d420350b4dfe108b6e605ef5c69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/launch/dto/ContextualLaunchRequest.java": {
+      "executableLines": 4,
+      "lines": 75.0,
+      "instructions": 78.79,
+      "branches": 100.0,
+      "sourceBlob": "a9609eba26a126133638a63d5127f147929e2150"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/launch/dto/ContextualLaunchResult.java": {
+      "executableLines": 17,
+      "lines": 88.24,
+      "instructions": 84.21,
+      "branches": 100.0,
+      "sourceBlob": "f27690e6ffb83e74b59db71fcff461541b4d0bd9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/launch/dto/ContextualLaunchTarget.java": {
+      "executableLines": 15,
+      "lines": 80.0,
+      "instructions": 81.94,
+      "branches": 40.0,
+      "sourceBlob": "38169d56592e8a4f1854af5bf2450946c1b5b867"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/launch/service/ContextualLaunchService.java": {
+      "executableLines": 292,
+      "lines": 75.0,
+      "instructions": 74.74,
+      "branches": 46.76,
+      "sourceBlob": "4c50be74505c0035c973545277b8e6665b9f06a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/launch/web/EConsultResume2Action.java": {
+      "executableLines": 48,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "f8204aeaeea8e027e26d1a64dd908cf418784008"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/CidPrefixResourceResolver.java": {
+      "executableLines": 40,
+      "lines": 5.0,
+      "instructions": 5.15,
+      "branches": 0.0,
+      "sourceBlob": "40381c3fa6431528bd945f10a43fce6e4e4512fd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/config/OlisFeatureAvailability.java": {
+      "executableLines": 8,
+      "lines": 87.5,
+      "instructions": 92.11,
+      "branches": 75.0,
+      "sourceBlob": "fe93e44353bdb0175b15aef3e1b756f57a4aebb9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/config/OlisPrivileges.java": {
+      "executableLines": 11,
+      "lines": 81.82,
+      "instructions": 81.13,
+      "branches": 71.43,
+      "sourceBlob": "f3718383b864a949e669d0ee3a2badad487ed019"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/config/OlisTransportException.java": {
+      "executableLines": 10,
+      "lines": 90.0,
+      "instructions": 88.89,
+      "branches": 100.0,
+      "sourceBlob": "99f32d7b71cac1cc0ba3019becdad5d785f49e1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/config/OlisValidationException.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8e2c568ee65eeaacb000d2a7f93101aed40ee8b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/consent/OlisConsentOverrideCoordinator.java": {
+      "executableLines": 103,
+      "lines": 60.19,
+      "instructions": 57.5,
+      "branches": 33.93,
+      "sourceBlob": "ef9845eddf13c2692bba3d6a6270cedc69170176"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/crypto/OlisConfigUpdateRequest.java": {
+      "executableLines": 84,
+      "lines": 65.48,
+      "instructions": 67.62,
+      "branches": 100.0,
+      "sourceBlob": "75164d42cf766538a7741bf24779489071f9acff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/crypto/OlisCredentialVaultException.java": {
+      "executableLines": 4,
+      "lines": 50.0,
+      "instructions": 44.44,
+      "branches": 100.0,
+      "sourceBlob": "10f56f4e80108ad895316533f667048cd3bfbba6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/crypto/OlisCredentialVaultService.java": {
+      "executableLines": 346,
+      "lines": 78.32,
+      "instructions": 77.12,
+      "branches": 56.32,
+      "sourceBlob": "c8bb80be3d51bac549ba17f37c43c268a6640494"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/crypto/OlisDecryptedSoapCredentials.java": {
+      "executableLines": 36,
+      "lines": 77.78,
+      "instructions": 77.56,
+      "branches": 50.0,
+      "sourceBlob": "7bdae231513796eecec8eff7eb04b6af03bd10c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/crypto/OlisVaultStatus.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5beb9693f41e1c2e9e58783ef97ff4663634dc50"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisAlertEventDao.java": {
+      "executableLines": 22,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "c3646686fe5fa7d0305fe4a6b462990dbd40dc7c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisConfigDao.java": {
+      "executableLines": 14,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "3dab71f6d12416285d7aaa02151049dc1c6dd34d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisConsentOverrideLogDao.java": {
+      "executableLines": 41,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "ecfd4b3cb114a95226af5dec5644090f5d76fb22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPollLockDao.java": {
+      "executableLines": 53,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "da511b21a32404b8491aa37d50af28f73ad61868"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPollRunDao.java": {
+      "executableLines": 13,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "9fcb33dad59f867a1d60f2fd5ac4e05c28ff31b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisProviderPollStateDao.java": {
+      "executableLines": 19,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "19e529f0aa121e2905e397d2b35d495fe8fa6a85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisRequestNomenclatureDao.java": {
+      "executableLines": 34,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "d028f42bd9430bdde3d642fa489edefa501f5b55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisResultNomenclatureDao.java": {
+      "executableLines": 34,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "1a72e72cc411be4c67be16c8d5630a28d460d94b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisTransactionLogDao.java": {
+      "executableLines": 14,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "2ea8b1b503ad63e506b8c75ceb2e5cf866b2d10d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "05e7e4e11d7fda85bd19a5b7856d41e563911382"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/fhir/OlisFhirConsentDetector.java": {
+      "executableLines": 122,
+      "lines": 72.95,
+      "instructions": 76.75,
+      "branches": 52.9,
+      "sourceBlob": "a2894962998189efeac9af03b69202e208885fa6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/fhir/OlisFhirQueryClient.java": {
+      "executableLines": 304,
+      "lines": 70.39,
+      "instructions": 73.93,
+      "branches": 49.81,
+      "sourceBlob": "83710955c170db8192e983aa7c3d71dce23550c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/fhir/OlisFhirQueryCriteria.java": {
+      "executableLines": 227,
+      "lines": 73.57,
+      "instructions": 68.03,
+      "branches": 44.83,
+      "sourceBlob": "64968e6c34c7de19cbe66038a7cc839498be51c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/fhir/OlisFhirQueryResult.java": {
+      "executableLines": 17,
+      "lines": 64.71,
+      "instructions": 62.9,
+      "branches": 62.5,
+      "sourceBlob": "7a4fbffd6b5112f68bd23f94d07d8681bf31d097"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/hl7/OlisHl7QueryBuilder.java": {
+      "executableLines": 184,
+      "lines": 89.13,
+      "instructions": 89.57,
+      "branches": 68.32,
+      "sourceBlob": "6323bec7d7cddf3d3d2deab9499988f3b970edcf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/hl7/OlisHl7QueryProfile.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "d21c40daef11bf1c6db103e4a06bbea2013e4e7e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/hl7/OlisHl7QueryRequest.java": {
+      "executableLines": 168,
+      "lines": 83.33,
+      "instructions": 78.24,
+      "branches": 58.54,
+      "sourceBlob": "d0323482ee3e65dcf8aef971d6a621f85922d861"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisInboxIngestionService.java": {
+      "executableLines": 466,
+      "lines": 90.56,
+      "instructions": 90.0,
+      "branches": 64.07,
+      "sourceBlob": "3a7181ee3531aebb151019804792d23aef205a59"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisIngestionResult.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 91.43,
+      "branches": 50.0,
+      "sourceBlob": "ce72c79f5b3e0db3652cca2b884f6c63dfbc2bd1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "79a2339d11079c5d2262209ceefad50aca8b0738"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisAlertEvent.java": {
+      "executableLines": 40,
+      "lines": 25.0,
+      "instructions": 39.13,
+      "branches": 100.0,
+      "sourceBlob": "298a46de499f3b91963df810e00c0c1a9999fdaf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisConfig.java": {
+      "executableLines": 104,
+      "lines": 96.15,
+      "instructions": 90.49,
+      "branches": 100.0,
+      "sourceBlob": "75d9aa0d8126aeab8ec09b5d524a72e86ad2bd4a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisConsentOverrideLog.java": {
+      "executableLines": 45,
+      "lines": 62.22,
+      "instructions": 50.44,
+      "branches": 100.0,
+      "sourceBlob": "71ebf7f7add04483fde5dbc51f6c2454f5daddc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisPollLock.java": {
+      "executableLines": 22,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "dd8c5acef8aab55b2b6be8edd38fd74bbb05ae86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisPollRun.java": {
+      "executableLines": 57,
+      "lines": 78.95,
+      "instructions": 79.01,
+      "branches": 100.0,
+      "sourceBlob": "d48bfe8d9be1bf23bea3e7afda49a08465904e5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisProviderPollState.java": {
+      "executableLines": 40,
+      "lines": 85.0,
+      "instructions": 73.53,
+      "branches": 100.0,
+      "sourceBlob": "aa9a692fea76937a2510ba2849cee4f01685e347"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisRequestNomenclature.java": {
+      "executableLines": 28,
+      "lines": 67.86,
+      "instructions": 58.46,
+      "branches": 100.0,
+      "sourceBlob": "3d8f84f7724d24e7b1ce5403e660ddc0936a2b1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisResultNomenclature.java": {
+      "executableLines": 28,
+      "lines": 75.0,
+      "instructions": 67.69,
+      "branches": 100.0,
+      "sourceBlob": "d1f4b5080e0c61eb52ff8d990e770308d2beb1c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisTransactionLog.java": {
+      "executableLines": 75,
+      "lines": 20.0,
+      "instructions": 34.88,
+      "branches": 100.0,
+      "sourceBlob": "01e0306fdea79d32761e07933dcbaee0043a6fe4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1f9af24899f7bcd0963fc72c79ffd4453da3121d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/nomenclature/OlisNomenclatureImportResult.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "362b917edf11a317e019acb1aa6df8dde8191cca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/nomenclature/OlisNomenclatureLoaderService.java": {
+      "executableLines": 202,
+      "lines": 78.71,
+      "instructions": 81.13,
+      "branches": 51.16,
+      "sourceBlob": "5309c5e631e7c5a57d2294c2920dc2fe74aa817c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisFhirBundleParser.java": {
+      "executableLines": 790,
+      "lines": 73.67,
+      "instructions": 73.9,
+      "branches": 52.86,
+      "sourceBlob": "c478e8356bce08970db845dac1bbd214e3c81876"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisFhirToHl7Converter.java": {
+      "executableLines": 295,
+      "lines": 79.32,
+      "instructions": 82.61,
+      "branches": 72.84,
+      "sourceBlob": "abebabd96bbc238c28a98550b87398ebdc8e0f88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHl7EscapeCodec.java": {
+      "executableLines": 69,
+      "lines": 73.91,
+      "instructions": 72.49,
+      "branches": 62.5,
+      "sourceBlob": "2c5f24a65f4aa7fa19c8fddc998af17d25689ffc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHl7v251ResponseParser.java": {
+      "executableLines": 766,
+      "lines": 91.25,
+      "instructions": 91.47,
+      "branches": 69.44,
+      "sourceBlob": "317f0ec52eb1671ef9e8711edf794cca9d93a2f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisNormalizedReport.java": {
+      "executableLines": 296,
+      "lines": 92.57,
+      "instructions": 91.76,
+      "branches": 69.02,
+      "sourceBlob": "d889b410bd19c5aa9b5c4f3b142d674a17913ba9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisParseException.java": {
+      "executableLines": 7,
+      "lines": 57.14,
+      "instructions": 46.15,
+      "branches": 25.0,
+      "sourceBlob": "b393dbac41fa2848b659321eef86f6f074a58891"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d7cde7ad7719c6471e0a84a1e11ba99485507f9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/pdf/OlisLabPdfComposer.java": {
+      "executableLines": 268,
+      "lines": 94.03,
+      "instructions": 94.81,
+      "branches": 78.26,
+      "sourceBlob": "1f950835fe494eb9471a5b03eaaefd47cee146b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/pdf/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c6cf3b90965df22b57edbdc4f3ff228c73e33f43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/schedule/OlisPollingBootstrap.java": {
+      "executableLines": 25,
+      "lines": 44.0,
+      "instructions": 45.88,
+      "branches": 12.5,
+      "sourceBlob": "32bb21a7f7848500d9e97daa7e1b3b23e31c300b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/schedule/OlisPollingScheduler.java": {
+      "executableLines": 56,
+      "lines": 35.71,
+      "instructions": 42.49,
+      "branches": 23.33,
+      "sourceBlob": "abaf714692fb6c2aed02ad336ce848817bf5d4c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisAuditLogService.java": {
+      "executableLines": 87,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "15105b1413949fd3eb25467c9d907983dd419f91"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisPollIngestionCallback.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1215596c87c6180a91bfb1cd52afe885eeda2fda"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisPollingOrchestrator.java": {
+      "executableLines": 313,
+      "lines": 91.05,
+      "instructions": 92.1,
+      "branches": 63.86,
+      "sourceBlob": "0b6259af5cca54f51677076261f7bf8ca70b06de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisQueryGateway.java": {
+      "executableLines": 95,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "5efc7143c440d59e7dee02ce1584f3dca0eb14b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/CxfOlisSoapClient.java": {
+      "executableLines": 245,
+      "lines": 31.43,
+      "instructions": 28.24,
+      "branches": 5.43,
+      "sourceBlob": "a1c1c016183718bd288faf81ba1cc388dcb7bb08"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEndpointValidator.java": {
+      "executableLines": 144,
+      "lines": 63.19,
+      "instructions": 63.61,
+      "branches": 51.9,
+      "sourceBlob": "f8b5e96f995becfddbac8eec21c6e2bf284c8061"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEnvelopeCodec.java": {
+      "executableLines": 117,
+      "lines": 86.32,
+      "instructions": 83.78,
+      "branches": 56.25,
+      "sourceBlob": "025fc718854370c1375ad0a51f0ba7fad624d118"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapRequest.java": {
+      "executableLines": 5,
+      "lines": 80.0,
+      "instructions": 82.86,
+      "branches": 100.0,
+      "sourceBlob": "26193c24ee1774fae7fde9a71beedb8b46e2e5ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapResponse.java": {
+      "executableLines": 5,
+      "lines": 80.0,
+      "instructions": 73.97,
+      "branches": 100.0,
+      "sourceBlob": "77213fd0a25d0dee8d4ce5d1fb9b2a2ff98373b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapTransport.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "984a21c5a55b09ef901b822009940b3d0dfbdfec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ExecuteOlisQuery2Action.java": {
+      "executableLines": 355,
+      "lines": 73.8,
+      "instructions": 73.28,
+      "branches": 43.95,
+      "sourceBlob": "902058ee3094243d6aed3c3b5f6856b01e536266"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ImportOlisResult2Action.java": {
+      "executableLines": 116,
+      "lines": 73.28,
+      "instructions": 76.56,
+      "branches": 55.88,
+      "sourceBlob": "ea133e56974d8ae5236918b87ff990bbb969265b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/OlisSearchSessionStore.java": {
+      "executableLines": 112,
+      "lines": 75.0,
+      "instructions": 80.21,
+      "branches": 48.75,
+      "sourceBlob": "a79dc03a048a937c0e59d2f36ff1c11eb5e8c7f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/OlisWebReplies.java": {
+      "executableLines": 55,
+      "lines": 96.36,
+      "instructions": 94.47,
+      "branches": 64.71,
+      "sourceBlob": "58f101970f97b23550ac0c6d65518afae6d606c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/PrintOlisReport2Action.java": {
+      "executableLines": 133,
+      "lines": 68.42,
+      "instructions": 70.17,
+      "branches": 42.55,
+      "sourceBlob": "8dbd6c1dcf2b6de4d683a764655e906135cfe01b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/RecordOlisConsentDecision2Action.java": {
+      "executableLines": 77,
+      "lines": 68.83,
+      "instructions": 71.9,
+      "branches": 50.0,
+      "sourceBlob": "892913841dcef5237fcdd7a2949b1b5e45afcf0d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/RecordOlisViewletAttempt2Action.java": {
+      "executableLines": 44,
+      "lines": 77.27,
+      "instructions": 84.21,
+      "branches": 56.25,
+      "sourceBlob": "94644b5ebc882213bda60f0def0fd5018cd7c7bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/RecordOlisViewletOutcome2Action.java": {
+      "executableLines": 77,
+      "lines": 85.71,
+      "instructions": 89.02,
+      "branches": 57.14,
+      "sourceBlob": "e70f6729a0edd44030c869658db4467ee7c5a1b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ResumeOlisSearch2Action.java": {
+      "executableLines": 27,
+      "lines": 62.96,
+      "instructions": 64.36,
+      "branches": 62.5,
+      "sourceBlob": "2e448185571299c8ee720c05b6252f19fabb5c57"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/SaveOlisSettings2Action.java": {
+      "executableLines": 100,
+      "lines": 16.0,
+      "instructions": 13.18,
+      "branches": 3.7,
+      "sourceBlob": "c299f64a95143b55833153b914a0f19c4814df18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/SubmitOlisConsentContext2Action.java": {
+      "executableLines": 157,
+      "lines": 66.24,
+      "instructions": 70.96,
+      "branches": 46.24,
+      "sourceBlob": "b47f104d39c9013fe0d835057bdfea7212a5abae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/TriggerOlisPoll2Action.java": {
+      "executableLines": 20,
+      "lines": 85.0,
+      "instructions": 86.67,
+      "branches": 66.67,
+      "sourceBlob": "8b7a4419ba483646d346ba111465f33309b5bc8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/UploadOlisNomenclature2Action.java": {
+      "executableLines": 67,
+      "lines": 65.67,
+      "instructions": 64.79,
+      "branches": 45.0,
+      "sourceBlob": "66c38cc03141a48c0ee7c6db13a86e230e5ee512"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ViewOlisConsentReport2Action.java": {
+      "executableLines": 58,
+      "lines": 70.69,
+      "instructions": 72.62,
+      "branches": 54.55,
+      "sourceBlob": "dc61fdccf14ea7f0d46f8d06a7afe735597b1579"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ViewOlisSearch2Action.java": {
+      "executableLines": 55,
+      "lines": 83.64,
+      "instructions": 88.31,
+      "branches": 53.33,
+      "sourceBlob": "2eb191f03ea46e97abe7b8a840fe3daf84cc2db0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ViewOlisSettings2Action.java": {
+      "executableLines": 37,
+      "lines": 83.78,
+      "instructions": 85.16,
+      "branches": 40.0,
+      "sourceBlob": "8cc656010aabab9057c5f05c40f56f7bd31cb252"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ViewOlisTransactionLog2Action.java": {
+      "executableLines": 28,
+      "lines": 75.0,
+      "instructions": 74.34,
+      "branches": 50.0,
+      "sourceBlob": "31b37e6b74fe0353e82f5750f12049c818dd39d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "736e7849c6119d64276e79c9b67505bd6f05ce94"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/audit/OneIdSecurityAuditService.java": {
+      "executableLines": 31,
+      "lines": 6.45,
+      "instructions": 5.84,
+      "branches": 0.0,
+      "sourceBlob": "41af41f182ccb397446bbe74f27ef00eb45dff3b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/dao/OneIdBrowserGrantDaoImpl.java": {
+      "executableLines": 127,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "6c0795d7c0150037790b49eba0588567dafc21ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/dao/OneIdTokenCleanupQueueDaoImpl.java": {
+      "executableLines": 107,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "e50248a9f6fe03c734a27dab52d2a109cec421ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/gateway/OneAccessGatewayRequest.java": {
+      "executableLines": 171,
+      "lines": 70.18,
+      "instructions": 66.13,
+      "branches": 46.88,
+      "sourceBlob": "522ade1eba3294f65acdd4b4fb24846d926000c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/protocol/OneIdUaoIdentifier.java": {
+      "executableLines": 19,
+      "lines": 47.37,
+      "instructions": 54.05,
+      "branches": 71.43,
+      "sourceBlob": "fdaa09597227ba9ccc62c3b29b88fb1db9881d14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdAccountLinkService.java": {
+      "executableLines": 246,
+      "lines": 1.63,
+      "instructions": 1.11,
+      "branches": 0.0,
+      "sourceBlob": "7425e38d4ea3a6ee0e82860a3e92aa4a5fcb5763"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdCleanupScheduler.java": {
+      "executableLines": 186,
+      "lines": 1.61,
+      "instructions": 1.06,
+      "branches": 0.0,
+      "sourceBlob": "330804425e99ca89246f853e12c595206a7fa7b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdGrantEnforcementService.java": {
+      "executableLines": 335,
+      "lines": 6.27,
+      "instructions": 7.95,
+      "branches": 6.18,
+      "sourceBlob": "6876f2f2de746752b16e3b19c30f99f4e6d8081c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdLifecycleInvalidationService.java": {
+      "executableLines": 167,
+      "lines": 0.6,
+      "instructions": 0.41,
+      "branches": 0.0,
+      "sourceBlob": "079b20158e9a21d5a25bc6b5b8b0654bfab756dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdLogoutService.java": {
+      "executableLines": 403,
+      "lines": 1.49,
+      "instructions": 1.59,
+      "branches": 0.0,
+      "sourceBlob": "22f573d8334aa3ad36921a7a4cfe3af73d3797e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdProfileConfigService.java": {
+      "executableLines": 243,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "27173ffc4372b19c89e96852d873289fe1d3d4cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdActionSupport.java": {
+      "executableLines": 51,
+      "lines": 96.08,
+      "instructions": 91.13,
+      "branches": 55.88,
+      "sourceBlob": "da851601e9221fb144c7c7939c470db18ea651fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdAdminUao2Action.java": {
+      "executableLines": 138,
+      "lines": 88.41,
+      "instructions": 89.71,
+      "branches": 86.49,
+      "sourceBlob": "9e612f22eda7b765ce7d54172d0d9733ac101d4c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdConnect2Action.java": {
+      "executableLines": 56,
+      "lines": 73.21,
+      "instructions": 74.77,
+      "branches": 62.5,
+      "sourceBlob": "ed412d8ff3be1d147ad157edf461809ea112984a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdLinkStart2Action.java": {
+      "executableLines": 85,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "c47d544a8d66adc697657888f5b48bcf53c3bf9b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdLogin2Action.java": {
+      "executableLines": 27,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "5bb2a0169ca6688cac95313480681b07d369df89"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdUaoSelect2Action.java": {
+      "executableLines": 185,
+      "lines": 84.32,
+      "instructions": 82.09,
+      "branches": 62.26,
+      "sourceBlob": "ae03143fcecd7b5f0d80b7c88f4e5eb2b13fadf3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/pcoi/PcoiConsentCodes.java": {
+      "executableLines": 29,
+      "lines": 79.31,
+      "instructions": 87.02,
+      "branches": 50.0,
+      "sourceBlob": "f4b6cc5fed1fe857703f2e953a605b1ee115c857"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/pcoi/PcoiFramePolicyResolver.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "9aa2942451fc43619d6a2bbf70326b34a6bfd12d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/pcoi/PcoiViewletSettings.java": {
+      "executableLines": 10,
+      "lines": 90.0,
+      "instructions": 94.59,
+      "branches": 50.0,
+      "sourceBlob": "49f54d1d637cc275fd201974fdfa613381085e7c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/pcoi/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "89d83404511f81c8bd900c6b94737516cd120409"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/config/SmartFeatureAvailability.java": {
+      "executableLines": 9,
+      "lines": 66.67,
+      "instructions": 72.22,
+      "branches": 50.0,
+      "sourceBlob": "3ada45a1c35eeae154db06b86e6a01e29748eb73"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/config/SmartPrivileges.java": {
+      "executableLines": 5,
+      "lines": 80.0,
+      "instructions": 92.86,
+      "branches": 58.33,
+      "sourceBlob": "70f2194910ec3fe32596158b37c74328830df748"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/config/SmartProtocolException.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 92.0,
+      "branches": 50.0,
+      "sourceBlob": "ded07d601bbc3402688bf12025385d9c24b8fd09"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartIdTokenIssuer.java": {
+      "executableLines": 36,
+      "lines": 75.0,
+      "instructions": 64.63,
+      "branches": 33.33,
+      "sourceBlob": "14d7aebcff8c90e3a912020735827936941e4cba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartJwtAssertionVerifier.java": {
+      "executableLines": 122,
+      "lines": 54.1,
+      "instructions": 52.01,
+      "branches": 40.57,
+      "sourceBlob": "e1da33398fbeeba6d218fb5c53bb0f44e5588fca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartKeyEnvelopeService.java": {
+      "executableLines": 103,
+      "lines": 66.02,
+      "instructions": 68.5,
+      "branches": 42.86,
+      "sourceBlob": "6a2eeab7a4cba8282fec1ec92edb0e75f19dd3a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartSecretHasher.java": {
+      "executableLines": 46,
+      "lines": 73.91,
+      "instructions": 81.87,
+      "branches": 50.0,
+      "sourceBlob": "9eaf5e5f38ff54b79686bdb5e3e03936b9dd3dd3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartAuditLogDao.java": {
+      "executableLines": 6,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "7e317814d88428aa504a6a39fdd2458f67898c1d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartAuthorizationDao.java": {
+      "executableLines": 80,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "a5338abea2e3a7d2493f6cbd25cfcf1070fac1c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartClientDao.java": {
+      "executableLines": 10,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "d0b3cf07038fa8584f3243493e477a205fb0b721"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartCredentialVaultDao.java": {
+      "executableLines": 10,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "d15d573dea90892274f30c723cbe368cefccd1f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartJtiReplayDao.java": {
+      "executableLines": 21,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "0a2013607e1579ef7c82218b869922c51d8d3e8c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartLaunchContextDao.java": {
+      "executableLines": 40,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "97027b5f241019aca10ea969b79e067036fc08f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartPlatformConfigDao.java": {
+      "executableLines": 14,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "6008c8dccddea7e8b51c801be573adbb9fd62ab2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartSigningKeyDao.java": {
+      "executableLines": 12,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "68b0a20d4a00279711f61c4ad0543de83c9976ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartAuditLog.java": {
+      "executableLines": 32,
+      "lines": 3.12,
+      "instructions": 3.61,
+      "branches": 100.0,
+      "sourceBlob": "392acce91817627d8fe198da162e1ed4c0ad897a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartAuthorization.java": {
+      "executableLines": 86,
+      "lines": 90.7,
+      "instructions": 86.12,
+      "branches": 100.0,
+      "sourceBlob": "4807325dce9fdde27efcf0da4f6bff7d8926ee86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartClient.java": {
+      "executableLines": 43,
+      "lines": 67.44,
+      "instructions": 62.73,
+      "branches": 100.0,
+      "sourceBlob": "aeb3aa7bafc816076f35274a0d0ed71019cff54a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartCredentialVaultEntry.java": {
+      "executableLines": 30,
+      "lines": 6.67,
+      "instructions": 7.59,
+      "branches": 100.0,
+      "sourceBlob": "e9ce2c02d229a262010c5103cceda635b5ce2612"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartJtiReplay.java": {
+      "executableLines": 17,
+      "lines": 5.88,
+      "instructions": 6.82,
+      "branches": 100.0,
+      "sourceBlob": "6431af80cdbc8f467a95f8e8a6ce401f67c98402"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartLaunchContext.java": {
+      "executableLines": 44,
+      "lines": 90.91,
+      "instructions": 85.98,
+      "branches": 100.0,
+      "sourceBlob": "666f3f502117f39739c7750cf086f9e861e83c93"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartPlatformConfig.java": {
+      "executableLines": 60,
+      "lines": 83.33,
+      "instructions": 77.12,
+      "branches": 100.0,
+      "sourceBlob": "8e6b4464080b8ecac99b9aff423b2dc955902701"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartSigningKey.java": {
+      "executableLines": 34,
+      "lines": 67.65,
+      "instructions": 59.55,
+      "branches": 100.0,
+      "sourceBlob": "5223102cf1b3d8586f56f96ca86aca7f1343b613"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartDiscoveryDocumentBuilder.java": {
+      "executableLines": 70,
+      "lines": 98.57,
+      "instructions": 96.47,
+      "branches": 50.0,
+      "sourceBlob": "326312934a95e9ab3086d75cb5f4ea8e145bcc66"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartOriginValidator.java": {
+      "executableLines": 162,
+      "lines": 43.21,
+      "instructions": 38.95,
+      "branches": 28.8,
+      "sourceBlob": "9d6d21d8f1c85f8550a323b5f1d881dbb6251d83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartPkceValidator.java": {
+      "executableLines": 17,
+      "lines": 76.47,
+      "instructions": 66.67,
+      "branches": 56.25,
+      "sourceBlob": "7bbb563a05d89002b534e14e09bd934a6cf2a0a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartScopeParser.java": {
+      "executableLines": 94,
+      "lines": 74.47,
+      "instructions": 82.36,
+      "branches": 62.04,
+      "sourceBlob": "ed8eb871c5026590fe71ce8c21b840637e6a438f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 84,
+      "lines": 1.19,
+      "instructions": 1.22,
+      "branches": 0.0,
+      "sourceBlob": "ef6013c1f2ec3f6811f0bcdf401dd4a966160004"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuditService.java": {
+      "executableLines": 29,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "0bd301cd1c88c7ac4a80445a15e2b9c67ab58640"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuthorizationService.java": {
+      "executableLines": 481,
+      "lines": 73.8,
+      "instructions": 68.56,
+      "branches": 55.21,
+      "sourceBlob": "ecbcc251550b12e4b7f01fc6b47902e4fd270ab1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartDirectOneIdVerifier.java": {
+      "executableLines": 13,
+      "lines": 23.08,
+      "instructions": 41.94,
+      "branches": 0.0,
+      "sourceBlob": "83aa3cfcd75693c2bd7953e8aaa800e445ae9db9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartEhrLaunchService.java": {
+      "executableLines": 51,
+      "lines": 86.27,
+      "instructions": 74.26,
+      "branches": 57.69,
+      "sourceBlob": "83af5fde2447aa249ce15b29f18dd4db7169ad2d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartGrantRevocationCollaborator.java": {
+      "executableLines": 41,
+      "lines": 97.56,
+      "instructions": 96.23,
+      "branches": 61.9,
+      "sourceBlob": "cd9991559f60fbf853a2980b33e1711d5355c0ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartReplayProtectionService.java": {
+      "executableLines": 20,
+      "lines": 80.0,
+      "instructions": 90.91,
+      "branches": 55.0,
+      "sourceBlob": "dd64a999708800e9b56dc6c483630e7f160f4aaa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirR4EndpointDispatcher.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4ce168ca54082aa4cacf94b49e3b0fac385b10bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartAuthorizeFilter.java": {
+      "executableLines": 150,
+      "lines": 36.67,
+      "instructions": 33.43,
+      "branches": 20.75,
+      "sourceBlob": "6b8a576d948ebf5f175c8c7e881cde36fe8672bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartProtocolFilter.java": {
+      "executableLines": 270,
+      "lines": 57.04,
+      "instructions": 52.34,
+      "branches": 40.32,
+      "sourceBlob": "f76001ab1124a09320de4fed3b20988b5f827701"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartTerminalServlet.java": {
+      "executableLines": 11,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "d69a1d43731686cc4b2a6daacd523668a78cacb7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RevokeSmartGrants2Action.java": {
+      "executableLines": 32,
+      "lines": 40.62,
+      "instructions": 41.67,
+      "branches": 14.29,
+      "sourceBlob": "4a0781f3c9f6f4b63e68ed48a62a870335dd899e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RotateSmartSigningKey2Action.java": {
+      "executableLines": 31,
+      "lines": 45.16,
+      "instructions": 48.62,
+      "branches": 20.0,
+      "sourceBlob": "e1e89429897c48cfa5e02b6a353f5a69cfc8e5ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SaveSmartClient2Action.java": {
+      "executableLines": 49,
+      "lines": 26.53,
+      "instructions": 29.41,
+      "branches": 14.29,
+      "sourceBlob": "1e8e534bc249ec82637d3ddff665aecf4a304c42"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SmartBrowser.java": {
+      "executableLines": 65,
+      "lines": 76.92,
+      "instructions": 81.09,
+      "branches": 46.77,
+      "sourceBlob": "e496f96f08dfe2100b651aa1d56e46465ad3d198"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/ViewSmartClients2Action.java": {
+      "executableLines": 28,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "74f3c3b43d5b33ea042033eafc824ccfa20c4929"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java": {
+      "executableLines": 722,
+      "lines": 54.43,
+      "instructions": 51.1,
+      "branches": 39.6,
+      "sourceBlob": "4bf85799e2e6bd3871f452c1e015d8ab42276e2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/EpsilonHandler.java": {
+      "executableLines": 235,
+      "lines": 42.98,
+      "instructions": 48.93,
+      "branches": 57.61,
+      "sourceBlob": "2a8e84c4e3f0c2fcea9ff3d9f6aa5c64e833f689"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "executableLines": 165,
+      "lines": 81.82,
+      "instructions": 85.29,
+      "branches": 80.85,
+      "sourceBlob": "891a5848b9c3bbabdf5c9f04444f87674e773bc0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MessageHandler.java": {
+      "executableLines": 49,
+      "lines": 85.71,
+      "instructions": 86.24,
+      "branches": 65.31,
+      "sourceBlob": "a1fdbf887dd0cd0d0ef330ab8cb345674e9ff19a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/OlisHl7DisplayHandler.java": {
+      "executableLines": 489,
+      "lines": 61.35,
+      "instructions": 61.54,
+      "branches": 40.76,
+      "sourceBlob": "11d3db02d679d30c45a3c5183146d32b32a00735"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Hl7Utils.java": {
+      "executableLines": 27,
+      "lines": 74.07,
+      "instructions": 81.38,
+      "branches": 81.82,
+      "sourceBlob": "5dfb6a8126c8fb5910bd8c1e357c271f857d1431"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java": {
+      "executableLines": 363,
+      "lines": 38.57,
+      "instructions": 40.13,
+      "branches": 35.26,
+      "sourceBlob": "697fee7cb69ef48554c0b4a0c92433df03ae86ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLoginBean.java": {
+      "executableLines": 145,
+      "lines": 87.59,
+      "instructions": 85.58,
+      "branches": 83.33,
+      "sourceBlob": "b20e8df7ab62a3f2488efda03df512cbe100fac5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Logout2Action.java": {
+      "executableLines": 79,
+      "lines": 81.01,
+      "instructions": 82.85,
+      "branches": 66.67,
+      "sourceBlob": "f553457cf5e8730c2bb51933fd59bc04a0e26050"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/UAgentInfo.java": {
+      "executableLines": 230,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "48b10cce3cc8bdbf07d680a60cebcc2d05f78f3b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java": {
+      "executableLines": 456,
+      "lines": 84.87,
+      "instructions": 83.83,
+      "branches": 73.21,
+      "sourceBlob": "1d246c794443139d1eb2cc0887c86050a05a8147"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DHIRSubmissionManager.java": {
+      "executableLines": 53,
+      "lines": 88.68,
+      "instructions": 91.97,
+      "branches": 100.0,
+      "sourceBlob": "20b3a885390c52ce230c6e99444c564e151effa7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EmailComposeManager.java": {
+      "executableLines": 192,
+      "lines": 65.1,
+      "instructions": 62.78,
+      "branches": 52.88,
+      "sourceBlob": "89cfcaf53d1f5955da18a360b459f636b05462ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EmailManager.java": {
+      "executableLines": 190,
+      "lines": 42.63,
+      "instructions": 41.54,
+      "branches": 35.37,
+      "sourceBlob": "92ef821b9d939cde791cf494de703343e63a2c2d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessagingManager.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "86ee892447caa23a50c416f0030ebadd489444c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessagingManagerImpl.java": {
+      "executableLines": 297,
+      "lines": 52.53,
+      "instructions": 51.77,
+      "branches": 55.38,
+      "sourceBlob": "e6383eb44405f8352790fc3d338456fba92bde88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessengerDemographicManagerImpl.java": {
+      "executableLines": 45,
+      "lines": 37.78,
+      "instructions": 37.96,
+      "branches": 35.0,
+      "sourceBlob": "4ba168a4e51fb25c5dcef134ddd2f231928959b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessengerGroupManager.java": {
+      "executableLines": 233,
+      "lines": 57.08,
+      "instructions": 58.54,
+      "branches": 56.25,
+      "sourceBlob": "06cfbddaff6e4a9502f8f2799fb70b32b6dd3139"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "executableLines": 302,
+      "lines": 100.0,
+      "instructions": 99.88,
+      "branches": 97.71,
+      "sourceBlob": "11c69492ea805019054df19c6a81539aaa618172"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java": {
+      "executableLines": 196,
+      "lines": 92.35,
+      "instructions": 89.21,
+      "branches": 82.43,
+      "sourceBlob": "4407fe61a1484d43ea6931328fceea4cdbd5074c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/data/MDSSegmentData.java": {
+      "executableLines": 120,
+      "lines": 67.5,
+      "instructions": 65.48,
+      "branches": 52.78,
+      "sourceBlob": "d6ffc213ec7ab3072df04f18670e24c2ecc9b0a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/data/MsgMessageData.java": {
+      "executableLines": 147,
+      "lines": 63.95,
+      "instructions": 61.07,
+      "branches": 67.31,
+      "sourceBlob": "eb91d11e5a5422fc3bfef0fdabd95cd8da4a675a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessage2Action.java": {
+      "executableLines": 241,
+      "lines": 98.76,
+      "instructions": 98.72,
+      "branches": 92.9,
+      "sourceBlob": "c2ed60d9fcdee12eca3355f2f1fe402905a1497b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgDisplayDemographicMessages2Action.java": {
+      "executableLines": 55,
+      "lines": 80.0,
+      "instructions": 83.4,
+      "branches": 79.41,
+      "sourceBlob": "c218992672389365a39c1283ae02234e187df3e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgDisplayMessagesBean.java": {
+      "executableLines": 370,
+      "lines": 44.59,
+      "instructions": 45.12,
+      "branches": 34.75,
+      "sourceBlob": "90506deeb0fd29d4bb9dd67659e1605a0184f719"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java": {
+      "executableLines": 131,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "3f7b8ec92a984cd38ee5e542f67071f6d194f61f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFields.java": {
+      "executableLines": 253,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ba3731f37afff6601ee2c4e9de43dafe0b0d999"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheck.java": {
+      "executableLines": 118,
+      "lines": 19.49,
+      "instructions": 19.6,
+      "branches": 20.51,
+      "sourceBlob": "1342a8ad9f836c196cceeea2e1a4a7b861ff6de1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ConversionSchema.java": {
+      "executableLines": 50,
+      "lines": 80.0,
+      "instructions": 82.2,
+      "branches": 52.78,
+      "sourceBlob": "ebea3f6cd392dae81bc1bed0106994a70fe45386"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversion.java": {
+      "executableLines": 388,
+      "lines": 54.38,
+      "instructions": 50.91,
+      "branches": 32.37,
+      "sourceBlob": "1a5c7498e3eb44d079ddef250ff83318ed54fac6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "executableLines": 2460,
+      "lines": 90.85,
+      "instructions": 92.63,
+      "branches": 86.39,
+      "sourceBlob": "0e461eef8cd65cd02e33cf9bb238594a703021b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": {
+      "executableLines": 81,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b0630d627c812ab3c39aa84f2f623fb1fe588c65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java": {
+      "executableLines": 404,
+      "lines": 55.94,
+      "instructions": 54.67,
+      "branches": 47.41,
+      "sourceBlob": "3d0ecd1c4ed04ee4dc2853145094da49d983fbcf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDisplayConfig.java": {
+      "executableLines": 218,
+      "lines": 94.5,
+      "instructions": 95.99,
+      "branches": 93.0,
+      "sourceBlob": "9e50e5789f09738e77130606244374c433658ac5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/HeaderPageEvent.java": {
+      "executableLines": 41,
+      "lines": 90.24,
+      "instructions": 92.65,
+      "branches": 50.0,
+      "sourceBlob": "17f9f01e7f7c3f8fbbd0cb165f65414ba8458788"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionPrintLoader.java": {
+      "executableLines": 55,
+      "lines": 98.18,
+      "instructions": 98.64,
+      "branches": 96.88,
+      "sourceBlob": "f2347e021eda8c690013b6c376c4d5c93ea87d3b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionPrintPdf.java": {
+      "executableLines": 264,
+      "lines": 97.73,
+      "instructions": 98.48,
+      "branches": 81.52,
+      "sourceBlob": "08a8908c73e3f71186738745d4090b87cbf65052"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlTemplate.java": {
+      "executableLines": 113,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.67,
+      "sourceBlob": "1c1f150811b76663e59911e02c008b0324303e8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java": {
+      "executableLines": 70,
+      "lines": 80.0,
+      "instructions": 79.3,
+      "branches": 78.57,
+      "sourceBlob": "48d3deea286080f202f0c0f0e28bfea7b227aa35"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLNumerator.java": {
+      "executableLines": 88,
+      "lines": 71.59,
+      "instructions": 77.56,
+      "branches": 69.23,
+      "sourceBlob": "0d06055716b20f847a5447a17bd0d09a1b293ba8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/OscarReportProjection.java": {
+      "executableLines": 126,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "507559ae9748585c4411d036f0241c2c2851acd6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 274,
+      "lines": 94.16,
+      "instructions": 96.96,
+      "branches": 81.44,
+      "sourceBlob": "193f3185ef7528a47f742683ad11f22255c50539"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportingGrantList.java": {
+      "executableLines": 55,
+      "lines": 98.18,
+      "instructions": 98.44,
+      "branches": 97.62,
+      "sourceBlob": "ff002098071e4285ce53e0ea29b2b9aeedabdcbc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptByExampleData.java": {
+      "executableLines": 174,
+      "lines": 60.92,
+      "instructions": 56.29,
+      "branches": 25.76,
+      "sourceBlob": "a238253c145a253dfab83254bb2fcf21de2230ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ViewReport2Action.java": {
+      "executableLines": 30,
+      "lines": 50.0,
+      "instructions": 45.69,
+      "branches": 27.27,
+      "sourceBlob": "712d68b612399e7a81ec3248c37f47fa276e3abd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/Obec2Action.java": {
+      "executableLines": 52,
+      "lines": 78.85,
+      "instructions": 83.58,
+      "branches": 76.92,
+      "sourceBlob": "ed481fbd91ae8559dffb7f7577f3123d8adbbae9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptFluBilling2Action.java": {
+      "executableLines": 15,
+      "lines": 60.0,
+      "instructions": 64.29,
+      "branches": 50.0,
+      "sourceBlob": "6e4d5e3aafbc819b85695f3b198731a9845249c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/DepressionContinuityReporter.java": {
+      "executableLines": 123,
+      "lines": 99.19,
+      "instructions": 98.75,
+      "branches": 83.33,
+      "sourceBlob": "529ee6035cc488c2857c2ca5ac93bf82ec9b6200"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportObjectGeneric.java": {
+      "executableLines": 295,
+      "lines": 67.8,
+      "instructions": 71.23,
+      "branches": 70.88,
+      "sourceBlob": "93841e97f0ee7c681b786d2f71e05ac6a2ce3e8a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ThirdApptTimeReporter.java": {
+      "executableLines": 129,
+      "lines": 91.47,
+      "instructions": 92.14,
+      "branches": 74.36,
+      "sourceBlob": "b8265edbbe5833dcf8ca96aedb144ce1ff7b2b83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "executableLines": 216,
+      "lines": 90.28,
+      "instructions": 94.81,
+      "branches": 86.14,
+      "sourceBlob": "cf5a04338da372380f0e66df4d6f02ca567ab3bb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/SessionEndedDuringRequest.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "5eebfdd431cb28049e673616a3cee08547c3057a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "executableLines": 266,
+      "lines": 90.23,
+      "instructions": 86.58,
+      "branches": 60.68,
+      "sourceBlob": "34676b23066dc145037591cdac3c1bf2d2fe9cb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/LabelValueBean.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ceedf7bfee0efe08a264c59fabaa70d6a178d79d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/zip.java": {
+      "executableLines": 133,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "eec7c87051fd321ac47f803ec11993df0dde4ad4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ContextStartupListener.java": {
+      "executableLines": 130,
+      "lines": 49.23,
+      "instructions": 40.82,
+      "branches": 30.77,
+      "sourceBlob": "9923d96eb5b2b69640449fd6ad0db95143a0b6c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/PasswordPolicy.java": {
+      "executableLines": 50,
+      "lines": 98.0,
+      "instructions": 98.3,
+      "branches": 88.1,
+      "sourceBlob": "09085de3bc1b6181cdc78d1a84fd2446ad70c0bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "executableLines": 117,
+      "lines": 92.31,
+      "instructions": 91.5,
+      "branches": 87.5,
+      "sourceBlob": "ae0d922809dc5193f464be312d7db52457a46e1d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/UserActivityFilter.java": {
+      "executableLines": 71,
+      "lines": 90.14,
+      "instructions": 93.45,
+      "branches": 83.33,
+      "sourceBlob": "6f52edfee6f2f88c08e5c376261f8a06b5f3e45d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java": {
+      "executableLines": 126,
+      "lines": 21.43,
+      "instructions": 19.22,
+      "branches": 15.22,
+      "sourceBlob": "e03d51f6e53c9c9c7e7d9007f37a2462162135c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AccessToken.java": {
+      "executableLines": 21,
+      "lines": 47.62,
+      "instructions": 51.79,
+      "branches": 100.0,
+      "sourceBlob": "eb753bbf2397a3c2b20dd4d20b27319ea230a17b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AccessTokenResource.java": {
+      "executableLines": 49,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1b5b9ae57197b2c96c3a9fc872097fdc7072d733"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/Client.java": {
+      "executableLines": 19,
+      "lines": 68.42,
+      "instructions": 66.67,
+      "branches": 100.0,
+      "sourceBlob": "618e8bc829007ae253647e31dd59c0623bf1e3a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuth1Exception.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d3b5674136b92537d3f7f52923d5c7b4924f18c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuth1Permission.java": {
+      "executableLines": 6,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "cbd706c05ba644ffce30c1a1ae8e79f68e6f7b52"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuth1Request.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ba87ecdc6869dabbd3038ca3e7cbcb19e4c5c10"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopes.java": {
+      "executableLines": 271,
+      "lines": 99.26,
+      "instructions": 99.82,
+      "branches": 95.45,
+      "sourceBlob": "640807fb0b6496946734e94eaf752d77c74efede"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/RequestToken.java": {
+      "executableLines": 18,
+      "lines": 55.56,
+      "instructions": 57.45,
+      "branches": 100.0,
+      "sourceBlob": "d5c4e95727dec34339911509697526ec1bb2d21b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/RequestTokenRegistration.java": {
+      "executableLines": 10,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "e3737b9979cc2eb85e6c19cb0ef6e934b45f45a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/UserSubject.java": {
+      "executableLines": 6,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "4a8a42057fd65f438e919c24d21466e55b2e4dde"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuth1ParamParser.java": {
+      "executableLines": 36,
+      "lines": 94.44,
+      "instructions": 85.49,
+      "branches": 52.38,
+      "sourceBlob": "57ea39bcd47c7b61ad0c65bff7417f35f21322af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuth1SignatureVerifierImplementation.java": {
+      "executableLines": 146,
+      "lines": 84.25,
+      "instructions": 83.12,
+      "branches": 70.39,
+      "sourceBlob": "80b260ece8a24a36e031cd5a5ad2b83057751a32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "executableLines": 206,
+      "lines": 97.09,
+      "instructions": 96.35,
+      "branches": 90.18,
+      "sourceBlob": "c260bb77266d8038c8d16d5a3be1295feec5c8b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "executableLines": 485,
+      "lines": 83.3,
+      "instructions": 80.84,
+      "branches": 67.95,
+      "sourceBlob": "376750942b59df2c8c6dd60335f6bbf9d799c182"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "executableLines": 263,
+      "lines": 96.96,
+      "instructions": 95.81,
+      "branches": 85.6,
+      "sourceBlob": "d2628fb66f19c34ff874a25b886d80ec2b16385f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/FormsService.java": {
+      "executableLines": 126,
+      "lines": 70.63,
+      "instructions": 68.12,
+      "branches": 60.0,
+      "sourceBlob": "d85c7a8f8dda67342fb6487b33f9bc72ab9c5d08"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestPatientPhones.java": {
+      "executableLines": 128,
+      "lines": 98.44,
+      "instructions": 97.37,
+      "branches": 84.66,
+      "sourceBlob": "9f31e9527a843524508c58afc8c6c06d8fbf70aa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleService.java": {
+      "executableLines": 508,
+      "lines": 87.4,
+      "instructions": 87.97,
+      "branches": 79.09,
+      "sourceBlob": "ba435a0b06323ea690b190237552c82b5726eb83"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverter.java": {
+      "executableLines": 144,
+      "lines": 98.61,
+      "instructions": 97.49,
+      "branches": 90.0,
+      "sourceBlob": "c56c0f36cc2b054265038e7e2c88275b7856e88e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DocumentConverter.java": {
+      "executableLines": 75,
+      "lines": 97.33,
+      "instructions": 94.62,
+      "branches": 83.33,
+      "sourceBlob": "bfdbcb808ccc8d7fe0daf7d0fb4ffaacd7391c2e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/OtnEconsultConverter.java": {
+      "executableLines": 96,
+      "lines": 85.42,
+      "instructions": 83.91,
+      "branches": 61.67,
+      "sourceBlob": "0f1af48b30e6a3a5bc6f5a76f8d2c5e0462b77a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/PreventionsSummary.java": {
+      "executableLines": 78,
+      "lines": 93.59,
+      "instructions": 93.41,
+      "branches": 76.47,
+      "sourceBlob": "f78e73ce2d56955a573c7f6b654ed803605f4d29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/ConsultationRequestExtTo1.java": {
+      "executableLines": 16,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "22f6f05d9d7ceb8e9e9343ed653798abcd80cc08"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/OtnEconsult.java": {
+      "executableLines": 28,
+      "lines": 96.43,
+      "instructions": 79.63,
+      "branches": 41.67,
+      "sourceBlob": "45881baca57cff7ea84a05ef063a7dcf5f6334da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/SmartDateModule.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ca88b815d8a4f620ddb72f2eac4fca14d2536af3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/SmartDateSerializer.java": {
+      "executableLines": 43,
+      "lines": 95.35,
+      "instructions": 98.39,
+      "branches": 69.44,
+      "sourceBlob": "1a0f07f733e1ac2809ca002acbbaa12d0b29b32e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityAddSecurityHelper.java": {
+      "executableLines": 64,
+      "lines": 90.62,
+      "instructions": 85.57,
+      "branches": 71.43,
+      "sourceBlob": "a3f83aad6f6bdca4ae303f595f205b1fd486cb78"
+    }
+  }
+}

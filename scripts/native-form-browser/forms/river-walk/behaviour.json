@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "derived": {"isFar": {"value": {"gt": [{"item": "distance"}, 12]}, "type": "boolean"}},
+  "calculations": [
+    {"item": "speed", "value": {"round": [{"div": [{"item": "distance"}, {"item": "hours"}]}, 1]}, "override": "locked"},
+    {"item": "birdPairs", "value": {"floor": {"div": [{"item": "birdCount"}, 2]}}, "override": "locked"},
+    {"item": "birdTotal", "value": {"sum": {"column": "birdCount"}}, "override": "locked"}
+  ],
+  "choices": [
+    {"members": ["bootsNone", "bootsLow", "bootsHigh"], "relation": "exclusive", "clearable": true, "required": true, "label": "Boots"},
+    {"members": ["marked", "markedAgain"], "relation": "mirror"}
+  ],
+  "dependencies": [
+    {"items": ["rain"], "when": {"item": "wet"}, "effect": "enable", "otherwise": "keep"},
+    {"items": ["rain"], "when": {"item": "wet"}, "effect": "require", "on": ["save"], "message": "Say where it rained."},
+    {"items": ["extra"], "when": {"eq": [{"item": "weather"}, "3"]}, "effect": "show", "otherwise": "clear"},
+    {"items": ["summary"], "when": {"item": "sealed"}, "effect": "lock"}
+  ],
+  "copies": [{"from": "homeTown", "to": "walkTown", "when": {"item": "sameTown"}}],
+  "checks": [
+    {"id": "dateNotLater", "valid": {"le": [{"item": "walkDate"}, {"fact": "today"}]}, "items": ["walkDate"], "severity": "error", "on": ["change", "save"], "message": "The walk is in the future."},
+    {"id": "longWalk", "valid": {"not": {"derived": "isFar"}}, "items": ["distance"], "severity": "confirm", "on": ["save"], "scope": "always", "message": "More than 12 km. Is that right?"},
+    {"id": "noBirds", "valid": {"gt": [{"countRows": ["birds"]}, 0]}, "severity": "warning", "on": ["complete"], "scope": "always", "message": "No bird is listed."}
+  ],
+  "lifecycle": {"autosave": {"mode": "draft", "seconds": 60}}
+}

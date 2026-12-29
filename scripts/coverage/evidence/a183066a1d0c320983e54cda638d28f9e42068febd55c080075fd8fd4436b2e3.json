@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0018c5f552d790840563a35dcb2717ef18c807c5",
+  "comparisonSha256": "1cd2ed12788ac1d92e6cedc10086765aff32d620e43fd3a4667dba7d194aea5b",
+  "baselineCommit": "76d3e562d4ec74d64d341f4529735552f7bb5a82",
+  "baselineSourceTree": "0018c5f552d790840563a35dcb2717ef18c807c5",
+  "baselineReportSha256": "44f3d1a9edfad06724657bdffae9653fe91d604eb63f5e1a2e6b14a4bd3429e3",
+  "baselineLane": "Java 25, JaCoCo 0.8.16, 123 FrmCustomedPDFServletUnitTest cases passed, including 20 signed prescription scenarios. Focused run only. Previously higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 815,
+      "lines": 91.53374233128834,
+      "instructions": 92.58031616522183,
+      "branches": 77.75175644028103,
+      "sourceBlob": "206b8b52cfdff9a84fe232cfce892efe166f0037"
+    }
+  }
+}

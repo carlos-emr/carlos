@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -28,6 +28,9 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -88,7 +91,7 @@ class FormsManagerUnitTest extends CarlosUnitTestBase {
         registerMock(EncounterFormDao.class, mockEncounterFormDao);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        manager = new FormsManagerImpl();
+        manager = new FormsManagerImpl(mock(FormHistory.class), mock(FormCatalog.class), mock(FormLifecycle.class), mock(NioFileManager.class));
         injectDependency(manager, "eformDao", mockEFormDao);
         injectDependency(manager, "eFormGroupDao", mockEFormGroupDao);
         injectDependency(manager, "eFormDataDao", mockEFormDataDao);

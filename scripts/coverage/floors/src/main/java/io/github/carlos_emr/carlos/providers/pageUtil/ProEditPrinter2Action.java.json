@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPrinter2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 72,
+    "lines": 54.17,
+    "instructions": 67.03,
+    "branches": 65.0,
+    "sourceBlob": "35e54b309a95ec97fc882ac0f4f9cb4773c72e39"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

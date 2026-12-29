@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/allergy/dto/AllergyListItemDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 52,
+    "lines": 3.85,
+    "instructions": 1.63,
+    "branches": 100.0,
+    "sourceBlob": "eb20c6d51603cd4fbf81411832502db083924359"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ResumeOlisSearch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 62.96,
+    "instructions": 64.36,
+    "branches": 62.5,
+    "sourceBlob": "2e448185571299c8ee720c05b6252f19fabb5c57"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

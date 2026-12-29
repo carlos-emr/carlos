@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "738241b0d1c10a602fe94b5dc1716b051c8a16c1",
+  "comparisonSha256": "a43c113f764a3dff9770d6da57c0686685354996292da5013aef44144bf9d424",
+  "baselineCommit": "d786a4dc7fdd3a1adb2ec62195bef274e136c2c3",
+  "baselineSourceTree": "738241b0d1c10a602fe94b5dc1716b051c8a16c1",
+  "baselineReportSha256": "a649d89f6d801adac09c405ff368b05c09c65bafa20d5e0d5bf133327ac1dd63",
+  "baselineLane": "JDK 25.0.3, JaCoCo 0.8.16, 385 focused XML, OLIS, SOAP, JSP and form tests. Changed lines against the reviewed comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/DomXml.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 234,
+      "sourceBlob": "260a90a4030fa196b88c61a1d79e7542f2881d8a"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (C) 2026 CARLOS Contributors
+
 -- ---------------------------------------------------------------------------
 -- CARLOS demo/development data — name sanitization v2 (common-schema tables)
 --

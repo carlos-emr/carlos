@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -60,6 +62,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
@@ -145,7 +149,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
             default:
                 break;
         }
-        checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
 
         // Setup variables
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
@@ -180,7 +184,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
             for (Drug drug : drugsToDelete) {
                 if (drugDao.archiveIfActive(drug.getId(), bean.getDemographicNo(), Drug.DELETED, new Date()) != 1) continue;
                 // Named by drug id only: the drug and its instructions stay in the (archived) drugs row.
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_PRESCRIPTION, String.valueOf(drug.getId()), ip, "" + bean.getDemographicNo(), null);
+                LogAction.addLog(providerNo, LogConst.DELETE, LogConst.CON_PRESCRIPTION, String.valueOf(drug.getId()), ip, "" + bean.getDemographicNo(), null);
             }
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -228,7 +232,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         }
 
         MiscUtils.getLogger().debug("===========================Delete2 RxDeleteRx2Action========================");
-        checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
 
         // Setup variables
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
@@ -251,7 +255,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
                 return NONE;
             }
             if (drugDao.archiveIfActive(drug.getId(), bean.getDemographicNo(), Drug.DELETED, new Date()) != 1) return null;
-            LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_PRESCRIPTION, deleteRxId, ip, "" + bean.getDemographicNo(), null);
+            LogAction.addLog(providerNo, LogConst.DELETE, LogConst.CON_PRESCRIPTION, deleteRxId, ip, "" + bean.getDemographicNo(), null);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -283,8 +287,31 @@ public final class RxDeleteRx2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-        bean.clearStash();
+        synchronized (bean) {
+            // The same patient can be open in two windows. Check and clear atomically
+            // so Reset cannot discard a card added or replaced since this page loaded.
+            if (CarlosRxFilter.isWorkspace(request) && !matchesDisplayedDrafts(bean)) {
+                response.sendError(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
+            bean.clearStash();
+        }
         return "successClearStash";
+    }
+
+    private boolean matchesDisplayedDrafts(RxSessionBean bean) {
+        if (!Integer.toString(bean.getStashSize()).equals(request.getParameter("draftCount"))) {
+            return false;
+        }
+        for (var card : bean.getStashList()) {
+            String revision = request.getParameter("draftRevision_" + card.getRandomId());
+            if (revision == null || !revision.equals(card.getDraftRevision())
+                    || !Integer.toString(card.getCalculationSequence()).equals(
+                            request.getParameter("calculationAck_" + card.getRandomId()))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -334,6 +361,8 @@ public final class RxDeleteRx2Action extends ActionSupport {
      * <li>Logs the action for audit purposes</li>
      * <li>Returns JSON response with drug ID and reason</li>
      * </ul>
+     * The archive and the note are one transaction: when the note cannot be saved the drug stays
+     * active and the answer is HTTP 500 with {@code RX_DISCONTINUE_FAILED}.
      *
      * Expected request parameters:
      * <ul>
@@ -352,7 +381,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
 
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_UPDATE);
@@ -362,7 +391,7 @@ public final class RxDeleteRx2Action extends ActionSupport {
         }
 
         String idStr = request.getParameter("drugId");
-        int id;
+        final int id;
         try {
             id = Integer.parseInt(idStr);
         } catch (NumberFormatException _) {
@@ -385,47 +414,45 @@ public final class RxDeleteRx2Action extends ActionSupport {
             return NONE;
         }
 
+        // Validate the submitting window before changing the medication. A standalone
+        // request must not inherit the program captured by a different chart window.
+        String chartProgram = ChartProgramContext.token(request) == null ? null
+                : ChartProgramContext.resolveForPatient(request, bean.getDemographicNo());
+        if (chartProgram != null) {
+            // A window can outlive the provider's membership in the captured program.
+            new EctProgram(request.getSession()).requireAvailableProgram(providerNo, chartProgram);
+        }
         Date date = new Date();
         String logStatement = "Prescription discontinued";
-        // The database transition, rather than the earlier read, arbitrates simultaneous
-        // discontinuations. Only its winner may file a note or change the original reason.
-        if (drugDao.archiveIfActive(id, bean.getDemographicNo(), reason, date) != 1) {
+        boolean discontinued;
+        try {
+            // The archive, its note and the note's link commit together. A failed note leaves the drug
+            // active, so the user can try again and the reason and comment still reach the chart.
+            discontinued = Boolean.TRUE.equals(new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                    .execute(status -> {
+                        // The database transition, rather than the earlier read, arbitrates simultaneous
+                        // discontinuations. Only its winner may file a note or change the original reason.
+                        if (drugDao.archiveIfActive(id, bean.getDemographicNo(), reason, date) != 1) {
+                            return Boolean.FALSE;
+                        }
+                        createDiscontinueNote(request, bean.getDemographicNo(), drug, chartProgram, providerNo);
+                        return Boolean.TRUE;
+                    }));
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Prescription discontinuation was rolled back", e);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.setContentType("application/json");
+            response.getWriter().write("{\"error\":\"RX_DISCONTINUE_FAILED\"}");
+            return NONE;
+        }
+        if (!discontinued) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             response.setContentType("application/json");
             response.getWriter().write("{\"error\":\"STALE_RX_DISCONTINUE\"}");
             return NONE;
         }
-      /*  Enumeration em=request.getParameterNames();
-        while (em.hasMoreElements()){
-            String s=em.nextElement().toString();
-            MiscUtils.getLogger().debug("request.parameterName="+s);
-            MiscUtils.getLogger().debug("value="+request.getParameter(s));
-        }
-        em=request.getAttributeNames();
-        while (em.hasMoreElements()){
-            String s=em.nextElement().toString();
-            MiscUtils.getLogger().debug("request.attributeName="+s);
-            MiscUtils.getLogger().debug("value="+request.getAttribute(s));
-        }
-        em=request.getSession().getAttributeNames();
-        while (em.hasMoreElements()){
-            String s=em.nextElement().toString();
-            MiscUtils.getLogger().debug("request.attributeName in session="+s);
-            MiscUtils.getLogger().debug("value="+request.getSession().getAttribute(s));
-        }*/
-        try {
-            createDiscontinueNote(request, bean.getDemographicNo(), drug);
-        } catch (Exception e) {
-            // Archival has already been persisted. Report the incomplete note/link operation,
-            // rather than implying success or inviting an automatic repeat of the archive.
-            MiscUtils.getLogger().error("Prescription discontinuation note did not complete", e);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"INCOMPLETE_RX_DISCONTINUE\"}");
-            return NONE;
-        }
 
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DISCONTINUE, LogConst.CON_PRESCRIPTION, "" + drug.getId(), ip, "" + drug.getDemographicId(), logStatement);
+        LogAction.addLog(providerNo, LogConst.DISCONTINUE, LogConst.CON_PRESCRIPTION, "" + drug.getId(), ip, "" + drug.getDemographicId(), logStatement);
 
         Hashtable d = new Hashtable();
         d.put("id", "" + id);
@@ -460,8 +487,11 @@ public final class RxDeleteRx2Action extends ActionSupport {
      * @param request HttpServletRequest containing discontinuation details
      * @param sessionDemographicNo the Rx session's patient, already verified to own the drug
      * @param drug the discontinued medication, with its stored identity and directions
+     * @param chartProgram program selected in the submitting chart, or null for the provider default
+     * @param user provider authorized to discontinue this medication, also used for the audit log
      */
-    private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo, Drug drug) {
+    private void createDiscontinueNote(HttpServletRequest request, int sessionDemographicNo, Drug drug,
+                                       String chartProgram, String user) {
         //create a note and store this info in casemanagement_note table
         //note_id, update_date, observation_date, demographic_no, provider_no, note:, signed, include_issue_innote, archived, position, uuid
         //signing_provider_no, encounter_type:  billing_code:  program_no, reporter_caisi_role, reporter_program_team, history, password, locked
@@ -469,10 +499,9 @@ public final class RxDeleteRx2Action extends ActionSupport {
         //get parameter values
         Date now = EDocUtil.getDmsDateTimeAsDate();
         String demoNo = String.valueOf(sessionDemographicNo);
-        String user = request.getSession().getAttribute("user").toString();
         String strNote = java.util.Objects.toString(drug.getSpecial(), "") + "\nDiscontinued reason: " + request.getParameter("reason") + "\nDiscontinued comment: " + request.getParameter("comment");
         HttpSession se = request.getSession();
-        String prog_no = new EctProgram(se).getProgram(user);
+        String programNo = chartProgram != null ? chartProgram : new EctProgram(se).getProgram(user);
 
         //set parameter values
         cmn.setUpdate_date(now);
@@ -482,11 +511,13 @@ public final class RxDeleteRx2Action extends ActionSupport {
         cmn.setNote(strNote);
         cmn.setSigned(true);
         cmn.setSigning_provider_no(user);
-        cmn.setProgram_no(prog_no);
+        cmn.setProgram_no(programNo);
 
         SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
         SecRole doctorRole = secRoleDao.findByName("doctor");
-        cmn.setReporter_caisi_role(doctorRole.getId().toString());
+        // A clinic can rename or remove the role. The note is still filed, without a role.
+        cmn.setReporter_caisi_role(
+                doctorRole == null || doctorRole.getId() == null ? "0" : doctorRole.getId().toString());
 
         cmn.setReporter_program_team("0");
         cmn.setLocked(false);
@@ -536,10 +567,12 @@ public final class RxDeleteRx2Action extends ActionSupport {
         return true;
     }
 
-    private void checkPrivilege(HttpServletRequest request, String privilege) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", privilege, null)) {
+    private String checkPrivilege(HttpServletRequest request, String privilege) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null || !securityInfoManager.hasPrivilege(login, "_rx", privilege, null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
+        return login.getLoggedInProviderNo();
     }
 
     /**

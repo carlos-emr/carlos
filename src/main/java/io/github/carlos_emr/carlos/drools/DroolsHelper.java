@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
@@ -48,6 +49,7 @@ import org.kie.api.runtime.KieContainer;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.ContentDigests;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -87,6 +89,13 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  * @see org.kie.api.KieBase
  */
 public final class DroolsHelper {
+
+    // Scoped to the web application. Command-line and standalone callers use KIE's defaults.
+    private static final AtomicReference<ClassLoader> BUILD_LOADER = new AtomicReference<>();
+
+    static void setBuildLoader(ClassLoader loader) {
+        BUILD_LOADER.set(loader);
+    }
 
     private static final Logger log = MiscUtils.getLogger();
 
@@ -260,7 +269,8 @@ public final class DroolsHelper {
             kfs.generateAndWritePomXML(releaseId);
             kfs.write("src/main/resources/rules/generated.drl", drl);
 
-            KieBuilder kb = ks.newKieBuilder(kfs);
+            ClassLoader loader = BUILD_LOADER.get();
+            KieBuilder kb = loader == null ? ks.newKieBuilder(kfs) : ks.newKieBuilder(kfs, loader);
             kb.buildAll();
 
             // Check for compilation errors (warnings are acceptable)
@@ -272,7 +282,7 @@ public final class DroolsHelper {
                         + errorMessages.size() + " error(s): " + errorMessages);
             }
 
-            kContainer = ks.newKieContainer(releaseId);
+            kContainer = loader == null ? ks.newKieContainer(releaseId) : ks.newKieContainer(releaseId, loader);
             return kContainer.getKieBase();
         } catch (DroolsCompilationException e) {
             throw e;
@@ -321,7 +331,7 @@ public final class DroolsHelper {
     public static KieBase loadMeasurementRuleBase(String drlFilename, Class<?> classpathAnchor) {
         KieBase measurementRuleBase = null;
         try {
-            boolean fileFound = false;
+            String drl = null;
 
             // Priority 1: Try loading from the external MEASUREMENT_DS_DIRECTORY
             String measurementDirPath = CarlosProperties.getInstance().getProperty("MEASUREMENT_DS_DIRECTORY");
@@ -332,14 +342,13 @@ public final class DroolsHelper {
                 if (file.isFile() && file.canRead()) {
                     log.debug("Loading configured measurement rules");
                     try (FileInputStream fis = new FileInputStream(file)) {
-                        measurementRuleBase = loadFromInputStream(fis);
+                        drl = IOUtils.toString(fis, StandardCharsets.UTF_8);
                     }
-                    fileFound = true;
                 }
             }
 
             // Priority 2: Fall back to classpath-bundled DRL resource
-            if (!fileFound) {
+            if (drl == null) {
                 String resourcePath = "/oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/" + drlFilename;
                 URL url = classpathAnchor.getResource(resourcePath);
                 if (url == null) {
@@ -347,8 +356,16 @@ public final class DroolsHelper {
                     return null;
                 }
                 log.debug("Loading measurement DRL from classpath");
-                measurementRuleBase = loadFromUrl(url);
+                drl = readDrl(url);
             }
+
+            String cacheKey = "measurement-drl:" + ContentDigests.sha256Hex(drl);
+            KieBase cached = RuleBaseFactory.getRuleBase(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+            measurementRuleBase = createKieBaseFromDrl(drl);
+            RuleBaseFactory.putRuleBase(cacheKey, measurementRuleBase);
         } catch (SecurityException e) {
             log.error("Security violation loading measurement DRL: path traversal rejected: {}", LogSafe.exceptionTrace(e));
             throw e;

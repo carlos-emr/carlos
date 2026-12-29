@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/SnomedCore.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 43,
+    "lines": 6.98,
+    "instructions": 6.12,
+    "branches": 100.0,
+    "sourceBlob": "aed3c64e43fe7f89309a529f9a198ad40152e3b1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

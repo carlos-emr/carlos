@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/model/rehab/RehabStudyAssessment.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 17,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4f078daf77eb477f61d57f3e9e5f0e856a37cd7e"
+    "sourceBlob": "8b86056a3263332e86d150780c698ce67e366231"
   },
-  "evidenceSha256": "adaaab45a70f5bda8eeccf055524a91cf74ac6a15433bee9236539eb7e58401f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

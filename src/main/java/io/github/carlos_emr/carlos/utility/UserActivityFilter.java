@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -41,6 +41,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -76,8 +77,9 @@ import jakarta.servlet.http.HttpSession;
  *       files those pages are drawn with ({@link LoginFilter#isSignInFrameAsset}): the logout page
  *       loads them while the session is still signed in, and would otherwise show unstyled.</li>
  *   <li>An inactive session is recorded in the audit log once. Later requests from the same
- *       session, such as the heartbeat each minute, are redirected without another audit row
- *       until {@code /logout} invalidates the session.</li>
+ *       session are redirected without another audit row until {@code /logout} invalidates the
+ *       session. The heartbeat is not redirected but answered that the sign-in is over, so that
+ *       the page that sent it signs out.</li>
  * </ul>
  *
  * <p>{@code LoginFilter}'s {@code INACTIVITY_LIMIT_MINS} timer is separate and normally fires
@@ -110,10 +112,10 @@ public final class UserActivityFilter implements Filter {
     /**
      * Context-relative paths whose requests are never the user's own, beyond LoginFilter's
      * timer-exempt list: the CSRFGuard script servlet (mapped at {@code /csrfguard};
-     * {@code /JavaScriptServlet} is its pre-4.x name). The heartbeat is listed in both.
+     * {@code /JavaScriptServlet} is its pre-4.x name). The heartbeat and {@code /csrfguard} are listed in both.
      */
     private static final Set<String> NON_USER_ACTIVITY_PATHS =
-            Set.of("/status/SessionHeartbeat", "/csrfguard", "/JavaScriptServlet");
+            Set.of(SessionHeartbeat2Action.PATH, "/csrfguard", "/JavaScriptServlet");
 
     /**
      * Striped locks for the per-session check-and-set steps. They are keyed by session id, so every
@@ -143,7 +145,8 @@ public final class UserActivityFilter implements Filter {
     }
 
     /**
-     * Redirects an inactive authenticated session to the logout page; otherwise records user
+     * Sends an inactive authenticated session to the logout page (its heartbeat learns that the
+     * sign-in is over); otherwise records user
      * activity when the request is the user's own and continues the chain.
      */
     // FindSecBugs UNVALIDATED_REDIRECT: the redirect target is the fixed same-origin logout page; no request data reaches it.
@@ -159,8 +162,18 @@ public final class UserActivityFilter implements Filter {
         // getSession(false): judging activity must never create a session for an anonymous request.
         HttpSession session = httpRequest.getSession(false);
         String providerNo = session == null ? null : authenticatedProviderNo(session);
+        if (providerNo == null) {
+            chain.doFilter(request, response);
+            return;
+        }
         String path = contextRelativePath(httpRequest);
-        if (providerNo == null || TIMEOUT_REDIRECT_EXEMPT_PATHS.contains(path) || isSignInFrameAsset(httpRequest)) {
+        if (TIMEOUT_REDIRECT_EXEMPT_PATHS.contains(path)) {
+            chain.doFilter(request, response);
+            return;
+        }
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
+        String containerUri = contextPath + ContainerRequestPath.of(httpRequest);
+        if (LoginFilter.isSignInFrameAsset(containerUri, contextPath)) {
             chain.doFilter(request, response);
             return;
         }
@@ -169,14 +182,17 @@ public final class UserActivityFilter implements Filter {
         Object lastActivity = session.getAttribute(LAST_USER_ACTIVITY);
         if (lastActivity instanceof Long last && isInactive(now, last, session.getMaxInactiveInterval())) {
             auditInactivityOnce(session, providerNo, httpRequest.getRemoteAddr());
-            String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
+            if (SessionHeartbeat2Action.PATH.equals(path)) {
+                SessionHeartbeat2Action.answerIdle(httpResponse);
+                return;
+            }
             httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, INACTIVITY_LOGOUT_PATH));
             return;
         }
 
         // The first authenticated request starts the timer whatever it is; after that only the
         // user's own requests move it.
-        if (!(lastActivity instanceof Long) || isUserRequest(httpRequest, path)) {
+        if (!(lastActivity instanceof Long) || isUserRequest(httpRequest, path, containerUri, contextPath)) {
             recordActivity(session, now);
         }
         chain.doFilter(request, response);
@@ -239,25 +255,15 @@ public final class UserActivityFilter implements Filter {
         }
     }
 
-    private boolean isUserRequest(HttpServletRequest httpRequest, String path) {
+    private static boolean isUserRequest(HttpServletRequest httpRequest, String path,
+                                         String containerUri, String contextPath) {
         // Ask LoginFilter about the path the container runs, as LoginFilter itself now does, so the
         // two inactivity timers agree on encoded aliases such as /library/%6aquery/... (#5305).
-        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
         if (NON_USER_ACTIVITY_PATHS.contains(path)
-                || LoginFilter.isExemptFromInactivityTimer(
-                        contextPath + ContainerRequestPath.of(httpRequest), contextPath)) {
+                || LoginFilter.isExemptFromInactivityTimer(httpRequest, containerUri, contextPath)) {
             return false;
         }
         return !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh"));
-    }
-
-    /**
-     * Whether the request is for one of the sign-in frame's public static files, judged by
-     * LoginFilter on the path the container runs, so the two timers exempt the same files.
-     */
-    private boolean isSignInFrameAsset(HttpServletRequest httpRequest) {
-        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
-        return LoginFilter.isSignInFrameAsset(contextPath + ContainerRequestPath.of(httpRequest), contextPath);
     }
 
     /**

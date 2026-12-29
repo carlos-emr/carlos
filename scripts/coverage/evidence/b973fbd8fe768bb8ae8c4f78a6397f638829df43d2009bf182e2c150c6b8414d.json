@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "26f579ab458777eb4e48f109d8dab6e8793cda5d",
+  "comparisonSha256": "7b55f398492accc122787edabc67ff559256a7b9ed93fc87337645123758a5d9",
+  "baselineCommit": "3049d7d2bb794e7a9d7857b1a636a41aed82245e",
+  "baselineSourceTree": "26f579ab458777eb4e48f109d8dab6e8793cda5d",
+  "baselineReportSha256": "0d2131e066e1c225cd5627a43f5bd2b2099bf94315dea7c065e5e22cec16fd69",
+  "baselineLane": "Focused local JaCoCo run at 3049d7d2bb79 (JDK 25): ConsultTagWarningPeriodUnitTest, EctViewConsultationRequestsUtilUnitTest, Batch5CharacterizationTest, ConsultationListProjectionIntegrationTest, ConsultationRequestDaoConsultantFilterIntegrationTest, ConsultationListCorrectionsIntegrationTest, ConsultationRequestDaoIntegrationTest, DtoProjectionSmokeIntegrationTest, ConsultationRequestDaoDateFilterIntegrationTest, 111 cases, 0 failures, 0 skips; changed lines against the comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationRequestDaoImpl.java": {
+      "executableLines": 172,
+      "lines": 86.62790697674419,
+      "instructions": 89.1644908616188,
+      "branches": 88.88888888888889,
+      "sourceBlob": "576f50ff99db356d1d8a55658d94aa586b3d70cc"
+    }
+  }
+}

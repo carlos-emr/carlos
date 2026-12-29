@@ -1,0 +1,61 @@
+<flowsheet name="chf" display_name="Heart Failure Flowsheet" warning_colour="#E00000" recommendation_colour="yellow" top_HTML="" ds_rules="diab.drl" dxcode_triggers="icd9:428" program_triggers="">
+  <indicator key="HIGH 1" colour="#E00000" />
+  <indicator key="HIGH" colour="orange" />
+  <indicator key="LOW" colour="#9999FF" />
+  <item measurement_type="EGFR" display_name="eGFR" guideline="Caution if &lt;60 mL/min" graphable="yes" value_name="EGFR">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="EGFR" value="&lt;60" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="Napl" display_name="Sodium" guideline="" graphable="yes" value_name="Value" />
+  <item measurement_type="Kpl" display_name="Potassium" guideline="" graphable="yes" value_name="Value" />
+  <item measurement_type="SCR" display_name="Serum Creatinine" guideline="Target is &lt;110 M; &lt;90 F" graphable="yes" value_name="Value">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="isMale" value="true" />
+        <condition type="getDataAsDouble" param="SCR" value="&gt;=110" />
+      </rule>
+      <rule indicationColor="HIGH">
+        <condition type="isFemale" value="true" />
+        <condition type="getDataAsDouble" param="SCR" value="&gt;=90" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="BP" display_name="BP" guideline="Target &lt; 130/80" graphable="yes" value_name="BP" ds_rules="diab-BP.drl" />
+  <item measurement_type="HR" display_name="HR" guideline="" graphable="yes" value_name="Heart Rate" />
+  <item measurement_type="ASAU" display_name="ASA Use" guideline="" graphable="no" value_name="Used" />
+  <item measurement_type="NYHA" display_name="NYHA Functional Capacity Classification" guideline="Record class I-IV" graphable="no" value_name="Class" />
+  <item measurement_type="PEDE" display_name="Pitting Edema" guideline="Record location in comments" graphable="no" value_name="Has" />
+  <item measurement_type="LUCR" display_name="Lung Crackles" guideline="Record location in comments" graphable="no" value_name="Has" />
+  <item measurement_type="WHE" display_name="Wheezing" guideline="Record location in comments" graphable="no" value_name="Has" />
+  <item measurement_type="JVPE" display_name="JVP Elevation" guideline="" graphable="no" value_name="Changed" />
+  <item measurement_type="HFSFT" display_name="Heart Failure Symptom: Fatigue" guideline="Frequency/week" graphable="yes" value_name="Fatigue" />
+  <item measurement_type="HFSDZ" display_name="Heart Failure Symptom: Dizziness" guideline="Frequency/week" graphable="yes" value_name="Dizziness" />
+  <item measurement_type="HFSSC" display_name="Heart Failure Symptom: Syncope" guideline="Frequency/week" graphable="yes" value_name="Dizziness" />
+  <item measurement_type="HFSDE" display_name="Heart Failure Symptom: Dyspnea on Exertion" guideline="Frequency/week" graphable="yes" value_name="Dizziness" />
+  <item measurement_type="HFSDR" display_name="Heart Failure Symptom: Dyspnea at Rest" guideline="Frequency/week" graphable="yes" value_name="Dizziness" />
+  <item measurement_type="HFSON" display_name="Heart Failure Symptom: Orthopnea" guideline="Frequency/week" graphable="yes" value_name="Dizziness" />
+  <item measurement_type="HFSDP" display_name="Heart Failure Symptom: Paroxysmal Nocturnal Dyspnea" guideline="Frequency/week" graphable="yes" value_name="Dizziness" />
+  <item measurement_type="CERV" display_name="# of ER visits for HF" guideline="since last assessment" graphable="yes" value_name="# of visits">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="CERV" value="&gt;0" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="HFMR" display_name="HF Medication Review" guideline="" graphable="no" value_name="HF Medication Review" />
+  <item measurement_type="PHIN" display_name="Pharmacological Intolerance" guideline="Signs of Pharmacological Intolerance" graphable="no" value_name="Shows signs" />
+  <item measurement_type="HFMT" display_name="Discuss TMRF Hypertension" guideline="Target Modifiable Risk Factor" graphable="yes" value_name="Discussed" />
+  <item measurement_type="HFMS" display_name="Discuss TMRF Smoking" guideline="Target Modifiable Risk Factor" graphable="yes" value_name="Discussed" />
+  <item measurement_type="HFMD" display_name="Discuss TMRF Diabetes" guideline="Target Modifiable Risk Factor" graphable="yes" value_name="Discussed" />
+  <item measurement_type="HFMO" display_name="Discuss TMRF Overweight" guideline="Target Modifiable Risk Factor" graphable="yes" value_name="Discussed" />
+  <item measurement_type="HFMH" display_name="Discuss TMRF Hyperlipidemia" guideline="Target Modifiable Risk Factor" graphable="yes" value_name="Discussed" />
+  <item measurement_type="HFCG" display_name="Collaborative Goal Setting" guideline="" graphable="no" value_name="Goal" />
+  <item measurement_type="HFCS" display_name="Self Management Challenge" guideline="" graphable="no" value_name="Challenges" />
+  <item measurement_type="CEDM" display_name="Education Patient Med use" guideline="" graphable="yes" value_name="Reviewed" />
+  <item measurement_type="CEDS" display_name="Education Salt Fluid Vigilance" guideline="" graphable="yes" value_name="Reviewed" />
+  <item measurement_type="CEDW" display_name="Education Daily Weight Monitor" guideline="" graphable="yes" value_name="Reviewed" />
+  <item measurement_type="CEDE" display_name="Education Exercise Activity" guideline="" graphable="yes" value_name="Reviewed" />
+</flowsheet>

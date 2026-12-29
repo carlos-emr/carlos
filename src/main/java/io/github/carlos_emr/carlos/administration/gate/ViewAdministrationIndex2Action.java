@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmPageNoticeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -54,6 +55,8 @@ public final class ViewAdministrationIndex2Action extends ActionSupport {
             "_admin.systemMessage",
             "_admin.issueEditor",
             "_admin.programs",
+            // The page where another person confirms a ONE ID link has its only menu entry in this shell.
+            "_admin.oneid.recovery",
     };
 
     private final SecurityInfoManager securityInfoManager =
@@ -90,6 +93,7 @@ public final class ViewAdministrationIndex2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        new HrmPageNoticeLoader(securityInfoManager).loadOpenAlerts(request, loggedInInfo);
         return SUCCESS;
     }
 }

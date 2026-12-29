@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -34,8 +34,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.List;
 import java.util.Properties;
 
-import jakarta.persistence.Query;
-
 import io.github.carlos_emr.carlos.commn.model.FrmLabReqPreSet;
 import org.springframework.stereotype.Repository;
 
@@ -47,21 +45,19 @@ public class FrmLabReqPreSetDaoImpl extends AbstractDaoImpl<FrmLabReqPreSet> imp
     }
 
     @Override
+    public List<FrmLabReqPreSet> findActiveByLabType(String labType) {
+        return entityManager.createQuery("""
+                select p from FrmLabReqPreSet p where p.labType = :labType and p.status = 1 order by p.id
+                """, FrmLabReqPreSet.class)
+                .setParameter("labType", labType)
+                .getResultList();
+    }
+
+    @Override
     public Properties fillPropertiesByLabType(String labType, Properties prop) {
-        String sql = "select frmPreset from FrmLabReqPreSet frmPreset where labType=?1 and status=?2";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, labType);
-        query.setParameter(2, 1);
-
-        @SuppressWarnings("unchecked")
-        List<FrmLabReqPreSet> results = query.getResultList();
-
-        if (results != null) {
-            for (FrmLabReqPreSet flrp : results) {
-                prop.setProperty(flrp.getPropertyName(), flrp.getPropertyValue());
-            }
+        for (FrmLabReqPreSet row : findActiveByLabType(labType)) {
+            prop.setProperty(row.getPropertyName(), row.getPropertyValue());
         }
-
         return prop;
     }
 }

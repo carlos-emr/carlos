@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -30,8 +31,8 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.util.List;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -112,7 +113,7 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
         document.setQueue(1);
 
         for (String route : List.of("saveDocumentToDemographic", "uploadPendingDocuments")) {
-            try (Response response = request().path("/document/" + route).post(Entity.json(document))) {
+            try (RestTestResponse response = request().path("/document/" + route).post(RestTestEntity.json(document))) {
                 assertThat(response.getStatus()).as(route).isEqualTo(403);
                 assertThat(responseJson(response).path("code").textValue()).isEqualTo("SECURITY_ERROR");
             }
@@ -135,8 +136,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
             when(mockDocumentManager.createDocument(any(LoggedInInfo.class), any(Document.class), eq(123), eq("999"), any(byte[].class)))
                 .thenReturn(savedDoc);
 
-            Response response = request().path("/document/saveDocumentToDemographic")
-                .post(Entity.json(docTo1));
+            RestTestResponse response = request().path("/document/saveDocumentToDemographic")
+                .post(RestTestEntity.json(docTo1));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -150,8 +151,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn400_whenRequiredFieldsMissing() {
             DocumentTo1 emptyDoc = new DocumentTo1();
 
-            Response response = request().path("/document/saveDocumentToDemographic")
-                .post(Entity.json(emptyDoc));
+            RestTestResponse response = request().path("/document/saveDocumentToDemographic")
+                .post(RestTestEntity.json(emptyDoc));
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.readEntity(String.class)).isEqualTo(
@@ -167,8 +168,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
             when(mockDocumentManager.createDocument(any(LoggedInInfo.class), any(Document.class), eq(123), eq("999"), any(byte[].class)))
                 .thenThrow(new IOException("Disk full"));
 
-            Response response = request().path("/document/saveDocumentToDemographic")
-                .post(Entity.json(docTo1));
+            RestTestResponse response = request().path("/document/saveDocumentToDemographic")
+                .post(RestTestEntity.json(docTo1));
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.readEntity(String.class)).isEqualTo("The document could not be saved.");
@@ -186,8 +187,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
             DocumentTo1 emptyDoc = new DocumentTo1();
             emptyDoc.setFileName("test.pdf");
 
-            Response response = request().path("/document/uploadPendingDocuments")
-                .post(Entity.json(emptyDoc));
+            RestTestResponse response = request().path("/document/uploadPendingDocuments")
+                .post(RestTestEntity.json(emptyDoc));
 
             assertThat(response.getStatus()).isEqualTo(400);
             var wireJson = responseJson(response);
@@ -206,8 +207,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
             docTo1.setQueue(1);
             docTo1.setContentType("application/pdf");
 
-            Response response = request().path("/document/uploadPendingDocuments")
-                .post(Entity.json(docTo1));
+            RestTestResponse response = request().path("/document/uploadPendingDocuments")
+                .post(RestTestEntity.json(docTo1));
 
             assertThat(response.getStatus()).isEqualTo(403);
             var wireJson = responseJson(response);

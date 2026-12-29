@@ -1,9 +1,10 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Map;
@@ -11,14 +12,14 @@ import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.JDOMException;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.*;
 /** Native upload/save/load path with an in-memory DAO; the XML and report objects are real. */
 @Tag("unit")
 @Tag("report")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     private final AtomicReference<ReportTemplates> stored = new AtomicReference<>();
     private final LoggedInInfo info = new LoggedInInfo();
@@ -80,10 +82,10 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectTextThatCannotFit_beforeStartingTemplateWrites() {
         String overCapacity = "x".repeat(ReportTemplates.TEMPLATE_TEXT_MAX_BYTES + 1);
-        Element query = new Element("query").setText("SELECT 1");
-        Element report = new Element("report").setAttribute("title", "Follow-up report")
+        XmlElement query = new XmlElement("query").setText("SELECT 1");
+        XmlElement report = new XmlElement("report").setAttribute("title", "Follow-up report")
                 .setAttribute("description", overCapacity).addContent(query);
-        Document upload = new Document(new Element("report-list").addContent(report));
+        XmlDocument upload = new XmlDocument(new XmlElement("report-list").addContent(report));
         var manager = new ReportManager();
 
         assertThat(manager.addUpdateTemplate(null, null, upload, info))
@@ -93,7 +95,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
         assertThat(manager.addUpdateTemplate(null, null, upload, info))
                 .isEqualTo("Error: The report query is too large to store");
         query.setText("SELECT 1");
-        report.addContent(new Element("notes").setText(overCapacity));
+        report.addContent(new XmlElement("notes").setText(overCapacity));
         assertThat(manager.addUpdateTemplate(null, null, upload, info))
                 .isEqualTo("Error: The report template XML is too large to store");
         verifyNoInteractions(dao);
@@ -266,7 +268,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
         String xml = declaration + "<report title='FAKE entity' description='Synthetic only'><type>SQL</type>"
                 + "<query>SELECT '&secret;' AS chosen</query></report>";
         var manager = new ReportManager();
-        assertThatThrownBy(() -> manager.readXml(xml)).isInstanceOf(JDOMException.class);
+        assertThatThrownBy(() -> manager.readXml(xml)).isInstanceOf(org.xml.sax.SAXException.class);
         assertThat(manager.addTemplate(null, xml, info)).startsWith("Error").doesNotContain("FAKE-5813-SECRET");
         verify(dao, never()).persist(any(ReportTemplates.class));
     }

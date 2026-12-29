@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.appointment.service;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -355,7 +355,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 1)).thenReturn(false);
         assertThatThrownBy(() -> service.apply(user, values, 10016))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         assertThat(rows()).hasSize(3);
     }
 

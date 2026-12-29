@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/engine/BundledFontResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 81.82,
+    "instructions": 80.3,
+    "branches": 71.43,
+    "sourceBlob": "9af7d6585a2bdbf62b9f6c5bbc7609146af85bd5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

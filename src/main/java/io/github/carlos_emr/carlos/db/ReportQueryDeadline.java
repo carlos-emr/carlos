@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.db;
 
 import java.lang.reflect.InvocationTargetException;
@@ -13,11 +13,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 
 /** Keeps connection interruption armed while Connector/J consumes a streaming result. */
 final class ReportQueryDeadline implements AutoCloseable {
     private final Connection connection;
+    private final long deadlineNanos;
     private final CompletableFuture<Void> cancellation = new CompletableFuture<>();
     private CompletableFuture<Boolean> aborted;
     private boolean closed;
@@ -25,6 +26,7 @@ final class ReportQueryDeadline implements AutoCloseable {
 
     ReportQueryDeadline(Connection connection, long deadlineNanos) throws SQLTimeoutException {
         this.connection = connection;
+        this.deadlineNanos = deadlineNanos;
         long remainingNanos = deadlineNanos - System.nanoTime();
         if (remainingNanos <= 0) {
             throw new SQLTimeoutException("Report query deadline exceeded");
@@ -47,7 +49,7 @@ final class ReportQueryDeadline implements AutoCloseable {
         if (aborted == null) {
             // The asynchronous cleanup owns this lease until abort and cursor close finish.
             // Request cleanup must not return it to the pool while the old abort is running.
-            OscarTrackingBasicDataSource.detachFromRequestCleanup(connection);
+            CarlosDataSource.detachFromRequestCleanup(connection);
             aborted = CompletableFuture.supplyAsync(() -> {
                 try {
                     // Connector/J Statement.cancel() is a no-op after executeQuery().
@@ -63,7 +65,31 @@ final class ReportQueryDeadline implements AutoCloseable {
     }
 
     boolean isExpired() {
+        if (!expired && deadlineNanos - System.nanoTime() <= 0) expire();
         return expired;
+    }
+
+    /** Finish a Jasper fill or CSV read. A late successful return must not publish output. */
+    void finishReport() throws SQLException {
+        CompletableFuture<Boolean> pending;
+        synchronized (this) {
+            isExpired();
+            pending = stop(false);
+        }
+        if (pending == null) {
+            connection.close();
+            // stop() has disarmed the timer. Check the clock again before publishing a late result.
+            if (deadlineNanos - System.nanoTime() <= 0) throw new SQLTimeoutException("Report query deadline exceeded");
+            return;
+        }
+        pending.whenCompleteAsync((ignored, failure) -> {
+            try {
+                connection.close();
+            } catch (SQLException | RuntimeException e) {
+                MiscUtils.getLogger().warn("Report close failed ({})", e.getClass().getSimpleName());
+            }
+        }, Thread::startVirtualThread);
+        throw new SQLTimeoutException("Report query deadline exceeded");
     }
 
     private synchronized CompletableFuture<Boolean> stop(boolean discard) {
@@ -76,7 +102,14 @@ final class ReportQueryDeadline implements AutoCloseable {
 
     /** Aborts failed execution before releasing its JDBC resources, without blocking the request. */
     void discard(Runnable cleanup) {
-        stop(true).thenRunAsync(cleanup, Thread::startVirtualThread);
+        stop(true).whenCompleteAsync((ignored, failure) -> {
+            if (failure != null) {
+                Throwable cause = failure instanceof java.util.concurrent.CompletionException && failure.getCause() != null
+                        ? failure.getCause() : failure;
+                MiscUtils.getLogger().warn("Report connection abort failed ({})", cause.getClass().getSimpleName());
+            }
+            cleanup.run();
+        }, Thread::startVirtualThread);
     }
 
     /** Transfers ownership of the cursor and its cancellation timer to the returned cursor. */
@@ -99,7 +132,7 @@ final class ReportQueryDeadline implements AutoCloseable {
                     try {
                         return invokeOwned(owned, deadline, exhausted, method, args);
                     } catch (InvocationTargetException e) {
-                        if (deadline.expired && e.getCause() instanceof SQLException) {
+                        if (deadline.isExpired() && e.getCause() instanceof SQLException) {
                             throw new SQLTimeoutException("Report query deadline exceeded", e.getCause());
                         }
                         throw e.getCause();
@@ -115,7 +148,9 @@ final class ReportQueryDeadline implements AutoCloseable {
         } else {
             // Never drain unread rows or return the connection to its pool before abort
             // finishes. Slow driver cleanup cannot stall the report refusal response.
-            abort.thenAcceptAsync(abortSucceeded -> closeAborted(owned, abortSucceeded), Thread::startVirtualThread);
+            abort.whenCompleteAsync(
+                    (abortSucceeded, failure) -> closeAborted(owned, Boolean.TRUE.equals(abortSucceeded) && failure == null),
+                    Thread::startVirtualThread);
         }
     }
 
@@ -135,14 +170,14 @@ final class ReportQueryDeadline implements AutoCloseable {
 
     private static Object invokeOwned(ResultSet owned, ReportQueryDeadline deadline, AtomicBoolean exhausted,
             Method method, Object[] args) throws ReflectiveOperationException, SQLTimeoutException {
-        if (deadline.expired) {
+        if (deadline.isExpired()) {
             throw new SQLTimeoutException("Report query deadline exceeded");
         }
         Object result = method.invoke(owned, args);
         if ("next".equals(method.getName()) && Boolean.FALSE.equals(result)) {
             exhausted.set(true);
         }
-        if (deadline.expired) {
+        if (deadline.isExpired()) {
             throw new SQLTimeoutException("Report query deadline exceeded");
         }
         return result;

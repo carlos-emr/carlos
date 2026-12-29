@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License. 
  * This program is free software; you can redistribute it and/or 
  * modify it under the terms of the GNU General Public License 
- * as published by the Free Software Foundation; either version 2 
+ * as published by the Free Software Foundation; either version 3 
  * of the License, or (at your option) any later version. * 
  * This program is distributed in the hope that it will be useful, 
  * but WITHOUT ANY WARRANTY; without even the implied warranty of 
@@ -85,6 +85,24 @@ table#dxCodeQuicklist td.heading .panel {
     background-color: #eeeeee;
     margin-top: 15px;
     margin-bottom: 5px;
+}
+
+#dxQuickListDialog:not([open]) {
+    display: none;
+}
+
+#dxQuickListDialog {
+    width: min(44rem, 95vw);
+}
+
+#dxQuickListDialog iframe {
+    height: min(15rem, 65vh);
+}
+
+@media (min-width: 768px) {
+    #dxQuickListDialog iframe {
+        height: min(9rem, 65vh);
+    }
 }
 
 /* Active (unresolved) diagnosis entries — uses CARLOS primary blue

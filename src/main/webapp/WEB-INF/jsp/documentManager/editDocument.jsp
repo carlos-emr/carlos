@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -169,13 +169,7 @@
     <!-- Prototype.js/Scriptaculous removed — using vanilla JS (Phase 1c migration) -->
 
     <link rel="stylesheet" type="text/css"
-          href="<%= request.getContextPath() %>/share/css/niftyCorners.css"/>
-    <link rel="stylesheet" type="text/css"
           href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css"/>
-
-    <link rel="stylesheet" type="text/css"
-          href="<%= request.getContextPath() %>/share/css/niftyPrint.css" media="print"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/nifty.js"></script>
     <%-- submitUpload() validates the observation date with validDate(), defined in Oscar.js;
          without it every Update threw a ReferenceError and the edit was never posted. --%>
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
@@ -249,10 +243,6 @@
                     setTimeout(function() { dropdown.style.display = 'none'; }, 200);
                 });
             })();
-            if (!NiftyCheck())
-                return;
-            //Rounded("div.leftplane","top", "transparent", "#CCCCFF","small border #ccccff");
-            //Rounded("div.leftplane","bottom","transparent","#EEEEFF","small border #ccccff");
         }
 
         // options.reviewing: the Reviewed button is posting this form. A review keeps the existing

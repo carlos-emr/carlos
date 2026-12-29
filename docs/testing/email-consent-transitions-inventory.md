@@ -6,24 +6,24 @@ native consent type and the patient consent module must be enabled. An owned
 SMTP sender connects only to an ephemeral loopback sink, which accepts only the
 owned `example.com` recipient. No real SMTP service is contacted.
 
-The current release implements an entry warning and a consent snapshot, rather
-than enforcing opt-in when sending. Unknown and Explicit Opt-Out cause the
-native eForm Email control to prompt for `Yes`; `No` leaves the form draft intact
-and creates no save, delivery or success log. Explicit acknowledgment permits
-composition and sending. Explicit Opt-In enters without that warning. Each fresh
-composer must display the configured consent name and correct status.
+Unknown and Implied Opt-In cause the native eForm Email control to prompt for
+`Yes`; `No` leaves the form draft intact and creates no save, delivery or success
+log. Explicit acknowledgment permits composition and sending. Explicit Opt-In
+enters without that warning. Explicit Opt-Out is not a question: the control says
+that the patient refused email and stops, and the server reads the consent again
+at every send and refuses the email until the consent in the chart is changed.
+Each fresh composer must display the configured consent name and correct status.
 
 For each of Opt-Out and cleared/Unknown, a composer is first opened under Opt-In.
 A second independently authenticated context changes consent through native
-Master Record controls and saves it. The original composer retains its Opt-In
-snapshot. Missing-subject validation preserves its pending body without sending.
-The native corrected submission sends that original pending body unchanged; the
-current send path does not recheck consent. A newly opened composer must reflect
+Master Record controls and saves it. The original composer still shows Opt-In.
+Missing-subject validation preserves its pending body without sending. After
+Opt-Out the corrected submission is refused: nothing is sent or logged, and the
+same window keeps the text and sends it once Opt-In is restored. After Unknown it
+sends the original pending body unchanged. A newly opened composer must reflect
 the changed state and apply its warning. Native restored Opt-In sends once more.
-These explicit expectations pin the existing contract requested by the ticket;
-they do not introduce a new consent enforcement or retention policy.
 
-All six actual SMTP messages must match distinct subjects/bodies and the owned
+All five actual SMTP messages must match distinct subjects/bodies and the owned
 recipient. Exact success-log patient/sender/recipient/content attribution, decoded
 Base64 log bodies and delivery counts reconcile after each send. No clinical
 note may be created under the selected Do not add as note option. Owned consent,

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -115,9 +116,15 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
         return note;
     }
 
+    private io.github.carlos_emr.carlos.managers.SecurityInfoManager security;
+
     @BeforeEach
     void setUp() {
         notes = createAndRegisterMock(CaseManagementManager.class);
+        security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        org.mockito.Mockito.lenient().when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), eq("r"), eq(String.valueOf(PATIENT)))).thenReturn(true);
         createAndRegisterMock(AllergyDao.class);
         createAndRegisterMock(NoteService.class);
         createAndRegisterMock(ProgramManager2.class);
@@ -327,5 +334,33 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
         assertThat(printed.notes()).containsExactly(current);
         // The CPP sections keep the program filter: the refused latest rows are not printed there either.
         assertThat(printed.cpp().get("SocHistory")).isEmpty();
+    }
+
+    @Test
+    void shouldSupplyAnEmptyListToThePdfRendererForDeniedSections() throws Exception {
+        MockHttpServletRequest chart = new MockHttpServletRequest();
+        chart.setParameter("demographicNo", Integer.toString(PATIENT));
+        ChartProgramContext.remember(chart, PROGRAM);
+        when(security.hasPrivilege(login, "_newCasemgmt.otherMeds", "r", String.valueOf(PATIENT))).thenReturn(false);
+        MockHttpServletRequest messenger = new MockHttpServletRequest("POST", "/messenger/Doc2PDF");
+        messenger.setSession(chart.getSession());
+        Printed printed = printAllNotesWithCpp(messengerPrint(), parameterless(messenger));
+        assertThat(printed.cpp()).containsOnlyKeys("OMeds", "SocHistory", "MedHistory", "Concerns",
+                "Reminders", "FamHistory", "RiskFactors");
+        assertThat(printed.cpp().get("OMeds")).isNotNull().isEmpty();
+        assertThat(printed.cpp().get("SocHistory")).contains(cppShown);
+    }
+
+    @Test
+    void shouldOnlyRunRequestedRegisteredExtensionsAndTheBuiltInSectionOnce() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("extPrintMeasurements", "true");
+        request.setParameter("extPrintExample", "true");
+        request.setParameter("extPrintUnregistered", "true");
+        request.setParameter("extPrintAlias", "true");
+        var registered = java.util.Map.of("Measurements", "extPrintMeasurements", "Example", "extPrintExample",
+                "Alias", "otherBean", "Omitted", "extPrintOmitted");
+        assertThat(CaseManagementPrint.selectedPrintExtensions(request, registered))
+                .containsExactly("extPrintMeasurements", "extPrintExample");
     }
 }

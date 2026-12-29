@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxInteractionWorker.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 68.0,
+    "instructions": 55.95,
+    "branches": 33.33,
+    "sourceBlob": "971b36f71087effbd7a5d302f917a7dd87bd727c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

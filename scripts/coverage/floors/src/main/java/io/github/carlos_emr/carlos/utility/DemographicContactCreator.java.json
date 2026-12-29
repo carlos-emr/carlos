@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/DemographicContactCreator.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 197,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 66,
-    "sourceBlob": "4c097bed9ca2db58d52672d20bae4614a7ef9f04"
+    "sourceBlob": "c6df327538c10ed790ccf76b4252832627f2bcc1"
   },
-  "evidenceSha256": "56d702c222d79d25b2eb02f5a8712f59c532c276a2d0ddba49e22b45b3edd35d"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -84,8 +84,8 @@ final class StatementClosingResultSet implements InvocationHandler {
     }
 
     private StatementClosingResultSet(ResultSet delegate, Statement statement, Connection connection, DataSource dataSource) {
-        if ((connection == null) != (dataSource == null)) {
-            throw new IllegalArgumentException("Connection and DataSource must both be null or both be non-null");
+        if (connection == null && dataSource != null) {
+            throw new IllegalArgumentException("A managed DataSource needs its Connection");
         }
         this.delegate = delegate;
         this.statement = statement;
@@ -117,6 +117,12 @@ final class StatementClosingResultSet implements InvocationHandler {
             new Class<?>[] { ResultSet.class },
             new StatementClosingResultSet(rs, stmt)
         );
+    }
+
+    /** Own an independent report session. Physical close failures must reach the caller. */
+    static ResultSet wrapReport(ResultSet rs, Statement stmt, Connection connection) {
+        return (ResultSet) Proxy.newProxyInstance(rs.getClass().getClassLoader(), new Class<?>[]{ResultSet.class},
+                new StatementClosingResultSet(rs, stmt, connection, null));
     }
 
     static ResultSet wrap(ResultSet rs, Statement stmt, Connection connection, DataSource dataSource) {
@@ -166,7 +172,8 @@ final class StatementClosingResultSet implements InvocationHandler {
             return null;
         }
 
-        try {
+        Connection report = dataSource == null ? connection : null;
+        try (report) {
             Exception closeFailure = closeDelegate();
             closeStatement(closeFailure);
             if (closeFailure != null) {

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -114,7 +115,7 @@ class DemographicChartScriptletEncodingUnitTest {
     }
 
     @Test
-    @DisplayName("should encode provider, program, status and list names on both chart pages")
+    @DisplayName("should encode provider, status and list names on both chart pages")
     void shouldEncodeNamesAndStatuses_onBothChartPages() throws Exception {
         String form = Files.readString(EDIT_FORM_CLINICAL_JSP);
         String view = Files.readString(EDIT_VIEW_JSP);
@@ -127,7 +128,6 @@ class DemographicChartScriptletEncodingUnitTest {
                 "<%=SafeEncode.forHtmlContent(option.name())%>")).isEqualTo(5);
         assertThat(form).doesNotContain("<%=option.providerNo()%>").doesNotContain("<%=option.name()%>");
         assertThat(StringUtils.countMatches(form, ">><%=SafeEncode.forHtmlContent(status)%>")).isEqualTo(2);
-        assertThat(StringUtils.countMatches(form, "<%=SafeEncode.forHtmlContent(_p.getName())%>")).isEqualTo(2);
         assertThat(form)
                 .contains("value=\"<%=SafeEncode.forHtmlAttribute(rosterStatus)%>\"")
                 .contains("value=\"<%=SafeEncode.forHtmlAttribute(patientStatus)%>\"")
@@ -145,17 +145,16 @@ class DemographicChartScriptletEncodingUnitTest {
                 .doesNotContain("value=\"<%=wlnote%>\"")
                 .contains("value=\"${carlos:forHtmlAttribute(consentClearLabel)}\"")
                 .doesNotContain("value=\"<fmt:message key='demographic.demographiceditdemographic.clear'/>\"")
-                .doesNotContain(">><%=status%>")
-                .doesNotContain("<%=_p.getName()%>");
+                .doesNotContain(">><%=status%>");
 
-        assertThat(StringUtils.countMatches(view, "<%=SafeEncode.forHtmlContent(providerBean.getProperty(")).isEqualTo(8);
+        assertThat(StringUtils.countMatches(view, "<%=SafeEncode.forHtmlContent(recordedNames.label(")).isEqualTo(8);
         assertThat(view)
                 .contains("<input type=\"hidden\" name=\"<%=SafeEncode.forHtmlAttribute(key)%>\"")
                 .contains("<%=SafeEncode.forHtmlContent(enrolledTo)%>")
                 .contains("<%=SafeEncode.forHtmlContent(hasPrimaryCarePhysician)%>")
                 .contains("<%=SafeEncode.forHtmlContent(employmentStatus)%>")
                 .contains("<%=SafeEncode.forHtmlContent(adm.getProgramName())%>")
-                .doesNotContain("<%=providerBean.getProperty(")
+                .doesNotContain("<%=recordedNames.")
                 .doesNotContain("name=\"<%= key %>\"")
                 .doesNotContain("<%=adm.getProgramName()%>")
                 .doesNotContain("<%=enrolledTo %>");

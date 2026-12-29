@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -40,6 +40,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -172,7 +173,14 @@ public final class ContentRenderingServlet extends HttpServlet {
 
         Content content = new Content();
         content.contentType = getServletContext().getMimeType("prescription_" + prescriptionId + "qr_code.png");
-        content.data = PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(prescriptionId);
+        // CARLOS Rx fetches the image after a notes save. A second window can change
+        // the comment before this request arrives. Encode only the row we checked.
+        String reviewed = request.getHeader("X-Carlos-Rx-Comment-Hash");
+        if (reviewed != null && !RxSourceVersionValidator.commentDigest(prescription.getComments()).equals(reviewed)) {
+            return null;
+        }
+        content.data = reviewed == null ? PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(prescriptionId)
+                : PrescriptionQrCodeUIBean.getReviewedQrCodeImage(prescription);
         if (content.data == null) {
             // The bean has logged why (without the message's clinical values); this is a server fault.
             throw new IllegalStateException("Prescription QR code generation failed");

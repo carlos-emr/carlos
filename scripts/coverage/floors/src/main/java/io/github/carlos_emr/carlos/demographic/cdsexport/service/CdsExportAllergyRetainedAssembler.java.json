@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAllergyRetainedAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 218,
+    "lines": 88.9908256880734,
+    "instructions": 90.93655589123867,
+    "branches": 79.39393939393939,
+    "sourceBlob": "8fb6ddedda9362723f782a8d2da1ac72ef2fd712"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

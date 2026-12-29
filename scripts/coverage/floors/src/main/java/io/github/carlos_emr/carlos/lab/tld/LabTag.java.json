@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/tld/LabTag.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 70.83333333333333,
+    "instructions": 73.2394366197183,
+    "branches": 50.0,
+    "sourceBlob": "0fa19b0845ca705dce5b22b888b5e8cb62202793"
+  },
+  "evidenceSha256": "766a21e5018fa1b534c68cfef61a448f90d7918fd0c246899a14f479629457b1"
+}

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     CARLOS EMR Project
@@ -60,6 +60,9 @@
              clinician treating Cancel as an undo and re-submitting, which would create a second
              eform_data row for one clinical act. --%>
         <p class="small"><strong><fmt:message key="eform.renderMissingContent.msgAlreadySaved"/></strong></p>
+        <c:if test="${not empty requestScope.warningMessage}">
+            <p class="alert alert-warning" role="alert"><carlos:encode value="${requestScope.warningMessage}"/></p>
+        </c:if>
         <%-- Yes/no values are words in the page's language, not raw true/false (#6162). --%>
         <ul class="small">
             <li><fmt:message key="eform.renderIssue.failedContentResources"/>: <carlos:encode value="${failedContentResources}"/></li>

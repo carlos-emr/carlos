@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -39,5 +39,9 @@ public enum RowFlag {
     /** High priority (ticklers). */
     HIGH_PRIORITY,
     /** A lab requisition with no report linked yet (the legacy {@code *name*} on Forms). */
-    NO_REPORT
+    NO_REPORT,
+    /** Nobody knows whether a report is linked to this requisition: it could not be read, or the user may not read it. */
+    REPORT_UNKNOWN,
+    /** This installation cannot open the record, for example because its form is not installed. */
+    UNAVAILABLE
 }

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -255,6 +256,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             waitingListUtilMock.verify(() -> WLWaitingListUtil.noteLengthErrors("Needs evening slot"));
+            waitingListUtilMock.verify(() -> WLWaitingListUtil.isInvalidOnListSince("2026-04-14"));
             waitingListUtilMock.verifyNoMoreInteractions();
         }
 
@@ -500,6 +502,8 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].note", "reviewed & ready");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
             SecurityInfoManager.PrivilegeSnapshot patientAccess = grantPatientWriteAccess();
+            waitingListUtilMock.when(() -> WLWaitingListUtil.updateCurrentWaitingListRecord(any(), any(), any(), any()))
+                    .thenReturn(true);
 
             // The mutation runs first; the page render that follows reads the provider preference
             // from a session this unit test does not populate and fails with an NPE there. Only
@@ -509,9 +513,9 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             executeThroughMutation();
 
             waitingListUtilMock.verify(() ->
-                WLWaitingListUtil.updateWaitingListRecord("7", "reviewed & ready", "42", "2026-06-01"));
+                WLWaitingListUtil.updateCurrentWaitingListRecord("7", "reviewed & ready", "42", "2026-06-01"));
             verify(patientAccess).hasPrivilege("_demographic", "w", "42");
-            assertThat(mockResponse.getStatus()).isNotEqualTo(400);
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
         }
 
         @Test
@@ -561,7 +565,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             executeThroughMutation();
 
-            waitingListUtilMock.verify(() -> WLWaitingListUtil.updateWaitingListRecord("7", "", "42", "2026-06-01"));
+            waitingListUtilMock.verify(() -> WLWaitingListUtil.updateCurrentWaitingListRecord("7", "", "42", "2026-06-01"));
             waitingListUtilMock.verify(() -> WLWaitingListUtil.rePositionWaitingList(any()), never());
         }
 

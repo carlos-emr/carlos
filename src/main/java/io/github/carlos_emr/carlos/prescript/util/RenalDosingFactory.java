@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -35,9 +35,9 @@ import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
 
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
@@ -72,9 +72,9 @@ public class RenalDosingFactory {
             RenalDosingFactory rdf = new RenalDosingFactory();
             currentDosingInformation.clear();
             try (InputStream is = rdf.getClass().getClassLoader().getResourceAsStream(dosing)) {
-                SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-                Document doc = parser.build(is);
-                Element root = doc.getRootElement();
+                XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+                XmlDocument doc = parser.parse(is);
+                XmlElement root = doc.getRootElement();
 
 
                 /*
@@ -91,9 +91,9 @@ public class RenalDosingFactory {
                     */
 
                 @SuppressWarnings("unchecked")
-                List<Element> meas = root.getChildren("medication");
+                List<XmlElement> meas = root.getChildren("medication");
                 for (int j = 0; j < meas.size(); j++) {
-                    Element e = meas.get(j);
+                    XmlElement e = meas.get(j);
                     String atccode = e.getAttributeValue("atccode");
                     String name = e.getAttributeValue("name");
 
@@ -101,10 +101,10 @@ public class RenalDosingFactory {
                     rec.setAtccode(atccode);
                     rec.setName(name);
                     @SuppressWarnings("unchecked")
-                    List<Element> doses = e.getChildren("dose");
+                    List<XmlElement> doses = e.getChildren("dose");
                     ArrayList<Hashtable<String, String>> recDoses = new ArrayList<Hashtable<String, String>>();
                     for (int d = 0; d < doses.size(); d++) {
-                        Element dose = doses.get(d);
+                        XmlElement dose = doses.get(d);
                         MiscUtils.getLogger().debug(dose.getName());
                         Hashtable<String, String> h = new Hashtable<String, String>();
                         String clcrrange = dose.getAttributeValue("clcrrange");
@@ -126,10 +126,10 @@ public class RenalDosingFactory {
                     rec.setDose(recDoses);
 
                     @SuppressWarnings("unchecked")
-                    List<Element> moreinformation = e.getChildren("moreinfo");
+                    List<XmlElement> moreinformation = e.getChildren("moreinfo");
                     StringBuilder sb = new StringBuilder();
                     for (int m = 0; m < moreinformation.size(); m++) {
-                        Element info = moreinformation.get(m);
+                        XmlElement info = moreinformation.get(m);
                         sb.append(info.getText());
                     }
                     rec.setMoreinfo(sb.toString());

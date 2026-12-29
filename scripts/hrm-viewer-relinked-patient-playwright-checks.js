@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Hospital report viewer: after a report is unlinked from one patient and linked to another, its
  * Master, Appt Hist, Msg, Tickler and E-Chart buttons open the patient it is linked to now

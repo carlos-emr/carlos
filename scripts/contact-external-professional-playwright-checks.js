@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #4987: a professional contact added from the Contacts editor's External row's search is saved as an
 // external professional contact (a Contact row), is chosen for that row, can be found by the External search, and
 // links to the patient when the editor is saved. The Health Care Team panel's "Add/Edit Professional Contact"

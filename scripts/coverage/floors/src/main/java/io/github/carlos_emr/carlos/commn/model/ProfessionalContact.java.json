@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalContact.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 95.45,
+    "instructions": 92.73,
+    "branches": 100.0,
+    "sourceBlob": "6aa8e59c26132520777a085d9a11b2250add714b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

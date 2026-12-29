@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  * You may redistribute and/or modify it under the terms of the GNU
- * General Public License as published by the Free Software Foundation.
+ * Affero General Public License as published by the Free Software Foundation.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -200,6 +200,23 @@ class RxStash2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         assertThat(bean.getStashIndex()).isZero();
         assertThat(bean.getStashSize()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "1"})
+    void shouldRequireCurrentCalculation_onWorkspaceClose(String acknowledgement) throws Exception {
+        request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
+        request.setParameter("parameterValue", "deletePrescribe");
+        request.setParameter("randomId", "111111");
+        request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
+        request.setParameter("calculationAck", acknowledgement);
+        bean.getStashItem(0).advanceCalculationSequence();
+
+        String result = new RxStash2Action().execute();
+        boolean current = "1".equals(acknowledgement);
+        assertThat(result).isEqualTo(current ? ActionSupport.SUCCESS : ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(current ? 200 : 409);
+        assertThat(bean.getStashSize()).isEqualTo(current ? 1 : 2);
     }
 
     @Test

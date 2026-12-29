@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -144,6 +145,10 @@ class DemographicExportAction42ActionHrmReportUnitTest extends DemographicExport
         Files.writeString(documentDir.resolve("broken.xml"), "<OmdCds xmlns=\"cds\"><PatientRecord><ReportsRec",
                 StandardCharsets.UTF_8);
         linkHrmDocument(101, 31, "broken.xml");
+        try (var file = new java.io.RandomAccessFile(documentDir.resolve("huge.xml").toFile(), "rw")) {
+            file.setLength(64 * 1024 * 1024 + 1L);
+        }
+        linkHrmDocument(101, 33, "huge.xml");
         hrmDocument(101, 32, "hrm32.xml", good);
         hrmDocument(102, 41, "hrm41.xml", good);
 
@@ -152,7 +157,8 @@ class DemographicExportAction42ActionHrmReportUnitTest extends DemographicExport
         Map<String, byte[]> archive = streamedArchive();
         // It used to count as a file with no reports: left out without a word.
         assertThat(new String(archive.get("ExportEvent.log"), StandardCharsets.UTF_8)).contains(
-                "Error! HRM report (HRM document id 31) for Patient 101 was NOT exported: its file could not be read");
+                "Error! HRM report (HRM document id 31) for Patient 101 was NOT exported: its file could not be read",
+                "Error! HRM report (HRM document id 33) for Patient 101 was NOT exported: its file is larger than 64 MB");
         verify(response).setHeader("X-Export-Status", "incomplete");
         verify(response).setHeader("X-Export-Incomplete-Charts", "101");
         assertThat(reports(archive, patientXml(101, "FAKE-Ann")))

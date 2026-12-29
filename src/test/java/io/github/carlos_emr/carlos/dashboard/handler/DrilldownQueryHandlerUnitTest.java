@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -29,11 +29,8 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.URL;
 import java.util.List;
 
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +38,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.core.io.ClassPathResource;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.dashboard.query.Column;
@@ -55,7 +53,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * <p>Tests that the drilldown query handler correctly stores and builds
  * queries from indicator template XML parameters, ranges, columns, and actions.
- * Uses the diabetes_hba1c_in_range_test.xml template resource.
  *
  * <p>Migrated from legacy JUnit 4 DrilldownQueryHandlerTest.
  *
@@ -73,21 +70,10 @@ class DrilldownQueryHandlerUnitTest {
     private static DrilldownQueryHandler drilldownQueryHandler;
     private static MockedStatic<SpringUtils> springUtilsMock;
 
-    private static final String FINAL_QUERY_STRING = "SELECT d.demographic_no AS 'Patient Id',d.first_name "
-            + "AS 'First Name',d.last_name AS 'Last Name',CONCAT( month_of_birth, '-', date_of_birth, '-', year_of_birth ) "
-            + "AS 'Date of Birth',a1c9number AS 'A1C 9 Months' FROM demographic d INNER JOIN dxresearch dxr "
-            + "ON ( d.demographic_no = dxr.demographic_no) LEFT JOIN ( SELECT COUNT(*) "
-            + "AS a1cnumber, demographicNo FROM measurements WHERE type LIKE \"A1C\" "
-            + "AND ( DATE(dateObserved) BETWEEN DATE(?) AND now() ) AND demographicNo > 0 "
-            + "AND providerNo LIKE ? GROUP BY demographicNo HAVING COUNT(demographicNo) > -1 ) A1C "
-            + "ON (d.demographic_no = A1C.demographicNo) LEFT JOIN ( SELECT COUNT(*) AS 'a1c9number', demographicNo "
-            + "FROM measurements WHERE type LIKE \"A1C\" AND demographicNo > 0 GROUP BY demographicNo "
-            + "HAVING COUNT(demographicNo) > -1 ) A1C9 ON (d.demographic_no = A1C9.demographicNo) "
-            + "WHERE d.patient_status LIKE ? AND dxr.coding_system LIKE \"icd9\" AND dxr.dxresearch_code "
-            + "IN (?,?) AND dxr.status NOT LIKE \"%D%\" AND d.demographic_no > 0 AND d.last_name LIKE 'test' "
-            + "AND ( ? <= ROUND( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,\"-\",d.month_of_birth,\"-\",d.date_of_birth) ), "
-            + "DATE( now() ) ) / 365.25 ) ) AND ? >= ROUND( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,\"-\",d.month_of_birth,\"-\",d.date_of_birth) ), "
-            + "DATE( now() ) ) / 365.25 ) ) )";
+    private static final String FINAL_QUERY_STRING = "SELECT bin_id AS 'Bin ID',model AS 'Model',"
+            + "maker_mark AS 'Maker''s mark',span AS 'Wingspan',units AS 'Units' "
+            + "FROM (SELECT * FROM test_kites WHERE received >= DATE(?) AND carrier LIKE ?) AS shipment "
+            + "WHERE colour LIKE ? AND model IN (?,?) AND span BETWEEN ? AND ?";
 
     @AfterAll
     static void tearDownAfterAll() {
@@ -103,15 +89,10 @@ class DrilldownQueryHandlerUnitTest {
                 .thenReturn(Mockito.mock(DashboardManager.class));
         springUtilsMock.when(() -> SpringUtils.getBean(DemographicExtDao.class))
                 .thenReturn(Mockito.mock(DemographicExtDao.class));
-        URL url = Thread.currentThread().getContextClassLoader()
-                .getResource("indicatorXMLTemplates/diabetes_hba1c_in_range_test.xml");
-        byte[] byteArray;
-        try (InputStream is = url.openStream()) {
-            byteArray = IOUtils.toByteArray(is);
-        }
+        var fixture = new ClassPathResource("dashboard/synthetic-query.xml");
 
         // Parse the template via IndicatorTemplateHandler
-        IndicatorTemplateHandler indicatorTemplateHandler = new IndicatorTemplateHandler(byteArray);
+        IndicatorTemplateHandler indicatorTemplateHandler = new IndicatorTemplateHandler(fixture.getContentAsByteArray());
         IndicatorTemplateXML indicatorTemplateXML = indicatorTemplateHandler.getIndicatorTemplateXML();
 
         columns = indicatorTemplateXML.getDrilldownDisplayColumns();
@@ -141,6 +122,7 @@ class DrilldownQueryHandlerUnitTest {
     @DisplayName("should return columns matching those set from template")
     void shouldReturnColumns_matchingThoseSetFromTemplate() {
         assertThat(drilldownQueryHandler.getColumns()).isEqualTo(columns);
+        assertThat(columns).extracting(Column::isPrimary).containsExactly(true, false, false, false, false);
     }
 
     @Test
@@ -153,13 +135,18 @@ class DrilldownQueryHandlerUnitTest {
     @DisplayName("should return actions matching those set from template")
     void shouldReturnActions_matchingThoseSetFromTemplate() {
         assertThat(drilldownQueryHandler.getActions()).isEqualTo(actions);
+        assertThat(actions).extracting(DrillDownAction::getId).containsExactly("inspect");
     }
 
     @Test
     @DisplayName("should return built query matching expected SQL string")
     void shouldReturnBuiltQuery_matchingExpectedSqlString() {
-        assertThat(drilldownQueryHandler.getQuery()).isEqualTo(FINAL_QUERY_STRING);
-        assertThat(drilldownQueryHandler.getBoundQuery().parameters())
-                .containsExactly("12-12-2012", "", "%AC%", "250", "430", 30L, 75L);
+        AbstractQueryHandler.BoundQuery bound = drilldownQueryHandler.getBoundQuery();
+        assertThat(bound).isNotNull();
+        assertThat(drilldownQueryHandler.getQuery()).isEqualTo(bound.sql());
+        assertThat(bound.sql()).isEqualTo(FINAL_QUERY_STRING);
+        assertThat(bound.validationSql()).isEqualTo(FINAL_QUERY_STRING);
+        assertThat(bound.inlinedExpressions()).isEmpty();
+        assertThat(bound.parameters()).containsExactly("2026-05-01", "", "%blue%", "007", "012", 12L, 48L);
     }
 }

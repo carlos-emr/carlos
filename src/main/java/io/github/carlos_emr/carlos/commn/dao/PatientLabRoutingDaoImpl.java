@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -35,7 +35,13 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
@@ -88,17 +94,6 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
 
     public PatientLabRoutingDaoImpl() {
         super(PatientLabRouting.class);
-    }
-
-    /**
-     * Finds routing record containing reference to the demographic record with the
-     * specified lab results reference number of {@link #HL7} lab type.
-     * <p>
-     * LabId is also refereed to as Lab_no, and segmentId.
-     */
-    @Override
-    public PatientLabRouting findDemographicByLabId(Integer labId) {
-        return findDemographics(HL7, labId);
     }
 
     /**
@@ -335,55 +330,12 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
 
     @SuppressWarnings("unchecked")
     @Override
-    public List<Object[]> findRoutingsAndConsultDocsByRequestId(Integer reqId, String docType) {
-        Query query = entityManager.createQuery("SELECT p, c FROM PatientLabRouting p, ConsultDocs c WHERE p.id = c.documentNo AND c.requestId = ?1 AND c.docType = ?2 AND c.deleted IS NULL");
-        query.setParameter(1, reqId);
-        query.setParameter(2, docType);
-        return query.getResultList();
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
     public List<Object[]> findResultsByDemographicAndLabType(Integer demographicNo, String labType) {
         String sql = "SELECT p, msh, zrg FROM PatientLabRouting p, " + MdsMSH.class.getName() + " msh, " + MdsZRG.class.getName() + " zrg WHERE p.labNo = msh.id AND p.labNo = zrg.id AND p.labType = ?1 AND p.demographicNo = ?2";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, labType);
         query.setParameter(2, demographicNo);
         return query.getResultList();
-    }
-
-    @Override
-    public List<Object[]> findRoutingAndPhysicianInfoByTypeAndDemoNo(String labType, Integer demographicNo) {
-        Query query = entityManager.createQuery("SELECT p, l FROM PatientLabRouting p, LabPatientPhysicianInfo l WHERE p.labType = ?1 AND p.labNo = l.id AND p.demographicNo = ?2");
-        query.setParameter(1, labType);
-        query.setParameter(2, demographicNo);
-        return query.getResultList();
-    }
-
-    @Override
-    public List<Object[]> findRoutingsAndMdsMshByDemoNo(Integer demographicNo) {
-        Query query = entityManager.createQuery("SELECT p, m FROM PatientLabRouting p, MdsMSH m WHERE p.labType = 'MDS' AND p.labNo = m.id AND p.demographicNo = ?1");
-        query.setParameter(1, demographicNo);
-        return query.getResultList();
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<PatientLabRouting> findLabNosByDemographic(Integer demographicNo, String[] labTypes) {
-
-        if (demographicNo == null || demographicNo <= 0) {
-            throw new IllegalArgumentException("A positive demographic number is required");
-        }
-        if (labTypes == null || labTypes.length == 0) return java.util.Collections.emptyList();
-        for (String type : labTypes) {
-            if (type == null || type.isBlank()) throw new IllegalArgumentException("A lab type is required");
-        }
-        Query q = entityManager.createQuery("SELECT x FROM PatientLabRouting x"
-                + " WHERE x.demographicNo = :patient AND x.labType IN :types");
-        q.setParameter("patient", demographicNo);
-        q.setParameter("types", java.util.Arrays.asList(labTypes));
-
-        return q.getResultList();
     }
 
     @SuppressWarnings("unchecked")
@@ -420,6 +372,48 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     public List<String> findLabSourcesForPatient(int labNo, int demographicNo) {
         return entityManager.createQuery("select distinct p.labType from PatientLabRouting p where p.labNo = :labNo and p.demographicNo = :demographicNo and p.labType in ('HL7', 'MDS', 'CML', 'BCP')", String.class)
                 .setParameter("labNo", labNo).setParameter("demographicNo", demographicNo).getResultList();
+    }
+
+    @Override
+    public Map<Integer, Integer> findFirstDemographicNosByLabTypeAndLabNos(
+            String labType, Collection<Integer> labNos) {
+        if (labType == null || labNos == null || labNos.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Integer> distinctIds = labNos.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Integer, Integer> firstDemoByLabNo = new HashMap<>();
+        Set<Integer> conflicting = new HashSet<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            List<Object[]> rows = entityManager.createQuery(
+                            "SELECT DISTINCT x.labNo, x.demographicNo FROM PatientLabRouting x "
+                                    + "WHERE x.labType = :labType AND x.labNo IN :labNos",
+                            Object[].class)
+                    .setParameter("labType", labType)
+                    .setParameter("labNos", batch)
+                    .getResultList();
+            for (Object[] row : rows) {
+                Integer labNo = (Integer) row[0];
+                if (firstDemoByLabNo.containsKey(labNo)) {
+                    conflicting.add(labNo);
+                } else {
+                    firstDemoByLabNo.put(labNo, (Integer) row[1]);
+                }
+            }
+        }
+
+        // The legacy lookup has no ordering. A different index can put a zero route before
+        // an older patient route, so only use the projection when all routes agree.
+        for (Integer labNo : conflicting) {
+            firstDemoByLabNo.remove(labNo);
+            Optional.ofNullable(findDemographics(labType, labNo))
+                    .ifPresent(route -> firstDemoByLabNo.put(labNo, route.getDemographicNo()));
+        }
+        return firstDemoByLabNo;
     }
 
 }

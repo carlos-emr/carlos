@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelAccess.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 10,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5671ed964c3922715be4e823726c6d967654edcf"
+    "sourceBlob": "3427e4ca8e3e7afd184bfb26cf2713b952b05954"
   },
-  "evidenceSha256": "b10ed48d6eb1cb6fe4a89adc0af0424784b9548d00f45aa291b60a36f758799a"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

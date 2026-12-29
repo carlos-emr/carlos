@@ -1,10 +1,13 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -67,6 +70,26 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentType()).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
         }
+    }
+
+    @Test
+    void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse() throws Exception {
+        var security = mock(SecurityInfoManager.class);
+        var service = mock(FixedDaySheetReportService.class);
+        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        doThrow(new ReportCapacityException()).when(service).writePdf(any(), any(), any(), any());
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var logs = LogCapture.forLogger(printLabDaySheet2Action.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
+            assertThat(logs.events()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
     }
 
     private void exercise(boolean allowed, boolean fails) throws Exception {

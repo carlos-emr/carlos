@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR
@@ -132,6 +132,7 @@ public class TeleplanUnconfirmedSendDao {
      * @param at when the upload starts; kept to the millisecond, as it is stored
      * @return the committed records, in the order of {@code batchIds}, equal to the ones a later read returns
      */
+    @org.springframework.cache.annotation.CacheEvict(cacheNames = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public List<Row> addCommitted(Collection<Integer> batchIds, long attempt, Instant at) {
         Instant stored = at.truncatedTo(ChronoUnit.MILLIS);
@@ -159,6 +160,7 @@ public class TeleplanUnconfirmedSendDao {
      */
     // Read committed: a record changed between this read and its update is updated, not refused as changed since
     // the snapshot (MariaDB 11.8's innodb_snapshot_isolation, under repeatable read).
+    @org.springframework.cache.annotation.CacheEvict(cacheNames = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public void markEnded(Collection<Integer> ids, Instant endedAt) {
         if (ids.isEmpty()) {
@@ -186,6 +188,7 @@ public class TeleplanUnconfirmedSendDao {
      *
      * @param ids the rows to remove; nothing is done when empty
      */
+    @org.springframework.cache.annotation.CacheEvict(cacheNames = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
     public void delete(Collection<Integer> ids) {
         if (ids.isEmpty()) {
             return;

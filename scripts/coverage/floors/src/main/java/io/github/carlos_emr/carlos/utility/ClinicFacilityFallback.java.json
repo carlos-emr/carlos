@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClinicFacilityFallback.java",
   "kind": "floor",
   "floor": {
-    "lines": 48.648648648648646,
-    "instructions": 51.364764267990076,
-    "branches": 40.27777777777778,
-    "sourceBlob": "ffee44da58f79d64bb8bb38042f315858af0722f"
+    "executableLines": 111,
+    "lines": 69.37,
+    "instructions": 71.22,
+    "branches": 55.56,
+    "sourceBlob": "25d2de8eadb8fd1ca8e65cbec9f3367cab2adb55"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
@@ -79,6 +79,21 @@ class TicklerList2ActionUnitTest {
                 .doesNotContainKey("id").doesNotContainKey("tableId").doesNotContainKey("formName");
         assertThat(links.get(1)).containsEntry("tableName", "MDS").containsEntry("tableId", 77L)
                 .containsKey("id").doesNotContainKey("restricted");
+    }
+
+    /** The page shows a link only with a name, and a marker without a link otherwise. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldSendFormWithoutName_whenItIsNotKnownWhichFormItIs() {
+        TicklerListDTO dto = new TicklerListDTO();
+        dto.setId(7);
+        dto.setDemographicNo(1001);
+        dto.setLinks(List.of(TicklerLinkDTO.fromTicklerDocs(new TicklerDocs(7, 12, TicklerDocs.DOCTYPE_FORM, "999998"))));
+
+        Map<String, Object> row = TicklerList2Action.buildTicklerRow(dto, 0, new SimpleDateFormat("yyyy-MM-dd"), Locale.CANADA, Map.of(), link -> true);
+
+        assertThat((List<Map<String, Object>>) row.get("links")).singleElement().satisfies(link -> assertThat(link)
+                .containsEntry("tableName", "FORM").containsEntry("tableId", 12L).doesNotContainKey("formName").doesNotContainKey("restricted"));
     }
 
     @Test

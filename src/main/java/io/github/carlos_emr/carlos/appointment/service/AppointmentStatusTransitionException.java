@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -18,6 +20,7 @@ public final class AppointmentStatusTransitionException extends RuntimeException
     public enum Reason {
         APPOINTMENT_NOT_FOUND,
         STALE_STATUS,
+        STALE_VERSION,
         INVALID_TRANSITION,
         PROVIDER_MISMATCH
     }

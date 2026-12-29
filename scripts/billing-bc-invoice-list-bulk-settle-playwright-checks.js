@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Invoice List: the ticked-bill Settle and Reprocess And Resubmit buttons.
  *
@@ -71,12 +71,13 @@ async function workflow(s) {
   };
   // As a bill saved through the bill form holds them (BillingSaveBilling2Action), since a reprocess writes them again
   // from the patient and provider: the creation date without a time, the name check, and the provider's billing and
-  // practitioner numbers.
+  // practitioner numbers, and no referral type for a claim without a referring practitioner.
   const masters = Object.values(bills).map(({ billingmasterNo }) => billingmasterNo).join(',');
   sql.execute(`UPDATE billingmaster bm JOIN demographic d ON d.demographic_no=bm.demographic_no
       JOIN billing b ON b.billing_no=bm.billing_no JOIN provider p ON p.provider_no=b.provider_no
     SET bm.createdate=CURDATE(), bm.name_verify=CONCAT(LEFT(d.first_name,1),' ',LEFT(d.last_name,2)),
-      bm.payee_no=p.billing_no, bm.practitioner_no=p.ohip_no, b.provider_ohip_no=p.ohip_no
+      bm.payee_no=p.billing_no, bm.practitioner_no=p.ohip_no, b.provider_ohip_no=p.ohip_no,
+      bm.referral_flag1='', bm.referral_flag2=''
     WHERE bm.billingmaster_no IN (${masters}) AND d.demographic_no=${s.patient}`);
   const snapshot = () => Object.fromEntries(Object.entries(bills).map(([name, { billingNo, billingmasterNo }]) => [name, {
     master: rowOf(sql, 'billingmaster', 'billingmaster_no', billingmasterNo),
@@ -151,6 +152,12 @@ async function workflow(s) {
   await s.step(STEP.settle, async () => {
     const before = snapshot();
     await tick(['first', 'second']);
+    // Move the checked rows after selection and verify the actual POST by its stored effects.
+    const amount = invoices.locator('#resultsTable').getByRole('button', { name: 'AMT', exact: true });
+    await amount.click();
+    await amount.press('Space');
+    h.assert(await invoices.locator('#resultsTable th[aria-sort="descending"]').innerText() === 'AMT',
+      'The selected bills were not sorted before settlement');
     await press('#settleButton');
     const after = snapshot();
     for (const name of ['first', 'second']) {

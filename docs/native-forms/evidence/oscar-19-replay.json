@@ -1,0 +1,1048 @@
+{
+  "scope": "Synthetic OSCAR source replay only. Identical observations on multiple profiles are shown once. Excludes candidate and historical-table trials.",
+  "source": {
+    "version": "19.5036",
+    "warSha256": "0caf2a0cbfd2a34d6224677115de9c737068dcd82fe5dc6d086abe205828da17",
+    "unusable5040WarSha256": "d6d9cf7dcd06d814de967e3d2342f7acff501bacafcde48f48d1b93610a8071b",
+    "mariadb": "10.6.28",
+    "sqlMode": "STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION",
+    "scriptsSha256": {
+      "OscarON19.sql": "7ccd987304da4c92e9c3b531c5436b363d6b120754a4a700fecc94bb8c9775a5",
+      "OscarBC19.sql": "dc8f1b0f180418d15c0bc3871ceb5ad4673c5824a06063aeccc260475ce228fa",
+      "OLIS.sql": "6e646ab4031006485668016ba259c33455913aed2a9c94614614cca4dae9e683",
+      "demo.sql": "3e96e10933c39a486045dbd396db59061001779206e4ab5d772bc3672d47975e",
+      "patch5036": "0badc7adef438887fad55fec4770288a13b4eb64c41da773569c5b44cba2cc89",
+      "patch5040": "f91e15c860fbd65f88a6dfbf9101c8364428d2b994ccbfaa224b3d801a65e81a"
+    }
+  },
+  "profiles": {
+    "on5036": {
+      "province": "ON",
+      "patch": "5036",
+      "workflowsWithRows": 42,
+      "parentRows": 64,
+      "seededParents": 1,
+      "dumpedParents": 64,
+      "dumpExclusions": [],
+      "rourke2009Columns": 1227,
+      "rourke2017FlagRows": 868,
+      "bc2020DataRows": 176,
+      "bc2020TextRows": 2,
+      "syntheticDumpSha256": "ffa2b557fa508ba72c72279ed4427f888cc39a311e86d4796f9c0b702bac1e54"
+    },
+    "on5040": {
+      "province": "ON",
+      "patch": "5040",
+      "workflowsWithRows": 42,
+      "parentRows": 64,
+      "seededParents": 1,
+      "dumpedParents": 64,
+      "dumpExclusions": [],
+      "rourke2009Columns": 1227,
+      "rourke2017FlagRows": 868,
+      "bc2020DataRows": 176,
+      "bc2020TextRows": 2,
+      "syntheticDumpSha256": "15e7929626e151e90a832890bcad1dba802d2f217aa5d20afc996d0e876cbb36"
+    },
+    "bc5040": {
+      "province": "BC",
+      "patch": "5040",
+      "workflowsWithRows": 13,
+      "parentRows": 23,
+      "seededParents": 0,
+      "dumpedParents": 22,
+      "dumpExclusions": [
+        "bc-wcb"
+      ],
+      "rourke2009Columns": 813,
+      "rourke2017FlagRows": 868,
+      "bc2020DataRows": 176,
+      "bc2020TextRows": 2,
+      "syntheticDumpSha256": "a44c1dd29f8d879791c029f37853aa81b3de723364ba30a101918c1d9eec3095"
+    }
+  },
+  "workflows": [
+    {
+      "id": "2minwalk",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [],
+      "reopenMismatches": 2,
+      "editedReopenMismatches": 3,
+      "printMissing": [
+        "Q3Cmt"
+      ],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "adfv2",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "actProblem",
+      "open": 200,
+      "post": null,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "alpha",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "socialSupport",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "annual",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "currentConcerns",
+      "open": 200,
+      "post": 500,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "no-append"
+    },
+    {
+      "id": "annual-v2",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "other",
+      "open": 200,
+      "post": 500,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "no-append"
+    },
+    {
+      "id": "bc-ar",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "c_hospital",
+      "open": 200,
+      "post": 500,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "table-absent"
+    },
+    {
+      "id": "bc-ar-2007",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "c_hospital",
+      "open": 200,
+      "post": 500,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "table-absent"
+    },
+    {
+      "id": "bc-ar-2012",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "c_hospital",
+      "open": 200,
+      "post": 500,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "table-absent"
+    },
+    {
+      "id": "bc-ar-2020",
+      "profiles": [
+        "on5036",
+        "on5040",
+        "bc5040"
+      ],
+      "probe": "pages",
+      "appends": 7,
+      "post": [
+        302,
+        302,
+        302,
+        302,
+        302,
+        302,
+        302
+      ],
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        1
+      ],
+      "pageSyntaxErrors": 14,
+      "attachmentBytes": [
+        404,
+        404
+      ],
+      "observation": "append-verified"
+    },
+    {
+      "id": "bc-birth-sum-2008",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "comLabBirth",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "bc-inr",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "c_phone1",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 1,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "bc-labourbirth",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "comLabBirth",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "bc-newborn",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "c_newBornSurname",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "bc-newborn-2008",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "SurNewBorn",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "bc-wcb",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "w_clinicinfo",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "bpmh",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "note",
+      "open": 200,
+      "post": 302,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "read-only-text"
+    },
+    {
+      "id": "caregiver",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "dobYear",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "caregiver-sf36",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [
+        "Q3jYesLot"
+      ],
+      "reopenMismatches": 37,
+      "editedReopenMismatches": 37,
+      "printMissing": [],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "cesd",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        404,
+        404
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [],
+      "reopenMismatches": 20,
+      "editedReopenMismatches": 20,
+      "printMissing": [
+        "score"
+      ],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "chart-checklist",
+      "profiles": [
+        "bc5040"
+      ],
+      "probe": "selected-field",
+      "field": "cCon0",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 1,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "chf",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "SHFDx",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "cost-questionnaire",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "familyPhyVisits",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "counseling",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "comments",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "falls-history",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 3,
+      "post": [
+        200,
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [],
+      "reopenMismatches": 5,
+      "editedReopenMismatches": 2,
+      "printMissing": [],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "fdi-disability",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "D1VeryOften",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "fdi-function",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "F1None",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "grip-strength",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "dom1",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "growth-0-36m",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "recordNo",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "growth-charts",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "recordNo",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "health-passport",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "pg1_emergContact",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "home-fast",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [],
+      "reopenMismatches": 25,
+      "editedReopenMismatches": 25,
+      "printMissing": [],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "immunallergies",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "tradeName",
+      "open": 200,
+      "post": null,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "intake-information",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "contact",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "internet-access",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [],
+      "reopenMismatches": 5,
+      "editedReopenMismatches": 6,
+      "printMissing": [
+        "internetOtherTx"
+      ],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "invoice",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "comments",
+      "open": 200,
+      "post": 500,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "table-absent"
+    },
+    {
+      "id": "lab-req",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "aci",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "lab-req-2007",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "aci",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "lab-req-2010",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "aci",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "letterhead",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "comments",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 2,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "mental-health",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "r_refComments",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 2,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "mental-health-form1",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "observation",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 1,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "mental-health-form14",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "name",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 1,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "mental-health-form42",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "name",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 1,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "mmse",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "diagnosis",
+      "open": 200,
+      "post": 500,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "no-append"
+    },
+    {
+      "id": "pall-care",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "diagnosis",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "perimenopausal",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "orf_comments",
+      "open": 200,
+      "post": 500,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "no-append"
+    },
+    {
+      "id": "position-hazard",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "ProcedureName",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "rh-immune-globulin",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "comments",
+      "open": 200,
+      "post": 200,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 2,
+      "observation": "no-append"
+    },
+    {
+      "id": "risk-assessment",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [],
+      "reopenMismatches": 9,
+      "editedReopenMismatches": 9,
+      "printMissing": [],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "rourke-2000",
+      "profiles": [
+        "on5036",
+        "on5040",
+        "bc5040"
+      ],
+      "probe": "history",
+      "field": "c_birthRemarks",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "oldUI": true,
+      "newUI": true,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "rourke-2006",
+      "profiles": [
+        "on5036",
+        "on5040",
+        "bc5040"
+      ],
+      "probe": "history",
+      "field": "c_birthRemarks",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "oldUI": true,
+      "newUI": true,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "rourke-2009",
+      "profiles": [
+        "on5036",
+        "on5040",
+        "bc5040"
+      ],
+      "probe": "history",
+      "field": "c_birthRemarks",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "oldUI": true,
+      "newUI": true,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "rourke-2017",
+      "profiles": [
+        "on5036",
+        "on5040",
+        "bc5040"
+      ],
+      "probe": "history",
+      "field": "c_birthRemarks",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "oldUI": true,
+      "newUI": true,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "rourke-2020",
+      "profiles": [],
+      "probe": "unavailable",
+      "observation": "absent-source",
+      "appends": 0
+    },
+    {
+      "id": "satisfaction-scale",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [],
+      "reopenMismatches": 3,
+      "editedReopenMismatches": 3,
+      "printMissing": [],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "self-assessment",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "Residence",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "self-efficacy",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "ex1",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "self-management",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": "ex1",
+      "open": 200,
+      "post": 200,
+      "reopen": 200,
+      "appends": 1,
+      "pageErrors": 0,
+      "observation": "field-reopened"
+    },
+    {
+      "id": "sf36",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [
+        "Q3jYesLot"
+      ],
+      "reopenMismatches": 37,
+      "editedReopenMismatches": 37,
+      "printMissing": [],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "treatment-preference",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "rehabilitation",
+      "appends": 2,
+      "post": [
+        200,
+        200
+      ],
+      "oldRowsUnchanged": true,
+      "sqlMismatch": [],
+      "reopenMismatches": 1,
+      "editedReopenMismatches": 1,
+      "printMissing": [],
+      "observation": "reopen-mismatch"
+    },
+    {
+      "id": "vascular-tracker",
+      "profiles": [
+        "on5036",
+        "on5040"
+      ],
+      "probe": "selected-field",
+      "field": null,
+      "open": 500,
+      "post": null,
+      "reopen": null,
+      "appends": 0,
+      "pageErrors": 0,
+      "observation": "open-error"
+    }
+  ]
+}

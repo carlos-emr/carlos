@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/DocumentBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.88888888888889,
-    "instructions": 88.37209302325581,
+    "executableLines": 36,
+    "lines": 88.89,
+    "instructions": 89.01098901098901,
     "branches": 93.75,
-    "sourceBlob": "2206d0f4a6179c1562544df46e7a1d50e45799c3"
+    "sourceBlob": "2bd4a0da24c78db20ea3f45b486d43b70d3f10db"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

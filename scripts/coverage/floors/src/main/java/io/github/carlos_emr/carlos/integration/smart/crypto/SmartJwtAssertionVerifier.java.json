@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/crypto/SmartJwtAssertionVerifier.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 124,
+    "lines": 86.29032258064517,
+    "instructions": 83.6038961038961,
+    "branches": 70.6896551724138,
+    "sourceBlob": "692cd9d03978e4eb73fd7845996be464cc9a9489"
+  },
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+}

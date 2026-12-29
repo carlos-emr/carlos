@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/programs/dto/ClinicalProgramFormDto.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 31,
     "lines": 12.903225806451612,
     "instructions": 16.0,
     "branches": 100.0,
-    "sourceBlob": "c0d8c21bd1a5b38704042e6f8e71a4caabeab727"
+    "sourceBlob": "c03225cb573a9bb0756f6d29401fb5fded583b11"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

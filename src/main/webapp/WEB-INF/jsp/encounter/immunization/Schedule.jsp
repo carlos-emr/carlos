@@ -1,10 +1,11 @@
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    SPDX-License-Identifier: GPL-3.0-or-later
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -49,6 +50,7 @@
 <%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.immunization.data.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.demographic.data.*" %>
 <%@ page import="org.w3c.dom.*" %>
+<%@ page import="java.util.Optional" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.immunization.data.EctImmImmunizationData" %>
@@ -395,15 +397,12 @@
                                         }
 
                                         String sID = "tdSet" + i + "_Row" + j + "_comments";
-                                        String sValue = "";
-
-                                        NodeList comments = row.getElementsByTagName("comments");
-                                        if (comments.getLength() > 0) {
-                                            sValue = UtilXML.getText(comments.item(0));
-                                        }
+                                        Node comment = row.getElementsByTagName("comments").item(0);
+                                        Optional<String> editable = comment == null
+                                                ? Optional.of("") : UtilXML.getEditableText(comment);
                                     %>
-                                    <td id="<%=sID%>"><%= genText(sID, sValue)%>
-                                    </td>
+                                    <td id="<%=sID%>"><%= editable.isPresent() ? genText(sID, editable.get())
+                                            : SafeEncode.forHtmlContent(comment.getTextContent()) %></td>
                                 </tr>
                                 <%
                                     }

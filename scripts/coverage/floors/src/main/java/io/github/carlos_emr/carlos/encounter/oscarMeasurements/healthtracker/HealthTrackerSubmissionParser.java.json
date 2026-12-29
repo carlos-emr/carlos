@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerSubmissionParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 14,
+    "sourceBlob": "44235c57f82393a6a33bcaa0c2429aa26331b943"
+  },
+  "evidenceSha256": "d9939c69c3a48f73a02462c3f20c7c6801f7abf156a0667037aac3fe73cb909f"
+}

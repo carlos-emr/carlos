@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -21,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
@@ -382,7 +385,9 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         ownSource.setQuantity(quantity);
         ownSource.setUnitName(unit);
         ownSource.setRepeat(2);
-        ownSource.setSpecial("SOURCE DRUG\nTake as directed\nPharmacy: dispense weekly\nQty:" + quantity + " " + unit + " Repeats:2");
+        String directions = "Take as directed\nPharmacy: dispense weekly";
+        String original = "SOURCE DRUG\n" + directions + "\nQty:" + quantity + " " + unit + " Repeats:2";
+        ownSource.setSpecial(original);
         try (var _ = stagingData(ownSource)) {
             if ("represcribe2".equals(method)) {
                 action.represcribe2();
@@ -396,12 +401,16 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
-        assertThat(bean.getStashItem(0).getRecordedQuantity()).isEqualTo(quantity);
-        assertThat(bean.getStashItem(0).getRecordedUnitName()).isEqualTo(unit);
-        // The legacy full-text editor owns the footer. The staged card rebuilds it on save.
-        assertThat(bean.getStashItem(0).getSpecial()).isEqualTo("represcribe".equals(method)
-                ? ownSource.getSpecial() : "Take as directed\nPharmacy: dispense weekly");
-        assertThat(bean.getStashItem(0).getDrugReferenceId()).isEqualTo(5);
+        // The legacy form also renders the staged card. Saving it rebuilds the heading and footer.
+        var staged = bean.getStashItem(0);
+        assertThat(staged.getRecordedQuantity()).isEqualTo(quantity);
+        assertThat(staged.getRecordedUnitName()).isEqualTo(unit);
+        assertThat(staged.getRepeat()).isEqualTo(2);
+        assertThat(staged.getRecordedRepeat()).isEqualTo(2);
+        assertThat(staged.getDispenseQuantityText()).isEqualTo(quantity + " " + unit);
+        assertThat(staged.getSpecial()).isEqualTo(directions);
+        assertThat(ownSource.getSpecial()).isEqualTo(original);
+        assertThat(staged.getDrugReferenceId()).isEqualTo(5);
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
     }
 
@@ -1140,6 +1149,31 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"reprint, true", "reprint2, true", "reprint2, false"})
+    void shouldOnlyAuditARead_whenViewingVoidedCarlosRxHistory(String method, boolean voided) throws Exception {
+        request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
+        request.setParameter("demographicNo", "1");
+        request.setParameter("scriptNo", "12");
+        request.setParameter("method", method);
+        action.setDrugList("12");
+        var first = org.mockito.Mockito.spy(new RxPrescriptionData.Prescription(5, "999998", 1));
+        var second = org.mockito.Mockito.spy(new RxPrescriptionData.Prescription(6, "999998", 1));
+        org.mockito.Mockito.doReturn(voided).when(first).isVoidedOrSuperseded();
+        org.mockito.Mockito.doReturn(true).when(second).Print(mockLoggedInInfo);
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(java.util.List.of(first, second)));
+             var audit = mockStatic(LogAction.class)) {
+            action.execute();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(RxReprintWorkspace.find(request.getSession(), 1).bean().getStash()).containsExactly(first, second);
+            verify(first, never()).Print(any());
+            verify(second, org.mockito.Mockito.times(voided ? 0 : 1)).Print(mockLoggedInInfo);
+            audit.verify(() -> LogAction.addLog("999998", voided ? LogConst.READ : LogConst.REPRINT,
+                    LogConst.CON_PRESCRIPTION, "12", "127.0.0.1", "1", "drugIds=5,6"));
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"reprint", "reprint2"})
     @DisplayName("should preserve both saved lines when the same drug has different instructions")
     void shouldPreserveDuplicateSavedDrugs_whenReprinting(String method) throws Exception {
@@ -1168,6 +1202,98 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
             verify(second).Print(mockLoggedInInfo);
             verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "w", 1);
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "saveReRxDrugIdToStash, enteredInError",
+            "represcribe2, deleted",
+            "represcribeMultiple, prescribingError",
+            "represcribe, cds:Nullified",
+            "represcribeMultiple, Nullified",
+            "represcribeMultiple, " + Drug.ARCHIVED_REASON_LT_ENABLED
+    })
+    void shouldRefuseVoidedOrdersBeforeStagingAnyRenewal(String method, String correction) throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugId", "6");
+        request.setParameter("drugIds", "5,6");
+        action.setDrugList("5,6");
+        Drug valid = renewalSource(5);
+        Drug voided = renewalSource(6);
+        if ("Nullified".equals(correction)) {
+            voided.setRxStatus(correction);
+        } else {
+            voided.setArchived(true);
+            voided.setArchivedReason(correction);
+        }
+        var drugs = mock(DrugDao.class);
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+        when(drugs.find(6)).thenReturn(voided);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(valid, voided));
+        String result = switch (method) {
+            case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash();
+            case "represcribe2" -> action.represcribe2();
+            case "represcribe" -> action.represcribe();
+            default -> action.represcribeMultiple();
+        };
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
+        var bean = RxSessionBeanResolver.find(request.getSession(), 1);
+        assertThat(bean.getStashSize()).isZero();
+        assertThat(bean.getReRxDrugIdList()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseTheLongTermBatch_whenAnOrderWasCorrectedAfterListing() throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("demoNo", "1");
+        var listed = renewalSource(6);
+        listed.setLongTerm(true);
+        var manager = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        when(manager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(listed));
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, manager);
+        var corrected = renewalSource(6);
+        corrected.setArchived(true);
+        corrected.setArchivedReason("enteredInError");
+        var drugs = mock(DrugDao.class);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(6))).thenReturn(java.util.List.of(corrected));
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+
+        assertThat(action.repcbAllLongTerm()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
+        assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getStashSize()).isZero();
+    }
+
+    @Test
+    void shouldAllowRenewalOfExpiredAndDiscontinuedCourses() throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugIds", "5,6");
+        Drug expired = renewalSource(5);
+        expired.setEndDate(java.sql.Date.valueOf("2001-01-01"));
+        Drug stopped = renewalSource(6);
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.DOSE_CHANGE);
+        stopped.setArchivedDate(java.sql.Date.valueOf("2001-01-01"));
+        var drugs = mock(DrugDao.class);
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(expired, stopped));
+
+        assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
+        assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getReRxDrugIdList()).containsExactly("5", "6");
+    }
+
+    private static Drug renewalSource(int id) {
+        Drug drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(1);
+        drug.setProviderNo("999998");
+        drug.setBrandName("Synthetic product " + id);
+        drug.setSpecial("Take one daily");
+        drug.setQuantity("30");
+        drug.setRepeat(0);
+        return drug;
     }
 
     @Test
@@ -1274,10 +1400,21 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
 
         io.github.carlos_emr.carlos.commn.model.Drug longTerm = new io.github.carlos_emr.carlos.commn.model.Drug();
         longTerm.setId(42);
+        longTerm.setDemographicId(1);
         longTerm.setLongTerm(true);
+        source.setLongTerm(true);
+        var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();
+        stopped.setId(43);
+        stopped.setDemographicId(1);
+        stopped.setLongTerm(true);
+        stopped.setRxStatus("Suspended");
         io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager caseManagementManager =
                 mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(longTerm));
+        var linked = new io.github.carlos_emr.carlos.commn.model.Drug();
+        linked.setId(44);
+        linked.setDemographicId(2);
+        linked.setLongTerm(true);
+        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(stopped, linked, longTerm));
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, caseManagementManager);
 
         try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
@@ -1306,6 +1443,7 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
 
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription staged = bean.getStashItem(bean.getStashSize() - 1);
+        if ("legacy".equals(mode)) assertThat(staged.getSpecial()).isEqualTo("Take 1 daily");
         assertThat(staged.getQuantity()).isEqualTo(expectedQuantity);
         assertThat(staged.getUnitName()).isEqualTo(expectedUnit);
     }

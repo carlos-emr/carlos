@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CdsImportPreparation.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 96.55,
+    "instructions": 97.06,
+    "branches": 100.0,
+    "sourceBlob": "912d5742c7d85cb092586b699ba30cc53513fba6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

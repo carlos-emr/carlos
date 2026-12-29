@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -51,9 +51,14 @@ import org.apache.commons.lang3.StringUtils;
 public class CaseManagementEntryFormBean implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    // The form monitor protects the note and its draft selection across chart and Rx requests.
     private CaseManagementNote caseNote;
     private boolean restoredDraftPending;
-    private volatile Integer selectedDraftId;
+    private Integer selectedDraftId;
+    private volatile boolean lockPending;
+    private volatile String pageId;
+    private volatile long lastUsed = System.currentTimeMillis();
+    private boolean unsavedText;
     private CaseManagementCPP cpp;
     private String demoNo;
     private String noteId;
@@ -209,6 +214,7 @@ public class CaseManagementEntryFormBean implements Serializable {
         this.caseNote = caseNote;
         restoredDraftPending = false;
         selectedDraftId = null;
+        unsavedText = false;
     }
 
     /** Database identity from restore or a committed autosave, never bound from a request. */
@@ -216,11 +222,18 @@ public class CaseManagementEntryFormBean implements Serializable {
         selectedDraftId = id;
     }
 
-    /** A concurrent autosave or editor switch takes precedence over a completed Rx paste. */
-    public synchronized void advanceAfterPaste(CaseManagementNote opened, Integer draftId, CaseManagementNote saved) {
-        if (caseNote == opened && Objects.equals(selectedDraftId, draftId)) {
-            setCaseNote(saved);
-        }
+    /** Called only while holding the form monitor. A newer autosave or editor switch wins. */
+    private boolean stillSelected(CaseManagementNote opened, Integer draftId) {
+        return caseNote == opened && Objects.equals(selectedDraftId, draftId);
+    }
+
+    public synchronized void advanceIfSelected(CaseManagementNote opened, Integer draftId, CaseManagementNote saved) {
+        if (stillSelected(opened, draftId)) setCaseNote(saved);
+    }
+
+    /** Preserve recovery text without publishing any uncommitted signature, issue or date changes. */
+    public synchronized void retainFailedSaveText(CaseManagementNote opened, Integer draftId, String text) {
+        if (stillSelected(opened, draftId)) setCaseNote_note(text);
     }
 
     /** A late cancel must not detach a newer autosave in this window. */
@@ -231,17 +244,51 @@ public class CaseManagementEntryFormBean implements Serializable {
         }
     }
 
-    public Integer selectedDraftId() {
+    public synchronized Integer selectedDraftId() {
         return selectedDraftId;
     }
 
     /** Whether this editor opened on recovered text that differs from the stored note. */
-    public boolean isRestoredDraftPending() {
+    public synchronized boolean isRestoredDraftPending() {
         return restoredDraftPending;
     }
 
-    public void setRestoredDraftPending(boolean restoredDraftPending) {
+    public synchronized void setRestoredDraftPending(boolean restoredDraftPending) {
         this.restoredDraftPending = restoredDraftPending;
+    }
+
+    /** Whether a plain link opened this editor and its note is not locked until it is first changed. */
+    public boolean isLockPending() {
+        return lockPending;
+    }
+
+    public void setLockPending(boolean lockPending) {
+        this.lockPending = lockPending;
+    }
+
+    /** The chart page this editor was rendered on. A page that is loaded again has another one. */
+    public String getPageId() {
+        return pageId;
+    }
+
+    public void setPageId(String pageId) {
+        this.pageId = pageId;
+    }
+
+    /** The window of this editor is still open. */
+    public void touch() {
+        lastUsed = System.currentTimeMillis();
+    }
+
+    /** Whether this form, or a draft it leads to, holds text that is in no saved note. */
+    public synchronized boolean holdsUnsavedWork() {
+        return selectedDraftId != null || restoredDraftPending || unsavedText;
+    }
+
+    /** Whether this is a new note without any of the provider's work, and nobody used it since then. */
+    public synchronized boolean isUnusedNewNote(long since) {
+        return lastUsed < since && !holdsUnsavedWork() && !groupNote
+                && (caseNote == null || caseNote.getId() == null || caseNote.getId() <= 0);
     }
 
     public String getDemoNo() {
@@ -299,7 +346,7 @@ public class CaseManagementEntryFormBean implements Serializable {
     }
 
     public synchronized void setCaseNote_note(String caseNote_note) {
-
+        unsavedText |= !Objects.equals(StringUtils.trimToEmpty(this.caseNote.getNote()), StringUtils.trimToEmpty(caseNote_note));
         this.caseNote.setNote(caseNote_note);
         this.caseNote_note = caseNote_note;
     }

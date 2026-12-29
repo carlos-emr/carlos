@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationResidualReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 90,
+    "lines": 86.67,
+    "instructions": 89.81,
+    "branches": 65.91,
+    "sourceBlob": "08fccc4860318ca777dd4deca180d989c37a2e99"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

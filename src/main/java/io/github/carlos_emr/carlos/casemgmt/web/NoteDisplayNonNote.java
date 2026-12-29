@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -58,6 +58,7 @@ public class NoteDisplayNonNote implements NoteDisplay {
     private boolean isEncounterForm = false;
     private boolean isInvoice = false;
     private String linkInfo;
+    private String problem;
     private Date created;
 
     @Override
@@ -89,6 +90,7 @@ public class NoteDisplayNonNote implements NoteDisplay {
         note = patientForm.formName;
         noteId = patientForm.formId;
         linkInfo = patientForm.jsp;
+        problem = patientForm.problem;
         isEncounterForm = true;
     }
 
@@ -280,6 +282,11 @@ public class NoteDisplayNonNote implements NoteDisplay {
 
     public String getLinkInfo() {
         return linkInfo;
+    }
+
+    /** Why the form cannot be opened, for the clinician; null when it can. */
+    public String getProblem() {
+        return problem;
     }
 
     @Override

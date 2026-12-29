@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/AppointmentStatus.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 43,
+    "lines": 90.7,
+    "instructions": 93.16,
+    "branches": 100.0,
+    "sourceBlob": "365d2eea52f6d74adc0f1069b771fc03ed9ed89c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

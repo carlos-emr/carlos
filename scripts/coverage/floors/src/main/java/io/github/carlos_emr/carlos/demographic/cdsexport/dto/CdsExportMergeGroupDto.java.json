@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportMergeGroupDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 88.89,
+    "instructions": 90.27027027027027,
+    "branches": 60.53,
+    "sourceBlob": "17235d9e1f48a3810da8a1ad0b776e1e95d29b3b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

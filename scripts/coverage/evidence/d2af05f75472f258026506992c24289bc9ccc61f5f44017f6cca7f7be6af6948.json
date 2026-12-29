@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6585b4193a0d5f979db1a71e8abe2764eea3a78e",
+  "comparisonSha256": "405a0054660ed58127b8e0883bcd58e5b6aff75a99ba96f1134ac3daf6df0ee6",
+  "baselineCommit": "0f7366253769915f2710b19de517e84a8f3fe889",
+  "baselineSourceTree": "6585b4193a0d5f979db1a71e8abe2764eea3a78e",
+  "baselineReportSha256": "df6f97a042bc1cc743dcacba3fdc596bf9ddd60105966636281473bc37f2f917",
+  "baselineLane": "Combined Rx JDK 25 unit, H2 integration and patient isolation tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/medication/AllergyAlerts.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7931e4a692bfab5a135999935ffe834816337feb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1486,
+      "lines": 55.047106325706594,
+      "instructions": 52.236421725239616,
+      "branches": 35.020242914979754,
+      "sourceBlob": "3b0ea5629231770a0ab2d88a602f3d54d7f0ada2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInteractionWarningLevelResolver.java": {
+      "executableLines": 41,
+      "lines": 95.1219512195122,
+      "instructions": 98.27586206896552,
+      "branches": 91.17647058823529,
+      "sourceBlob": "1d69c46c2485d7e4737b021d71caf5e260a3fa33"
+    }
+  }
+}

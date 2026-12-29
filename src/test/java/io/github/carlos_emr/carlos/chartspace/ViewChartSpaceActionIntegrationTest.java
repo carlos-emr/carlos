@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -198,7 +198,7 @@ class ViewChartSpaceActionIntegrationTest extends CarlosWebTestBase {
 
         Object context = page().chart().context();
         assertThat(context).isInstanceOf(String.class);
-        assertThat((String) context).matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}");
+        assertThat((String) context).matches("[0-9]+_[0-9]*_[0-9a-f]{32}_[0-9a-f]{64}");
         assertThat(page().chart().notesUrl()).contains("&chartContext=" + context);
         assertThat(page().chart().legacyUrl()).contains("&chartContext=" + context);
     }

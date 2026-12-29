@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CtlBillingServiceSexRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 46.67,
+    "instructions": 42.42,
+    "branches": 100.0,
+    "sourceBlob": "589263f68e88edd1f63994269908abd1090e6877"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

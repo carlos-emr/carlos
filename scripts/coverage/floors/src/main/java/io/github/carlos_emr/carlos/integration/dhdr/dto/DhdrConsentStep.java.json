@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dto/DhdrConsentStep.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 97.44,
+    "instructions": 97.16,
+    "branches": 80.0,
+    "sourceBlob": "3a10a62fda69b07efcaee9e277d06da391c746bc"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

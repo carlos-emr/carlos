@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * <p>This software is published under the GPL GNU General Public License. This program is free
- * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * <p>This software is published under the GNU Affero General Public License. This program is free
+ * software; you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * <p>You should have received a copy of the GNU General Public License along with this program; if
+ * <p>You should have received a copy of the GNU Affero General Public License along with this program; if
  * not, write to the Free Software Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
  *
@@ -37,7 +38,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportReportEntr
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import io.github.carlos_emr.carlos.demographic.cdsimport.cli.CdsCliSpringConfiguration;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.InputStream;
@@ -171,7 +172,7 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
         }
     }
 
-    private OscarTrackingBasicDataSource source;
+    private CarlosDataSource source;
     private Connection observer;
     private CdsImportCoordinatorService coordinator;
     private String run;
@@ -691,8 +692,9 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
                 assertBindingResourcesRetired(factory, probe);
             }
             long entryLegacyAfter = questions();
-            assertThat(statistics.getPrepareStatementCount()).isEqualTo(60);
-            assertThat(statistics.getEntityLoadCount()).isEqualTo(24);
+            // The summary also reads the maintenance row, to say whether CARLOS is closed now.
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(72);
+            assertThat(statistics.getEntityLoadCount()).isEqualTo(36);
             assertThat(statistics.getTransactionCount()).isEqualTo(24);
             assertThat(entryLegacyAfter - entryLegacyBefore - (entryAfter - entryBefore))
                     .as(
@@ -1072,7 +1074,7 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
             // Each test owns the configured pool; closing the small JPA context must not close it.
             context.registerBean(
                     "dataSource",
-                    OscarTrackingBasicDataSource.class,
+                    CarlosDataSource.class,
                     () -> source,
                     definition -> definition.setDestroyMethodName(""));
             context.registerBean(
@@ -1099,6 +1101,9 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
                         factory.setManagedTypes(
                                 PersistenceManagedTypes.of(
                                         CdsImportRun.class.getName(),
+                                        io.github.carlos_emr.carlos.commn.model.CdsImportAdmission
+                                                .class
+                                                .getName(),
                                         io.github.carlos_emr.carlos.commn.model.CdsImportPatient
                                                 .class
                                                 .getName(),

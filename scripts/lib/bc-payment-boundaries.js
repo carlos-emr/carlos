@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const crypto=require('node:crypto');
 const fs=require('node:fs');
 const h=require('./playwright-harness');
@@ -104,7 +104,7 @@ async function boundaries({s,pay,receipt,billStatus,billingNo,billingmasterNo,su
     await pay.close();if(!receipt.isClosed())await receipt.close();
     const reopened=await s.popup(billStatus,row.getByRole('link',{name:billingNo,exact:true}),'bc-reopened-payment-receipt');
     h.assert((await reopened.locator('body').innerText()).includes(marker)
-      &&await reopened.getByText(billingNo,{exact:true}).count()>0,'Reopened receipt lost patient or invoice attribution');
+      &&new RegExp(`^\\s*INVOICE\\s*-\\s*${billingNo}\\s*$`).test(await reopened.locator('h2').first().innerText()),'Reopened receipt lost patient or invoice attribution');
     h.assert(/23\.00/.test(await reopened.locator('body').innerText()),'Receipt face amount changed after payment');
     await reopened.close();
     const admin=await openAdmin(s);const frame=await adminFrame(admin,'/billing/CA/BC/ViewBillingAccountReports','select[name="repType"]');

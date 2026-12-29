@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -373,6 +374,39 @@ class MDSResultsDataCmlVersionChainUnitTest extends CarlosUnitTestBase {
         daoReturns(42, sibling, row(42, "20260901", "20260901"));
         assertThat(new MDSResultsData().getCmlVersionChain("42").reliable()).isFalse();
         assertThatThrownBy(() -> new MDSResultsData().getMatchingCMLLabs("42", true)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("should tolerate non-numeric MDS accession suffixes without throwing NumberFormatException")
+    void shouldDefaultFinalResultsCount_whenMdsAccessionSuffixIsNonNumeric() {
+        var plrDao = mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class, plrDao);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.OscarLogDao.class));
+
+        Object[] nonNumericSuffixRow = new Object[]{
+                101,
+                "2026-12345-A",
+                "N",
+                "FAKE^PATIENT",
+                "9999999999",
+                "F",
+                "0",
+                java.sql.Timestamp.valueOf("2026-06-15 10:00:00"),
+                "R",
+                "99999^FAKE^DR",
+                "1",
+                "CHEMISTRY"
+        };
+        when(plrDao.findMdsResultResultDataByLabNo(101)).thenReturn(List.<Object[]>of(nonNumericSuffixRow));
+
+        List<io.github.carlos_emr.carlos.lab.ca.on.LabResultData> reports =
+                new MDSResultsData().populateMDSResultsData2("999998", null, null, null, null, "N", 101);
+
+        assertThat(reports).hasSize(1);
+        assertThat(reports.get(0).accessionNumber).isEqualTo("12345");
+        assertThat(reports.get(0).finalResultsCount).isEqualTo(100);
+        assertThat(reports.get(0).patientName).isEqualTo("FAKE, PATIENT");
     }
 
 }

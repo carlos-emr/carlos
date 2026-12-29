@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/StaleNoteRevisionException.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 10,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 5,
-    "sourceBlob": "0009eba6932280ec9869cfc1ff2cf2e9be4f5023"
+    "sourceBlob": "a2da608e684ad0defeeed32a108c6cf58cd94750"
   },
-  "evidenceSha256": "ce59065e8ba66d21a0468d55bf05c42d122564b067a80d02fb81324e90b1a969"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

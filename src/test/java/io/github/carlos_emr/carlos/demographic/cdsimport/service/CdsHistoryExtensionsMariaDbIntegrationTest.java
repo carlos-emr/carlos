@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.hibernate.Session;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Assumptions;
@@ -52,7 +52,7 @@ class CdsHistoryExtensionsMariaDbIntegrationTest {
         try (var input = Files.newInputStream(Path.of(selector))) { jdbc.load(input); }
         assertThat(jdbc.getProperty("jdbcUrl"))
                 .matches("jdbc:(mysql|mariadb)://[^/]+/(carlos_cds_test|cds_full_test|cds_ledger_test)(\\?.*)?");
-        try (var dataSource = new BasicDataSource()) {
+        try (var dataSource = new CarlosDataSource()) {
             dataSource.setUrl(jdbc.getProperty("jdbcUrl"));
             dataSource.setUsername(jdbc.getProperty("jdbcUser"));
             dataSource.setPassword(jdbc.getProperty("jdbcPassword"));

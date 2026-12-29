@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Resource2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 112,
     "lines": 0.0,
     "instructions": 0.0,
     "branches": 100.0,
-    "sourceBlob": "e30db51597c93ab99156e3a6fcb88c3efdd9cb21"
+    "sourceBlob": "db7be198041b9542f7c0a00b65baca8fa5f84c52"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,5 @@
+# batch=batch-1-r21
+# cleanBaseManifestSha256=e6cdc13e7449cb4d89a5685d4a00a0cae2f3e5aa27ac5a8a360c4d595b11d150
+# cleanBaseSha=183627f296c03b8a4967928fd7904e1bc3ba1a4c
+a1911f8575067d83ecb1095e4c4e7e67fe281e66ed96964d129e8959a1f241ea  cleanroom-specs/batch-1.md
+e90119f7bbea7b40276af93c6965f7e19e13b94d1f9b2884a26167fdc3f54207  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch1CharacterizationTest.java

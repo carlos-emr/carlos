@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "04fb2a3c89f49a80dc1fad6ae842e1f087778070",
+  "comparisonSha256": "d4d76d79bb6252d404ce1806fe84fe5bc35fbec3579d52b76cdf1aaf0d5a38c4",
+  "baselineCommit": "27f15e579a066b5f8ef0967f83cb95508fb5c4f5",
+  "baselineSourceTree": "04fb2a3c89f49a80dc1fad6ae842e1f087778070",
+  "baselineReportSha256": "68817fc4570f7c4d24566ea5cc6ef3470d72145a81657c1f72d560248424179b",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java": {
+      "executableLines": 275,
+      "lines": 2.1818181818181817,
+      "instructions": 1.2031139419674453,
+      "branches": 2.3255813953488373,
+      "sourceBlob": "494ecbde00e84bffec84bfbfff2b79d0106ff31c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaHeaderDaoImpl.java": {
+      "executableLines": 51,
+      "lines": 56.86274509803921,
+      "instructions": 61.02564102564103,
+      "branches": 0.0,
+      "sourceBlob": "c87965065703a74daaebf316ec9ff5b26db51e32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaImportPaymentDateLocks.java": {
+      "executableLines": 94,
+      "lines": 86.17021276595744,
+      "instructions": 90.7185628742515,
+      "branches": 76.19047619047619,
+      "sourceBlob": "fe43757d5ef2931f6614329138f5cbe3ccf3a2b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/PrintReferralLabel2Action.java": {
+      "executableLines": 82,
+      "lines": 84.14634146341463,
+      "instructions": 77.77777777777777,
+      "branches": 66.0,
+      "sourceBlob": "a84bccc0be31e2d02896c0723f1326a23348c537"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/PackagedConfigurationPreflight.java": {
+      "executableLines": 172,
+      "lines": 69.18604651162791,
+      "instructions": 73.44632768361582,
+      "branches": 59.0,
+      "sourceBlob": "07aea8a2258b55ca72de2afc6e40f38c5de9ecbe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/ReportQueryDeadline.java": {
+      "executableLines": 75,
+      "lines": 82.66666666666667,
+      "instructions": 80.06535947712419,
+      "branches": 58.333333333333336,
+      "sourceBlob": "e1ccd0ce3005fdac7cd2ac1835ed0720595d538c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelPdf.java": {
+      "executableLines": 39,
+      "lines": 89.74358974358974,
+      "instructions": 74.48275862068965,
+      "branches": 50.0,
+      "sourceBlob": "04d98e682708dd77aaa585874bb16a0f24d3b738"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/jdbc/CdsStatementTimeouts.java": {
+      "executableLines": 49,
+      "lines": 95.91836734693878,
+      "instructions": 92.4,
+      "branches": 89.47368421052632,
+      "sourceBlob": "22dc0ed9ffe8e732e9e576d25df5fc16ba66aca7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportMaintenanceService.java": {
+      "executableLines": 260,
+      "lines": 28.076923076923077,
+      "instructions": 25.503355704697988,
+      "branches": 12.67605633802817,
+      "sourceBlob": "b059bdd7954bbd4b1f53e205b13f3ca340f98942"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 572,
+      "lines": 86.53846153846153,
+      "instructions": 84.06281323087204,
+      "branches": 67.56756756756756,
+      "sourceBlob": "d212f5b6997856d8423763114c7fc816ca161cbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReqRecord.java": {
+      "executableLines": 87,
+      "lines": 83.9080459770115,
+      "instructions": 76.69491525423729,
+      "branches": 88.46153846153847,
+      "sourceBlob": "18903875b2ac5576d8a8e5a9382bbdb61dab8c98"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRourkeRecord.java": {
+      "executableLines": 45,
+      "lines": 62.22222222222222,
+      "instructions": 59.53488372093023,
+      "branches": 90.0,
+      "sourceBlob": "cee13e647e1b0d76bebe0dee9ad96f10b9aafe3f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ConfiguredJasperTemplateRenderer.java": {
+      "executableLines": 11,
+      "lines": 63.63636363636363,
+      "instructions": 45.3125,
+      "branches": 28.571428571428573,
+      "sourceBlob": "41ba7ea5e7226f9d1a548427b934d46ecb2c3ca2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 814,
+      "lines": 90.66339066339066,
+      "instructions": 89.09405654933641,
+      "branches": 81.70212765957447,
+      "sourceBlob": "5c9e744718de81c59fb33ee82c3234ec50864676"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 29,
+      "lines": 93.10344827586206,
+      "instructions": 92.5,
+      "branches": 84.61538461538461,
+      "sourceBlob": "d847faaf4d3a94f5a106522401ef785fc2a46a25"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbCompatibilityDriver.java": {
+      "executableLines": 493,
+      "lines": 53.9553752535497,
+      "instructions": 52.06310679611651,
+      "branches": 47.46317512274959,
+      "sourceBlob": "0df68f1fd4f603fa9fecf8ffb9b6eb2ce0df28fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibility.java": {
+      "executableLines": 413,
+      "lines": 97.57869249394673,
+      "instructions": 98.07843137254902,
+      "branches": 90.02375296912113,
+      "sourceBlob": "dd29c827a3a766d319902ab3a0e373eef31fa89a"
+    }
+  }
+}

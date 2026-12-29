@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Inventory complete Git comparisons without GitHub's compare-file cap.
 
 Candidate test names are discovery aids. Only explicit path bindings with real
@@ -36,21 +36,32 @@ def comparison(root, base, head):
 # Keep test-only scripts outside this set; the adapter tests also reconcile the
 # scripts named by debian/rules so a new build input cannot silently escape.
 RELEASE_BUILD_INPUTS = frozenset({
+    "scripts/build/GenerateJdbcRows.java",
     "scripts/build-demo-additive.sh",
     "scripts/check-demo-additive.sh",
     "scripts/schema-contract.py",
     "scripts/check-war-container-apis.py",
+    "scripts/ci/check_service_war.py",
+    "scripts/ci/wsdl/providers.py",
     "scripts/test-o19-input-lifecycle.py",
     "scripts/migration/o19/export-medication-floats.py",
     "scripts/migration/o19/generate_manifests.py",
     "scripts/ci/check-release-base-image.sh",
+    "scripts/ci/transaction_sbom.py",
+    "scripts/ci/installed_o19_manifests.py",
+    # Every release Maven build refuses a download whose SHA-512 is not on this list.
+    "scripts/maven_trusted_checksums.py",
+    # The release builds' Maven, and the mirror it may use with the list above enforced.
+    "scripts/release-maven/mvn",
+    "scripts/release-maven/central-mirror-settings.xml",
+    ".mvn/checksums/checksums.sha512",
     ".github/workflows/deb-packages.yml",
     ".github/workflows/publish-release.yml",
 })
 
 
 def runtime_path(path):
-    return (path.startswith(("src/main/", "database/", ".devcontainer/", "local_repo/"))
+    return (path.startswith(("src/main/", "database/", ".devcontainer/", "local_repo/", "third-party/"))
             or path.startswith("debian/") and not path.startswith(("debian/assets/tests/", "debian/tests/"))
             or path in ("pom.xml", "package.json", "package-lock.json")
             or path in RELEASE_BUILD_INPUTS)

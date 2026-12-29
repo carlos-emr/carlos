@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/MyGroupAccessRestriction.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 22.22,
+    "instructions": 27.27,
+    "branches": 100.0,
+    "sourceBlob": "ead513a82afae2baffe5a1c2e02b048433f46700"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

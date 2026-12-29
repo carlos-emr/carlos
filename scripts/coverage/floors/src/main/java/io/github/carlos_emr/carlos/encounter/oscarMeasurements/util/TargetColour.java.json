@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/TargetColour.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.71428571428571,
-    "instructions": 87.5,
-    "branches": 78.57142857142857,
-    "sourceBlob": "a9b8620c0936932ab60808d2a62b28cb1150f72b"
+    "executableLines": 40,
+    "lines": 92.5,
+    "instructions": 92.18,
+    "branches": 80.0,
+    "sourceBlob": "8b11ad174b65158137cb00d5a2943339e8acbcc7"
   },
-  "evidenceSha256": "3a5498b5232363cdcc9fd88ea45a8cd1894c6721bf3d1e94ef76b07229deee31"
+  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
 }

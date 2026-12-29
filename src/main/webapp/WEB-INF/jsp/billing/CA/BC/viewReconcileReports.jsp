@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -47,11 +47,12 @@
 %>
 
 
-<%@ page import="java.math.*, java.util.*, java.sql.*, io.github.carlos_emr.*"
+<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao" %>
+<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21" %>
 
 <%
@@ -197,6 +198,7 @@
         <td >&nbsp;&nbsp;
            Billed( <a href="<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction?docFormat=pdf&repType=REP_MSPREM&rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&selPayee=<carlos:encode value='<%= StringUtils.noNull(payeeNo) %>' context="uriComponent"/>" target="_blank">PDF</a>|<a href="<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction?docFormat=csv&repType=REP_MSPREM&rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&selPayee=<carlos:encode value='<%= StringUtils.noNull(payeeNo) %>' context="uriComponent"/>" target="_blank">CSV</a>) |
            <a href="<%= request.getContextPath() %>/billing/CA/BC/ViewGenTAS00?rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank">Detail</a> |
+           <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewGenTAS01?rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank"><fmt:message key="billing.bc.remittance.paidAsBilled"/></a> |
            <a href="<%= request.getContextPath() %>/billing/CA/BC/ViewGenTAS22?rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank">Summary</a>
            ( <a href="<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction?docFormat=pdf&repType=REP_MSPREMSUM&rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank">PDF</a>|<a href="<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction?docFormat=csv&repType=REP_MSPREMSUM&rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank">CSV</a>)
         </td>
@@ -218,15 +220,6 @@
 </html>
 <%!
     String moneyFormat(String str) {
-        String moneyStr = "0.00";
-        if (str != null && !str.isEmpty()) {
-            try {
-                moneyStr = new java.math.BigDecimal(str).movePointLeft(2).toString();
-            } catch (NumberFormatException moneyException) {
-                MiscUtils.getLogger().error("Error", moneyException);
-                moneyStr = str;
-            }
-        }
-        return moneyStr;
+        return TeleplanAmount.plain(str);
     }
 %>

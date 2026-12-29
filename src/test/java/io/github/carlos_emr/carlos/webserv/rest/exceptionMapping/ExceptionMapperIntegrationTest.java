@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -28,23 +29,23 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair;
 import com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector;
 import com.fasterxml.jackson.databind.type.TypeFactory;
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-
 import java.util.List;
 
-import org.apache.cxf.endpoint.Server;
-import org.apache.cxf.jaxrs.JAXRSServerFactoryBean;
-import org.apache.cxf.jaxrs.client.WebClient;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.mock.web.MockServletConfig;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -54,15 +55,8 @@ import org.junit.jupiter.api.Test;
 /**
  * End-to-end integration tests for the REST exception mappers.
  *
- * <p>Unlike the per-mapper unit tests, this suite exercises the mappers through a real CXF
- * JAX-RS server with a stub resource that throws each mapped exception type. It verifies the
- * full HTTP contract clients see — status code, JSON media type, and the absence of stack
- * traces in the body — including the CXF-level dispatch that the unit tests cannot cover.
- *
- * <p>The server is bound to CXF's in-process {@code local://} transport (no network socket or
- * embedded servlet container needed) and driven with a CXF {@link WebClient}. It deliberately
- * does not extend {@code CarlosTestBase}: no Spring context or database is required, only the
- * mapper providers and a local server.
+ * <p>Exercise the Spring WebMVC REST servlet with a resource that throws each mapped exception.
+ * Check the HTTP status, media type and body received by clients.
  *
  * @since 2026-06-21
  */
@@ -72,56 +66,43 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Exception mappers (end-to-end)")
 class ExceptionMapperIntegrationTest {
 
-    private static final String BASE_ADDRESS = "local://exception-mapper-it";
+    private static final String BASE_ADDRESS = "http://localhost/exception-mapper-it";
 
-    private static Server server;
-    private static org.apache.cxf.Bus bus;
+    private static RestServlet server;
 
     /**
-     * JAX-RS stub resource: each endpoint throws one mapped exception type so the registered
-     * {@code ExceptionMapper} providers convert it into the client-facing HTTP response.
+     * Stub resource: each endpoint throws one mapped exception type so the registered
+     * {@code RestExceptionMapper} providers convert it into the client-facing HTTP response.
      */
-    @Path("/boom")
+    @RequestMapping("/boom")
     public static class ThrowingResource {
 
-        @GET
-        @Path("/access-denied")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/access-denied", produces = MediaType.APPLICATION_JSON_VALUE)
         public String accessDenied() {
             throw new AccessDeniedException("_rx", "r", 1);
         }
 
-        @GET
-        @Path("/security")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/security", produces = MediaType.APPLICATION_JSON_VALUE)
         public String security() {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
-        @GET
-        @Path("/patient-directive")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/patient-directive", produces = MediaType.APPLICATION_JSON_VALUE)
         public String patientDirective() {
             throw new PatientDirectiveException("blocked by directive");
         }
 
-        @GET
-        @Path("/illegal-argument")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/illegal-argument", produces = MediaType.APPLICATION_JSON_VALUE)
         public String illegalArgument() {
             throw new IllegalArgumentException("Unknown drug status: active");
         }
 
-        @GET
-        @Path("/conversion")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/conversion", produces = MediaType.APPLICATION_JSON_VALUE)
         public String conversion() {
             throw new ConversionException("cannot convert drug");
         }
 
-        @GET
-        @Path("/unhandled")
-        @Produces(MediaType.APPLICATION_JSON)
+        @GetMapping(value = "/unhandled", produces = MediaType.APPLICATION_JSON_VALUE)
         public String unhandled() {
             // Not specifically mapped -> falls through to GeneralExceptionMapper (500).
             throw new IllegalStateException("kaboom with secret internals");
@@ -133,54 +114,40 @@ class ExceptionMapperIntegrationTest {
     }
 
     /**
-     * Builds a JSON provider whose ObjectMapper mirrors the production {@code jacksonObjectMapper}:
+     * Builds a JSON converter whose ObjectMapper mirrors the production {@code jacksonObjectMapper}:
      * a Jackson-primary / JAXB-secondary introspector pair. This is what makes {@code @JsonInclude}
      * (null {@code details} omission) and {@code @JsonPropertyOrder} take effect — a JAXB-only
      * introspector would silently ignore them, which is the exact defect this test guards against.
      */
-    private static JacksonJsonProvider productionLikeJsonProvider() {
+    private static MappingJackson2HttpMessageConverter productionLikeJsonProvider() {
         ObjectMapper mapper = new ObjectMapper();
         mapper.setAnnotationIntrospector(new AnnotationIntrospectorPair(
                 new JacksonAnnotationIntrospector(),
                 new io.github.carlos_emr.carlos.webserv.rest.util.RestXmlAnnotationIntrospector(TypeFactory.defaultInstance())));
-        JacksonJsonProvider provider = new JacksonJsonProvider();
-        provider.setMapper(mapper);
-        return provider;
+        return new MappingJackson2HttpMessageConverter(mapper);
     }
 
     @BeforeAll
-    static void startServer() {
-        bus = org.apache.cxf.BusFactory.newInstance().createBus();
-        JAXRSServerFactoryBean factory = new JAXRSServerFactoryBean();
-        factory.setBus(bus);
-        factory.setResourceClasses(ThrowingResource.class);
-        factory.setProviders(List.of(
+    static void startServer() throws Exception {
+        server = new RestServlet(new RestApplication(List.of(new ThrowingResource()), List.of(
                 productionLikeJsonProvider(),
                 new GeneralExceptionMapper(),
                 new AccessDeniedExceptionMapper(),
                 new SecurityExceptionMapper(),
                 new PatientDirectiveExceptionMapper(),
                 new IllegalArgumentExceptionMapper(),
-                new ConversionExceptionMapper()));
-        factory.setAddress(BASE_ADDRESS);
-        server = factory.create();
+                new ConversionExceptionMapper()), List.of()));
+        server.init(new MockServletConfig());
     }
 
     @AfterAll
     static void stopServer() {
-        if (server != null) {
-            server.destroy();
-        }
-        if (bus != null) bus.shutdown(true);
+        if (server != null) server.destroy();
     }
 
     private static Result get(String path) {
-        var factory = new org.apache.cxf.jaxrs.client.JAXRSClientFactoryBean();
-        factory.setBus(bus);
-        factory.setAddress(BASE_ADDRESS);
-        WebClient client = factory.createWebClient();
-        try {
-            Response response = client.path(path).accept(MediaType.APPLICATION_JSON).get();
+        var client = RestTestClient.local(BASE_ADDRESS, server, new MockHttpServletRequest(), List.of());
+        try (RestTestResponse response = client.path(path).accept(MediaType.APPLICATION_JSON_VALUE).get()) {
             String contentType = response.getMediaType() == null
                     ? "" : response.getMediaType().toString();
             return new Result(response.getStatus(), contentType, response.readEntity(String.class));
@@ -250,7 +217,7 @@ class ExceptionMapperIntegrationTest {
     void shouldReturnJsonContentType_forErrorContract() {
         Result response = get("/boom/illegal-argument");
 
-        assertThat(response.contentType()).contains(MediaType.APPLICATION_JSON);
+        assertThat(response.contentType()).contains(MediaType.APPLICATION_JSON_VALUE);
     }
 
     @Test

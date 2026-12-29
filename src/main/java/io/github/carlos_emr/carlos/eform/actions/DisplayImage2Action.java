@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -38,10 +38,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Optional;
 
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
-import io.github.carlos_emr.carlos.eform.util.EFormAssetPath;
+import io.github.carlos_emr.carlos.eform.util.EFormAssetResolver;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -53,7 +54,7 @@ import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
-import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
+import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -68,7 +69,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>Files are resolved relative to the configured eform image directory
  * ({@code CarlosProperties.getEformImageDirectory()}). Path traversal attempts are
- * rejected before any file I/O is performed.</p>
+ * rejected before any file I/O is performed. A name may have folders before it
+ * ({@code clinic/visit.png}); see {@link EFormAssetResolver}.</p>
  *
  * <p>Supported file types include common raster image formats (PNG, JPEG, BMP, GIF, TIFF,
  * ICO, etc.), SVG, CSS, JavaScript, JSON, and HTML. An unsupported extension causes the
@@ -150,9 +152,8 @@ public class DisplayImage2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
-        if (fileName.contains("/")) {
-            EFormAssetPath.serveNested(fileName, response);
-            return NONE;
+        if (EFormAssetResolver.isInSubfolder(fileName)) {
+            return serveFromSubfolder(fileName);
         }
 
         // editControl2.js is MANAGED (EFormAssetDeployer replaces it on every startup when the on-disk
@@ -226,6 +227,33 @@ public class DisplayImage2Action extends ActionSupport {
         }
     }
 
+    /** Streams exactly the file that the name gives. A file with that name in another folder is no substitute. */
+    private String serveFromSubfolder(String relativeName) throws IOException {
+        EFormAssetResolver.validateName(relativeName);
+        Optional<String> contentType = EFormAssetResolver.contentTypeInSubfolder(relativeName);
+        if (contentType.isEmpty()) {
+            logger.debug("eForm asset request rejected (unsupported type in a subfolder)");
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unsupported eform asset type");
+            return NONE;
+        }
+        Optional<EFormAssetResolver.OpenAsset> found = EFormAssetResolver.openInSubfolder(relativeName);
+        if (found.isEmpty()) {
+            logger.debug("eForm asset not found");
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        try (EFormAssetResolver.OpenAsset asset = found.get()) {
+            setAssetHeaders(contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
+            asset.content().transferTo(response.getOutputStream());
+        } catch (IOException | IllegalStateException e) {
+            logger.error("Error streaming eform image to response: {}", LogSafe.exceptionTrace(e));
+            if (!response.isCommitted()) {
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            }
+        }
+        return NONE;
+    }
+
     /**
      * A clinic override is optional. Serve the shipped catalogue when absent so
      * every fresh-install prevention view does not generate a browser 404 before
@@ -258,7 +286,7 @@ public class DisplayImage2Action extends ActionSupport {
     private String serveSeededEditorDocument(File file) throws IOException {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT);
-        request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+        request.setAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
         response.setContentType(HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET);
         try (InputStream stream = new FileInputStream(file)) {
             stream.transferTo(response.getOutputStream());
@@ -317,10 +345,17 @@ public class DisplayImage2Action extends ActionSupport {
         }
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     StreamData process(File file, String fileName) throws IOException {
         String contentType = resolveContentType(file);
+        setAssetHeaders(contentType, fileName);
+
+        InputStream fileStream = new FileInputStream(file);
+        return new StreamData(fileStream, contentType);
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private void setAssetHeaders(String contentType, String fileName) {
         // nosniff: the declared allowlist type is the contract; a browser second-guessing bytes
         // into a scriptable type is never wanted on an asset route.
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -331,13 +366,10 @@ public class DisplayImage2Action extends ActionSupport {
         }
         response.setContentType(contentType);
         response.setHeader("Content-disposition", "inline; filename=\"" + sanitizeHeaderValue(fileName) + "\"");
-
-        InputStream fileStream = new FileInputStream(file);
-        return new StreamData(fileStream, contentType);
     }
 
     private String resolveContentType(File file) {
-        // Shared with EFormImageViewForPdfGenerationServlet: EFormAssetContentType owns the
+        // Shared with EFormRenderAssetServlet: EFormAssetContentType owns the
         // allowlist AND the extension parsing/lowercasing, so the paths cannot drift on either.
         return EFormAssetContentType.forFilename(file.getName())
                 .orElseThrow(() -> new IllegalArgumentException("Unsupported eform asset type"));

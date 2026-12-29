@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/messaging/EReferralMessageValidationException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 75.0,
+    "instructions": 72.73,
+    "branches": 100.0,
+    "sourceBlob": "ba8a2f0f11faa0810c7845d9a62376a76be23875"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

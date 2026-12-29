@@ -1,9 +1,10 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.security;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -11,6 +12,19 @@ import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.dao.ProviderDao;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkHistoryDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService.Reason;
@@ -23,10 +37,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.Clock;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +54,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -130,15 +148,23 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRevokeOnlyAfterCommit_whenAForcedResetSucceeds() {
         Security updated = actor.getLoggedInSecurity();
+        updated.setPassword("FAKE-old-hash");
+        when(securityDao.findForUpdate(99)).thenReturn(updated);
         when(securityDao.resetPasswordIfCurrent(99, "current", "FAKE-hash")).thenReturn(updated);
+        String cacheToken = io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().store(
+                new io.github.carlos_emr.carlos.login.LoginCredentialCache.LoginCredentials(
+                        "user", "FAKE-old-hash", "", null, 99, "999998", "current"));
         TransactionSynchronizationManager.initSynchronization();
         try {
             assertThat(service.resetPasswordAndRevoke(99, "current", "FAKE-hash")).isTrue();
+            verify(securityArchives).persist(any());
             verify(accessTokens).deleteByProviderNo("999998");
             verify(sessions, never()).invalidateUserSessions(99, null);
             TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
             verify(sessions).invalidateUserSessions(99, null);
+            assertThat(io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().peek(cacheToken)).isNull();
         } finally {
+            io.github.carlos_emr.carlos.login.LoginCredentialCache.getInstance().invalidate(cacheToken);
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
@@ -159,8 +185,12 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSkipAllGrantDeletion_whenForcedResetHasBecomeStale() {
+        assertThat(service.resetPasswordAndRevoke(null, "stale", "FAKE-hash")).isFalse();
+        assertThat(service.resetPasswordAndRevoke(99, "stale", null)).isFalse();
         assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
-        verifyNoInteractions(soapTokens, accessTokens, requestTokens, sessions);
+        when(securityDao.findForUpdate(99)).thenReturn(actor.getLoggedInSecurity());
+        assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
+        verifyNoInteractions(soapTokens, accessTokens, requestTokens, sessions, securityArchives);
     }
 
     @Test
@@ -365,6 +395,50 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should name the administrator, the changed login and the address in the ONE ID audit")
+    void shouldNameTheAdministrator_inTheOneIdAudit() {
+        OneIdProfileRuntimeLoader profiles = mock(OneIdProfileRuntimeLoader.class);
+        OneIdDeploymentTrustRoots trustRoots = mock(OneIdDeploymentTrustRoots.class);
+        when(profiles.getTrustRoots()).thenReturn(trustRoots);
+        when(trustRoots.getDeploymentId()).thenReturn("fake-clinic");
+        OneIdSecurityAuditService audit = mock(OneIdSecurityAuditService.class);
+        var lifecycle = new OneIdLifecycleInvalidationService(new OneIdFeatureAvailability(() -> "ON"), profiles,
+                mock(OneIdProfileConfigDao.class), mock(OneIdAccountLinkDao.class),
+                mock(OneIdAccountLinkHistoryDao.class), mock(OneIdSecurityEpochDao.class),
+                mock(OneIdBrowserGrantDao.class), mock(OneIdTokenCleanupQueueDao.class),
+                mock(OneIdFederatedDenyLatch.class), audit, securityDao,
+                mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class), Clock.systemUTC());
+        ObjectProvider<OneIdLifecycleInvalidationService> provider = mock();
+        when(provider.getIfAvailable()).thenReturn(lifecycle);
+        service.setOneIdLifecycle(provider);
+        when(securityDao.findForUpdate(42)).thenReturn(mfaLogin("FAKE-enc-secret"));
+        actor.setIp("192.0.2.7");
+        String region = CarlosProperties.getInstance().getProperty("billregion");
+        CarlosProperties.getInstance().setProperty("billregion", "ON");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.revokeAfterAdminEdit(actor, 42, "100", "100");
+            service.revokeAfterAdminEdit(actor, 42, "100", "101");
+            service.resetMfaAndRevoke(actor, mfaLogin("FAKE-enc-secret"), null);
+            service.deleteLoginAndRevoke(actor, 42, null);
+            service.revokeLogin(actor, 42, "100", Reason.PASSWORD_CHANGED, null);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            if (region == null) {
+                CarlosProperties.getInstance().remove("billregion");
+            } else {
+                CarlosProperties.getInstance().setProperty("billregion", region);
+            }
+        }
+
+        for (String reason : List.of("ADMIN_EDIT", "SECURITY_PROVIDER_REASSIGNED", "MFA_RESET",
+                "SECURITY_DELETED", "PASSWORD_CHANGED")) {
+            verify(audit).record("fake-clinic", "ONEID_LIFECYCLE_INVALIDATION", "SUCCESS", reason, 42, 99, null,
+                    "192.0.2.7", null, "reasonCode=" + reason + " actorProviderNo=999998");
+        }
+    }
+
+    @Test
     void shouldEvictLivenessAfterCommittedEditEvenIfSessionInvalidationFails() {
         when(sessions.invalidateUserSessions(42, null)).thenThrow(new IllegalStateException("Session store failed"));
         TransactionSynchronizationManager.initSynchronization();
@@ -548,6 +622,37 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
             assertThat(passwords.matchesPassword("752817", verified.getPin())).isTrue();
             verify(passwords, never()).checkPasswordAgainstPrevious(any(), any());
             verify(securityArchives, never()).archiveRecord(any());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("should drop cached liveness when ending sessions fails after a provider status change commits")
+    void shouldEvictLiveness_whenEndingSessionsFailsAfterProviderStatusCommit() {
+        Security login = new Security();
+        login.setId(42);
+        login.setProviderNo("100");
+        // A login row without an id cannot be revoked by key and is skipped in both passes.
+        when(securityDao.findByProviderNo("100")).thenReturn(Arrays.asList(login, null, new Security()));
+        when(sessions.invalidateUserSessions(42, null))
+                .thenReturn(1)
+                .thenThrow(new IllegalStateException("Session store failed"));
+        long before = service.currentRevocationEpoch();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            Revoked revoked = service.revokeProvider(actor, "100", Reason.PROVIDER_DEACTIVATED, null);
+
+            assertThat(revoked.sessions()).isEqualTo(1);
+            var callbacks = TransactionSynchronizationManager.getSynchronizations();
+            assertThat(callbacks).hasSize(1);
+            callbacks.getFirst().afterCommit();
+
+            // The repeat after commit failed while ending sessions; the stale answers still go.
+            verify(sessions, times(2)).invalidateUserSessions(42, null);
+            verify(liveness, times(2)).evict(42, "100");
+            verify(liveness, times(2)).evict(null, "100");
+            assertThat(service.wasRevokedSince(42, "100", before)).isTrue();
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }

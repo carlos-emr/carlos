@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. --%>
 <%--
     Consultation fax outcome page for submissions whose queue state cannot be confirmed.
     Displays localized guidance without a retry control or automatic navigation, since

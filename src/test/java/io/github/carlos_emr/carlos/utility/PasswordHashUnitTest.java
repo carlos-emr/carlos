@@ -1,6 +1,7 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  *
  * Maintained by the CARLOS EMR Project.
  * https://github.com/carlos-emr/carlos
@@ -111,6 +112,35 @@ class PasswordHashUnitTest {
                             .isFalse();
                 }
             }
+        }
+
+        @Test
+        @DisplayName("should return false without throwing when password exceeds 72 UTF-8 bytes for bcrypt hashes")
+        void shouldReturnFalse_whenPasswordExceeds72Utf8BytesForBcrypt() {
+            String hash = PasswordHashHelper.encodePassword("validShortPassword");
+            String ascii73 = "a".repeat(73);
+            // 37 two-byte UTF-8 chars = 74 UTF-8 bytes (< 72 Java chars).
+            String multiByte74 = "\u00e9".repeat(37);
+            String exact72 = "b".repeat(72);
+
+            assertThat(PasswordHashHelper.matches(ascii73, hash)).isFalse();
+            assertThat(PasswordHashHelper.matches(multiByte74, hash)).isFalse();
+            assertThat(PasswordHashHelper.matches(exact72, hash)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should continue verifying legacy SHA-1 hashes longer than 72 bytes")
+        void shouldVerifyLegacyShaHash_whenPasswordExceeds72Utf8Bytes() throws Exception {
+            String longLegacyPassword = "L".repeat(80);
+            java.security.MessageDigest sha1 = java.security.MessageDigest.getInstance("SHA-1");
+            byte[] digest = sha1.digest(longLegacyPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder legacyStored = new StringBuilder();
+            for (byte b : digest) {
+                legacyStored.append(b);
+            }
+
+            assertThat(PasswordHashHelper.matches(longLegacyPassword, legacyStored.toString())).isTrue();
+            assertThat(PasswordHashHelper.matches("X".repeat(80), legacyStored.toString())).isFalse();
         }
     }
 

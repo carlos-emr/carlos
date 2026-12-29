@@ -6,7 +6,7 @@
   This software is published under the GPL GNU General Public License.
   This program is free software; you can redistribute it and/or
   modify it under the terms of the GNU General Public License
-  as published by the Free Software Foundation; either version 2
+  as published by the Free Software Foundation; either version 3
   of the License, or (at your option) any later version.
 
   This program is distributed in the hope that it will be useful,
@@ -101,22 +101,15 @@
         </action>
         <action name="form/formname" class="io.github.carlos_emr.carlos.form.Frm2Action">
             <result name="exit">/WEB-INF/jsp/encounter/close.jsp</result>
-            <!-- The forwarded query string wins over the request's own parameters of the same
-                 name, which is how the freshly saved record id reaches FrmPDFServlet: the POST
-                 still carries the formId the page was loaded with, and on a first save that is 0. -->
-            <result name="printAll">/form/createpdf?formId=${savedFormId}</result>
-            <!-- Rourke 2017/2020 are the only forms that send printAllJasperReport, and Frm2Action
-                 writes their PDF itself (returns NONE). For any other form it takes the printAll
-                 branch, so it prints the same way. The old location, /form/formPdfJasperReport,
-                 matched the form/* wildcard: a nested action FORWARD to a view that does not
-                 exist, answering 404 (issue #3394). -->
-            <result name="printAllJasperReport">/form/createpdf?formId=${savedFormId}</result>
-            <result name="printLabReq">/WEB-INF/jsp/form/formlabreqprint.jsp</result>
-            <result name="print">/WEB-INF/jsp/error/errorpage.jsp</result>
+            <!-- Legacy print requests, including save-and-print, share the package-required refusal. -->
+            <result name="printAll">/form/createpdf</result>
+            <result name="printAllJasperReport">/form/createpdf</result>
+            <result name="printLabReq">/form/createpdf</result>
+            <result name="print">/form/createpdf</result>
             <!-- No "save" result: a save redirects to /form/forwardname (Frm2Action.forwardNameRedirectUrl).
                  Dispatching there would nest a second action FORWARD inside this one, the empty-body
                  failure described at form/select (issue #3394). -->
-            <result name="graph">/form/createpdf?formId=${savedFormId}</result>
+            <result name="graph">/form/createpdf</result>
             <result name="failure">/WEB-INF/jsp/error/errorpage.jsp</result>
         </action>
         <action name="form/forwardshortcutname" class="io.github.carlos_emr.carlos.form.pageUtil.FormForward2Action"/>
@@ -137,6 +130,24 @@
             <result name="pg5">/WEB-INF/jsp/form/formBCAR2020pg5.jsp</result>
             <result name="pg6">/WEB-INF/jsp/form/formBCAR2020Attachments.jsp</result>
             <result name="exit">/WEB-INF/jsp/encounter/close.jsp</result>
+        </action>
+        <!-- Installed native forms, see docs/native-forms/spec/runtime.md. The original addresses of a form that a
+             package takes over are answered by NativeFormAddressFilter before any action here runs. -->
+        <action name="form/native" class="io.github.carlos_emr.carlos.form.engine.web.NativeForm2Action">
+            <result name="success">/WEB-INF/jsp/form/engine/form.jsp</result>
+        </action>
+        <action name="form/nativeSave" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormSave2Action"/>
+        <action name="form/nativeDraft" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormDraft2Action"/>
+        <action name="form/nativeInvoke" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormInvoke2Action"/>
+        <action name="form/nativeWindow" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormWindow2Action"/>
+        <action name="form/nativeReport" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormReport2Action"/>
+        <action name="form/nativeAsset" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormAsset2Action"/>
+        <action name="form/nativeExport" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormExport2Action"/>
+        <action name="form/nativeHistory" class="io.github.carlos_emr.carlos.form.engine.web.NativeHistory2Action">
+            <result name="success">/WEB-INF/jsp/form/engine/history.jsp</result>
+        </action>
+        <action name="form/nativeHandlers" class="io.github.carlos_emr.carlos.form.engine.web.NativeHandlers2Action">
+            <result name="success">/WEB-INF/jsp/form/engine/handlers.jsp</result>
         </action>
         <action name="form/formXmlUpload" class="io.github.carlos_emr.carlos.form.gate.ViewFormXmlUpload2Action"/>
         <action name="form/*" class="io.github.carlos_emr.carlos.form.gate.ViewForm2Action"/>

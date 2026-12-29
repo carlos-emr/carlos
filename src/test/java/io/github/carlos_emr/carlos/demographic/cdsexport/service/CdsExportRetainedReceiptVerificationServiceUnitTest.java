@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -293,6 +294,229 @@ class CdsExportRetainedReceiptVerificationServiceUnitTest {
                 .isEqualTo(Reason.RECEIPT_FIELD_CODEC_UNQUALIFIED);
         assertThat(result.units().get("no-baseline").getFirst().reason())
                 .isEqualTo(Reason.RECEIPT_FIELD_CODEC_UNQUALIFIED);
+    }
+
+    @Test
+    void shouldAcceptShippedCust3Widening_whileRejectingOtherColumnDefinitionChanges()
+            throws Exception {
+        var demographicNo =
+                new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column(
+                        "demographic_no", "INT", 10, 0);
+        var content =
+                new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column(
+                        "content", "TEXT", 65535, 0);
+        var beforeColumns = List.of(demographicNo, CdsExportPatientAlertColumnHistory.BEFORE, content);
+        var afterColumns = List.of(demographicNo, CdsExportPatientAlertColumnHistory.AFTER, content);
+        var otherDefColumns =
+                List.of(
+                        demographicNo,
+                        new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest
+                                .Column("cust3", "MEDIUMTEXT", 16777215, 0),
+                        content);
+        var cellsUnchanged =
+                List.of(cell("27"), cell("Alert text"), cell("<unotes>Patient note</unotes>"));
+        var cellsEditedAlert =
+                List.of(cell("27"), cell("Updated alert"), cell("<unotes>Patient note</unotes>"));
+
+        var baselineUnchanged =
+                new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState(
+                        "demographiccust", "27", beforeColumns, cellsUnchanged);
+        var baselineEdited =
+                new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState(
+                        "demographiccust", "27", beforeColumns, cellsEditedAlert);
+        var baselineOther =
+                new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState(
+                        "demographiccust", "27", otherDefColumns, cellsUnchanged);
+        var current =
+                new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState(
+                        "demographiccust", "27", afterColumns, cellsUnchanged);
+
+        var metadata = new LinkedHashMap<String, CdsExportCapturedTextRowDto>();
+        var references = new LinkedHashMap<String, List<Reference>>();
+        for (var entry :
+                Map.of(
+                                "unchanged", baselineUnchanged,
+                                "edited", baselineEdited,
+                                "other-def", baselineOther)
+                        .entrySet()) {
+            String refs =
+                    "{\"protocol\":2,\"refs\":[{\"table\":\"demographiccust\",\"id\":\"27\",\"digest\":\""
+                            + entry.getValue().digest()
+                            + "\"}]}";
+            String targetDigest = sha(refs);
+            var fields = new LinkedHashMap<String, String>();
+            fields.put("run_id", "run");
+            fields.put("unit_key", entry.getKey());
+            fields.put("target_references", refs);
+            fields.put("target_digest", targetDigest);
+            fields.put(
+                    "native_baseline",
+                    io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeBaselineCodec
+                            .encode(refs, targetDigest, List.of(entry.getValue())));
+            metadata.put(
+                    entry.getKey(),
+                    new CdsExportCapturedTextRowDto("cds_import_unit", entry.getKey(), fields));
+            references.put(
+                    "run:" + entry.getKey(),
+                    List.of(ref("demographiccust", "27", entry.getValue().digest())));
+        }
+        doAnswer(
+                        call -> {
+                            ((CdsExportNativeRowReceiptReader.Receipts) call.getArgument(7))
+                                    .accept(
+                                            new CdsExportNativeRowReceiptDto(
+                                                    "demographiccust",
+                                                    "27",
+                                                    CdsExportPatientTableSourceReader.key(27),
+                                                    current.digest(),
+                                                    current));
+                            return new CdsExportNativeRowReceiptsDto(
+                                    SOURCE, Map.of("demographiccust", 1L), 1, 0, Set.of());
+                        })
+                .when(rows)
+                .scan(any(), any(), any(), any(), anyLong(), anyLong(), any(), any());
+        var index =
+                new CdsExportRetainedIndexDto(
+                        SOURCE,
+                        0,
+                        0,
+                        Map.of("cds_import_unit", metadata),
+                        references.keySet(),
+                        references,
+                        Map.of());
+        var result = verify(index, 20);
+
+        var unchangedRef = result.units().get("run:unchanged").getFirst();
+        assertThat(unchangedRef.reason()).isEqualTo(Reason.CHANGED_ROW);
+        assertThat(unchangedRef.fields().schemaChanged()).isFalse();
+        assertThat(unchangedRef.fields().changedColumns()).isEmpty();
+
+        var editedRef = result.units().get("run:edited").getFirst();
+        assertThat(editedRef.reason()).isEqualTo(Reason.CHANGED_ROW);
+        assertThat(editedRef.fields().schemaChanged()).isFalse();
+        assertThat(editedRef.fields().changedColumns()).containsExactly("cust3");
+
+        var otherRef = result.units().get("run:other-def").getFirst();
+        assertThat(otherRef.reason()).isEqualTo(Reason.RECEIPT_FIELD_CODEC_UNQUALIFIED);
+        assertThat(otherRef.fields().schemaChanged()).isTrue();
+    }
+
+    @Test
+    void shouldReuseTheSessionsComparison_butAuthorizeAndCheckTheLeaseAgain_onASecondRequest()
+            throws Exception {
+        var capture = sessionWithNotes();
+        try (var session = new CdsExportVerifiedCaptures(27)) {
+            when(control.verifiedCaptures(27)).thenReturn(session);
+            var index = index(SOURCE, Map.of("unit", List.of(ref("allergies", "51", OLD))));
+            var first = verify(index, 10);
+            clearInvocations(captures, patient, control);
+            var second = verify(index, 10);
+            // The same result, not a second scan of the frozen rows.
+            assertThat(second).isSameAs(first);
+            org.mockito.Mockito.verify(rows, times(1))
+                    .scan(any(), any(), any(), any(), anyLong(), anyLong(), any(), any());
+            // Current authority is asked again, notes included, and the lease checked last.
+            var order = inOrder(captures, patient, control);
+            order.verify(captures).authorizeSources(lease, patient, TABLES, control);
+            order.verify(captures)
+                    .authorizeCapturedSources(lease, patient, TABLES, capture, control);
+            order.verify(patient).require(lease);
+            order.verify(control).checkpoint();
+        }
+    }
+
+    @Test
+    void shouldNotReturnTheSessionsComparison_whenAuthorityWasRevokedSince() throws Exception {
+        sessionWithNotes();
+        try (var session = new CdsExportVerifiedCaptures(27)) {
+            when(control.verifiedCaptures(27)).thenReturn(session);
+            var index = index(SOURCE, Map.of("unit", List.of(ref("allergies", "51", OLD))));
+            verify(index, 10);
+            doThrow(new SecurityException("ACCESS_REVOKED"))
+                    .when(captures)
+                    .authorizeCapturedSources(any(), any(), any(), any(), any());
+            assertThatThrownBy(() -> verify(index, 10)).hasMessage("ACCESS_REVOKED");
+        }
+    }
+
+    @Test
+    void shouldCompareAgain_whenAnEqualButDistinctIndexIsGiven() throws Exception {
+        sessionWithNotes();
+        try (var session = new CdsExportVerifiedCaptures(27)) {
+            when(control.verifiedCaptures(27)).thenReturn(session);
+            var references = Map.of("unit", List.of(ref("allergies", "51", OLD)));
+            var first = verify(index(SOURCE, references), 10);
+            // The key holds the index by identity: an equal copy is never taken for the same one.
+            var second = verify(index(SOURCE, references), 10);
+            assertThat(second).isNotSameAs(first);
+            assertThat(second.unchangedUnits()).isEqualTo(first.unchangedUnits());
+            org.mockito.Mockito.verify(rows, times(2))
+                    .scan(any(), any(), any(), any(), anyLong(), anyLong(), any(), any());
+        }
+    }
+
+    @Test
+    void shouldKeyTheIndexByIdentity_andNeverPrintWhatTheKeysHold() throws Exception {
+        var indexA = index(SOURCE, Map.of("FAKE-unit-51", List.of(ref("allergies", "51", OLD))));
+        var indexB = index(SOURCE, Map.of("FAKE-unit-51", List.of(ref("allergies", "51", OLD))));
+        var same = nested("Same", Object.class);
+        var sameA = same.newInstance(indexA);
+        assertThat(sameA).isEqualTo(same.newInstance(indexA)).isNotEqualTo(same.newInstance(indexB));
+        assertThat(sameA).isNotEqualTo(indexA);
+        assertThat(sameA.hashCode()).isEqualTo(System.identityHashCode(indexA));
+        assertThat(sameA.toString()).isEqualTo("Same[protected]");
+        var address = nested("Address", String.class, String.class).newInstance("allergies", "51");
+        assertThat(address.toString())
+                .isEqualTo("CapturedReference[protected]")
+                .doesNotContain("51", "allergies");
+        var comparison =
+                nested(
+                                "Comparison",
+                                CdsExportPatientCaptureDto.class,
+                                Set.class,
+                                Class.forName(
+                                        CdsExportRetainedReceiptVerificationService.class.getName()
+                                                + "$Same"),
+                                long.class,
+                                long.class,
+                                int.class)
+                        .newInstance(source, TABLES, sameA, 1000L, 1L << 20, 20);
+        assertThat(comparison.toString())
+                .isEqualTo("CdsExportRetainedReceiptVerificationService.Comparison[protected]")
+                .doesNotContain("FAKE-unit-51", "allergies", "1000");
+    }
+
+    /** A capture holding case-management notes, for the patient a session belongs to. */
+    private CdsExportNativeCaptureDto sessionWithNotes() {
+        var capture = mock(CdsExportNativeCaptureDto.class);
+        when(capture.tables())
+                .thenReturn(Map.of("casemgmt_note", mock(CdsExportCapturedTableDto.class)));
+        when(source.capture()).thenReturn(capture);
+        when(patient.patient()).thenReturn(27);
+        return capture;
+    }
+
+    private static java.lang.reflect.Constructor<?> nested(String name, Class<?>... parameters)
+            throws Exception {
+        var constructor =
+                Class.forName(CdsExportRetainedReceiptVerificationService.class.getName() + "$" + name)
+                        .getDeclaredConstructor(parameters);
+        constructor.setAccessible(true);
+        return constructor;
+    }
+
+    private static io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState.Cell cell(
+            String value) {
+        byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState.Cell(
+                false, bytes.length, sha(value));
+    }
+
+    private static String sha(String value) {
+        return java.util.HexFormat.of()
+                .formatHex(
+                        io.github.carlos_emr.carlos.utility.CdsImportKeys.digest()
+                                .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
     private CdsExportRetainedReceiptVerificationDto verify(

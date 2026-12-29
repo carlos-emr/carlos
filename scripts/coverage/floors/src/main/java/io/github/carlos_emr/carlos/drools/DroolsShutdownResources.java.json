@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/drools/DroolsShutdownResources.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 11.76,
+    "instructions": 10.0,
+    "branches": 0.0,
+    "sourceBlob": "0707cf5abf13b32d03364ed21d3833b20c6f3f87"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

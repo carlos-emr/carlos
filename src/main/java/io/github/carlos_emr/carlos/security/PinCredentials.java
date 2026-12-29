@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026 CARLOS EMR Contributors.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.security;
 
@@ -55,6 +55,17 @@ public final class PinCredentials {
             return LONG_PIN + manager.encodePassword(digest(raw));
         }
         return manager.encodePassword(raw);
+    }
+
+    /** Reports whether {@link #matches} evaluates one BCrypt hash for these inputs. */
+    public static boolean usesBcrypt(String raw, String stored) {
+        if (raw == null || raw.length() < 3 || stored == null || stored.isEmpty()) {
+            return false;
+        }
+        if (stored.startsWith(LONG_PIN + BCRYPT)) {
+            return true;
+        }
+        return isHashed(stored) && raw.getBytes(StandardCharsets.UTF_8).length <= 72;
     }
 
     /** The old installation setting is used only for records without a BCrypt marker. */

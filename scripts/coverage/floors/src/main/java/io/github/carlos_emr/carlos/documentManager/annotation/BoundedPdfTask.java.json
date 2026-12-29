@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/BoundedPdfTask.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 89.23,
+    "instructions": 89.41,
+    "branches": 79.17,
+    "sourceBlob": "701ea13400d581ae1cc338965b7fe58c7d6ccb06"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

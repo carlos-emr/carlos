@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // #5709: all three shipped lists, native consumers, duplicate and cache isolation.
 const h=require('./lib/playwright-harness');
 const ui=require('./lib/playwright-ui');
@@ -149,11 +149,14 @@ async function workflow(s) {
     for(const item of items)h.assert(options.filter(o=>o.value===expectedValue(list,item)&&o.text===item.label&&(list.name!=='reasonCode'||o.id===item.value)).length===1,'Consumer lost exact lookup value/label/list identity: '+list.name);
     for(const item of absent) {
       const matches=options.filter(o=>o.value===expectedValue(list,item));
-      const currentRetired=list.name==='practitionerNoType'&&sql.value(`SELECT practitionerNoType FROM provider WHERE provider_no=${q(fixture.providerNo)}`)===item.value;
+      // The provider and the patient keep the identity they were saved with; it is no choice for anybody else.
+      const stored=list.name==='practitionerNoType'?sql.value(`SELECT practitionerNoType FROM provider WHERE provider_no=${q(fixture.providerNo)}`)
+        :list.name==='phu'?sql.value(`SELECT value FROM demographicExt WHERE demographic_no=${patient} AND key_val='PHU'`):null;
+      const currentRetired=stored===item.value;
       if(currentRetired) {
         h.assert(matches.length===1&&matches[0].retired&&matches[0].selected
           &&matches[0].text.startsWith(item.label+' (')&&matches[0].text.endsWith(')'),
-          'Stored retired provider identity must remain selected and visibly marked inactive');
+          'Stored retired identity must remain selected and visibly marked inactive: '+list.name);
       }else h.assert(matches.length===0,'Consumer retained removed item without cache eviction: '+list.name);
     }
     if(!['practitionerNoType','phu'].includes(list.name))await page.close();

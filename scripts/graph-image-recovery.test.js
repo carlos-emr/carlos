@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-for (const page of ['rx/chartDrugProfile.jsp', 'lab/CA/ON/labValuesGraph.jsp']) {
+for (const page of ['rx/chartDrugProfile.jsp', 'carlosrx/chartDrugProfile.jsp', 'lab/CA/ON/labValuesGraph.jsp']) {
     const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', page), 'utf8');
     const script = source.match(/<script data-carlos-graph-recovery>([\s\S]*?)<\/script>/)?.[1];
     assert.ok(script, `${page} must register its image failure recovery`);

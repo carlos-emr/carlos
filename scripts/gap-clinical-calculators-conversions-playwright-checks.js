@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Gap check (clinical): the chart's "General Conversions" calculator -- the unit converter a
  * clinician reaches for to turn a patient's weight in pounds into kilograms before dosing.

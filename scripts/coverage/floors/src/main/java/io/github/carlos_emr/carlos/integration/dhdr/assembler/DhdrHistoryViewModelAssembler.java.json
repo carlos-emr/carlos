@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/assembler/DhdrHistoryViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 61,
+    "lines": 95.08,
+    "instructions": 93.73,
+    "branches": 75.0,
+    "sourceBlob": "d408bf3ac252d7cf4a144bd9b748d1a0c2903d6c"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

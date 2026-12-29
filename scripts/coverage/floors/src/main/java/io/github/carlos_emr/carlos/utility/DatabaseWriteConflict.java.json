@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflict.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
+    "executableLines": 7,
     "lines": 100.0,
-    "sourceBlob": "09f69e7ed34a189be20442f76224bbe8f6df795a"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8a0f6864cb072830bfe8dff0c8ba582204a7f004"
   },
-  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

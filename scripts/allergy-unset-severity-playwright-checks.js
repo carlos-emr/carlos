@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * allergy-unset-severity — issue #6915: the allergy list answered HTTP 500 when any of the patient's
  * allergies had no severity, a letter, or a number outside 1-5.

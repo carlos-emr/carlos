@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * messenger-reply-conversation — a message answered with Reply. messenger covers composing and
  * sending, messenger-demographic-link opens the Reply and Forward drafts and clears them, and

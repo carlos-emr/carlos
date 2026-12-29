@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/OHIP/ExtractBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 307,
+    "lines": 16.29,
+    "instructions": 11.72,
+    "branches": 0.0,
+    "sourceBlob": "e2111f26d6768041ee0f640106ef08c747966c29"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

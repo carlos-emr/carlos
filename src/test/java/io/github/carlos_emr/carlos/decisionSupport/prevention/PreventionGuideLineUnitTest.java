@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -27,12 +27,14 @@ package io.github.carlos_emr.carlos.decisionSupport.prevention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import java.io.InputStream;
 
 import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.kie.api.KieBase;
 
 /**
@@ -47,6 +49,7 @@ import org.kie.api.KieBase;
 @Tag("unit")
 @Tag("drools")
 @DisplayName("PreventionGuideLine unit tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class PreventionGuideLineUnitTest {
 
     @Test

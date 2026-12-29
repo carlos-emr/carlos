@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{armSlowServer}=require('./lib/double-submit-helpers');
 test('slow-response removal drains an accepted request and disposes its response before cleanup',async()=>{

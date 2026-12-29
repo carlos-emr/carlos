@@ -1,4 +1,27 @@
-
+/**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import java.io.IOException;
@@ -8,7 +31,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import io.github.carlos_emr.carlos.report.export.BcBillingCsv;
 import io.github.carlos_emr.carlos.report.export.BcRemittanceExportDao;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -22,7 +44,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.entities.S21;
 import org.apache.commons.io.IOUtils;
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -30,6 +53,12 @@ import io.github.carlos_emr.OscarDocumentCreator;
 import io.github.carlos_emr.carlos.entities.MSPBill;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile.BillSearch;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.PayRefSummary;
+import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JasperExportManager;
+import net.sf.jasperreports.engine.JasperFillManager;
+import net.sf.jasperreports.engine.JasperPrint;
+import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 
 /**
  * <p>Title: CreateBillingReport2Action</p>
@@ -60,6 +89,19 @@ public class CreateBillingReport2Action extends ActionSupport {
 //    private boolean showPriv;
 //    private boolean showWCB;
     private static final String REPORTS_PATH = "oscar/oscarBilling/ca/bc/reports/";
+    private static final String JDBC_QUERY_TIMEOUT_PROPERTY =
+            JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
+    private static final String DEFAULT_QUERY_TIMEOUT_SECONDS = "120";
+
+    static JasperReport withDefaultQueryTimeout(JasperReport report) {
+        if (report == null) {
+            return null;
+        }
+        if (report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
+            report.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
+        }
+        return report;
+    }
 
     public CreateBillingReport2Action() {
         this.cfgReports();
@@ -89,6 +131,7 @@ public class CreateBillingReport2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select a provider with a practitioner number.");
             }
         } catch (Exception failure) {
+            if (ReportBusyNotice.send(request, response, failure)) return NONE;
             MiscUtils.getLogger().error("BC PDF generation failed ({})", failure.getClass().getName());
             if (!response.isCommitted()) {
                 response.reset();
@@ -101,13 +144,6 @@ public class CreateBillingReport2Action extends ActionSupport {
     }
 
     protected void renderPdf(OutputStream outputStream) throws IOException {
-        request.getSession().getServletContext().getServletContextName();
-        if (!System.getProperties().containsKey("jasper.reports.compile.class.path")) {
-            String classpath = (String) ServletActionContext.getServletContext().getAttribute("org.apache.catalina.jsp_classpath");
-            if (classpath == null)
-                classpath = (String) request.getSession().getServletContext().getAttribute("com.ibm.websphere.servlet.application.classpath");
-            if (classpath != null) System.setProperty("jasper.reports.compile.class.path", classpath);
-        }
         if (!System.getProperties().containsKey("java.awt.headless")) {
             System.setProperty("java.awt.headless", "true");
         }
@@ -217,11 +253,22 @@ public class CreateBillingReport2Action extends ActionSupport {
                 }
 
                 try {
-                    try (Connection connection = LegacyJdbcQuery.getConnection()) {
-                        osc.fillDocumentStream(reportParams, outputStream, docFmt, reportInstream, connection);
+                    JasperReport jasperReport = withDefaultQueryTimeout(osc.getJasperReport(reportInstream));
+                    for (Object param : reportParams.values()) {
+                        if (param instanceof JasperReport subReport) {
+                            withDefaultQueryTimeout(subReport);
+                        }
                     }
-                } catch (SQLException e) {
-                    throw new IllegalStateException("Remittance summary could not be generated");
+                    JasperPrint print;
+                    try (var session = ReportSession.open(jasperReport.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
+                            Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+                        print = JasperFillManager.fillReport(jasperReport, reportParams, session.connection());
+                    }
+                    if (OscarDocumentCreator.PDF.equals(docFmt)) {
+                        JasperExportManager.exportReportToPdfStream(print, outputStream);
+                    }
+                } catch (SQLException | JRException failure) {
+                    throw new IllegalStateException("Remittance summary could not be generated", failure);
                 }
 
             } else if (repType.equals(MSPReconcile.REP_PAYREF) || repType.equals(MSPReconcile.REP_PAYREF_SUM)) {
@@ -295,6 +342,7 @@ public class CreateBillingReport2Action extends ActionSupport {
             response.setContentLengthLong(Files.size(file));
             Files.copy(file, response.getOutputStream());
         } catch (Exception e) {
+            if (ReportBusyNotice.send(request, response, e)) return NONE;
             // Exception messages from data/parsing/JDBC may include patient values.
             MiscUtils.getLogger().error("BC CSV export failed ({})", e.getClass().getName());
             if (!response.isCommitted()) {
@@ -322,8 +370,8 @@ public class CreateBillingReport2Action extends ActionSupport {
      */
     protected void writeCsv(OutputStream output) throws Exception {
         if (MSPReconcile.REP_MSPREM.equals(getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(getRepType())) {
-            try (Connection connection = LegacyJdbcQuery.getConnection()) {
-                BcRemittanceExportDao dao = new BcRemittanceExportDao(connection);
+            try (var session = ReportSession.open(null, 120)) {
+                BcRemittanceExportDao dao = new BcRemittanceExportDao(session.connection());
                 if (MSPReconcile.REP_MSPREM.equals(getRepType())) {
                     dao.writeBilled(output, getSelPayee(), request.getParameter("rano"));
                 } else {

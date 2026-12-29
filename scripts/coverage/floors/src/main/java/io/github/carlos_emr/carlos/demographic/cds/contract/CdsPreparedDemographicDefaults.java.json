@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedDemographicDefaults.java",
   "kind": "floor",
   "floor": {
-    "lines": 68.18181818181819,
-    "instructions": 64.28571428571429,
-    "branches": 50.0,
-    "sourceBlob": "8aa322360217833db5ae9a30f3722c0ca0a013e9"
+    "executableLines": 22,
+    "lines": 72.73,
+    "instructions": 71.43,
+    "branches": 53.33,
+    "sourceBlob": "2392658cf5fd8f456aaa176f4a4d02e33abe2ae3"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

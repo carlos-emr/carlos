@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormConfig2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 91.78082191780823,
-    "instructions": 93.35347432024169,
-    "branches": 77.41935483870968,
-    "sourceBlob": "9869a0a1366e822ca828f7fe92fb6992a971fdc8"
+    "executableLines": 71,
+    "lines": 92.95774647887323,
+    "instructions": 96.44012944983818,
+    "branches": 86.20689655172414,
+    "sourceBlob": "bb0a72d55c93882d8100182f0e3ea4085d2e29cc"
   },
-  "evidenceSha256": "a284e2f0823f4fa501bfc6d866692f49cd1c69d7e2a94270b16d5a3cb96b7d7d"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

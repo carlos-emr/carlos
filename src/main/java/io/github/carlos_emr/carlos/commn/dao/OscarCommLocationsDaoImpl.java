@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -36,7 +36,6 @@ import java.util.List;
 
 import jakarta.persistence.Query;
 
-import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import org.springframework.stereotype.Repository;
 
@@ -57,26 +56,5 @@ public class OscarCommLocationsDaoImpl extends AbstractDaoImpl<OscarCommLocation
 
         return results;
 
-    }
-
-    @NativeSql({"messagetbl", "oscarcommlocations"})
-    @Override
-    public List<Object[]> findFormLocationByMesssageId(String messId) {
-        String sql = "select ocl.locationDesc, mess.thesubject from messagetbl mess, oscarcommlocations ocl where"
-                + "mess.sentByLocation = ocl.locationId and mess.messageid = ?1 ";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, messId);
-        return query.getResultList();
-    }
-
-    @NativeSql({"messagetbl", "oscarcommlocations"})
-    @Override
-    public List<Object[]> findAttachmentsByMessageId(String messageId) {
-        String sql = "SELECT m.thesubject, m.theime, m.thedate, m.attachment, m.themessage, m.sentBy, ocl.locationDesc  "
-                + "FROM messagetbl m, oscarcommlocations ocl where m.sentByLocation = ocl.locationId and "
-                + " messageid = ?1";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, messageId);
-        return query.getResultList();
     }
 }

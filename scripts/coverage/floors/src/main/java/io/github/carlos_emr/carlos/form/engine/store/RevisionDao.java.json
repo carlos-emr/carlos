@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RevisionDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 124,
+    "lines": 100.0,
+    "instructions": 99.52471482889734,
+    "branches": 96.15384615384616,
+    "sourceBlob": "09830d454897601243e177248d12acbecdbffc8c"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -59,7 +59,7 @@ public class ServiceSpecialistsDaoImpl extends AbstractDaoImpl<ServiceSpecialist
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findSpecialists(Integer servId) {
-        String sql = "SELECT ser, pro FROM ServiceSpecialists ser, " + ProfessionalSpecialist.class.getSimpleName() + " pro WHERE pro.deleted = false and pro.id = ser.id.specId and ser.id.serviceId = ?1 ORDER BY pro.lastName";
+        String sql = "SELECT ser, pro FROM ServiceSpecialists ser, " + ProfessionalSpecialist.class.getSimpleName() + " pro WHERE pro.deleted = false and pro.hideFromView = false and pro.id = ser.id.specId and ser.id.serviceId = ?1 ORDER BY pro.lastName";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, servId);
         return query.getResultList();
@@ -67,8 +67,9 @@ public class ServiceSpecialistsDaoImpl extends AbstractDaoImpl<ServiceSpecialist
 
     @SuppressWarnings("unchecked")
     @Override
-    public List<Object[]> findAllSpecialistsWithService() {
-        Query query = entityManager.createQuery("SELECT ser, pro, cs FROM ServiceSpecialists ser, ProfessionalSpecialist pro, ConsultationServices cs WHERE pro.deleted = false AND pro.id = ser.id.specId AND cs.serviceId = ser.id.serviceId ORDER BY pro.lastName, cs.serviceDesc");
+    public List<Object[]> findAllSpecialistsWithService(Integer savedServiceId) {
+        Query query = entityManager.createQuery("SELECT ser, pro, cs FROM ServiceSpecialists ser, ProfessionalSpecialist pro, ConsultationServices cs WHERE pro.deleted = false AND pro.hideFromView = false AND (cs.active = '1' OR cs.serviceId = ?1) AND pro.id = ser.id.specId AND cs.serviceId = ser.id.serviceId ORDER BY pro.lastName, cs.serviceDesc");
+        query.setParameter(1, savedServiceId);
         return query.getResultList();
     }
 

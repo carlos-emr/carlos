@@ -5,7 +5,7 @@ This software is published under the GPL GNU General Public License.
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 2
+as published by the Free Software Foundation; either version 3
 of the License, or (at your option) any later version.
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -94,3 +94,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/lab/CA/ALL/ViewInsideLabUpload',800,1000)" class="nav-link"><fmt:message key="admin.admin.hl7LabUpload"/></a>
 <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/oscarMDS/ViewCreateLab',800,1000)" class="nav-link"><fmt:message key="global.createLab" /></a>
 <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/oscarMDS/ForwardingRules?providerNo=${carlos:forJavaScript(carlos:forUriComponent(providerNo))}',800,1000);" class="nav-link"><fmt:message key="inboxhub.topbar.forwardingRules"/></a>
+<c:if test="${hrmFetchOffered}">
+    <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/hospitalReportManager/ViewFetchReports',500,700);" class="nav-link" id="hrmFetchReports"><fmt:message key="hrm.fetch.title"/></a>
+</c:if>
+<c:if test="${hrmOpenAlertCount gt 0}">
+    <a href="javascript:reportWindow('${carlos:forJavaScript(contextPath)}/admin/ViewHrmConfig',800,1000);" class="nav-link text-danger hrm-open-alerts"><fmt:message key="hrm.admin.nav.openAlerts"><fmt:param value="${hrmOpenAlertCount}"/></fmt:message></a>
+</c:if>

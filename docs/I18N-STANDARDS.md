@@ -296,6 +296,18 @@ tickler.ticklerList.msgFoundCount=Found {0} ticklers for {1}.
 
 Always OWASP-encode `fmt:param` values that originate from user input or database data.
 
+### Apostrophes
+
+How an apostrophe is written depends on the code that shows the message, not on the message itself:
+
+| Shown by | Write | Because |
+|----------|-------|---------|
+| `fmt:message` without `fmt:param`, `ResourceBundle.getString`, `LocaleUtils.getMessage` | `l'application` | the text is shown as typed |
+| `fmt:message` with `fmt:param`, Struts `getText` (also without arguments), `MessageFormat` | `l''application` | the formatter drops a single apostrophe and shows every value after it as `{0}` |
+
+A message that is shown both ways must do without an apostrophe. `MessageApostropheUnitTest` reads the
+callers and checks all five bundles.
+
 ---
 
 ## JavaScript i18n Pattern

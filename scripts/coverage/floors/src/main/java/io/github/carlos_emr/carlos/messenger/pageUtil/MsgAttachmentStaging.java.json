@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachmentStaging.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 210,
+    "lines": 97.14,
+    "instructions": 97.76,
+    "branches": 86.84,
+    "sourceBlob": "f41b810ff390c4aa0d0a95b653c67a8e53fdd7c6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

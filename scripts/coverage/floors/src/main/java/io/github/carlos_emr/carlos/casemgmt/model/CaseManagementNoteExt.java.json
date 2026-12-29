@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 86.11,
+    "instructions": 75.49,
+    "branches": 16.67,
+    "sourceBlob": "ebb95c45965a55683858e9049f6dd148d88fcda1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

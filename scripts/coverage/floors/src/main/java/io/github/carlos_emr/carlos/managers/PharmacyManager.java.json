@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/PharmacyManager.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.44,
+    "sourceBlob": "99624d766430b567eea307c6bf792a6131980b28"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

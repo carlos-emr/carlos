@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -172,12 +172,26 @@
 
     <script>
         jQuery(document).ready(function () {
-            jQuery('#addtbl').DataTable({
+            const addTable = jQuery('#addtbl').DataTable({
                 "lengthMenu": [[8, 16, 32, -1], [8, 16, 32, "<fmt:message key="encounter.LeftNavBar.AllLabs"/>"]],
                 "order": [],
                 "language": {
                     "url": "<%=request.getContextPath() %>/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
                 }
+            });
+
+            // DataTables keeps only the rows of the page in view in the document, and the browser posts
+            // only those. Add the ticked objects of the other pages to what the form sends.
+            jQuery(document.forms.namedItem('myform2')).on('formdata', function (event) {
+                const formData = event.originalEvent.formData;
+                addTable.rows().nodes().toArray().forEach(function (row) {
+                    if (row.isConnected || !row.querySelector('input[name^="object$"]:checked')) {
+                        return;
+                    }
+                    row.querySelectorAll('input[type="checkbox"]:checked, select').forEach(function (control) {
+                        formData.append(control.name, control.value);
+                    });
+                });
             });
         });
     </script>

@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * <p>This software is published under the GPL GNU General Public License. This program is free
- * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * <p>This software is published under the GNU Affero General Public License. This program is free
+ * software; you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * <p>You should have received a copy of the GNU General Public License along with this program; if
+ * <p>You should have received a copy of the GNU Affero General Public License along with this program; if
  * not, write to the Free Software Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
  *
@@ -29,7 +30,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.AllergyService;
 import io.github.carlos_emr.carlos.webserv.rest.RxWebService;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -83,8 +84,8 @@ class CdsCategoryProjectionBoundaryUnitTest {
         ReflectionTestUtils.setField(
                 service, "legacyProjection", new CdsLegacyProjectionService(records));
         ReflectionTestUtils.setField(service, "rxManager", rx);
-        var failure = assertThrows(WebApplicationException.class, () -> service.getAllDrugs(42));
-        assertEquals(409, failure.getResponse().getStatus());
+        var failure = assertThrows(RestHttpException.class, () -> service.getAllDrugs(42));
+        assertEquals(409, failure.getStatus());
         verifyNoInteractions(rx);
     }
 
@@ -128,8 +129,8 @@ class CdsCategoryProjectionBoundaryUnitTest {
                 service, "legacyProjection", new CdsLegacyProjectionService(records));
         var failure =
                 assertThrows(
-                        WebApplicationException.class,
+                        RestHttpException.class,
                         () -> service.getCurrentAllergiesWithPrecision(42));
-        assertEquals(409, failure.getResponse().getStatus());
+        assertEquals(409, failure.getStatus());
     }
 }

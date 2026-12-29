@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOutputSnapshot.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 85.71,
+    "instructions": 87.97,
+    "branches": 80.0,
+    "sourceBlob": "b059b81a145a3e15b9f2c691c125c8552078a9f1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

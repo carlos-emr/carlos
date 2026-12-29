@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCarePersister.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 83,
+    "lines": 50.0,
+    "instructions": 45.56962025316456,
+    "branches": 37.5,
+    "sourceBlob": "efa74ec53342985afc64c96fd989e1df8ddbfff9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

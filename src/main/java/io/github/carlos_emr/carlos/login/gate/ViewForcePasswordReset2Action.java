@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -98,7 +98,7 @@ public final class ViewForcePasswordReset2Action extends BaseLoginPageView2Actio
     private String redirectToExpiredSession(HttpServletRequest request) throws IOException {
         HttpServletResponse response = ServletActionContext.getResponse();
         String redirectUrl = Login2Action.loginFailedRedirectUrl(request,
-                Login2Action.message(request, "provider.providerchangepassword.errorSessionExpired"));
+                "provider.providerchangepassword.errorSessionExpired");
         try {
             response.sendRedirect(redirectUrl);
         } catch (IOException e) {

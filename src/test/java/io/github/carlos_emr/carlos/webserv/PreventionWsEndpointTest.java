@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -52,9 +52,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PreventionTransfer;
 
 /**
- * SOAP-level endpoint tests for {@link PreventionWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link PreventionWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for prevention/immunization
+ * <p>These tests verify the full Metro JAX-WS pipeline for prevention/immunization
  * operations: SOAP envelope marshalling/unmarshalling and response serialization
  * of {@link PreventionTransfer} arrays.</p>
  *
@@ -86,8 +86,7 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
     @Test
     void shouldFaultInsteadOfReturningEmptySubset_whenStructuredSourceCannotBeProjected() {
         when(preventionManager.getByDemographicIdUpdatedAfterDate(any(LoggedInInfo.class),eq(123),any(java.util.Date.class))).thenReturn(java.util.List.of());
-        org.mockito.Mockito.doThrow(new org.apache.cxf.binding.soap.SoapFault("Structured projection requires review",
-                org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT))
+        org.mockito.Mockito.doThrow(SoapServiceFaults.client("Structured projection requires review"))
                 .when(projections).requireSoapSupported(123,java.util.Set.of("Immunizations"));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->createClient(PreventionPort.class).getPreventionsByDemographicIdAfter(java.util.Calendar.getInstance(),123))
                 .hasMessageContaining("Structured projection requires review");
@@ -119,6 +118,17 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
     }
 
     @Test
+    void shouldReturnAnImportedPrevention_whenItsDateIsExact() {
+        var record = new Prevention();
+        markImported(record);
+        record.setDemographicId(123);
+        record.setPreventionDate(java.sql.Date.valueOf("2019-04-17"));
+        when(preventionManager.getPrevention(any(LoggedInInfo.class), eq(41))).thenReturn(record);
+        var result = createClient(PreventionPort.class).getPrevention(41);
+        assertThat(result.getPreventionDate()).isEqualTo(record.getPreventionDate());
+    }
+
+    @Test
     void shouldRefuseDateOnlyResponse_whenHistoryHasPartialTiming() {
         Prevention record = new Prevention();
         markImported(record);
@@ -144,8 +154,7 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
 
     @Test
     void shouldRetainTheProjectionFault_whenTheProgramReadOmitsThePatient() {
-        doThrow(new org.apache.cxf.binding.soap.SoapFault("Structured projection requires review",
-                org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT))
+        doThrow(SoapServiceFaults.client("Structured projection requires review"))
                 .when(projections).requireSoapFeedSupported(java.util.Set.of("Immunizations"));
 
         assertThatThrownBy(() -> createClient(PreventionPort.class).getPreventionsByProgramProviderDemographicDate(

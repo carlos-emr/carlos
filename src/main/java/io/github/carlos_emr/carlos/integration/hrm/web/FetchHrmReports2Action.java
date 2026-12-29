@@ -1,0 +1,80 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.hrm.web;
+
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+/**
+ * POST-only action that fetches hospital reports at once for anyone who may read them, and then leads to
+ * {@link ViewFetchHrmReports2Action}, which tells the result.
+ *
+ * @since 2026-12-25
+ */
+public class FetchHrmReports2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient HrmFeatureAvailability featureAvailability;
+    private final transient HrmSftpPollingOrchestrator pollingOrchestrator;
+
+    /** Resolves the collaborators from Spring, because Struts creates the action. */
+    public FetchHrmReports2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), new HrmFeatureAvailability(),
+                HrmAdminSupport.optionalBean(HrmSftpPollingOrchestrator.class));
+    }
+
+    FetchHrmReports2Action(
+            SecurityInfoManager securityInfoManager,
+            HrmFeatureAvailability featureAvailability,
+            HrmSftpPollingOrchestrator pollingOrchestrator) {
+        this.securityInfoManager = securityInfoManager;
+        this.featureAvailability = featureAvailability;
+        this.pollingOrchestrator = pollingOrchestrator;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+
+        if (!HrmAdminSupport.requirePost(request, response)) {
+            return NONE;
+        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_hrm)");
+        }
+        if (!featureAvailability.isOntarioDeployment()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        String result = "failed=true";
+        try {
+            HrmPollRun run = pollingOrchestrator == null ? null : pollingOrchestrator.fetchReports(loggedInInfo);
+            if (run != null && run.getId() != null) {
+                result = "run=" + run.getId();
+            }
+        } catch (RuntimeException | OutOfMemoryError unexpected) {
+            // The poll is closed as failed by now; an error page would not say what that means for the reports.
+            MiscUtils.getLogger().error("Fetching HRM reports by hand failed: {}",
+                    unexpected.getClass().getSimpleName());
+        }
+        HrmAdminSupport.redirectSeeOther(request, response, "/hospitalReportManager/ViewFetchReports?" + result);
+        return NONE;
+    }
+}

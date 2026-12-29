@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsAppointmentPersister.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 256,
+    "lines": 100.0,
+    "instructions": 97.61904761904762,
+    "branches": 83.33333333333333,
+    "sourceBlob": "b6eb720da666d8031c0024c0668f174222bed7e4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/services/security/UserAccessManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "e51b04abad876bc4b6a3da021e3d4f325532cfe1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

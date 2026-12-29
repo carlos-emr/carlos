@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -50,6 +50,7 @@
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
+<%@page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
@@ -170,7 +171,7 @@
             if (demo.getChartNo() != null) chart_no = demo.getChartNo();
             if (demo.getAddress() != null) address = demo.getAddress();
             if (demo.getCity() != null) city = demo.getCity();
-            if (demo.getProvince() != null) province = demo.getProvince();
+            if (demo.getProvince() != null) province = ISO36612.forAddress(demo.getProvince());
             if (demo.getPostal() != null) postal = demo.getPostal();
             if (demo.getPhone() != null) phone = demo.getPhone();
             if (demo.getPhone2() != null) phone2 = demo.getPhone2();

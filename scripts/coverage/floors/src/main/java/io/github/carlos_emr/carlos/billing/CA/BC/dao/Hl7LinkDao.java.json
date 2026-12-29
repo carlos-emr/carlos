@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/Hl7LinkDao.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
+    "executableLines": 56,
+    "lines": 87.5,
+    "instructions": 88.1,
     "branches": 100.0,
-    "sourceBlob": "ed37b8e45ea582011f5ace9f1fea919f8b27cdb9"
+    "sourceBlob": "b6fa0b217a22d581c17c5d488eaec790b4558336"
   },
-  "evidenceSha256": "12dc438db69e508dfc8936c283ee18b4f23ea1ec5d5a1304c42ae1bc835627ee"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

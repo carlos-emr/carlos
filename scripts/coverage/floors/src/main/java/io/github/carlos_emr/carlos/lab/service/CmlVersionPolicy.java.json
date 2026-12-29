@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/CmlVersionPolicy.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 98.41269841269842,
+    "instructions": 97.4,
+    "branches": 88.1,
+    "sourceBlob": "37e23de39dab280bc8dcd0b3cd690544df3da591"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

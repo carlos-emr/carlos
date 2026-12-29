@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/OnlineHCValidator.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.71428571428571,
-    "instructions": 85.71428571428571,
+    "executableLines": 53,
+    "lines": 92.45283018867924,
+    "instructions": 91.28440366972477,
     "branches": 100.0,
-    "sourceBlob": "e6e73cc3e07589fc70b2c1bace867b3119459d65"
+    "sourceBlob": "f016fb2fef8e4c5672c4a0a73fb7ca38a6bb07a9"
   },
-  "evidenceSha256": "818daeaf60dff4ab4c8cb683aa8b2af9f06d7c2da7c499cc7c31f259df13f315"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

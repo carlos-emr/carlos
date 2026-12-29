@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpSession;
+import io.github.carlos_emr.carlos.eform.EFormChoiceState;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
@@ -102,14 +103,23 @@ public class EForm extends EFormBase {
     private Map<String, List<String>> submittedSelectValues = Map.of();
     private static final String INPUT_TAG = "input";
     private static final String HIDDEN_INPUT_TYPE = "hidden";
+    private static final String RADIO_INPUT_TYPE = "radio";
+    private static final String CHECKBOX_INPUT_TYPE = "checkbox";
+    private static final String MULTIPLE_ATTRIBUTE = "multiple";
     private static final String VALUE_ATTRIBUTE = "value";
     private static final String NAME_ATTRIBUTE = "name";
     /** The named elements a save writes submitted values into, as it always has. */
     private static final String VALUE_FIELDS = "input[name], select[name], textarea[name], div[name]";
-    private static final String CHECKED_ATTRIBUTE = "checked";
+    static final String CHECKED_ATTRIBUTE = "checked";
     private static final String SCRIPT_TAG = "script";
     private static final String LEGACY_JQUERY_SOURCE = "jquery-1.12.0.min.js";
     private static final String LEGACY_JQUERY_DISPLAY_PATH = "/eform/jquery-1.12.0.min.js";
+    /**
+     * A text area's end tag in every spelling a browser accepts: tag names have no case and white space may follow
+     * them. A text area without one runs to the end of the form.
+     */
+    private static final Pattern TEXTAREA_END_TAG = Pattern.compile("</textarea[\\s/>]", Pattern.CASE_INSENSITIVE);
+
     /** A whole opening tag, including any {@code >} characters inside quoted attribute values. */
     private static final Pattern ALIASED_SCRIPT_TAG =
             Pattern.compile("<script(?=[\\t\\n\\f\\r />])(?:[^\"'>]++|\"[^\"]*\"|'[^']*')*+>",
@@ -141,6 +151,9 @@ public class EForm extends EFormBase {
             "/library/jquery/jquery-1.4.2.js",
             "/js/jquery-1.9.1.min.js");
 
+    /** The replacement script ships beside the legacy URL used by imported templates. */
+    private static final URI LEGACY_PROTOTYPE = URI.create("/share/javascript/prototype.js");
+
     /**
      * Webapp-relative Prototype.js paths legacy clinic eForms load. CARLOS no longer ships
      * Prototype; these are aliased to {@link #PROTOTYPE_COMPAT_PATH}, the vanilla-JS shim that
@@ -153,7 +166,7 @@ public class EForm extends EFormBase {
      * {@code ../share/javascript/prototype.js}.</p>
      */
     private static final java.util.List<String> LEGACY_PROTOTYPE_PATHS = java.util.List.of(
-            "/share/javascript/prototype.js");
+            LEGACY_PROTOTYPE.getPath());
 
     /**
      * Prototype compatibility shim served in place of {@link #LEGACY_PROTOTYPE_PATHS}. The
@@ -161,7 +174,8 @@ public class EForm extends EFormBase {
      * CARLOS's eForm pages load jQuery into {@code $} ahead of the form's own scripts, and without
      * the takeover the form's {@code $('id')} calls would reach jQuery and silently do nothing.
      */
-    private static final String PROTOTYPE_COMPAT_PATH = "/share/javascript/prototype-compat.js?legacyEform=1";
+    private static final String PROTOTYPE_COMPAT_PATH =
+            LEGACY_PROTOTYPE.resolve("prototype-compat.js?legacyEform=1").toString();
 
     /**
      * Public CDN jQuery URLs observed in the shared-eForm corpus, aliased to the local bundle by
@@ -266,7 +280,7 @@ public class EForm extends EFormBase {
                 this.demographicNo = eFormData.getDemographicId().toString();
                 this.formName = eFormData.getFormName();
                 this.formSubject = eFormData.getSubject();
-                this.formDate = eFormData.getFormDate().toString();
+                this.formDate = Objects.toString(eFormData.getFormDate(), "");
                 this.formHtml = eFormData.getFormData();
                 this.showLatestFormOnly = eFormData.isShowLatestFormOnly();
                 this.patientIndependent = eFormData.isPatientIndependent();
@@ -374,6 +388,17 @@ public class EForm extends EFormBase {
         }
     }
 
+    /**
+     * Shows the weeks of a promised follow-up tickler in the visual editor's number box. The box is found by its
+     * id, because the editor once wrote it without the name that {@link #setValues} needs. A field of another
+     * kind belongs to a form written by hand and is left alone.
+     */
+    public void setTicklerWeeks(String weeks) {
+        getDocument().select("input#tickler_weeks[type=number]").attr(VALUE_ATTRIBUTE, weeks);
+        // Later save steps edit the HTML string directly.
+        getFormHtml();
+    }
+
     // ------------------Saving the Form (inserting value= statements)---------------------
     public void setValues(ArrayList<String> names, ArrayList<String> values) {
         setValues(names, values, Map.of());
@@ -399,9 +424,10 @@ public class EForm extends EFormBase {
      * the parser writes differently from the template, such as one containing {@code &}, was
      * missed the same way.</p>
      *
-     * <p>Where several fields share a name the value still goes to the first of them, written as
-     * each one's own kind of control in turn; that is unchanged. A form in which no submitted name
-     * is a field keeps its text exactly as it was.</p>
+     * <p>Checkboxes are ticked by their values ({@link EFormCheckboxGroup}). Where several other
+     * fields share a name the value still goes to the first of them, written as each one's own kind
+     * of control in turn; that is unchanged. A form in which no submitted name is a field keeps its
+     * text exactly as it was.</p>
      *
      * @param names submitted field names
      * @param values the value of each name, in the same order
@@ -409,7 +435,22 @@ public class EForm extends EFormBase {
      * @throws NullPointerException when this eForm has no HTML, as when its template was not found
      */
     public void setValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
-        writeValues(names, values, submittedValues, false);
+        setValues(names, values, submittedValues, EFormChoiceState.NONE);
+    }
+
+    /**
+     * Writes the submitted values as {@link #setValues(ArrayList, ArrayList, Map)} does, and shows
+     * the checkboxes and multiple selects as the page had them.
+     *
+     * <p>A browser posts nothing for a box or list the user cleared. {@code shown} names those, so
+     * that they do not keep the template's ticks and choices; a control it does not name, such as one
+     * the form's own script disabled or removed, stays as the template has it.</p>
+     *
+     * @param shown what the page reported about its checkboxes and multiple selects
+     */
+    public void setValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues,
+                          EFormChoiceState shown) {
+        writeValues(names, values, submittedValues, shown, false);
     }
 
     /**
@@ -419,11 +460,11 @@ public class EForm extends EFormBase {
      * @param submittedValues all selected values for multiple-select controls
      */
     public void setInstanceValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
-        writeValues(names, values, submittedValues, true);
+        writeValues(names, values, submittedValues, EFormChoiceState.NONE, true);
     }
 
     private void writeValues(ArrayList<String> names, ArrayList<String> values,
-                             Map<String, List<String>> submittedValues, boolean submittedOnly) {
+                             Map<String, List<String>> submittedValues, EFormChoiceState shown, boolean submittedOnly) {
         if (names.size() != values.size()) return;
         // Edits an earlier step left in the parsed document become text first, so that a form
         // with nothing to write can be put back exactly as it was.
@@ -437,35 +478,83 @@ public class EForm extends EFormBase {
         try {
             List<Element> fields = new ArrayList<>();
             Map<String, Element> firstFieldByName = new HashMap<>();
+            Map<String, List<Element>> boxesByName = new HashMap<>(); // browser saves only
+            Set<Element> boxesBeforeOtherField = Collections.newSetFromMap(new IdentityHashMap<>());
+            List<Element> emptiedLists = new ArrayList<>();
             List<Element> eligible = submittedOnly ? EFormSelectMarkup.submittedControls(getDocument()) : getDocument().select(VALUE_FIELDS);
             for (Element field : eligible) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
-                if (!valueByName.containsKey(fieldName)) continue;
+                boolean submitted = valueByName.containsKey(fieldName);
+                if (!submittedOnly && CHECKBOX_INPUT_TYPE.equals(submittedFieldType(field))) {
+                    if (submitted || shown.boxes(fieldName) != null) {
+                        boxesByName.computeIfAbsent(fieldName, name -> new ArrayList<>()).add(field);
+                        if (!firstFieldByName.containsKey(fieldName)) boxesBeforeOtherField.add(field);
+                    }
+                    continue;
+                }
+                if (shown.emptyLists().contains(fieldName) && field.normalName().equals("select")
+                        && field.hasAttr(MULTIPLE_ATTRIBUTE)) {
+                    if (EFormSelectMarkup.effectiveValue(field) != null) emptiedLists.add(field);
+                    continue;
+                }
+                if (!submitted) continue;
                 fields.add(field);
                 firstFieldByName.putIfAbsent(fieldName, field);
             }
-            if (fields.isEmpty()) {
+            Map<String, EFormCheckboxGroup> boxGroups =
+                    checkboxGroups(boxesByName, shown, valueByName, firstFieldByName.keySet());
+            if (fields.isEmpty() && emptiedLists.isEmpty()
+                    && boxGroups.values().stream().noneMatch(EFormCheckboxGroup::changesTemplate)) {
                 // Nothing to write. Drop the parse, or the form would be stored reformatted.
                 super.setFormHtml(unsaved);
                 return;
             }
             if (submittedOnly) {
-                Set<String> radios = new HashSet<>();
-                for (Element field : fields) {
-                    if ("radio".equals(submittedFieldType(field))) radios.add(field.attr(NAME_ATTRIBUTE));
-                }
-                EFormSelectMarkup.clearDisabledRadioDefaults(getDocument(), radios);
+                clearDisabledRadioDefaults(fields);
             }
+            boxGroups.values().forEach(EFormCheckboxGroup::write);
+            emptiedLists.forEach(EFormSelectMarkup::clearSelection);
             for (Element field : fields) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
+                String value = valueByName.get(fieldName);
+                EFormCheckboxGroup boxes = boxGroups.get(fieldName);
+                if (boxes != null) {
+                    List<String> others = boxes.valuesOfOtherControls(boxesBeforeOtherField);
+                    if (others.isEmpty()) continue; // only the box was posted
+                    value = others.getFirst();
+                }
                 writeSubmittedValue(firstFieldByName.get(fieldName), fieldName, submittedFieldType(field),
-                        valueByName.get(fieldName), eligible);
+                        value, eligible);
             }
             // Back to text: the steps that follow a save edit the text, not the document.
             super.getFormHtml();
         } finally {
             this.submittedSelectValues = Map.of();
         }
+    }
+
+    /** The checkboxes to write, by name. Boxes outside the save form count only when it has none of that name. */
+    private Map<String, EFormCheckboxGroup> checkboxGroups(Map<String, List<Element>> boxesByName, EFormChoiceState shown,
+            Map<String, String> valueByName, Set<String> otherFieldNames) {
+        if (boxesByName.isEmpty()) return Map.of();
+        Set<Element> saveFormBoxes = EFormSelectMarkup.saveFormCheckboxes(getDocument());
+        Map<String, EFormCheckboxGroup> groups = new HashMap<>();
+        boxesByName.forEach((name, boxes) -> {
+            List<Element> owned = boxes.stream().filter(saveFormBoxes::contains).toList();
+            List<String> submitted = !valueByName.containsKey(name) ? List.of()
+                    : submittedSelectValues.getOrDefault(name, List.of(valueByName.get(name)));
+            groups.put(name, new EFormCheckboxGroup(owned.isEmpty() ? boxes : owned, shown.boxes(name), submitted,
+                    otherFieldNames.contains(name)));
+        });
+        return groups;
+    }
+
+    private void clearDisabledRadioDefaults(List<Element> fields) {
+        Set<String> radios = new HashSet<>();
+        for (Element field : fields) {
+            if (RADIO_INPUT_TYPE.equals(submittedFieldType(field))) radios.add(field.attr(NAME_ATTRIBUTE));
+        }
+        EFormSelectMarkup.clearDisabledRadioDefaults(getDocument(), radios);
     }
 
     /**
@@ -483,21 +572,16 @@ public class EForm extends EFormBase {
         if (document == null) return;
         Map<String, Integer> ordinals = new HashMap<>();
         for (Element box : EFormSelectMarkup.submittedControls(document)) {
-            if (!"checkbox".equals(submittedFieldType(box))) continue;
+            if (!CHECKBOX_INPUT_TYPE.equals(submittedFieldType(box))) continue;
             String name = box.attr(NAME_ATTRIBUTE);
-            boolean checked;
             if (checkedIndices.containsKey(name)) {
                 int index = ordinals.merge(name, 1, Integer::sum) - 1;
-                checked = checkedIndices.get(name).contains(index);
+                box.attr(CHECKED_ATTRIBUTE, checkedIndices.get(name).contains(index));
             } else if (values.containsKey(name)) {
-                String value = box.hasAttr(VALUE_ATTRIBUTE) ? box.attr(VALUE_ATTRIBUTE) : "on";
-                checked = value.equals(values.get(name));
+                box.attr(CHECKED_ATTRIBUTE, checkableValue(box).equals(values.get(name)));
             } else if (clears.contains(name)) {
-                checked = false;
-            } else {
-                continue;
+                box.attr(CHECKED_ATTRIBUTE, false);
             }
-            box.attr(CHECKED_ATTRIBUTE, checked);
         }
         // Later save steps edit the HTML string directly.
         getFormHtml();
@@ -1123,15 +1207,13 @@ public class EForm extends EFormBase {
             String data = comment.getData();
             String sTemplateBegin = "<template>";
             String sTemplateEnd = "</template>";
-            int from = 0;
-            while (true) {
-                int templateBegin = EFormUtil.findIgnoreCase(sTemplateBegin, data, from);
-                if (templateBegin == -1) break;
+            int templateBegin = EFormUtil.findIgnoreCase(sTemplateBegin, data, 0);
+            while (templateBegin != -1) {
                 int contentStart = templateBegin + sTemplateBegin.length();
                 int templateEnd = EFormUtil.findIgnoreCase(sTemplateEnd, data, contentStart);
                 if (templateEnd == -1) break;
                 out.append(data, contentStart, templateEnd);
-                from = templateEnd + sTemplateEnd.length();
+                templateBegin = EFormUtil.findIgnoreCase(sTemplateBegin, data, templateEnd + sTemplateEnd.length());
             }
             return;
         }
@@ -1289,44 +1371,51 @@ public class EForm extends EFormBase {
      *
      * @param field the field that holds the value: the first field of that name
      * @param fieldName the submitted name
-     * @param type the kind of control being written; a kind not listed here is left alone
+     * @param type the kind of control being written; buttons, file and password boxes are left alone
      * @param value the submitted value
      */
     private void writeSubmittedValue(Element field, String fieldName, String type, String value, List<Element> eligible) {
         switch (type) {
-            case "text":
-            case HIDDEN_INPUT_TYPE:
-            case "date":
-                if (keepsFdidMarker(field.attr(VALUE_ATTRIBUTE), value)) break;
-                field.attr(VALUE_ATTRIBUTE, value);
-                break;
             case "textarea":
                 if (keepsFdidMarker(field.wholeText(), value)) break;
                 field.text(value);
                 break;
-            case "checkbox":
-                field.attr("checked", "checked");
+            case CHECKBOX_INPUT_TYPE:
+                field.attr(CHECKED_ATTRIBUTE, CHECKED_ATTRIBUTE);
                 break;
-            case "radio":
-                // The group is every radio of that name: check the submitted one, clear the rest.
-                for (Element radio : eligible) {
-                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE)) || !"radio".equals(submittedFieldType(radio))) continue;
-                    if (value.equals(radio.hasAttr(VALUE_ATTRIBUTE) ? radio.attr(VALUE_ATTRIBUTE) : "on")) {
-                        radio.attr("checked", "checked");
-                    } else {
-                        radio.removeAttr("checked");
-                    }
-                }
+            case RADIO_INPUT_TYPE:
+                writeRadioGroup(fieldName, value, eligible);
                 break;
             case "select":
                 List<String> submitted = submittedSelectValues.get(fieldName);
                 // An empty list clears a <select multiple>: the REST API sends one to clear every
                 // choice. A single select still takes its single value, as the browser save has (#6284).
-                boolean singleValue = submitted == null || (submitted.isEmpty() && !field.hasAttr("multiple"));
+                boolean singleValue = submitted == null || (submitted.isEmpty() && !field.hasAttr(MULTIPLE_ATTRIBUTE));
                 selectSubmittedOptions(field, singleValue ? List.of(value) : submitted);
                 break;
+            case "button", "submit", "reset", "image", "file", "password":
+                // Buttons keep their label, and a file or password box never shows a saved value.
+                break;
             default:
-                // Do nothing for unknown types
+                // Every other input holds one line of text in its value: number, time, email, a slider
+                // and so on, and any type HTML does not know, which a browser shows as a text box.
+                if (keepsFdidMarker(field.attr(VALUE_ATTRIBUTE), value)) break;
+                field.attr(VALUE_ATTRIBUTE, value);
+        }
+    }
+
+    static String checkableValue(Element control) {
+        return control.hasAttr(VALUE_ATTRIBUTE) ? control.attr(VALUE_ATTRIBUTE) : "on";
+    }
+
+    private static void writeRadioGroup(String fieldName, String value, List<Element> eligible) {
+        for (Element radio : eligible) {
+            if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE)) || !RADIO_INPUT_TYPE.equals(submittedFieldType(radio))) continue;
+            if (value.equals(checkableValue(radio))) {
+                radio.attr(CHECKED_ATTRIBUTE, CHECKED_ATTRIBUTE);
+            } else {
+                radio.removeAttr(CHECKED_ATTRIBUTE);
+            }
         }
     }
 
@@ -1342,7 +1431,7 @@ public class EForm extends EFormBase {
      */
     private static void selectSubmittedOptions(Element select, List<String> submittedValues) {
         List<Element> options = EFormSelectMarkup.ownedOptions(select);
-        List<String> wanted = select.hasAttr("multiple") ? submittedValues : submittedValues.subList(0, 1);
+        List<String> wanted = select.hasAttr(MULTIPLE_ATTRIBUTE) ? submittedValues : submittedValues.subList(0, 1);
         Set<Element> chosen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (String value : wanted) {
             Element match = firstUnclaimedOption(select, options, value, chosen, true);
@@ -1704,38 +1793,6 @@ public class EForm extends EFormBase {
 		*/
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private String getFieldName(StringBuilder html, int pointer) {
-        //pointer can be any place in the tag - isolates tag and sends back field type
-        int open = html.substring(0, pointer).lastIndexOf("<");
-        int close = html.substring(pointer).indexOf(">") + pointer + 1;
-        String tag = html.substring(open, close);
-        log.debug("TAG ===={}", LogSafe.sanitize(tag));
-        int start;  //<input type="^text".....
-        int end;    //<input type="text^"....
-        if ((start = tag.toLowerCase().indexOf(" name=")) >= 0) {
-            start += 6;
-            if (tag.charAt(start) == '"') {
-                start += 1;
-                end = tag.indexOf('"', start);
-            } else if (tag.charAt(start) == '\'') {
-                start += 1;
-                end = tag.indexOf('\'', start);
-            } else {
-                int nextSpace = tag.indexOf(" ", start);
-                int nextBracket = tag.indexOf(">", start);
-                if (nextSpace < 0) end = nextBracket;
-                else if ((nextBracket < 0) || (nextSpace < nextBracket)) end = nextSpace;
-                else end = nextBracket;
-            }
-
-            return tag.substring(start, end);
-        } else {
-            return "";
-        }
-    }
-
     private String getFieldHeader(StringBuilder html, int fieldIndex) {
         //fieldHeader: <input name=... type=... ... >, <select name=... ...>, etc.
         if (html == null || fieldIndex < 0) return "";
@@ -1770,9 +1827,9 @@ public class EForm extends EFormBase {
             String type = EFormUtil.removeQuotes(EFormUtil.getAttribute("type", header));
             if (StringUtils.isBlank(type)) return;
 
-            if (type.equalsIgnoreCase("radio")) {
-                String checked = EFormUtil.removeQuotes(EFormUtil.getAttribute("checked", header));
-                if (StringUtils.isBlank(checked) || !checked.equalsIgnoreCase("checked")) return;
+            if (type.equalsIgnoreCase(RADIO_INPUT_TYPE)) {
+                String checked = EFormUtil.removeQuotes(EFormUtil.getAttribute(CHECKED_ATTRIBUTE, header));
+                if (StringUtils.isBlank(checked) || !checked.equalsIgnoreCase(CHECKED_ATTRIBUTE)) return;
             }
         } else if (header.toLowerCase().startsWith("<select ")) {
             // What a browser submits for the select (the prefill's own calculation, so a dependent database tag
@@ -1781,8 +1838,10 @@ public class EForm extends EFormBase {
             fieldReadings.add(new FieldReading(name.toLowerCase(), null, fieldIndex));
             return;
         } else if (header.toLowerCase().startsWith("<textarea ")) {
-            int fieldEnd = html.indexOf("</textarea>", fieldIndex);
-            value = html.substring(fieldIndex + header.length(), fieldEnd).trim();
+            int contentStart = fieldIndex + header.length();
+            Matcher endTag = TEXTAREA_END_TAG.matcher(html);
+            int fieldEnd = endTag.find(contentStart) ? endTag.start() : html.length();
+            value = html.substring(contentStart, fieldEnd).trim();
             if (value.startsWith("\n")) value = value.substring(1); // remove 1st line break, UNIX style
             else if (value.startsWith("\r\n")) value = value.substring(2); // remove 1st line break, WINDOWS style
         }
@@ -2045,7 +2104,7 @@ public class EForm extends EFormBase {
                 .filter(control -> !control.hasAttr("disabled"))
                 .filter(control -> !disabledByFieldset(control))
                 .filter(control -> !control.is("input[type=checkbox], input[type=radio]")
-                        || control.hasAttr("checked"))
+                        || control.hasAttr(CHECKED_ATTRIBUTE))
                 .anyMatch(control -> !"select".equals(control.normalName()) || selectSubmitsValue(control));
     }
 
@@ -2093,7 +2152,7 @@ public class EForm extends EFormBase {
     private static boolean selectSubmitsValue(Element select) {
         List<Element> options = select.select("option");
         List<Element> selected = options.stream().filter(option -> option.hasAttr("selected")).toList();
-        if (select.hasAttr("multiple")) {
+        if (select.hasAttr(MULTIPLE_ATTRIBUTE)) {
             return selected.stream().anyMatch(option -> !optionDisabled(option));
         }
         if (!selected.isEmpty()) {

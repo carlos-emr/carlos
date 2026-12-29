@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Own an ephemeral installed CLI/runtime/database for one mandatory resource profile.
 
 The import profiles run run-cds-performance.py or run-cds-disk-failures.py. The export
@@ -27,6 +27,7 @@ import uuid
 import zipfile
 
 from cds_database_readiness import database_client, run_logged, wait_for_database
+from cds_statement_digests import SERVER_DIGESTS_SIZE
 
 _MANIFEST_SPEC = importlib.util.spec_from_file_location(
     "cds_war_manifest", Path(__file__).with_name("cds_war_manifest.py")
@@ -307,7 +308,7 @@ def main() -> int:
                     "--max-allowed-packet=64M",
                     "--innodb-buffer-pool-size=128M",
                     "--performance-schema=ON",
-                    "--performance-schema-digests-size=10000",
+                    "--performance-schema-digests-size=" + str(SERVER_DIGESTS_SIZE),
                     "--wait-timeout=600",
                 ]
             )

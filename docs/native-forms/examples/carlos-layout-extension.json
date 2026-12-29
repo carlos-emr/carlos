@@ -1,0 +1,58 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "carlos-layout",
+  "url": "https://example.org/fhir/StructureDefinition/carlos-layout",
+  "version": "1.0.0",
+  "name": "CarlosLayout",
+  "title": "Optional CARLOS questionnaire layout example",
+  "status": "draft",
+  "experimental": true,
+  "description": "A presentation hint for a synthetic questionnaire. The inline UTF-8 JSON describes an ordered layout referencing existing item linkIds. It cannot alter question semantics, answers or behavior.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {"type": "element", "expression": "Questionnaire"}
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Optional layout for a single questionnaire",
+        "definition": "One inline JSON layout. Each field key refers to a question in this Questionnaire by linkId.",
+        "min": 0,
+        "max": "1",
+        "isModifier": false,
+        "constraint": [
+          {
+            "key": "carlos-layout-1",
+            "severity": "error",
+            "human": "Provide inline application/json data and omit external URLs.",
+            "expression": "value.ofType(Attachment).where(contentType = 'application/json' and data.exists() and url.empty()).exists()"
+          }
+        ]
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://example.org/fhir/StructureDefinition/carlos-layout"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "max": "1",
+        "type": [{"code": "Attachment"}]
+      }
+    ]
+  }
+}

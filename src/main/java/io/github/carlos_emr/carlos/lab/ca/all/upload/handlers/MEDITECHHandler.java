@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -33,7 +33,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -48,7 +47,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
-import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.w3c.dom.Document;
@@ -58,6 +56,7 @@ import org.xml.sax.SAXException;
 
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class MEDITECHHandler implements MessageHandler {
@@ -167,25 +166,10 @@ public class MEDITECHHandler implements MessageHandler {
         return Arrays.asList(hl7BodyList);
     }
 
-    private String getString(InputStream is) {
-
-        StringWriter writer = new StringWriter();
-
-        try {
-            IOUtils.copy(is, writer, "UTF-8");
-        } catch (IOException e) {
-            logger.fatal("InputStream failure", e);
-        } finally {
-            if (is != null) {
-                try {
-                    is.close();
-                } catch (IOException e) {
-                    logger.fatal("Failed to close InputStream ", e);
-                }
-            }
+    private String getString(InputStream is) throws IOException {
+        try (is) {
+            return LabFileText.decode(is.readAllBytes());
         }
-
-        return writer.toString();
     }
     
     /**

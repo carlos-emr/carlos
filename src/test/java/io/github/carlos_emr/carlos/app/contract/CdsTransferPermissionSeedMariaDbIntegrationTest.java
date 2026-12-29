@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.app.contract;
 
@@ -71,9 +71,10 @@ class CdsTransferPermissionSeedMariaDbIntegrationTest {
         try (var query = connection.createStatement();
                 var rows = query.executeQuery("SELECT COUNT(*) FROM secObjPrivilege")) {
             assertThat(rows.next()).isTrue();
+            // Ontario V1.0.59.89 adds two admin grants and one doctor grant for OLIS.
             assertThat(rows.getInt(1))
                     .as("all fresh Ontario permission rows, including conditional reference seeds")
-                    .isEqualTo(522);
+                    .isEqualTo(537);
         }
         for (String object : List.of("_cds_import", "_cds_export")) {
             var privileges = new Properties();

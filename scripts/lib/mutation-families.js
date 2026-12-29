@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Modifications by CARLOS Contributors, 2026.
 'use strict';
 /*
@@ -851,7 +851,7 @@ function consultationRequest(s) {
       if (!form.isClosed()) await form.close().catch(() => {});
       return captured;
     },
-    aim: (captured, tag) => ({ overrides: { reasonForConsultation: prefix + tag } }),
+    aim: (captured, tag) => ({ overrides: { reasonForConsultation: prefix + tag, carlosFormSubmission: null } }),
   };
 }
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/InstalledForms.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 197,
+    "lines": 98.25581395348837,
+    "instructions": 96.57228017883756,
+    "branches": 87.5,
+    "sourceBlob": "301060ac7b1c7a118b919b1a66369da9c6ff5fec"
+  },
+  "evidenceSha256": "3d92661bc6d67821b66378025552a8efe44bea375517933588fe315341dbb07f"
+}

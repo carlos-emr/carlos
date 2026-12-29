@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/PreventionExtTransfer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 64.0,
+    "instructions": 56.63,
+    "branches": 25.0,
+    "sourceBlob": "5736c71eb7ef4173d552e6b592b88a3ba2a7d407"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

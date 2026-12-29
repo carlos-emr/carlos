@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "baa6c56087124d5fa60924933d3e8693953ad0ed",
+  "comparisonSha256": "b6492e29fe3da5becc91a1eeb7dfebca2b20135bc0b2e6a64d126616372fdb4d",
+  "baselineCommit": "77b16741dbe07685a6e57ec1f24dadd45041024d",
+  "baselineSourceTree": "baa6c56087124d5fa60924933d3e8693953ad0ed",
+  "baselineTestSourceTree": "4ebbba49e537430c5353ea3f68d8ae77a7ba4cc5",
+  "baselineReportSha256": "9c56dbbdb7b974eb6699dd9357e26142cdc76a2edfbeed4bb80fec27d1685b8f",
+  "baselineLane": "Focused Maven Surefire run for #7527 at 77b16741dbe with OpenJDK 25.0.5.1 and JaCoCo 0.8.16. Includes CSRF filter, login filter, DHDR web actions, colour/preference and schedule tests.",
+  "baselineTestCounts": {
+    "tests": 1083,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.Alpha20MutationCsrfIntegrationTest",
+    "io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilterMultipartIntegrationTest",
+    "io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilterValidationFailureIntegrationTest",
+    "io.github.carlos_emr.carlos.app.CsrfGuardContainerPathIntegrationTest",
+    "io.github.carlos_emr.carlos.app.CsrfGuardContainerPathTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.app.MultiReadHttpServletRequestUnitTest",
+    "io.github.carlos_emr.carlos.integration.dhdr.web.DhdrWebActionsUnitTest",
+    "io.github.carlos_emr.carlos.provider.SchedulePageStatusUpdateRegressionTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPreferenceSignatureStampRegressionTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionFullFormUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ScheduleNavigationAssetRegressionTest",
+    "io.github.carlos_emr.carlos.providers.gate.ViewProviderControlWorkspaceRoutingUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2ActionUnitTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleContextPersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleMovePersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolverUnitTest",
+    "io.github.carlos_emr.carlos.sec.LoginFilterUnitTest",
+    "io.github.carlos_emr.carlos.sec.MalformedRequestParametersTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.ResponseFilterLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.web.JspPageEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.web.RemovedJspReferenceRegressionTest"
+  ],
+  "baselineTestReportsSha256": "2ade259e111530acd367669c896f388207886b023533aab3dda4aa350648a456",
+  "baselineTestReportsHashFormat": "SHA-256 of the report filename to SHA-256 mapping as JSON with sorted keys, compact separators and a final LF.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 71,
+      "sourceBlob": "f638d70ed09f2d7d8ba3ddd4fc26a4ad41107d9b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/web/ViewDhdrHistory2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 33,
+      "sourceBlob": "cafbdcd78e0493ceb79ad70216cc6d83970e0ac8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleResourceResolver.java": {
+      "lines": 99.48186528497409,
+      "instructions": 99.71563981042654,
+      "branches": 94.08602150537635,
+      "missedLines": [
+        113
+      ],
+      "missedBranchLines": [
+        112,
+        126,
+        132,
+        406,
+        439,
+        449,
+        472,
+        504
+      ],
+      "executableLines": 193,
+      "sourceBlob": "aa6915bdd4bcf72bd1c5f03ce4bb354fd89cf826"
+    }
+  }
+}

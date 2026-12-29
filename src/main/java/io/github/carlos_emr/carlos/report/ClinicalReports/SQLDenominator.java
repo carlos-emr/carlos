@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -38,6 +38,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 
 /**
@@ -103,8 +104,9 @@ public class SQLDenominator implements Denominator {
             list.addAll(ConfiguredReportQuery.identifierColumn(executedSql, resultString, paramValues));
         } catch (Exception e) {
             // A row, size or time refusal is the user's to fix: RunClinicalReport2Action logs it once as a
-            // warning and the error page names the limit. Only other failures are errors here.
-            if (ReportLimitNotice.find(e) == null) {
+            // warning and the error page names the limit. A busy refusal only needs another try, and is also
+            // logged once as a warning. Only other failures are errors here.
+            if (ReportLimitNotice.find(e) == null && !ReportBusyNotice.causedBy(e)) {
                 MiscUtils.getLogger().error("Clinical report denominator query failed", e);
             }
             throw new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", e);

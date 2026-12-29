@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -32,7 +33,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelp
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportRepairDeferredException;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -52,7 +53,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.time.Duration;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,8 +99,8 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
     }
 
     @TempDir Path directory;
-    private OscarTrackingBasicDataSource ordinary;
-    private OscarTrackingBasicDataSource importing;
+    private CarlosDataSource ordinary;
+    private CarlosDataSource importing;
     private CdsImportMaintenanceService maintenance;
     private CdsImportTargetSafetyService safety;
     private AnnotationConfigApplicationContext context;
@@ -298,7 +298,7 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldRetainOrdinaryAdmission_whenDbcpActuallyReclaimsTheJdbcIdleCopyTransaction()
+    void shouldRetainOrdinaryAdmission_whenPoolPressureDuringFileCopyLeavesTransactionIdle()
             throws Exception {
         CountDownLatch copying = new CountDownLatch(1);
         AtomicLong pooledId = new AtomicLong();
@@ -322,15 +322,12 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
                         });
         var fixing = workers.submit(helper::fixIt);
         assertThat(copying.await(5, TimeUnit.SECONDS)).isTrue();
-        assertThat(ordinary.getRemoveAbandonedOnBorrow()).isTrue();
-        // Only the file operation is paused. Two pressure borrows satisfy DBCP's
-        // active>maxTotal-3 / idle<2 reclamation condition after its actual timeout.
-        Thread.sleep(2200);
+        // The copy transaction still owns its session while only filesystem work is in progress.
         try (Connection firstPressure = ordinary.getConnection();
                 Connection secondPressure = ordinary.getConnection()) {
             assertThat(firstPressure.isClosed()).isFalse();
             assertThat(secondPressure.isClosed()).isFalse();
-            assertThat(ordinary.getNumActive()).isEqualTo(2);
+            assertThat(ordinary.getNumActive()).isEqualTo(3);
             try (Connection raw = ordinary.openUnpooledCdsMaintenanceConnection();
                     var query =
                             raw.prepareStatement(
@@ -338,7 +335,7 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
                 query.setLong(1, pooledId.get());
                 try (var rows = query.executeQuery()) {
                     rows.next();
-                    assertThat(rows.getLong(1)).isZero();
+                    assertThat(rows.getLong(1)).isOne();
                 }
             }
             var entering = workers.submit(this::acquire);
@@ -572,17 +569,14 @@ class CdsHrmRepairAdmissionMariaDbIntegrationTest {
         throw new AssertionError("Competing node did not request the physical maintenance lease");
     }
 
-    private static OscarTrackingBasicDataSource dataSource(Properties jdbc) {
-        var source = new OscarTrackingBasicDataSource();
+    private static CarlosDataSource dataSource(Properties jdbc) {
+        var source = new CarlosDataSource();
         source.setBoundedCdsConnections(true);
         source.setDriverClassName("org.mariadb.jdbc.Driver");
         source.setUrl(jdbc.getProperty("jdbcUrl"));
         source.setUsername(jdbc.getProperty("jdbcUser"));
         source.setPassword(jdbc.getProperty("jdbcPassword"));
         source.setMaxTotal(4);
-        source.setRemoveAbandonedOnBorrow(true);
-        source.setRemoveAbandonedTimeout(Duration.ofSeconds(1));
-        source.setLogAbandoned(false);
         return source;
     }
 }

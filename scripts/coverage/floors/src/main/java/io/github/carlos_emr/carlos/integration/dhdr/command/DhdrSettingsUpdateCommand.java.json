@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/command/DhdrSettingsUpdateCommand.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 88.24,
+    "instructions": 91.87,
+    "branches": 62.5,
+    "sourceBlob": "41e5fa53a22d0312819636174f2a2082e154a752"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

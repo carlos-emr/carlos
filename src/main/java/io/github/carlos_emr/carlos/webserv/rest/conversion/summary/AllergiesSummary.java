@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -32,6 +32,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
@@ -57,9 +58,10 @@ public class AllergiesSummary implements Summary {
         List<SummaryItemTo1> list = summary.getSummaryItem();
 
         List<Allergy> allergies = allergyManager.getActiveAllergies(loggedInInfo, demographicNo);
+        String entryUrl = ".." + RxPageResolver.allergies(loggedInInfo) + "?demographicNo=" + demographicNo;
         for (Allergy allergy : allergies) {
 
-            SummaryItemTo1 summaryItem = new SummaryItemTo1(allergy.getId(), allergy.getDescription(), "../rx/showAllergy?demographicNo=" + demographicNo, "allergy");
+            SummaryItemTo1 summaryItem = new SummaryItemTo1(allergy.getId(), allergy.getDescription(), entryUrl, "allergy");
 
             if ("1".equalsIgnoreCase(allergy.getSeverityOfReaction())) {
                 //summaryItem.setIndicatorClass("mild");

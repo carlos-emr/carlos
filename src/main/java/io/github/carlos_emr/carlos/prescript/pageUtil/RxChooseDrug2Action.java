@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -124,6 +124,7 @@ public final class RxChooseDrug2Action extends ActionSupport {
             }
 
             rx.setRxDate(RxUtil.Today());
+            rx.setWrittenDate(new java.util.Date(rx.getRxDate().getTime()));
             rx.setEndDate(null);
             rx.setTakeMin(1);
             rx.setTakeMax(1);
@@ -151,6 +152,7 @@ public final class RxChooseDrug2Action extends ActionSupport {
         rx.setAtcCode(monograph.atc);
         rx.setBrandName(monograph.product);
         rx.setRegionalIdentifier(monograph.regionalIdentifier);
+        StagedSigCalculator.applyMonographFormAndRoute(rx, monograph);
         request.setAttribute("components", monograph.components);
         if (monograph.components == null) {
             rx.setDosage("");

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -45,8 +45,8 @@
     }
 %>
 
-<%@ page import="java.math.*, java.util.*, java.sql.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@ page import="java.util.*, java.sql.*" %>
+<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao" %>
 
@@ -273,15 +273,6 @@
 </html>
 <%!
     String moneyFormat(String str) {
-        String moneyStr = "0.00";
-        if (str != null && !str.isEmpty()) {
-            try {
-                moneyStr = new java.math.BigDecimal(str).movePointLeft(2).toString();
-            } catch (NumberFormatException moneyException) {
-                MiscUtils.getLogger().error("Error", moneyException);
-                moneyStr = str;
-            }
-        }
-        return moneyStr;
+        return TeleplanAmount.plain(str);
     }
 %>

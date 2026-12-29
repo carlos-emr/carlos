@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/drools/RuleBaseFactory.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 24,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 3,
-    "sourceBlob": "d9942288a693177efbd96a10322376d38a09c505"
+    "sourceBlob": "8b039c4990eb016bc9641b731c53fc13673742f0"
   },
-  "evidenceSha256": "51b87908912c3ee157ecbfa20e9bd086db8a86bae0990805255d8893a0ac34dd"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

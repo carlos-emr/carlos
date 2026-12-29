@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -205,6 +205,35 @@ public class Secuserrole implements java.io.Serializable {
 
     public void setUserName(String userName) {
         this.userName = userName;
+    }
+
+    /**
+     * Returns a detached copy of {@code source} with an independent {@code lastUpdateDate}, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Secuserrole entity to copy, may be {@code null}
+     * @return Secuserrole detached copy, or {@code null}
+     */
+    public static Secuserrole copyOf(Secuserrole source) {
+        if (source == null) {
+            return null;
+        }
+        Secuserrole copy = new Secuserrole();
+        copy.id = source.id;
+        copy.providerNo = source.providerNo;
+        copy.roleName = source.roleName;
+        copy.orgcd = source.orgcd;
+        copy.activeyn = source.activeyn;
+        copy.roleName_desc = source.roleName_desc;
+        copy.orgcd_desc = source.orgcd_desc;
+        copy.providerName = source.providerName;
+        copy.providerLName = source.providerLName;
+        copy.providerFName = source.providerFName;
+        copy.fullName = source.fullName;
+        copy.userName = source.userName;
+        copy.lastUpdateUser = source.lastUpdateUser;
+        copy.lastUpdateDate = source.lastUpdateDate == null ? null : new Date(source.lastUpdateDate.getTime());
+        return copy;
     }
 
 }

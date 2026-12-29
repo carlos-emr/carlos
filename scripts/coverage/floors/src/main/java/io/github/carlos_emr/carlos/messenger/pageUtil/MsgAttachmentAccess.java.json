@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachmentAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 100.0,
+    "instructions": 98.74,
+    "branches": 79.41,
+    "sourceBlob": "f075fd9db021812de0cf83f27367f629e49b34ef"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

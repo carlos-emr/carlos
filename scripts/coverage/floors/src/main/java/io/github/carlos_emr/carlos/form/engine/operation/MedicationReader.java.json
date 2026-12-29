@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/MedicationReader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.87234042553192,
+    "instructions": 95.4177897574124,
+    "branches": 79.06976744186046,
+    "missedLines": [
+      62,
+      81
+    ],
+    "missedBranchLines": [
+      58,
+      75,
+      113,
+      141,
+      156,
+      163,
+      180,
+      181,
+      183,
+      189,
+      195
+    ],
+    "executableLines": 94,
+    "sourceBlob": "9d84961c6ef3fa952ed356c9cd597c39e6aa058f"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

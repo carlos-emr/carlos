@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -24,7 +25,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -34,10 +34,10 @@ import java.util.Date;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
-import org.apache.cxf.jaxrs.client.WebClient;
+import io.github.carlos_emr.carlos.test.base.RestTestClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +48,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.aop.config.AopConfigUtils;
 import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.support.GenericApplicationContext;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -67,11 +68,9 @@ import io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdvice;
  * served by {@link ScheduleService} the way production publishes it: a singleton behind the CGLIB
  * proxy Spring builds for {@link WebServiceLoggingAdvice}.
  *
- * <p>{@link ScheduleServiceEndpointTest} publishes a plain {@code new ScheduleService()}. CXF
- * injects a {@code @Context} field into the object it is given, which for a proxied resource is the
- * proxy and not the target the resource method runs on. A resource that read the header through
- * such a field passed there and ignored the header on every deployed request; this suite fails for
- * it.</p>
+ * <p>{@link ScheduleServiceEndpointTest} publishes a plain {@code new ScheduleService()}.
+ * This suite verifies that the target sees the same request headers when Spring MVC dispatches
+ * through the Spring proxy. Earlier field injection left the headers on the proxy alone.</p>
  */
 @Tag("unit")
 @Tag("endpoint")
@@ -98,10 +97,11 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "securityInfoManager", securityInfoManager);
 
         context = new GenericApplicationContext();
-        // What <aop:aspectj-autoproxy proxy-target-class="true"/> registers in applicationContext.xml.
-        AopConfigUtils.registerAspectJAnnotationAutoProxyCreatorIfNecessary(context);
+        // What <tx:annotation-driven proxy-target-class="true"/> registers in applicationContext.xml.
+        AopConfigUtils.registerAutoProxyCreatorIfNecessary(context);
         AopConfigUtils.forceAutoProxyCreatorToUseClassProxying(context);
-        context.registerBean(WebServiceLoggingAdvice.class);
+        context.registerBean(WebServiceLoggingAdvice.class,
+                definition -> definition.setRole(BeanDefinition.ROLE_INFRASTRUCTURE));
         context.registerBean("scheduleService", ScheduleService.class, () -> service);
         context.refresh();
 
@@ -138,25 +138,20 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
         return updated;
     }
 
-    private Response post(String route, String editVersionField, String... modes) {
-        WebClient request = request().path(route);
-        if (modes.length > 0) {
-            request.header(HEADER, (Object[]) modes);
-        }
-        return request.post(Entity.json("{\"id\":42," + editVersionField + "\"status\":\"new\"}"));
+    private RestTestResponse post(String route, String editVersionField, String... modes) {
+        RestTestClient request = request().path(route);
+        for (String mode : modes) request.header(HEADER, mode);
+        return request.post(RestTestEntity.json("{\"id\":42," + editVersionField + "\"status\":\"new\"}"));
     }
 
-    /**
-     * One array entry is one header line. A line repeating the same value cannot be sent from here:
-     * the CXF test client drops a value it already holds. {@link ScheduleServiceUnitTest} covers the
-     * list the resource is handed in that case.
-     */
+    /** Each entry represents a separate header line, including duplicate values. */
     static Stream<Arguments> invalidModeSelections() {
         return updateRoutes().flatMap(route -> Stream.of(
                 Arguments.of(route, new String[] {"bogus"}),
                 Arguments.of(route, new String[] {""}),
                 Arguments.of(route, new String[] {"GUARDED"}),
                 Arguments.of(route, new String[] {"guarded,legacy-echo"}),
+                Arguments.of(route, new String[] {"guarded", "guarded"}),
                 Arguments.of(route, new String[] {"guarded", "legacy-echo"})));
     }
 
@@ -164,7 +159,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     @MethodSource("invalidModeSelections")
     @DisplayName("an unknown, blank, combined or repeated mode is HTTP 400 before the update manager is called")
     void shouldRejectInvalidMode_beforeCallingTheUpdateManager(String route, String[] modes) {
-        try (Response response = post(route, "\"editVersion\":\"1000\",", modes)) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"1000\",", modes)) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         verifyNoInteractions(scheduleManager);
@@ -179,7 +174,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     @MethodSource("missingVersions")
     @DisplayName("guarded without an editVersion is HTTP 400 before the update manager is called")
     void shouldRequireEditVersion_whenModeIsGuarded(String route, String editVersionField) {
-        try (Response response = post(route, editVersionField, "guarded")) {
+        try (RestTestResponse response = post(route, editVersionField, "guarded")) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         verifyNoInteractions(scheduleManager);
@@ -198,7 +193,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
             int status, String code) {
         stubUpdate(route, "1000", reason);
 
-        try (Response response = post(route, "\"editVersion\":\"1000\",", "guarded")) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"1000\",", "guarded")) {
             assertThat(response.getStatus()).isEqualTo(status);
             assertThat(response.readEntity(Map.class).get("code")).isEqualTo(code);
         }
@@ -210,7 +205,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     void shouldUpdateWithVersion_whenModeIsGuarded(String route) {
         stubUpdate(route, "1000", null);
 
-        try (Response response = post(route, "\"editVersion\":\"1000\",", "guarded")) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"1000\",", "guarded")) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(SchedulingResponse.class).getAppointment().getEditVersion())
                     .isEqualTo("2000");
@@ -223,7 +218,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     void shouldIgnoreEchoedVersion_whenModeIsLegacyEcho(String route) {
         stubUpdate(route, null, null);
 
-        try (Response response = post(route, "\"editVersion\":\"stale-unaware-echo\",", "legacy-echo")) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"stale-unaware-echo\",", "legacy-echo")) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(SchedulingResponse.class).getAppointment().getEditVersion())
                     .isEqualTo("2000");
@@ -237,7 +232,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     void shouldKeepTokenAwareBehaviour_whenHeaderIsAbsent(String route) {
         stubUpdate(route, "1000", null);
 
-        try (Response response = post(route, "\"editVersion\":\"1000\",")) {
+        try (RestTestResponse response = post(route, "\"editVersion\":\"1000\",")) {
             assertThat(response.getStatus()).isEqualTo(200);
         }
         verifyUpdate(route, "1000");
@@ -249,7 +244,7 @@ class ScheduleServiceProxiedWriteModeEndpointTest extends CarlosRestTestBase {
     void shouldKeepLastWriterWins_whenHeaderAndVersionAreAbsent(String route) {
         stubUpdate(route, null, null);
 
-        try (Response response = post(route, "")) {
+        try (RestTestResponse response = post(route, "")) {
             assertThat(response.getStatus()).isEqualTo(200);
         }
         verifyUpdate(route, null);

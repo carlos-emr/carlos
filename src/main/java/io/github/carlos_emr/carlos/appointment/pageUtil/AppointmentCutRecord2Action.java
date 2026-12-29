@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -130,10 +130,10 @@ public final class AppointmentCutRecord2Action extends ActionSupport {
             }
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Appointment not found");
             return NONE;
-        } catch (jakarta.ws.rs.ForbiddenException denied) {
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             // The manager also enforces a patient-specific denial of the appointment's patient.
             throw new SecurityException("missing required sec object (_appointment)");
-        } catch (jakarta.ws.rs.BadRequestException invalid) {
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException invalid) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid appointment_no");
             return NONE;
         }

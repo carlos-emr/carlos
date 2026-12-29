@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderInboxRoutingDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 93.65,
+    "instructions": 88.19,
+    "branches": 76.92,
+    "sourceBlob": "24ffdab561f25329d10a214f205bbe67ea0d70cd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

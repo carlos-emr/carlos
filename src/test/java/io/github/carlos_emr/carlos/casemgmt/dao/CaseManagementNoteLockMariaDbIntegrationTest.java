@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -23,6 +23,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CaseManagementNoteLockMariaDbIntegrationTest extends CaseManagementNoteDaoBaseIntegrationTest {
     private static final String PATIENT = "94703";
     private static final String TEXT = "FAKE-4703 owned note café 中文";
+
+    @Test
+    void shouldLoadTheCurrentLockForBothAppointments_whenUuidSpellingChangesAcrossRevisions() {
+        CaseManagementNote original = caseManagementNoteDAO.getNote(persistWithLock("0"));
+        original.setUuid("7541abcd-0000-4000-8000-000000000000");
+        original.setAppointmentNo(75411);
+        CaseManagementNote revised = original.copyForRevision();
+        revised.setUuid("7541ABCD-0000-4000-8000-000000000000");
+        revised.setAppointmentNo(75412);
+        revised.setLocked(true);
+        caseManagementNoteDAO.saveNote(revised);
+        entityManager.clear();
+
+        // The shipped UUID column is case-insensitive. Both spellings identify the
+        // same revision chain even though the appointment changed.
+        for (int appointment : List.of(75411, 75412)) {
+            assertThat(caseManagementNoteDAO.getMostRecentNotesByAppointmentNo(appointment))
+                    .singleElement().satisfies(note -> assertNote(note, revised.getId(), true));
+        }
+    }
 
     @Test
     void shouldUseNullableCharacterLockColumn_onTheShippedSchema() {

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+#
 # Semgrep ignore file for CARLOS EMR
 # Keeps scannable lines under 500K for Semgrep Cloud free tier
 # See: https://semgrep.dev/docs/ignoring-files-folders-code
@@ -7,9 +10,6 @@ src/main/webapp/library/
 src/main/webapp/share/
 src/main/webapp/js/jquery.dataTables.js
 src/main/webapp/js/jquery.tablesorter*.js
-
-# Generated code (XMLBeans schema interfaces)
-src/main/java/io/github/carlos_emr/carlos/ar2005/
 
 # Test sources (Semgrep Cloud excludes by default, explicit for CLI)
 src/test/

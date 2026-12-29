@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -69,13 +69,14 @@ import io.github.carlos_emr.carlos.webserv.oauth.RequestTokenRegistration;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParser;
 
-// JAX-RS + Servlet
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.*;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
 
 public class OscarRequestTokenService {
 
@@ -92,14 +93,13 @@ public class OscarRequestTokenService {
     }
 
     // Support POST
-    @POST
-    @Path("/initiate")
-    @Produces(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response initiatePost(@Context HttpServletRequest req) {
-        return doInitiate(req);
+    @PostMapping(value = "/initiate", produces = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<String> initiatePost(HttpServletRequest req) {
+        HttpServletRequest active = RestRequestContext.current();
+        return doInitiate(active != null ? active : req);
     }
 
-    private Response doInitiate(HttpServletRequest req) {
+    private ResponseEntity<String> doInitiate(HttpServletRequest req) {
         OAuth1Request oreq = parser.parseFromRequest(req);
         java.util.Map<String, String> decoded = io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestParser
                 .isOAuth1Request(req)
@@ -109,7 +109,7 @@ public class OscarRequestTokenService {
 
         Client client = dataProvider.getClient(consumerKey);
         if (client == null) {
-            throw new OAuth1Exception(401, "invalid_consumer");
+            throw new OAuth1Exception(401, "invalid_signature");
         }
 
         AppOAuth1Config cfg = new AppOAuth1Config();
@@ -142,7 +142,7 @@ public class OscarRequestTokenService {
                     + "&oauth_token_secret=" + enc(rt.getTokenSecret())
                     + "&oauth_callback_confirmed=true";
 
-        return Response.ok(body).type(MediaType.APPLICATION_FORM_URLENCODED).build();
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_FORM_URLENCODED).body(body);
     }
     
     /**

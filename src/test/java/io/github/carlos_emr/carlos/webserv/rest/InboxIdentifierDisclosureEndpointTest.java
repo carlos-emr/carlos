@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
@@ -7,7 +7,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.InboxManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,25 +22,29 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
     @Mock private InboxManager inbox;
-    @Mock private io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao labRoutes;
     @Mock private io.github.carlos_emr.carlos.lab.service.InboxReportAccessService access;
 
     @Override protected Object getServiceBean() {
-        return new InboxService(inbox, access, labRoutes);
+        return new InboxService(inbox, access) {
+            @Override public int getMyUnacknowlegedReportsCount() { return 7; }
+        };
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldReturnTheHealthCardNumber_withInboxSelectionMetadata(boolean document) {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
-        when(access.countVisible(mockLoggedInInfo, List.of())).thenReturn(7);
         var item = mock(LabResultData.class);
         when(item.getSegmentID()).thenReturn("17");
         when(item.getLabPatientId()).thenReturn("42");
         when(item.getPatientName()).thenReturn("Synthetic Patient");
         when(item.isDocument()).thenReturn(document);
         if (!document) when(item.getLabType()).thenReturn("HL7");
-        when(access.canRead(mockLoggedInInfo, 17, document ? "DOC" : "HL7", 42)).thenReturn(true);
+        if (document) {
+            when(access.readableDisplayedDocuments(mockLoggedInInfo, java.util.Map.of(17, 42))).thenReturn(java.util.Set.of(17));
+        } else {
+            when(access.canRead(mockLoggedInInfo, 17, "HL7", 42)).thenReturn(true);
+        }
         if (document) when(item.getDiscipline()).thenReturn("Synthetic document type");
         else when(item.getDisciplineDisplayString()).thenReturn("Synthetic laboratory type");
         when(item.getPriority()).thenReturn("U");
@@ -57,7 +61,7 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             requested.add(query.getPage());
             return page;
         });
-        try (Response response = request().path("/inbox/mine").query("limit", 5).get()) {
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", 5).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var payload = responseJson(response);
             assertThat(payload.path("total").asInt()).isEqualTo(7);
@@ -97,7 +101,7 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             page.setLabdocs(pageNumber == 0 ? rows.subList(0, size) : rows.subList(20, 22));
             return page;
         });
-        try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", 1).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).path("inbox")).hasSize(1);
         }
@@ -113,13 +117,11 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         for (int id = 1; id <= 20; id++) first.add(report(id, "HL7", 5));
         first.add(report(23, "DOC", 1));
         var next = report(21, "HL7", 4);
-        when(access.canRead(mockLoggedInInfo, 23, "DOC", 42)).thenReturn(true);
+        when(access.readableDisplayedDocuments(mockLoggedInInfo, java.util.Map.of(23, 42))).thenReturn(java.util.Set.of(23));
         when(access.canRead(mockLoggedInInfo, 21, "HL7", 42)).thenReturn(true);
         when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
             var page = new InboxManagerResponse();
             int number = call.<InboxManagerQuery>getArgument(1).getPage();
-            String view = call.<InboxManagerQuery>getArgument(1).getView();
-            assertThat(view).isEqualTo(number == 0 ? InboxManager.LABS_AND_DOCUMENTS : InboxManager.REMAINING_LABS);
             page.setLabdocs(switch (number) {
                 case 0 -> first;
                 case 2 -> List.of(next);
@@ -128,12 +130,57 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             });
             return page;
         });
-        try (Response response = request().path("/inbox/mine").query("limit", limit).get()) {
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", limit).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var items = responseJson(response).path("inbox");
             assertThat(items).hasSize(limit);
             assertThat(items.get(0).path("id").asInt()).isEqualTo(21);
             if (limit == 2) assertThat(items.get(1).path("id").asInt()).isEqualTo(23);
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldPreserveCancellationAndDefaultLimit_whenTheClientDoesNotSupplyAPageSize() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        var cancelled = report(17, "DOC", 5);
+        when(cancelled.isReportCancelled()).thenReturn(true);
+        var page = new InboxManagerResponse();
+        page.setLabdocs(List.of(cancelled));
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenReturn(page);
+        when(access.readableDisplayedDocuments(mockLoggedInInfo, java.util.Map.of(17, 42)))
+                .thenReturn(java.util.Set.of(17));
+        try (RestTestResponse response = request().path("/inbox/mine").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var payload = responseJson(response);
+            assertThat(payload.path("limit").asInt()).isEqualTo(20);
+            assertThat(payload.path("inbox").get(0).path("status").asText()).isEqualTo("Cancelled");
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldPagePastUnreadableRepeatedAndInvalidDocuments() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        var hidden = report(11, "DOC", 4);
+        var invalid = report(12, "DOC", 2);
+        when(invalid.getSegmentID()).thenReturn("n/a");
+        var next = report(13, "DOC", 1);
+        when(access.readableDisplayedDocuments(mockLoggedInInfo, java.util.Map.of(11, 42))).thenReturn(java.util.Set.of());
+        when(access.readableDisplayedDocuments(mockLoggedInInfo, java.util.Map.of(13, 42))).thenReturn(java.util.Set.of(13));
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            int number = call.<InboxManagerQuery>getArgument(1).getPage();
+            var page = new InboxManagerResponse();
+            page.setLabdocs(switch (number) {
+                case 0 -> List.of(hidden, invalid, hidden);
+                case 2 -> List.of(hidden, next);
+                default -> throw new AssertionError("Unexpected inbox page " + number);
+            });
+            return page;
+        });
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", 1).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var items = responseJson(response).path("inbox");
+            assertThat(items).hasSize(1);
+            assertThat(items.get(0).path("id").asInt()).isEqualTo(13);
         }
     }
 
@@ -145,14 +192,13 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         var newer = report(13, "HRM", 4);
         when(access.canRead(mockLoggedInInfo, 11, "HL7", 42)).thenReturn(true);
         when(access.canRead(mockLoggedInInfo, 13, "HRM", 42)).thenReturn(true);
-        when(inbox.getUnsignedHospitalReports(mockLoggedInInfo)).thenReturn(List.of(filtered, newer));
         when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
             int number = call.<InboxManagerQuery>getArgument(1).getPage();
             var page = new InboxManagerResponse();
-            page.setLabdocs(number == 0 ? List.of(lab) : List.of());
+            page.setLabdocs(number == 0 ? List.of(filtered, lab) : List.of(newer));
             return page;
         });
-        try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
+        try (RestTestResponse response = request().path("/inbox/mine").query("limit", 1).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var items = responseJson(response).path("inbox");
             assertThat(items).hasSize(1);
@@ -165,10 +211,8 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         var item = mock(LabResultData.class);
         when(item.getSegmentID()).thenReturn(Integer.toString(id));
         when(item.getLabPatientId()).thenReturn("42");
-        if (!"HRM".equals(type)) {
-            when(item.isDocument()).thenReturn(document);
-            if (!document) when(item.getLabType()).thenReturn(type);
-        }
+        when(item.isDocument()).thenReturn(document);
+        if (!document) when(item.getLabType()).thenReturn(type);
         lenient().when(item.getDateObj()).thenReturn(java.sql.Date.valueOf(java.time.LocalDate.of(2026, 11, day)));
         lenient().when(item.compareTo(any(LabResultData.class))).thenCallRealMethod();
         return item;

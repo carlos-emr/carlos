@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -30,10 +31,22 @@ import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDaoImpl;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoImpl;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDaoImpl;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDaoImpl;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.catalog.InstalledForms;
+import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
+import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
+import io.github.carlos_emr.carlos.form.engine.report.PdfReportRenderer;
+import io.github.carlos_emr.carlos.form.engine.store.ReportStoreComponents;
+import io.github.carlos_emr.carlos.form.engine.store.SourceInventory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.db.FlywaySchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Properties;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -43,6 +56,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -57,7 +71,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         basePackageClasses =
                 io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService
                         .class)
-@org.springframework.context.annotation.EnableAspectJAutoProxy(proxyTargetClass = true)
 @Import({
     CdsExportAuditPersister.class,
     io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl.class,
@@ -79,6 +92,16 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDaoImpl.class,
     io.github.carlos_emr.carlos.managers.DigitalSignatureManagerImpl.class,
     CdsExportConsultationLetterComposer.class,
+    // Compile the same approved packages as the chart, without a form lifecycle or any clinical operations.
+    ReportStoreComponents.class,
+    DeclaredContracts.class,
+    DefaultExpressionCompiler.class,
+    DefaultPackageCompiler.class,
+    FormAccess.class,
+    MessageComposer.class,
+    PdfReportRenderer.class,
+    CapturedReportService.class,
+    CdsExportEngineFormComposer.class,
     CdsExportRourkeChartComposer.class,
     io.github.carlos_emr.carlos.commn.dao.CdsExportHospitalReportReadDao.class,
     CdsExportHospitalReportScopeSourceReader.class,
@@ -280,6 +303,15 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     CdsExportDemographicProjectionService.class
 })
 public class CdsExportCliSpringConfiguration {
+    /** All foreground consumers must use the catalogue that can only verify the site's existing inventory. */
+    @Bean
+    @Primary
+    public FormCatalog formCatalog(PackageCompiler compiler, SourceInventory sources,
+            @Qualifier("cdsExportProperties") Properties properties) {
+        return InstalledForms.readOnly(compiler, sources, properties.getProperty("carlos.forms.root"),
+                properties.getProperty("billregion", ""));
+    }
+
     @Bean
     public io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAOImpl
             caseManagementIssueDAO() {
@@ -320,14 +352,14 @@ public class CdsExportCliSpringConfiguration {
     }
 
     @Bean(destroyMethod = "close")
-    public OscarTrackingBasicDataSource dataSource(
+    public CarlosDataSource dataSource(
             @Qualifier("cdsExportProperties") Properties properties) {
         return CdsProcessPersistence.dataSource(properties);
     }
 
     @Bean
     public FlywaySchemaValidator cdsCliSchemaGate(
-            OscarTrackingBasicDataSource source,
+            CarlosDataSource source,
             @Qualifier("cdsExportProperties") Properties properties) {
         return CdsProcessPersistence.schemaGate(source, properties);
     }
@@ -335,14 +367,14 @@ public class CdsExportCliSpringConfiguration {
     @Bean(initMethod = "initialize")
     @DependsOn("cdsCliSchemaGate")
     public CdsJdbcAdmissionInitializer cdsCliAdmissionInitializer(
-            OscarTrackingBasicDataSource source) {
+            CarlosDataSource source) {
         return CdsProcessPersistence.admissionInitializer(source);
     }
 
     @Bean(name = "entityManagerFactory")
     @DependsOn("cdsCliAdmissionInitializer")
     public LocalContainerEntityManagerFactoryBean entityManagerFactory(
-            OscarTrackingBasicDataSource source,
+            CarlosDataSource source,
             @Qualifier("cdsExportProperties") Properties properties) {
         return CdsProcessPersistence.entityManagerFactory(source, properties);
     }

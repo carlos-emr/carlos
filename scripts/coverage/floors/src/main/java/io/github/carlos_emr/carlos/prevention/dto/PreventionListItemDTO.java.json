@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/dto/PreventionListItemDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 59,
+    "lines": 40.68,
+    "instructions": 32.14,
+    "branches": 6.25,
+    "sourceBlob": "7478f1f7c32fdef18d240d3eecaf7c09d6781260"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

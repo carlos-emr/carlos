@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "054bd198d35579d2ded265ae11e9b6ac24c464e2",
+  "comparisonSha256": "bdb87a91139be58fc51f38eef11d7b3d809a1a7407c0c2db35b0b73ee29b7dae",
+  "baselineCommit": "5ee1835c4ffdf5787bcfb1b1007db9d60e87811d",
+  "baselineSourceTree": "054bd198d35579d2ded265ae11e9b6ac24c464e2",
+  "baselineReportSha256": "0733403650b15e23a2b46ffc7c5105828bb8cd83c791ba4e34721d0cd4ee3ee2",
+  "baselineLane": "JDK 25 and MariaDB 11.8.9: merged CDS CLI imports and exports with Spring advisors and HikariCP",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "69f544e40ba6a296e5e2a3c53d3c17ab953d0717"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6af46f396cf1cbb0d87065bb466ec87f6041498f"
+    }
+  }
+}

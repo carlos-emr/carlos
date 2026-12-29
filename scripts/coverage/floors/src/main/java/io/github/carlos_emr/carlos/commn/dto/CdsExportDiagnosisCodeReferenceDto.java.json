@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportDiagnosisCodeReferenceDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 88.89,
+    "instructions": 91.03,
+    "branches": 55.0,
+    "sourceBlob": "5d22774f45289a80c5d4c044080d452163dcd54a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

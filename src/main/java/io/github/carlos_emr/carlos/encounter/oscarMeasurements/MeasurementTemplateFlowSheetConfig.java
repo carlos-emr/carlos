@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -31,27 +31,26 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
-import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
 import org.kie.api.KieBase;
-import org.jdom2.Attribute;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.JDOMParseException;
-import org.jdom2.input.SAXBuilder;
-import org.jdom2.output.XMLOutputter;
+import org.xml.sax.SAXParseException;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
@@ -60,6 +59,11 @@ import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import org.springframework.beans.factory.InitializingBean;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
@@ -137,44 +141,89 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
     private static Logger log = MiscUtils.getLogger();
 
+    private static final String MEASUREMENT_TYPE = "measurement_type";
+    private static final String PREVENTION_TYPE = "prevention_type";
+    private static final String RULES = "rules";
+    private static final String RULESET = "ruleset";
+    private static final String DS_RULES = "ds_rules";
+
+    /** Only an explicit clinic override has higher priority than an uploaded definition. */
+    private record CustomDefinition(Integer id, boolean clinicOverride) { }
+
+    /** Build a separate registry before publishing it to readers. */
+    private static final class FlowsheetSnapshot {
+        final ArrayList<String> dxTriggers = new ArrayList<>();
+        final ArrayList<String> programTriggers = new ArrayList<>();
+        final Hashtable<String, ArrayList<String>> dxTrigHash = new Hashtable<>();
+        final HashMap<String, ArrayList<String>> programTrigHash = new HashMap<>();
+        final Hashtable<String, String> flowsheetDisplayNames = new Hashtable<>();
+        final ArrayList<String> universalFlowSheets = new ArrayList<>();
+        final Hashtable<String, MeasurementFlowSheet> flowsheets = new Hashtable<>();
+        final HashMap<String, Flowsheet> flowsheetSettings = new HashMap<>();
+        final Hashtable<String, File> flowsheetFiles = new Hashtable<>();
+        final Map<String, CustomDefinition> customDefinitions = new HashMap<>();
+
+        FlowsheetSnapshot() {
+        }
+
+        /** JSPs read both the registry label and the definition itself. Keep them consistent. */
+        void register(String name, MeasurementFlowSheet sheet) {
+            String label = Objects.requireNonNullElse(sheet.getDisplayName(), name);
+            sheet.setDisplayName(label);
+            unregister(name);
+            flowsheets.put(name, sheet);
+            flowsheetDisplayNames.put(name, label);
+        }
+
+        void unregister(String name) {
+            if (flowsheets.remove(name) != null) {
+                customDefinitions.remove(name);
+                flowsheetDisplayNames.remove(name);
+                flowsheetFiles.remove(name);
+                universalFlowSheets.remove(name);
+                removeTriggers(name, dxTriggers, dxTrigHash);
+                removeTriggers(name, programTriggers, programTrigHash);
+            }
+        }
+
+        private static void removeTriggers(String name, List<String> triggers, Map<String, ArrayList<String>> index) {
+            index.values().removeIf(names -> {
+                names.remove(name);
+                return names.isEmpty();
+            });
+            triggers.retainAll(index.keySet());
+        }
+
+        /** Runtime registration adds to the existing registry without mutating the published maps. */
+        FlowsheetSnapshot(FlowsheetSnapshot source) {
+            dxTriggers.addAll(source.dxTriggers);
+            programTriggers.addAll(source.programTriggers);
+            source.dxTrigHash.forEach((key, names) -> dxTrigHash.put(key, new ArrayList<>(names)));
+            source.programTrigHash.forEach((key, names) -> programTrigHash.put(key, new ArrayList<>(names)));
+            flowsheetDisplayNames.putAll(source.flowsheetDisplayNames);
+            universalFlowSheets.addAll(source.universalFlowSheets);
+            flowsheets.putAll(source.flowsheets);
+            flowsheetSettings.putAll(source.flowsheetSettings);
+            flowsheetFiles.putAll(source.flowsheetFiles);
+            customDefinitions.putAll(source.customDefinitions);
+        }
+    }
+
+    /** Serializes initial loading, full reloads, and runtime registrations. */
+    private final Object loadLock = new Object();
+
+    /** Published flowsheet snapshot; {@code null} until {@link #loadFlowsheets()} completes. */
+    private final AtomicReference<FlowsheetSnapshot> snapshotRef = new AtomicReference<>();
+
+    // A committed write can outlive a failed reload. Retry on the next singleton
+    // lookup, then back off if the database is still unavailable.
+    private volatile Long retryAfterNanos;
+
     /** List of XML flowsheet definition files injected by Spring configuration. */
     private List<File> flowSheets;
 
-    /** All diagnosis codes that serve as triggers across all loaded flowsheets. */
-    ArrayList<String> dxTriggers = new ArrayList<String>();
-
-    /** All program IDs that serve as triggers across all loaded flowsheets. */
-    ArrayList<String> programTriggers = new ArrayList<String>();
-
-    /**
-     * Maps each diagnosis code to the list of flowsheet names it triggers.
-     * A single diagnosis code can activate multiple flowsheets.
-     */
-    Hashtable<String, ArrayList<String>> dxTrigHash = new Hashtable<String, ArrayList<String>>();
-
-    /**
-     * Maps each program ID to the list of flowsheet names it triggers.
-     * A single program can activate multiple flowsheets.
-     */
-    HashMap<String, ArrayList<String>> programTrigHash = new HashMap<String, ArrayList<String>>();
-
-    /** Maps flowsheet internal names to their human-readable display names. */
-    Hashtable<String, String> flowsheetDisplayNames = new Hashtable<String, String>();
-
-    /** Names of flowsheets that appear for all patients regardless of diagnosis or program. */
-    ArrayList<String> universalFlowSheets = new ArrayList<String>();
-
-    /** Maps flowsheet names to their source XML files (file-based flowsheets only). */
-    Hashtable<String, File> flowsheetFiles = new Hashtable<String, File>();
-
-    /** Singleton instance, set via {@link #afterPropertiesSet()} during Spring initialization. */
-    static MeasurementTemplateFlowSheetConfig measurementTemplateFlowSheetConfig;
-
-    /** Loaded and parsed flowsheet configurations, keyed by flowsheet name. Null until first load. */
-    Hashtable<String, MeasurementFlowSheet> flowsheets = null;
-
-    /** Database-level settings for each flowsheet (enabled/disabled state, external flag). */
-    HashMap<String, Flowsheet> flowsheetSettings = null;
+    /** Spring registers the configuration before loading the first snapshot. */
+    static final AtomicReference<MeasurementTemplateFlowSheetConfig> INSTANCE = new AtomicReference<>();
 
     /**
      * Returns the mapping of flowsheet names to their source XML files on disk.
@@ -184,7 +233,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @return Hashtable&lt;String, File&gt; map of flowsheet names to their XML definition files
      */
     public Hashtable<String, File> getFileMap() {
-        return flowsheetFiles;
+        return currentSnapshot().flowsheetFiles;
     }
 
     /**
@@ -196,7 +245,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @throws Exception if initialization fails
      */
     public void afterPropertiesSet() throws Exception {
-        measurementTemplateFlowSheetConfig = this;
+        INSTANCE.set(this);
     }
 
     /**
@@ -212,17 +261,49 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     /**
      * Returns the singleton instance, loading all flowsheet definitions on first access.
      *
-     * <p>If flowsheets have not yet been loaded (i.e., this is the first call or
-     * {@link #reloadFlowsheets()} was invoked), this method triggers a full load
-     * from all three sources: file-based, user-created, and database-stored flowsheets.</p>
+     * <p>If flowsheets have not yet been loaded (i.e., this is the first call), this method
+     * triggers a full load from all three sources: file-based, user-created, and database-stored
+     * flowsheets, publishing the complete snapshot atomically.</p>
      *
      * @return MeasurementTemplateFlowSheetConfig the singleton configuration manager
      */
     static public MeasurementTemplateFlowSheetConfig getInstance() {
-        if (measurementTemplateFlowSheetConfig.flowsheets == null) {
-            measurementTemplateFlowSheetConfig.loadFlowsheets();
+        MeasurementTemplateFlowSheetConfig config = INSTANCE.get();
+        if (config.snapshotRef.get() == null || config.retryDue()) {
+            config.ensureLoaded();
         }
-        return measurementTemplateFlowSheetConfig;
+        return config;
+    }
+
+    private boolean retryDue() {
+        Long deadline = retryAfterNanos;
+        return deadline != null && System.nanoTime() - deadline >= 0;
+    }
+
+    private void ensureLoaded() {
+        synchronized (loadLock) {
+            if (snapshotRef.get() == null) {
+                loadFlowsheets();
+            } else if (retryDue()) {
+                retryAfterNanos = null;
+                try {
+                    loadFlowsheets();
+                } catch (RuntimeException failure) {
+                    retryAfterNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                    log.warn("Flowsheet reload failed again, retaining previous snapshot ({})",
+                            failure.getClass().getSimpleName());
+                }
+            }
+        }
+    }
+
+    private FlowsheetSnapshot currentSnapshot() {
+        FlowsheetSnapshot snap = snapshotRef.get();
+        if (snap != null) {
+            return snap;
+        }
+        // A newly constructed configuration can be populated by registration before first load.
+        return new FlowsheetSnapshot();
     }
 
     /**
@@ -242,28 +323,32 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @see #getFlowsheetForDxCode(String)
      */
     public ArrayList<String> getFlowsheetsFromDxCodes(List coll) {
+        FlowsheetSnapshot snap = currentSnapshot();
         ArrayList<String> alist = new ArrayList<String>();
 
         // Iterate through known triggers rather than patient codes to leverage the trigger index
-        log.debug("Triggers size " + dxTriggers.size());
-        for (int i = 0; i < dxTriggers.size(); i++) {
-            String dx = dxTriggers.get(i);
-            log.debug("Checking dx " + dx);
+        log.debug("Triggers size {}", snap.dxTriggers.size());
+        for (int i = 0; i < snap.dxTriggers.size(); i++) {
+            String dx = snap.dxTriggers.get(i);
+            log.debug("Checking dx {}", dx);
             if (coll.contains(dx) && !alist.contains(dx)) {
-                log.debug("coll contains " + dx);
-                ArrayList<String> flowsheets = getFlowsheetForDxCode(dx);
-                log.debug("Size of flowsheets for " + dx + " is " + flowsheets.size());
+                log.debug("coll contains {}", dx);
+                ArrayList<String> triggeredFlowsheets = snap.dxTrigHash.get(dx);
+                if (triggeredFlowsheets == null) {
+                    continue;
+                }
+                log.debug("Size of flowsheets for {} is {}", dx, triggeredFlowsheets.size());
                 // Add each matching flowsheet, preventing duplicates
-                for (int j = 0; j < flowsheets.size(); j++) {
-                    String flowsheet = flowsheets.get(j);
+                for (int j = 0; j < triggeredFlowsheets.size(); j++) {
+                    String flowsheet = triggeredFlowsheets.get(j);
                     if (!alist.contains(flowsheet)) {
-                        log.debug("adding flowsheet " + flowsheet);
+                        log.debug("adding flowsheet {}", flowsheet);
                         alist.add(flowsheet);
                     }
                 }
             }
         }
-        log.debug("alist size " + alist.size());
+        log.debug("alist size {}", alist.size());
         return alist;
     }
 
@@ -280,25 +365,29 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @see #getFlowsheetForProgramId(String)
      */
     public ArrayList<String> getFlowsheetsFromPrograms(List<String> coll) {
+        FlowsheetSnapshot snap = currentSnapshot();
         ArrayList<String> alist = new ArrayList<String>();
 
-        log.debug("Triggers size " + programTriggers.size());
-        for (int i = 0; i < programTriggers.size(); i++) {
-            String programId = programTriggers.get(i);
-            log.debug("Checking programId " + programId);
+        log.debug("Triggers size {}", snap.programTriggers.size());
+        for (int i = 0; i < snap.programTriggers.size(); i++) {
+            String programId = snap.programTriggers.get(i);
+            log.debug("Checking programId {}", programId);
             if (coll.contains(programId) && !alist.contains(programId)) {
-                ArrayList<String> flowsheets = getFlowsheetForProgramId(programId);
-                log.debug("Size of flowsheets for " + programId + " is " + flowsheets.size());
-                for (int j = 0; j < flowsheets.size(); j++) {
-                    String flowsheet = flowsheets.get(j);
+                ArrayList<String> triggeredFlowsheets = snap.programTrigHash.get(programId);
+                if (triggeredFlowsheets == null) {
+                    continue;
+                }
+                log.debug("Size of flowsheets for {} is {}", programId, triggeredFlowsheets.size());
+                for (int j = 0; j < triggeredFlowsheets.size(); j++) {
+                    String flowsheet = triggeredFlowsheets.get(j);
                     if (!alist.contains(flowsheet)) {
-                        log.debug("adding flowsheet " + flowsheet);
+                        log.debug("adding flowsheet {}", flowsheet);
                         alist.add(flowsheet);
                     }
                 }
             }
         }
-        log.debug("alist size " + alist.size());
+        log.debug("alist size {}", alist.size());
         return alist;
     }
 
@@ -311,7 +400,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @return ArrayList&lt;String&gt; names of all universal flowsheets
      */
     public ArrayList<String> getUniveralFlowsheets() {
-        return universalFlowSheets;
+        return currentSnapshot().universalFlowSheets;
     }
 
     /**
@@ -321,7 +410,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *         and values are lists of flowsheet names triggered by that code
      */
     public Hashtable<String, ArrayList<String>> getDxTrigHash() {
-        return dxTrigHash;
+        return currentSnapshot().dxTrigHash;
     }
 
     /**
@@ -331,7 +420,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *         and values are lists of flowsheet names triggered by that program
      */
     public HashMap<String, ArrayList<String>> getProgramTrigHash() {
-        return programTrigHash;
+        return currentSnapshot().programTrigHash;
     }
 
     /**
@@ -341,7 +430,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @return String the display name shown in the UI, or {@code null} if not found
      */
     public String getDisplayName(String name) {
-        return flowsheetDisplayNames.get(name);
+        return currentSnapshot().flowsheetDisplayNames.get(name);
     }
 
     /**
@@ -350,7 +439,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @return Hashtable&lt;String, String&gt; map of internal names to display names
      */
     public Hashtable<String, String> getFlowsheetDisplayNames() {
-        return flowsheetDisplayNames;
+        return currentSnapshot().flowsheetDisplayNames;
     }
 
 
@@ -366,15 +455,30 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @return String the name assigned to the flowsheet (may be auto-generated)
      */
     public String addFlowsheet(MeasurementFlowSheet m) {
-        if (m.getName() == null || m.getName().equals("")) {
-            // Auto-generate a unique name for unnamed flowsheets
-            m.setName("U" + (flowsheets.size() + 1));
-        }
+        return addFlowsheet(m, null);
+    }
 
-        flowsheets.put(m.getName(), m);
-        flowsheetDisplayNames.put(m.getName(), m.getDisplayName());
-        addTriggers(m.getDxTriggers(), m.getName());
-        return m.getName();
+    /** Publish a newly created unscoped sheet with its identity so deletion works before a reload. */
+    public String addFlowsheet(MeasurementFlowSheet m, Integer createdId) {
+        synchronized (loadLock) {
+            FlowsheetSnapshot snap = new FlowsheetSnapshot(currentSnapshot());
+            if (m.getName() == null || m.getName().equals("")) {
+                // Auto-generate a unique name for unnamed flowsheets
+                m.setName("U" + (snap.flowsheets.size() + 1));
+            }
+
+            if (createdId != null && snap.flowsheets.containsKey(m.getName())) {
+                // A concurrent reload can already have installed the new row, an upload
+                // or a clinic override. Keep the definition selected by the full load.
+                return m.getName();
+            }
+            registerDefinition(snap, m, null);
+            if (createdId != null) {
+                snap.customDefinitions.put(m.getName(), new CustomDefinition(createdId, false));
+            }
+            snapshotRef.set(snap);
+            return m.getName();
+        }
     }
 
     /**
@@ -387,206 +491,389 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @param name String the internal name of the flowsheet to enable
      */
     public void enableFlowsheet(String name) {
-        FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
-        Flowsheet fs = flowsheetDao.findByName(name);
-        if (fs != null) {
-            fs.setEnabled(true);
-            flowsheetDao.merge(fs);
-        } else {
-            // Create a new tracking record for this externally-defined flowsheet
-            fs = new Flowsheet();
-            fs.setCreatedDate(new Date());
-            fs.setEnabled(true);
-            fs.setExternal(true);
-            fs.setName(name);
-            flowsheetDao.persist(fs);
-        }
-        reloadFlowsheets();
+        setEnabled(name, true);
     }
 
-    /**
-     * Disables a flowsheet by updating its database record and reloading all configurations.
-     *
-     * <p>If a database record exists, its enabled flag is set to {@code false}. If no record
-     * exists, a new disabled, external record is created for tracking purposes.</p>
-     *
-     * @param name String the internal name of the flowsheet to disable
-     */
+    /** Disables the named flowsheet, creating an external tracking record if necessary. */
     public void disableFlowsheet(String name) {
-        FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
-        Flowsheet fs = flowsheetDao.findByName(name);
-        if (fs != null) {
-            fs.setEnabled(false);
-            flowsheetDao.merge(fs);
-        } else {
-            // Create a new tracking record for this externally-defined flowsheet
-            fs = new Flowsheet();
-            fs.setCreatedDate(new Date());
-            fs.setEnabled(false);
-            fs.setExternal(true);
-            fs.setName(name);
-            flowsheetDao.persist(fs);
+        setEnabled(name, false);
+    }
+
+    private void setEnabled(String name, boolean enabled) {
+        synchronized (loadLock) {
+            FlowsheetDao dao = SpringUtils.getBean(FlowsheetDao.class);
+            Flowsheet setting = dao.findByName(name);
+            if (setting == null) {
+                setting = new Flowsheet();
+                setting.setCreatedDate(new Date());
+                setting.setEnabled(enabled);
+                setting.setExternal(true);
+                setting.setName(name);
+                dao.persist(setting);
+            } else {
+                setting.setEnabled(enabled);
+                dao.merge(setting);
+            }
+            // A committed toggle must remain visible even if another definition
+            // cannot reload. Update aliases that matched the same database row.
+            if (snapshotRef.get() != null) {
+                FlowsheetSnapshot updated = new FlowsheetSnapshot(currentSnapshot());
+                Flowsheet saved = setting;
+                if (saved.getId() != null) {
+                    updated.flowsheetSettings.replaceAll((key, row) ->
+                            saved.getId().equals(row.getId()) ? saved : row);
+                }
+                updated.flowsheetSettings.put(name, saved);
+                snapshotRef.set(updated);
+            }
+            reloadFlowsheets();
         }
-        reloadFlowsheets();
+    }
+
+    // Flowsheet.content is MEDIUMTEXT and Flowsheet.name is VARCHAR(25).
+    private static final int MAX_UPLOAD_BYTES = (1 << 24) - 1;
+    private static final int MAX_UPLOAD_NAME_LENGTH = 25;
+
+    public enum UploadResult { INVALID, SAVED, REFRESH_PENDING, STORAGE_MISMATCH }
+
+    /** Only reuse the validated rules for the exact record and XML that were persisted. */
+    private record ValidatedUpload(Flowsheet row, MeasurementFlowSheet sheet, String xml) {
+        boolean matches(Flowsheet stored) {
+            return stored != null && !stored.isExternal()
+                    && (row == stored || (row.getId() != null && row.getId().equals(stored.getId())))
+                    && sheet.getName().equals(stored.getName()) && xml.equals(stored.getContent());
+        }
+    }
+
+    /** Serialize committed uploads with toggles and other registry changes. */
+    public UploadResult saveUpload(String xml) {
+        MeasurementFlowSheet sheet = validateFlowsheet(xml);
+        if (sheet == null) {
+            return UploadResult.INVALID;
+        }
+        String name = sheet.getName();
+        Flowsheet upload = new Flowsheet();
+        upload.setName(name);
+        upload.setContent(xml);
+        upload.setCreatedDate(new Date());
+        upload.setEnabled(true);
+        upload.setExternal(false);
+        synchronized (loadLock) {
+            SpringUtils.getBean(FlowsheetDao.class).persist(upload);
+            try {
+                return reloadFlowsheets(new ValidatedUpload(upload, sheet, xml))
+                        ? UploadResult.SAVED : UploadResult.STORAGE_MISMATCH;
+            } catch (RuntimeException failure) {
+                // Validation already imported the types and compiled the rules. An unrelated
+                // failure must not let a subsequent toggle reactivate a superseded sheet.
+                // Retain any clinic override and the existing setting, including a disabled one.
+                FlowsheetSnapshot previous = currentSnapshot();
+                CustomDefinition custom = previous.customDefinitions.get(name);
+                if (previous.flowsheets.containsKey(name) && (custom == null || !custom.clinicOverride())) {
+                    FlowsheetSnapshot updated = new FlowsheetSnapshot(previous);
+                    sheet.markUploadedDefinition();
+                    registerDefinition(updated, sheet, previous.flowsheetSettings.getOrDefault(name, upload));
+                    snapshotRef.set(updated);
+                }
+                log.warn("Flowsheet saved, registry refresh pending ({})", failure.getClass().getSimpleName());
+                return UploadResult.REFRESH_PENDING;
+            }
+        }
+    }
+
+    /** Remove only the deleted record, never a different definition with the same name. */
+    public void evictDeletedCustomFlowsheet(int id) {
+        synchronized (loadLock) {
+            FlowsheetSnapshot current = currentSnapshot();
+            for (var entry : current.customDefinitions.entrySet()) {
+                if (Integer.valueOf(id).equals(entry.getValue().id())) {
+                    FlowsheetSnapshot updated = new FlowsheetSnapshot(current);
+                    updated.unregister(entry.getKey());
+                    snapshotRef.set(updated);
+                    return;
+                }
+            }
+        }
     }
 
     /**
-     * Clears all in-memory flowsheet data and triggers a complete reload from all sources.
+     * Rebuilds all in-memory flowsheet data from persistent sources and atomically publishes
+     * the new snapshot.
      *
-     * <p>This method resets all trigger indexes, display name mappings, and cached
-     * flowsheet objects, then performs a fresh load. It should be called after any
-     * change to flowsheet definitions (enable/disable, add, modify) to ensure
-     * the runtime configuration is consistent with the persistent store.</p>
+     * <p>Because the replacement snapshot is constructed in fresh collections and published
+     * atomically via {@link #snapshotRef}, concurrent readers never observe empty or partially
+     * populated trigger indexes, display name mappings, or flowsheet objects during reload.</p>
      */
     public void reloadFlowsheets() {
-        dxTriggers = new ArrayList<String>();
-        programTriggers = new ArrayList<String>();
-        dxTrigHash = new Hashtable<String, ArrayList<String>>();
-        programTrigHash = new HashMap<String, ArrayList<String>>();
-        flowsheetDisplayNames = new Hashtable<String, String>();
-        universalFlowSheets = new ArrayList<String>();
-        flowsheets = null;
-        flowsheetSettings = null;
-        loadFlowsheets();
+        reloadFlowsheets(null);
+    }
+
+    private boolean reloadFlowsheets(ValidatedUpload upload) {
+        synchronized (loadLock) {
+            retryAfterNanos = null;
+            try {
+                return loadFlowsheets(upload);
+            } catch (RuntimeException failure) {
+                retryAfterNanos = System.nanoTime();
+                throw failure;
+            }
+        }
     }
 
     /**
      * Loads all flowsheet definitions from the three configuration sources.
      *
-     * <p>This method performs the complete flowsheet initialization in three phases:</p>
-     * <ol>
-     *   <li><strong>Phase 1 -- File-based flowsheets:</strong> Reads each XML file from the
-     *       Spring-injected {@code flowSheets} list, parses it into a {@link MeasurementFlowSheet},
-     *       and categorizes it as universal, diagnosis-triggered, or program-triggered.</li>
-     *   <li><strong>Phase 2 -- User-created flowsheets:</strong> Loads simplified flowsheet
-     *       definitions from the database via {@link FlowSheetUserCreatedDao}. These have
-     *       fewer configuration options and always receive default indicator colours.</li>
-     *   <li><strong>Phase 3 -- Database-stored flowsheets:</strong> Loads full XML flowsheet
-     *       content stored in the {@link Flowsheet} entity. External flowsheets (those whose
-     *       definitions come from files, not the database) are skipped.</li>
-     * </ol>
+     * <p>In increasing order of priority, register files, unscoped rows from Create New
+     * Flowsheet, uploaded XML, and explicit clinic definitions. This matches chart lookup:
+     * {@link FlowSheetUserCreatedDao#findByClinicScopeName} selects only clinic-scoped rows
+     * before falling back to the registry. Patient and provider definitions remain local
+     * to the charts that {@link #getScopedFlowsheets} serves.</p>
      *
-     * <p>For each loaded flowsheet, the method also checks for an associated {@link Flowsheet}
-     * database record to track enabled/disabled state.</p>
+     * <p>Preload settings with {@link FlowsheetDao#findAll()} so each definition resolves
+     * its settings in memory without a separate database lookup.</p>
      *
-     * @see #createflowsheet(EctMeasurementTypeBeanHandler, InputStream)
+     * @see #parseFlowsheet(InputStream)
      */
     void loadFlowsheets() {
-        FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
-        FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
+        loadFlowsheets(null);
+    }
 
-        flowsheets = new Hashtable<String, MeasurementFlowSheet>();
-        flowsheetSettings = new HashMap<String, Flowsheet>();
+    /** A successful database read that contradicts an upload must not publish its in-memory rules. */
+    private boolean loadFlowsheets(ValidatedUpload upload) {
+        synchronized (loadLock) {
+            FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
+            FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
 
-        EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
+            FlowsheetSnapshot built = new FlowsheetSnapshot();
 
-        // Phase 1: Load file-based flowsheet definitions from XML files on disk
-        log.debug("LOADING FLOWSSHEETS");
-        for (File flowSheet : flowSheets) {
-            InputStream is = null;
-            try {
-                is = new FileInputStream(flowSheet);
-                MeasurementFlowSheet d = createflowsheet(mType, is);
-                flowsheets.put(d.getName(), d);
-
-                // Categorize the flowsheet by its trigger type
-                if (d.isUniversal())
-                    universalFlowSheets.add(d.getName());
-                else if (d.getDxTriggers() != null && d.getDxTriggers().length > 0) {
-                    String[] dxTrig = d.getDxTriggers();
-                    addTriggers(dxTrig, d.getName());
-                } else if (d.getProgramTriggers() != null && d.getProgramTriggers().length > 0) {
-                    String[] programTrig = d.getProgramTriggers();
-                    addProgramTriggers(programTrig, d.getName());
-                }
-
-                flowsheetDisplayNames.put(d.getName(), d.getDisplayName());
-
-                // Link to database settings record if one exists
-                Flowsheet tmp = flowsheetDao.findByName(d.getName());
-                if (tmp != null) {
-                    flowsheetSettings.put(d.getName(), tmp);
-                }
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("error", e);
-            } finally {
-                if (is != null) {
-                    try {
-                        is.close();
-                    } catch (IOException e) {
-                        MiscUtils.getLogger().error("error", e);
+            // Preload all Flowsheet settings records once to avoid N+1 findByName lookups.
+            List<Flowsheet> allFlowsheets = flowsheetDao.findAll();
+            if (upload != null && (allFlowsheets == null || allFlowsheets.stream().noneMatch(upload::matches))) {
+                log.error("The stored flowsheet does not match the validated upload");
+                return false;
+            }
+            Map<String, Flowsheet> flowsheetByName = new HashMap<>();
+            Map<Integer, Flowsheet> rows = new HashMap<>();
+            if (allFlowsheets != null) {
+                for (Flowsheet fs : allFlowsheets) {
+                    if (fs != null && fs.getName() != null) {
+                        flowsheetByName.putIfAbsent(fs.getName(), fs);
+                        rows.put(fs.getId(), fs);
                     }
                 }
             }
-        }
 
-        // Phase 2: Load user-created flowsheets from database records
-        // These are simpler definitions without full XML, using only basic properties
-        List<FlowSheetUserCreated> flowSheetUserCreateds = flowSheetUserCreatedDao.getAllUserCreatedFlowSheets();
-        for (FlowSheetUserCreated flowSheetUserCreated : flowSheetUserCreateds) {
-
-            MeasurementFlowSheet m = new MeasurementFlowSheet();
-            m.setName(flowSheetUserCreated.getName());
-            m.parseDxTriggers(flowSheetUserCreated.getDxcodeTriggers());
-            m.setDisplayName(flowSheetUserCreated.getDisplayName());
-            m.setWarningColour(flowSheetUserCreated.getWarningColour());
-            m.setRecommendationColour(flowSheetUserCreated.getRecommendationColour());
-            flowsheets.put(m.getName(), m);
-            String[] dxTrig = m.getDxTriggers();
-            // Apply default indicator colours (HIGH_1, HIGH, LOW) to user-created flowsheets
-            addIndicatorsInCustomFlowsheet(m);
-            addTriggers(dxTrig, m.getName());
-            flowsheetDisplayNames.put(m.getName(), m.getDisplayName());
-            Flowsheet tmp = flowsheetDao.findByName(m.getName());
-            if (tmp != null) {
-                flowsheetSettings.put(m.getName(), tmp);
+            List<FlowSheetUserCreated> custom = flowSheetUserCreatedDao.getAllUserCreatedFlowSheets();
+            Map<String, FlowSheetUserCreated> clinic = new LinkedHashMap<>();
+            List<FlowSheetUserCreated> other = new ArrayList<>();
+            if (custom != null) {
+                for (FlowSheetUserCreated row : custom) {
+                    if (FlowSheetUserCreated.SCOPE_CLINIC.equals(row.getScope())) {
+                        // Generated names can collide. Both DAO queries return the oldest
+                        // active row first, so index the one that opens in the chart.
+                        clinic.putIfAbsent(row.getName(), row);
+                    } else {
+                        other.add(row);
+                    }
+                }
             }
-        }
 
-        // Phase 3: Load database-stored flowsheets with full XML content
-        // Skip external flowsheets (those are file-based and already loaded in Phase 1)
-        for (Flowsheet fs : flowsheetDao.findAll()) {
-            if (fs.isExternal()) {
+            retryAfterNanos = null;
+            loadFiles(built, flowsheetByName);
+            loadCustomFlowsheets(built, flowsheetByName, other);
+            loadDatabaseDefinitions(built, allFlowsheets == null ? List.of() : allFlowsheets, upload);
+            loadCustomFlowsheets(built, flowsheetByName, clinic.values());
+            if (!flowsheetByName.isEmpty()) {
+                resolveSettings(built, flowsheetDao, custom, rows);
+            }
+            snapshotRef.set(built);
+            return true;
+        }
+    }
+
+    private void loadDatabaseDefinitions(FlowsheetSnapshot built, List<Flowsheet> allFlowsheets,
+            ValidatedUpload upload) {
+        // The newest upload replaces earlier definitions, independently of the DAO's row order.
+        var uploads = allFlowsheets.stream().filter(Objects::nonNull).filter(fs -> !fs.isExternal())
+                .sorted(Comparator.comparing(Flowsheet::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        for (Flowsheet fs : uploads) {
+            if (upload != null && upload.matches(fs)) {
+                // The upload path already imported types and compiled rules before committing.
+                upload.sheet().markUploadedDefinition();
+                registerDefinition(built, upload.sheet(), fs);
                 continue;
             }
-            String data = fs.getContent();
-            InputStream is = null;
             try {
-                is = new ByteArrayInputStream(data.getBytes("UTF-8"));
-            } catch (UnsupportedEncodingException e) {
-                MiscUtils.getLogger().error("error", e);
-                continue;
+                loadDatabaseDefinition(built, fs);
+            } catch (RuntimeException failure) {
+                handleDefinitionFailure(built, fs.getName(), failure);
+                log.error("Unable to load the uploaded flowsheet record {}", fs.getId(), failure);
             }
-            MeasurementFlowSheet d = createflowsheet(mType, is);
-            if (!d.itemRulesLoaded()) {
-                logRejectedRule("Flowsheet", fs.getId());
-            }
-            flowsheets.put(d.getName(), d);
-            if (d.isUniversal())
-                universalFlowSheets.add(d.getName());
-            else if (d.getDxTriggers() != null && d.getDxTriggers().length > 0) {
-                String[] dxTrig = d.getDxTriggers();
-                addTriggers(dxTrig, d.getName());
-            } else if (d.getProgramTriggers() != null && d.getProgramTriggers().length > 0) {
-                String[] programTrig = d.getProgramTriggers();
-                addProgramTriggers(programTrig, d.getName());
-            }
-            flowsheetDisplayNames.put(d.getName(), d.getDisplayName());
-            flowsheetSettings.put(d.getName(), fs);
         }
+    }
 
+    private void loadDatabaseDefinition(FlowsheetSnapshot built, Flowsheet fs) {
+        String content = fs.getContent();
+        if (content == null) {
+            log.warn("Missing XML for stored flowsheet {}", fs.getId());
+            return;
+        }
+        MeasurementFlowSheet sheet = parseFlowsheet(
+                new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+        // A rejected definition must not prevent publication of the other sheets.
+        if (sheet.getName() == null || sheet.getName().isBlank()) {
+            log.warn("Missing name for stored flowsheet {}", fs.getId());
+            return;
+        }
+        if (!sheet.itemRulesLoaded()) {
+            logRejectedRule("Flowsheet", fs.getId());
+        }
+        sheet.markUploadedDefinition();
+        registerDefinition(built, sheet, fs);
+    }
+
+    /**
+     * An earlier row can match under the database collation even if a later spelling
+     * matches exactly. The toggle follows the first matching row even when the
+     * registered XML came from a later upload with the same name.
+     */
+    private static void resolveSettings(FlowsheetSnapshot built, FlowsheetDao dao,
+            List<FlowSheetUserCreated> custom, Map<Integer, Flowsheet> rows) {
+        List<String> names = new ArrayList<>(built.flowsheets.keySet());
+        if (custom != null) {
+            for (FlowSheetUserCreated row : custom) {
+                if (isForOnePatientOrProvider(row) && row.getName() != null) {
+                    names.add(row.getName());
+                }
+            }
+        }
+        Map<String, Integer> ids;
+        try {
+            ids = dao.findSettingIds(names);
+        } catch (RuntimeException failure) {
+            // A failed batch need not take down the registry. Let the database
+            // match names individually so collation and disabled settings still
+            // agree with the admin toggle. If that fails too, abort publication.
+            log.warn("Unable to batch flowsheet settings, reading by name ({})", failure.getClass().getSimpleName());
+            for (String name : names.stream().distinct().toList()) {
+                Flowsheet match = dao.findByName(name);
+                if (match != null) {
+                    built.flowsheetSettings.put(name, match);
+                }
+            }
+            return;
+        }
+        ids.forEach((name, id) -> {
+            Flowsheet match = rows.get(id);
+            if (match != null) {
+                built.flowsheetSettings.put(name, match);
+            }
+        });
+    }
+
+    /**
+     * Keep a working registry on a transient import failure. On first load there
+     * is no previous snapshot, so serve the other definitions and retry next time.
+     * Only the registry builder calls this, under loadLock.
+     */
+    private void handleDefinitionFailure(FlowsheetSnapshot built, String name, Exception failure) {
+        if (failure instanceof RuntimeException runtime && isTransientImportFailure(runtime)) {
+            if (snapshotRef.get() != null) {
+                throw runtime;
+            }
+            // Do not activate superseded clinical rules while the replacement is unavailable.
+            if (name != null) {
+                built.unregister(name);
+            }
+            retryAfterNanos = System.nanoTime();
+        }
+    }
+
+    private static boolean isTransientImportFailure(RuntimeException failure) {
+        var seen = new java.util.HashSet<Throwable>();
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof org.springframework.dao.TransientDataAccessException
+                    || cause instanceof org.springframework.dao.RecoverableDataAccessException
+                    || cause instanceof org.springframework.dao.DataAccessResourceFailureException
+                    || cause instanceof org.springframework.transaction.TransactionException
+                    || cause instanceof jakarta.persistence.RollbackException
+                    || cause instanceof jakarta.persistence.QueryTimeoutException
+                    || cause instanceof jakarta.persistence.LockTimeoutException
+                    || cause instanceof org.hibernate.exception.JDBCConnectionException
+                    || cause instanceof java.sql.SQLTransientException
+                    || cause instanceof java.sql.SQLRecoverableException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void loadFiles(FlowsheetSnapshot built, Map<String, Flowsheet> settings) {
+        if (flowSheets == null) {
+            return;
+        }
+        for (File file : flowSheets) {
+            try (InputStream stream = new FileInputStream(file)) {
+                MeasurementFlowSheet sheet = parseFlowsheet(stream);
+                registerDefinition(built, sheet, settings.get(sheet.getName()));
+                built.flowsheetFiles.put(sheet.getName(), file);
+            } catch (Exception e) {
+                handleDefinitionFailure(built, null, e);
+                log.error("Unable to load a flowsheet file", e);
+            }
+        }
+    }
+
+    private void loadCustomFlowsheets(FlowsheetSnapshot built, Map<String, Flowsheet> settings,
+            Collection<FlowSheetUserCreated> records) {
+        for (FlowSheetUserCreated row : records) {
+            try {
+                String name = row.getName();
+                Flowsheet setting = settings.get(name);
+                if (setting != null) {
+                    built.flowsheetSettings.put(name, setting);
+                }
+                // Scoped definitions are resolved for the requesting chart, never clinic-wide.
+                if (!isForOnePatientOrProvider(row)) {
+                    MeasurementFlowSheet sheet = customFlowsheet(row, DefinitionUse.REGISTRY);
+                    built.register(name, sheet);
+                    built.customDefinitions.put(name, new CustomDefinition(row.getId(),
+                            FlowSheetUserCreated.SCOPE_CLINIC.equals(row.getScope())));
+                    addTriggers(built, sheet.getDxTriggers(), name);
+                }
+            } catch (Exception e) {
+                handleDefinitionFailure(built, row.getName(), e);
+                log.error("Unable to load the custom flowsheet record {}", row.getId(), e);
+            }
+        }
+    }
+
+    private static void registerDefinition(FlowsheetSnapshot built, MeasurementFlowSheet sheet, Flowsheet setting) {
+        String name = sheet.getName();
+        built.register(name, sheet);
+        if (sheet.isUniversal()) {
+            built.universalFlowSheets.add(name);
+        } else if (sheet.getDxTriggers() != null && sheet.getDxTriggers().length > 0) {
+            addTriggers(built, sheet.getDxTriggers(), name);
+        } else if (sheet.getProgramTriggers() != null && sheet.getProgramTriggers().length > 0) {
+            addProgramTriggers(built, sheet.getProgramTriggers(), name);
+        }
+        if (setting != null) {
+            built.flowsheetSettings.put(name, setting);
+        }
     }
 
     /**
      * Returns the database-level settings for all loaded flowsheets.
      *
-     * <p>These settings include enabled/disabled state and the external flag indicating
-     * whether the flowsheet definition comes from a file or the database.</p>
+     * <p>These settings include enabled/disabled state. An earlier external tracking row
+     * can control a later {@link MeasurementFlowSheet#isUploadedDefinition() uploaded definition}.</p>
      *
      * @return HashMap&lt;String, Flowsheet&gt; map of flowsheet names to their database settings
      */
     public HashMap<String, Flowsheet> getFlowsheetSettings() {
-        return flowsheetSettings;
+        return currentSnapshot().flowsheetSettings;
     }
 
     /**
@@ -597,7 +884,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *         are triggered by this code
      */
     public ArrayList<String> getFlowsheetForDxCode(String code) {
-        return dxTrigHash.get(code);
+        return currentSnapshot().dxTrigHash.get(code);
     }
 
     /**
@@ -608,7 +895,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *         are triggered by this program
      */
     public ArrayList<String> getFlowsheetForProgramId(String code) {
-        return programTrigHash.get(code);
+        return currentSnapshot().programTrigHash.get(code);
     }
 
     /**
@@ -618,26 +905,27 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * and mapped to the flowsheet name in the trigger hash. A single code can map to
      * multiple flowsheets, and duplicates are prevented in both structures.</p>
      *
+     * @param snap FlowsheetSnapshot target snapshot being populated
      * @param dxTrig String array of diagnosis codes that trigger the flowsheet
      * @param name String the internal name of the flowsheet being triggered
      */
-    private void addTriggers(String[] dxTrig, String name) {
+    private static void addTriggers(FlowsheetSnapshot snap, String[] dxTrig, String name) {
         if (dxTrig != null) {
             for (String aDxTrig : dxTrig) {
                 // Add to master list of all known trigger codes
-                if (!dxTriggers.contains(aDxTrig)) {
-                    dxTriggers.add(aDxTrig);
+                if (!snap.dxTriggers.contains(aDxTrig)) {
+                    snap.dxTriggers.add(aDxTrig);
                 }
                 // Map this code to the flowsheet name, creating the list if needed
-                if (dxTrigHash.containsKey(aDxTrig)) {
-                    ArrayList<String> l = dxTrigHash.get(aDxTrig);
+                if (snap.dxTrigHash.containsKey(aDxTrig)) {
+                    ArrayList<String> l = snap.dxTrigHash.get(aDxTrig);
                     if (!l.contains(name)) {
                         l.add(name);
                     }
                 } else {
                     ArrayList<String> l = new ArrayList<String>();
                     l.add(name);
-                    dxTrigHash.put(aDxTrig, l);
+                    snap.dxTrigHash.put(aDxTrig, l);
                 }
             }
         }
@@ -646,27 +934,28 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     /**
      * Indexes program triggers for a flowsheet into the program trigger lookup structures.
      *
-     * <p>Works identically to {@link #addTriggers(String[], String)} but for program IDs
-     * instead of diagnosis codes.</p>
+     * <p>Works identically to {@link #addTriggers(FlowsheetSnapshot, String[], String)} but for
+     * program IDs instead of diagnosis codes.</p>
      *
+     * @param snap FlowsheetSnapshot target snapshot being populated
      * @param programTrig String array of program IDs that trigger the flowsheet
      * @param name String the internal name of the flowsheet being triggered
      */
-    private void addProgramTriggers(String[] programTrig, String name) {
+    private static void addProgramTriggers(FlowsheetSnapshot snap, String[] programTrig, String name) {
         if (programTrig != null) {
             for (String aProgramTrig : programTrig) {
-                if (!programTriggers.contains(aProgramTrig)) {
-                    programTriggers.add(aProgramTrig);
+                if (!snap.programTriggers.contains(aProgramTrig)) {
+                    snap.programTriggers.add(aProgramTrig);
                 }
-                if (programTrigHash.containsKey(aProgramTrig)) {
-                    ArrayList<String> l = programTrigHash.get(aProgramTrig);
+                if (snap.programTrigHash.containsKey(aProgramTrig)) {
+                    ArrayList<String> l = snap.programTrigHash.get(aProgramTrig);
                     if (!l.contains(name)) {
                         l.add(name);
                     }
                 } else {
                     ArrayList<String> l = new ArrayList<String>();
                     l.add(name);
-                    programTrigHash.put(aProgramTrig, l);
+                    snap.programTrigHash.put(aProgramTrig, l);
                 }
             }
         }
@@ -676,20 +965,17 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     /**
      * Creates a flowsheet from an XML input stream and registers it in the runtime configuration.
      *
-     * <p>This is a convenience method that creates a new {@link EctMeasurementTypeBeanHandler},
-     * delegates to the private {@link #createflowsheet(EctMeasurementTypeBeanHandler, InputStream)}
-     * method, and then registers the resulting flowsheet in the in-memory maps.</p>
-     *
      * @param is InputStream containing the flowsheet XML definition
      * @return MeasurementFlowSheet the parsed and registered flowsheet
      */
     public MeasurementFlowSheet createflowsheet(InputStream is) {
-        EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-        MeasurementFlowSheet d = createflowsheet(mType, is);
+        MeasurementFlowSheet d = parseFlowsheet(is);
 
-
-        flowsheets.put(d.getName(), d);
-        flowsheetDisplayNames.put(d.getName(), d.getDisplayName());
+        synchronized (loadLock) {
+            FlowsheetSnapshot snap = new FlowsheetSnapshot(currentSnapshot());
+            registerDefinition(snap, d, null);
+            snapshotRef.set(snap);
+        }
         return d;
     }
 
@@ -715,19 +1001,25 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *   </li>
      * </ul>
      *
-     * @param elements List&lt;Element&gt; the XML child elements to process
+     * @param elements List&lt;XmlElement&gt; the XML child elements to process
      * @param aLevels List&lt;Node&gt; the output list of nodes at the current level of the hierarchy
      * @param parent Node the parent node (null for top-level elements)
      * @param mFlowSheet MeasurementFlowSheet the flowsheet being populated with items
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void processItems(List<Element> elements, List<Node> aLevels, Node parent, MeasurementFlowSheet mFlowSheet) {
-        for (Element e : elements) {
+    private void processItems(List<XmlElement> elements, List<Node> aLevels, Node parent, MeasurementFlowSheet mFlowSheet) {
+        processItems(elements, aLevels, parent, mFlowSheet, null);
+    }
+
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private void processItems(List<XmlElement> elements, List<Node> aLevels, Node parent,
+            MeasurementFlowSheet mFlowSheet, MeasurementFlowSheet ruleSource) {
+        for (XmlElement e : elements) {
             // Extract all XML attributes into a properties map for the FlowSheetItem
             Hashtable<String, String> h = new Hashtable<String, String>();
-            List<Attribute> attr = e.getAttributes();
-            for (Attribute att : attr) {
+            List<XmlAttribute> attr = e.getAttributes();
+            for (XmlAttribute att : attr) {
                 h.put(att.getName(), att.getValue());
             }
             FlowSheetItem item = new FlowSheetItem(h);
@@ -736,80 +1028,55 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             node.parent = parent;
             if (e.getName().equalsIgnoreCase("header")) {
                 // Header elements are grouping containers -- recurse into their children
-                List<Element> children = e.getChildren();
+                List<XmlElement> children = e.getChildren();
                 node.children = new ArrayList<Node>();
                 aLevels.add(node);
-                processItems(children, node.children, node, mFlowSheet);
+                processItems(children, node.children, node, mFlowSheet, ruleSource);
             } else if (e.getName().equalsIgnoreCase("item")) {
 
-                // Determine the item type: either a clinical measurement or a prevention item
-                String item_type = h.get("measurement_type");
-                if (item_type == null) item_type = h.get("prevention_type");
-
-                if (item_type != null) {
-
-                    log.debug("ADDING " + item_type);
-
-                    // Parse time-based recommendation rules (e.g., "review overdue" alerts)
-                    // XML structure:
-                    //   <rules>
-                    //     <recommendation between="3m-6m">Message text</recommendation>
-                    //     <recommendation gt="6m">Warning text</recommendation>
-                    //   </rules>
-                    int ruleCount = 0;
-                    Element rules = e.getChild("rules");
-                    if (rules != null) {
-                        List<Element> recomends = rules.getChildren("recommendation");
-                        List<Recommendation> ds = new ArrayList<Recommendation>();
-                        for (Element reco : recomends) {
-                            ruleCount++;
-                            // Each recommendation gets a unique rule name: itemType + sequential number
-                            ds.add(new Recommendation(reco, item_type + ruleCount, item_type));
-                        }
-                        item.setRecommendations(ds);
-                    }
-                    //<rules>
-                    //  <recommendation between="3m-6m">Blood Glucose hasn't been reviewed in $NUMMONTHS months"</recommendation>
-                    //  <warning gt="6m">Blood Glucose hasn't been reviewed in $NUMMONTHS months</warning>
-                    //  <warning eq="-1">Blood Glucose hasn't been reviewed</warning>
-                    //</rules>
-
-                    // Parse value-based threshold rules for color-coding measurement values.
-                    // These define clinical ranges that map to indicator colours (e.g., HIGH, LOW).
-                    // XML structure:
-                    //   <ruleset>
-                    //     <rule indicationColor="HIGH">
-                    //       <condition type="getDataAsDouble" value="&gt;= 7" />
-                    //     </rule>
-                    //   </ruleset>
-                    Element rulesets = e.getChild("ruleset");
-                    List<TargetColour> rs = new ArrayList<TargetColour>();
-                    if (rulesets != null) {
-                        List<Element> rulez = rulesets.getChildren("rule");
-                        if (rulez != null) {
-                            for (Element r : rulez) {
-                                rs.add(new TargetColour(r));
-                            }
-                        }
-
-                    }
-
-                    log.debug(" meas " + item_type + "  size " + rs.size());
-
-                    if (rs.size() > 0) {
-                        item.setTargetColour(rs);
-                    }
-
+                String itemType = h.getOrDefault(MEASUREMENT_TYPE, h.get(PREVENTION_TYPE));
+                if (itemType != null) {
+                    parseItemRules(e, item, itemType);
                 }
 
-                // Register the item with the flowsheet and update the node reference
-                // (addListItem may compile Drools rules and return an enriched item)
-                item = mFlowSheet.addListItem(item);
-                node.flowSheetItem = item;
+                node.flowSheetItem = registerItem(mFlowSheet, item, ruleSource);
                 aLevels.add(node);
             }
         }
 
+    }
+
+    private static FlowSheetItem registerItem(MeasurementFlowSheet sheet, FlowSheetItem item,
+            MeasurementFlowSheet ruleSource) {
+        // Clones reuse the matching item's compiled rules when available.
+        FlowSheetItem source = ruleSource == null ? null : ruleSource.getFlowSheetItem(item.getItemName());
+        if (source == null) {
+            return sheet.addListItem(item);
+        }
+        return sheet.addListItemWithCompiledRules(item, source.getRuleBase());
+    }
+
+    private static void parseItemRules(XmlElement element, FlowSheetItem item, String itemType) {
+        XmlElement rules = element.getChild(RULES);
+        if (rules != null) {
+            List<Recommendation> recommendations = new ArrayList<>();
+            int ruleCount = 0;
+            for (XmlElement recommendation : rules.getChildren("recommendation")) {
+                // Preserve rule names and their XML declaration order.
+                recommendations.add(new Recommendation(recommendation, itemType + (++ruleCount), itemType));
+            }
+            item.setRecommendations(recommendations);
+        }
+        XmlElement thresholds = element.getChild(RULESET);
+        if (thresholds != null) {
+            List<TargetColour> colours = new ArrayList<>();
+            for (XmlElement rule : thresholds.getChildren("rule")) {
+                colours.add(new TargetColour(rule));
+            }
+            if (!colours.isEmpty()) {
+                item.setTargetColour(colours);
+            }
+        }
     }
 
     /**
@@ -912,38 +1179,44 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *       {@link org.kie.api.KieBase} via {@link MeasurementFlowSheet#loadRuleBase()}.</li>
      * </ol>
      *
-     * @param mType EctMeasurementTypeBeanHandler handler for resolving measurement type metadata
      * @param is InputStream containing the flowsheet XML definition
      * @return MeasurementFlowSheet the fully parsed flowsheet with compiled decision support rules
      */
-    private MeasurementFlowSheet createflowsheet(final EctMeasurementTypeBeanHandler mType, InputStream is) {
+    private MeasurementFlowSheet parseFlowsheet(InputStream is) {
+        return parseFlowsheet(is, null, DefinitionUse.REGISTRY);
+    }
+
+    // A failed registry refresh keeps the previous snapshot. A chart lookup
+    // instead treats an unreadable replacement as absent and tries the next scope.
+    private enum DefinitionUse { REGISTRY, CHART }
+
+    private MeasurementFlowSheet parseFlowsheet(InputStream is, MeasurementFlowSheet ruleSource, DefinitionUse use) {
         MeasurementFlowSheet d = new MeasurementFlowSheet();
 
         try {
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
 
-            XMLOutputter outp = new XMLOutputter();
-
-            // Ensure all measurement types referenced in this flowsheet exist in the database.
-            // This auto-creates any missing measurement type definitions.
-            ImportMeasurementTypes importMeasurementTypes = new ImportMeasurementTypes();
-            importMeasurementTypes.importMeasurements(root);
+            if (ruleSource == null) {
+                // Ensure all measurement types referenced in this flowsheet exist in the database.
+                // This auto-creates any missing measurement type definitions.
+                ImportMeasurementTypes importer = new ImportMeasurementTypes();
+                importer.importMeasurements(root);
+            }
 
             // Parse indicator colour mappings (e.g., key="LOW" colour="blue")
             List indi = root.getChildren("indicator");
             for (int i = 0; i < indi.size(); i++) {
-                Element e = (Element) indi.get(i);
+                XmlElement e = (XmlElement) indi.get(i);
                 d.AddIndicator(e.getAttributeValue("key"), e.getAttributeValue("colour"));
             }
 
             // Build the hierarchical item tree from all child elements
-            List<Element> elements = root.getChildren();
-            List<Element> items = root.getChildren("item");
+            List<XmlElement> elements = root.getChildren();
             List<Node> aItems = new ArrayList<Node>();
 
-            processItems(elements, aItems, null, d);
+            processItems(elements, aItems, null, d, ruleSource);
             d.setItemHeirarchy(aItems);
 
             // Extract flowsheet-level attributes from the root element
@@ -958,46 +1231,58 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 d.setTopHTMLFileName(root.getAttribute("top_HTML").getValue());
             }
 
-            // Load external DRL decision support rules file if specified
-            if (root.getAttribute("ds_rules") != null && root.getAttribute("ds_rules").getValue().length() > 0) {
-                d.loadRuleBase(root.getAttribute("ds_rules").getValue());
+            // Load external DRL decision support rules file if specified (skipped when cloning rules from base)
+            String rulesFile = root.getAttributeValue(DS_RULES);
+            if (ruleSource == null && rulesFile != null && !rulesFile.isEmpty()) {
+                d.loadRuleBase(rulesFile);
             }
 
-            // Parse trigger codes that determine when this flowsheet appears
-            if (root.getAttribute("dxcode_triggers") != null) {
-                d.parseDxTriggers(root.getAttribute("dxcode_triggers").getValue());
-            }
-
-            if (root.getAttribute("program_triggers") != null) {
-                d.parseProgramTriggers(root.getAttribute("program_triggers").getValue());
-            }
-
-            // Parse UI colour settings for warnings and recommendations
-            if (root.getAttribute("warning_colour") != null) {
-                d.setWarningColour(root.getAttribute("warning_colour").getValue());
-            }
-            if (root.getAttribute("recommendation_colour") != null) {
-                d.setRecommendationColour(root.getAttribute("recommendation_colour").getValue());
-            }
-
-            // Parse boolean flags controlling flowsheet visibility and classification
-            if (root.getAttribute("is_universal") != null) {
-                d.setUniversal("true".equals(root.getAttribute("is_universal").getValue()));
-            }
-            if (root.getAttribute("is_medical") != null) {
-                d.setMedical("true".equals(root.getAttribute("is_medical").getValue()));
-            }
+            parseVisibilityAndColours(root, d);
 
         } catch (Exception e) {
+            if (use == DefinitionUse.REGISTRY && e instanceof RuntimeException runtime && isTransientImportFailure(runtime)) {
+                throw runtime;
+            }
             MiscUtils.getLogger().error("Error", e);
         }
 
-        // Compile all item-level decision support rules into the Drools KieBase
-        d.loadRuleBase();
+        if (ruleSource != null) {
+            d.copyCompiledRulesFrom(ruleSource);
+        } else {
+            // Compile all item-level decision support rules into the Drools KieBase
+            d.loadRuleBase();
+        }
         return d;
     }
 
-    private static boolean isNamedFlowsheet(Element root) {
+    private static void parseVisibilityAndColours(XmlElement root, MeasurementFlowSheet sheet) {
+        String diagnoses = root.getAttributeValue("dxcode_triggers");
+        if (diagnoses != null) {
+            sheet.parseDxTriggers(diagnoses);
+        }
+        String programs = root.getAttributeValue("program_triggers");
+        if (programs != null) {
+            sheet.parseProgramTriggers(programs);
+        }
+        String warning = root.getAttributeValue("warning_colour");
+        if (warning != null) {
+            sheet.setWarningColour(warning);
+        }
+        String recommendation = root.getAttributeValue("recommendation_colour");
+        if (recommendation != null) {
+            sheet.setRecommendationColour(recommendation);
+        }
+        String universal = root.getAttributeValue("is_universal");
+        if (universal != null) {
+            sheet.setUniversal("true".equals(universal));
+        }
+        String medical = root.getAttributeValue("is_medical");
+        if (medical != null) {
+            sheet.setMedical("true".equals(medical));
+        }
+    }
+
+    private static boolean isNamedFlowsheet(XmlElement root) {
         String name = root.getAttributeValue("name");
         return "flowsheet".equals(root.getName()) && root.getNamespaceURI().isEmpty()
                 && name != null && !name.isBlank();
@@ -1007,7 +1292,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * Validates a flowsheet XML string by attempting to parse it into a {@link MeasurementFlowSheet}.
      *
      * <p>This method performs the same parsing as
-     * {@link #createflowsheet(EctMeasurementTypeBeanHandler, InputStream)} but does not
+     * {@link #parseFlowsheet(InputStream)} but does not
      * register the result in the runtime configuration. It is used to verify that user-supplied
      * or database-stored flowsheet XML is syntactically and structurally valid before saving.</p>
      *
@@ -1020,34 +1305,30 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      */
     public MeasurementFlowSheet validateFlowsheet(String data) {
         if (data == null || data.isBlank()) return null;
-        InputStream is = null;
-        try {
-            is = new ByteArrayInputStream(data.getBytes("UTF-8"));
-        } catch (UnsupportedEncodingException e) {
-            MiscUtils.getLogger().error("error", e);
-            return null;
-        }
+        byte[] bytes = data.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_UPLOAD_BYTES) return null;
+        InputStream is = new ByteArrayInputStream(bytes);
 
         MeasurementFlowSheet d = new MeasurementFlowSheet();
 
         try {
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
             // Reject unrelated XML before importing any measurement types or modifying registries.
             if (!isNamedFlowsheet(root)) return null;
-
+            String name = root.getAttributeValue("name");
+            if (name.codePointCount(0, name.length()) > MAX_UPLOAD_NAME_LENGTH) return null;
 
             // Parse indicator colour mappings
             List indi = root.getChildren("indicator");
             for (int i = 0; i < indi.size(); i++) {
-                Element e = (Element) indi.get(i);
+                XmlElement e = (XmlElement) indi.get(i);
                 d.AddIndicator(e.getAttributeValue("key"), e.getAttributeValue("colour"));
             }
 
             // Build the hierarchical item tree
-            List<Element> elements = root.getChildren();
-            List<Element> items = root.getChildren("item");
+            List<XmlElement> elements = root.getChildren();
             List<Node> aItems = new ArrayList<Node>();
 
             processItems(elements, aItems, null, d);
@@ -1063,29 +1344,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 d.setTopHTMLFileName(root.getAttribute("top_HTML").getValue());
             }
 
-            if (root.getAttribute("ds_rules") != null) {
-                d.loadRuleBase(root.getAttribute("ds_rules").getValue());
+            if (root.getAttribute(DS_RULES) != null) {
+                d.loadRuleBase(root.getAttribute(DS_RULES).getValue());
             }
-            if (root.getAttribute("dxcode_triggers") != null) {
-                d.parseDxTriggers(root.getAttribute("dxcode_triggers").getValue());
-            }
-
-            if (root.getAttribute("program_triggers") != null) {
-                d.parseProgramTriggers(root.getAttribute("program_triggers").getValue());
-            }
-
-            if (root.getAttribute("warning_colour") != null) {
-                d.setWarningColour(root.getAttribute("warning_colour").getValue());
-            }
-            if (root.getAttribute("recommendation_colour") != null) {
-                d.setRecommendationColour(root.getAttribute("recommendation_colour").getValue());
-            }
-            if (root.getAttribute("is_universal") != null) {
-                d.setUniversal("true".equals(root.getAttribute("is_universal").getValue()));
-            }
-            if (root.getAttribute("is_medical") != null) {
-                d.setMedical("true".equals(root.getAttribute("is_medical").getValue()));
-            }
+            parseVisibilityAndColours(root, d);
 
             // Reject invalid rules before importing their measurement types.
             d.loadRuleBase();
@@ -1094,7 +1356,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             }
             new ImportMeasurementTypes().importMeasurements(root);
             return d;
-        } catch (JDOMParseException e) {
+        } catch (SAXParseException e) {
             log.warn("Unable to parse uploaded flowsheet XML at line {} column {}",
                     e.getLineNumber(), e.getColumnNumber());
             return null;
@@ -1115,7 +1377,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *       specified measurement position. The item's XML payload is parsed and its
      *       value-based rules are compiled.</li>
      *   <li>{@link FlowSheetCustomization#UPDATE} -- Replaces an existing measurement item's
-     *       configuration (display name, guidelines, rules, etc.).</li>
+     *       configuration (display name, guidelines, rules, etc.). An item whose values are marked by
+     *       a rules file keeps that file unless the update has colour rules of its own.</li>
      *   <li>{@link FlowSheetCustomization#DELETE} -- Hides a measurement from the flowsheet
      *       display without removing it from the underlying data.</li>
      * </ul>
@@ -1151,8 +1414,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     private MeasurementFlowSheet customizeFlowSheet(MeasurementFlowSheet baseFlowsheet,
             List<FlowSheetCustomization> list) {
         log.debug("IN CUSTOMIZED FLOWSHEET ");
-        if (list.size() > 0) {
-            log.debug("IN CUSTOMIZED FLOWSHEET " + list.size());
+        if (baseFlowsheet != null && list.size() > 0) {
+            log.debug("IN CUSTOMIZED FLOWSHEET {}", list.size());
             try {
                 // Create a deep copy of the base flowsheet via XML round-trip
                 MeasurementFlowSheet personalizedFlowsheet = makeNewFlowsheet(baseFlowsheet);
@@ -1181,6 +1444,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                         if (item == null) {
                             continue;
                         }
+                        keepRulesFile(baseFlowsheet.getFlowSheetItem(cust.getMeasurement()), item);
                         personalizedFlowsheet.updateMeasurementFlowSheetInfo(cust.getMeasurement(), item);
 
 
@@ -1233,6 +1497,23 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         return item;
     }
 
+    /**
+     * Keeps marking an updated item by the rules file it has in the flowsheet. Update Flowsheet neither shows that
+     * file nor stores its name, so an update cannot have meant to remove it. Colour rules set in the update are the
+     * user's own choice and replace the file.
+     *
+     * @param original the item before any customization, or {@code null} for an item a customization added
+     * @param updated the item that takes its place
+     */
+    private static void keepRulesFile(FlowSheetItem original, FlowSheetItem updated) {
+        String rulesFile = original == null ? null : original.getAllFields().get(DS_RULES);
+        boolean ownColourRules = updated.getTargetColour() != null && !updated.getTargetColour().isEmpty();
+        if (rulesFile != null && !rulesFile.isBlank() && !ownColourRules) {
+            updated.getAllFields().put(DS_RULES, rulesFile);
+            updated.setRuleBase(original.getRuleBase());
+        }
+    }
+
     private static void logRejectedRule(String source, Integer id) {
         log.warn("Stored flowsheet rule rejected: source={} id={}", source, id);
     }
@@ -1250,97 +1531,201 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *       all patients.</li>
      * </ol>
      *
+     * <p>The name is matched against the flowsheet a custom one replaces first, then against the
+     * custom flowsheets' own names, so that one made for a single patient or provider opens in
+     * the charts it was made for and in no other.</p>
+     *
      * <p>If no custom definition is found at any scope, the built-in (out-of-the-box)
-     * flowsheet is returned. Custom flowsheet XML has its legacy namespace stripped
-     * before parsing to ensure compatibility.</p>
+     * flowsheet is returned. A custom flowsheet that is switched off in Manage Flowsheets, or has no
+     * definition that can be read, is passed over: neither may take the place of the flowsheet it
+     * was made to replace.</p>
      *
      * @param flowsheetName String the internal name of the base flowsheet
      * @param providerNo String the provider number for provider-scope lookup
      * @param demographicNo Integer the patient demographic number for patient-scope lookup;
-     *        if {@code null}, scope resolution is skipped
-     * @return MeasurementFlowSheet the resolved flowsheet at the most specific scope available
+     *        if {@code null}, replacements of a built-in flowsheet are not looked up
+     * @return MeasurementFlowSheet the resolved flowsheet at the most specific scope available, or
+     *         {@code null} if none of that name is known to this patient, provider or the clinic
      */
     public MeasurementFlowSheet getFlowSheet(String flowsheetName, String providerNo, Integer demographicNo) {
+        Replacement replacement = replacementFor(flowsheetName, providerNo, demographicNo);
+        MeasurementFlowSheet m = replacement != null ? replacement.definition()
+                : getFlowSheetByName(flowsheetName, providerNo, demographicNo);
+
+        // No custom definition found; fall back to the built-in flowsheet
+        return m != null ? m : getFlowSheet(flowsheetName);
+    }
+
+    /** The custom flowsheet that opens in place of another one: its record and what the record defines. */
+    private record Replacement(FlowSheetUserCreated row, MeasurementFlowSheet definition) {
+    }
+
+    /** Cascading scope resolution, patient, provider, clinic; {@code null} when nothing replaces the flowsheet. */
+    private Replacement replacementFor(String flowsheetName, String providerNo, Integer demographicNo) {
+        if (demographicNo == null) {
+            return null;
+        }
         FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
+        FlowSheetUserCreated row = flowSheetUserCreatedDao.findByPatientScope(flowsheetName, demographicNo);
+        MeasurementFlowSheet m = replacingDefinition(row);
+        if (m == null) {
+            row = flowSheetUserCreatedDao.findByProviderScope(flowsheetName, providerNo);
+            m = replacingDefinition(row);
+        }
+        if (m == null) {
+            row = flowSheetUserCreatedDao.findByClinicScope(flowsheetName);
+            m = replacingDefinition(row);
+        }
+        return m == null ? null : new Replacement(row, m);
+    }
 
-        MeasurementFlowSheet m = null;
-        FlowSheetUserCreated fsuc = null;
+    /** What the record puts in place of another flowsheet; {@code null} while it is switched off or cannot be read. */
+    private MeasurementFlowSheet replacingDefinition(FlowSheetUserCreated fsuc) {
+        return isSwitchedOff(fsuc) ? null : storedDefinition(fsuc, DefinitionUse.CHART);
+    }
 
-        // Cascading scope resolution: patient -> provider -> clinic
-        if (demographicNo != null) {
-            fsuc = flowSheetUserCreatedDao.findByPatientScope(flowsheetName, demographicNo);
-            if (fsuc == null) {
-                fsuc = flowSheetUserCreatedDao.findByProviderScope(flowsheetName, providerNo);
-                if (fsuc == null) {
-                    fsuc = flowSheetUserCreatedDao.findByClinicScope(flowsheetName);
-                }
+    /** Whether an administrator switched the custom flowsheet off in Manage Flowsheets. */
+    private static boolean isSwitchedOff(FlowSheetUserCreated fsuc) {
+        // Read with the record, not from the settings kept in memory, which a reload empties for a moment.
+        Flowsheet setting = fsuc == null ? null : SpringUtils.getBean(FlowsheetDao.class).findByName(fsuc.getName());
+        return setting != null && !setting.isEnabled();
+    }
+
+    /**
+     * Lists the flowsheets made for this patient or this provider only, which are not among the
+     * clinic's registered ones. Those switched off in Manage Flowsheets are left out. Their items
+     * are not loaded: this serves lists of links.
+     *
+     * @param providerNo the provider whose own flowsheets are wanted
+     * @param demographicNo the patient whose own flowsheets are wanted
+     * @param offered names of the flowsheets the user can already open from the same list. The one
+     *        version that opens under such an entry is left out; every other one needs its own link
+     * @return the flowsheets with their name, title and triggers
+     */
+    public List<MeasurementFlowSheet> getScopedFlowsheets(String providerNo, Integer demographicNo,
+            Collection<String> offered) {
+        FlowSheetUserCreatedDao flowSheetUserCreatedDao = SpringUtils.getBean(FlowSheetUserCreatedDao.class);
+        List<MeasurementFlowSheet> scoped = new ArrayList<>();
+        for (FlowSheetUserCreated fsuc : flowSheetUserCreatedDao.getAllUserCreatedFlowSheets()) {
+            boolean own = FlowSheetUserCreated.SCOPE_PATIENT.equals(fsuc.getScope())
+                    ? fsuc.getScopeDemographicNo() != null && fsuc.getScopeDemographicNo().equals(demographicNo)
+                    : isForOnePatientOrProvider(fsuc) && fsuc.getScopeProviderNo() != null
+                            && fsuc.getScopeProviderNo().equals(providerNo);
+            if (own && !isSwitchedOff(fsuc) && !opensUnderOfferedName(fsuc, providerNo, demographicNo, offered)) {
+                scoped.add(withRecordSettings(new MeasurementFlowSheet(), fsuc));
             }
         }
+        return scoped;
+    }
 
-        if (fsuc != null) {
-            // Use the custom flowsheet, stripping the legacy XML namespace for compatibility
-            InputStream targetStream = IOUtils.toInputStream(fsuc.getXmlContent().replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
-            EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-            m = createflowsheet(mType, targetStream);
-            if (!m.itemRulesLoaded()) {
-                logRejectedRule("FlowSheetUserCreated", fsuc.getId());
+    /**
+     * Lists every flowsheet made for one patient or one provider, whoever it is, for the
+     * administrator who switches flowsheets on and off. Their items are not loaded.
+     *
+     * @return the flowsheets with their name, title and triggers
+     */
+    public List<MeasurementFlowSheet> getAllScopedFlowsheets() {
+        FlowSheetUserCreatedDao flowSheetUserCreatedDao = SpringUtils.getBean(FlowSheetUserCreatedDao.class);
+        List<MeasurementFlowSheet> scoped = new ArrayList<>();
+        for (FlowSheetUserCreated fsuc : flowSheetUserCreatedDao.getAllUserCreatedFlowSheets()) {
+            if (isForOnePatientOrProvider(fsuc)) {
+                scoped.add(withRecordSettings(new MeasurementFlowSheet(), fsuc));
             }
-
-        } else {
-            // No custom definition found; fall back to the built-in flowsheet
-            m = getFlowSheet(flowsheetName);
         }
+        return scoped;
+    }
 
+    private boolean opensUnderOfferedName(FlowSheetUserCreated fsuc, String providerNo, Integer demographicNo,
+            Collection<String> offered) {
+        if (fsuc.getTemplate() == null || !offered.contains(fsuc.getTemplate())) {
+            return false;
+        }
+        Replacement replacement = replacementFor(fsuc.getTemplate(), providerNo, demographicNo);
+        return replacement != null && Objects.equals(replacement.row().getId(), fsuc.getId());
+    }
+
+    private static boolean isForOnePatientOrProvider(FlowSheetUserCreated fsuc) {
+        return FlowSheetUserCreated.SCOPE_PATIENT.equals(fsuc.getScope())
+                || FlowSheetUserCreated.isProviderScope(fsuc.getScope());
+    }
+
+    /**
+     * Builds a custom flowsheet from its record. Without a definition that can be read it is an
+     * empty sheet that still opens: its items may all be customizations.
+     */
+    private MeasurementFlowSheet customFlowsheet(FlowSheetUserCreated fsuc, DefinitionUse use) {
+        MeasurementFlowSheet m = storedDefinition(fsuc, use);
+        if (m == null) {
+            m = new MeasurementFlowSheet();
+        }
+        if (m.getIndicatorHashtable().isEmpty()) {
+            addIndicatorsInCustomFlowsheet(m);
+        }
+        return withRecordSettings(m, fsuc);
+    }
+
+    /** The name, title, triggers and colours are the record's, whatever the stored definition says. */
+    private static MeasurementFlowSheet withRecordSettings(MeasurementFlowSheet m, FlowSheetUserCreated fsuc) {
+        m.setName(fsuc.getName());
+        m.setDisplayName(fsuc.getDisplayName() != null ? fsuc.getDisplayName() : fsuc.getName());
+        if (fsuc.getDxcodeTriggers() != null) {
+            m.parseDxTriggers(fsuc.getDxcodeTriggers());
+        }
+        if (fsuc.getWarningColour() != null) {
+            m.setWarningColour(fsuc.getWarningColour());
+        }
+        if (fsuc.getRecommendationColour() != null) {
+            m.setRecommendationColour(fsuc.getRecommendationColour());
+        }
         return m;
     }
 
     /**
-     * Returns a custom flowsheet by display name with scope-based resolution, or {@code null} if none exists.
+     * Reads the definition a custom flowsheet's record holds.
      *
-     * <p>Similar to {@link #getFlowSheet(String, String, Integer)} but uses the flowsheet's
-     * display name for lookup instead of its internal identifier. This supports scenarios where
-     * the user searches for a flowsheet by its human-readable name.</p>
+     * @param fsuc the record, or {@code null}
+     * @return the definition, or {@code null} when there is no record or it holds none that can be read
+     */
+    private MeasurementFlowSheet storedDefinition(FlowSheetUserCreated fsuc, DefinitionUse use) {
+        if (fsuc == null || fsuc.getXmlContent() == null || fsuc.getXmlContent().isBlank()) {
+            return null;
+        }
+        // The flowsheet manager stores the definition in a namespace the reader does not know.
+        String xml = fsuc.getXmlContent().replace("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet");
+        MeasurementFlowSheet m = parseFlowsheet(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), null, use);
+        if (!m.itemRulesLoaded()) {
+            logRejectedRule("FlowSheetUserCreated", fsuc.getId());
+        }
+        // For XML that cannot be read, createflowsheet logs the error and returns an empty sheet.
+        return m.getName() == null && m.getMeasurementList().isEmpty() ? null : m;
+    }
+
+    /**
+     * Returns a custom flowsheet by its own internal name with scope-based resolution, or {@code null} if none exists.
      *
-     * <p>Unlike the ID-based variant, this method returns {@code null} (rather than a built-in
-     * fallback) when no custom flowsheet is found at any scope, since display name lookups
-     * may not correspond to a built-in flowsheet.</p>
+     * <p>Unlike {@link #getFlowSheet(String, String, Integer)}, this method finds a flowsheet by
+     * its own name rather than that of the flowsheet it replaces, and has no built-in fallback.</p>
      *
-     * @param flowsheetName String the display name of the flowsheet to look up
+     * @param flowsheetName String the internal name of the flowsheet to look up
      * @param providerNo String the provider number for provider-scope lookup
      * @param demographicNo Integer the patient demographic number for patient-scope lookup;
-     *        if {@code null}, scope resolution is skipped
-     * @return MeasurementFlowSheet the resolved custom flowsheet, or {@code null} if no
-     *         custom definition exists at any scope
+     *        if {@code null}, patient scope is skipped
+     * @return MeasurementFlowSheet the resolved custom flowsheet, empty when its record holds no
+     *         definition that can be read, or {@code null} if no record exists at any scope
      */
     public MeasurementFlowSheet getFlowSheetByName(String flowsheetName, String providerNo, Integer demographicNo) {
         FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
 
-        MeasurementFlowSheet m = null;
-        FlowSheetUserCreated fsuc = null;
-
-        // Cascading scope resolution by display name: patient -> provider -> clinic
-        if (demographicNo != null) {
-            fsuc = flowSheetUserCreatedDao.findByPatientScopeName(flowsheetName, demographicNo);
-            if (fsuc == null) {
-                fsuc = flowSheetUserCreatedDao.findByProviderScopeName(flowsheetName, providerNo);
-                if (fsuc == null) {
-                    fsuc = flowSheetUserCreatedDao.findByClinicScopeName(flowsheetName);
-                }
-            }
+        // Cascading scope resolution by name: patient -> provider -> clinic
+        FlowSheetUserCreated fsuc = demographicNo == null ? null
+                : flowSheetUserCreatedDao.findByPatientScopeName(flowsheetName, demographicNo);
+        if (fsuc == null) {
+            fsuc = flowSheetUserCreatedDao.findByProviderScopeName(flowsheetName, providerNo);
         }
-
-        if (fsuc != null) {
-            // Use the custom flowsheet, stripping the legacy XML namespace for compatibility
-            InputStream targetStream = IOUtils.toInputStream(fsuc.getXmlContent().replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
-            EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-            m = createflowsheet(mType, targetStream);
-            if (!m.itemRulesLoaded()) {
-                logRejectedRule("FlowSheetUserCreated", fsuc.getId());
-            }
-
+        if (fsuc == null) {
+            fsuc = flowSheetUserCreatedDao.findByClinicScopeName(flowsheetName);
         }
-
-        return m;
+        return fsuc == null ? null : customFlowsheet(fsuc, DefinitionUse.CHART);
     }
 
     /**
@@ -1351,8 +1736,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *         name is loaded
      */
     public MeasurementFlowSheet getFlowSheet(String flowsheetName) {
-        log.debug("GET FLOWSHEET " + flowsheetName + "  " + flowsheets.get(flowsheetName));
-        return flowsheets.get(flowsheetName);
+        FlowsheetSnapshot snap = currentSnapshot();
+        MeasurementFlowSheet sheet = snap.flowsheets.get(flowsheetName);
+        log.debug("GET FLOWSHEET {}  {}", flowsheetName, sheet);
+        return sheet;
     }
 
     /**
@@ -1382,39 +1769,32 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     /**
      * Creates a deep copy of a flowsheet via XML serialization and re-parsing.
      *
-     * <p>This method serializes the given flowsheet to XML using
-     * {@link #getExportFlowsheet(MeasurementFlowSheet)}, then re-parses that XML into
+     * <p>This method serializes the given flowsheet to XML, then re-parses that XML into
      * a new {@link MeasurementFlowSheet} instance. This XML round-trip ensures a fully
      * independent copy that can be safely modified (e.g., for per-patient customizations)
      * without affecting the cached base flowsheet.</p>
      *
-     * <p>The copy shares the base's compiled flowsheet-level ({@code ds_rules}) rules through
-     * {@link MeasurementFlowSheet#useFlowsheetRulesOf(MeasurementFlowSheet)} rather than loading
-     * the DRL file again; compiled rule bases are immutable, so sharing them is safe.</p>
+     * <p>Because the source flowsheet is already loaded in memory, cloning skips redundant
+     * {@link ImportMeasurementTypes} database checks and reuses the base's compiled immutable
+     * {@link KieBase} state (both flowsheet-level and per-item) while preserving exact
+     * {@code #4433} rule precedence.</p>
      *
      * @param mFlowsheet MeasurementFlowSheet the source flowsheet to copy
      * @return MeasurementFlowSheet a new independent copy of the flowsheet
      * @throws Exception if XML serialization or parsing fails
      */
     public MeasurementFlowSheet makeNewFlowsheet(MeasurementFlowSheet mFlowsheet) throws Exception {
-        XMLOutputter outp = new XMLOutputter();
-        Element va = getExportFlowsheet(mFlowsheet);
-        // The copy takes the base's compiled ds_rules below instead of loading the file again, so
-        // it runs exactly the rules its base runs and a page view never reads or compiles DRL.
-        va.removeAttribute("ds_rules");
+        XmlElement va = exportFlowsheet(mFlowsheet, false);
+        // The copy takes the base's compiled rule state directly instead of loading or compiling DRL again.
+        va.removeAttribute(DS_RULES);
 
         // Serialize to XML bytes and re-parse to create an independent copy
         ByteArrayOutputStream byteArrayout = new ByteArrayOutputStream();
-        outp.output(va, byteArrayout);
+        byteArrayout.write(va.toXml(XmlFormat.raw()).getBytes(StandardCharsets.UTF_8));
 
         InputStream is = new ByteArrayInputStream(byteArrayout.toByteArray());
 
-        EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-        MeasurementFlowSheet d = createflowsheet(mType, is);
-        d.useFlowsheetRulesOf(mFlowsheet);
-
-        return d;
-
+        return parseFlowsheet(is, mFlowsheet, DefinitionUse.CHART);
     }
 
     /**
@@ -1436,53 +1816,20 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     public FlowSheetItem getItemFromString(String s) {
         FlowSheetItem item = null;
         try {
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(new StringReader(s));
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(new StringReader(s));
+            XmlElement root = doc.getRootElement();
 
             // Extract all XML attributes into a properties map
-            List<Attribute> attr = root.getAttributes();
+            List<XmlAttribute> attr = root.getAttributes();
             Hashtable<String, String> h = new Hashtable<String, String>();
-            for (Attribute att : attr) {
+            for (XmlAttribute att : attr) {
                 h.put(att.getName(), att.getValue());
             }
             item = new FlowSheetItem(h);
 
-            // Parse time-based recommendation rules
-            int ruleCount = 0;
-            Element rules = root.getChild("rules");
-
-            if (rules != null) {
-                List<Element> recomends = rules.getChildren("recommendation");
-                List<Recommendation> ds = new ArrayList<Recommendation>();
-                for (Element reco : recomends) {
-                    ruleCount++;
-                    ds.add(new Recommendation(reco, "" + h.get("measurement_type") + ruleCount, "" + h.get("measurement_type")));
-                }
-                item.setRecommendations(ds);
-            }
-
-            // Parse value-based threshold rules (colour-coding for clinical ranges)
-            Element rulesets = root.getChild("ruleset");
-            List<TargetColour> rs = new ArrayList<TargetColour>();
-            if (rulesets != null) {
-                List<Element> rulez = rulesets.getChildren("rule");
-                if (rulez != null) {
-                    for (Element r : rulez) {
-                        rs.add(new TargetColour(r));
-                    }
-                }
-
-            }
-
-            log.debug(" meas " + h.get("measurement_type") + "  size " + rs.size());
-
-            if (rs.size() > 0) {
-                item.setTargetColour(rs);
-
-            }
-
-
+            // Preserve the legacy rule-name prefix, including "null" for an absent measurement type.
+            parseItemRules(root, item, String.valueOf(h.get(MEASUREMENT_TYPE)));
         } catch (Exception e) {
             return null;
         }
@@ -1491,7 +1838,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
 
     /**
-     * Serializes a {@link FlowSheetItem} into a JDOM2 XML {@link Element} for export.
+     * Serializes a {@link FlowSheetItem} into an XML {@link XmlElement} for export.
      *
      * <p>This is the inverse of {@link #getItemFromString(String)}. It converts a runtime
      * {@link FlowSheetItem} back into XML format suitable for storage in the database
@@ -1499,31 +1846,31 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * recommendation rules, and value-based threshold rules are serialized.</p>
      *
      * @param fsi FlowSheetItem the item to serialize
-     * @return Element the JDOM2 XML element representing the item
+     * @return XmlElement the XML element representing the item
      * @see #getItemFromString(String)
      */
-    public Element getItemFromObject(FlowSheetItem fsi) {
-        Element item = new Element("item");
+    public XmlElement getItemFromObject(FlowSheetItem fsi) {
+        XmlElement item = new XmlElement("item");
 
         Map h2 = fsi.getAllFields();
 
         // Serialize item attributes, skipping any that are null
-        addAttributeifValueNotNull(item, "prevention_type", fsi.getPreventionType());
-        addAttributeifValueNotNull(item, "measurement_type", fsi.getMeasurementType());
+        addAttributeifValueNotNull(item, PREVENTION_TYPE, fsi.getPreventionType());
+        addAttributeifValueNotNull(item, MEASUREMENT_TYPE, fsi.getMeasurementType());
         addAttributeifValueNotNull(item, "display_name", fsi.getDisplayName());
         addAttributeifValueNotNull(item, "guideline", fsi.getGuideline());
         addAttributeifValueNotNull(item, "graphable", (String) h2.get("graphable"));
-        addAttributeifValueNotNull(item, "ds_rules", (String) h2.get("ds_rules"));
+        addAttributeifValueNotNull(item, DS_RULES, (String) h2.get(DS_RULES));
         addAttributeifValueNotNull(item, "value_name", fsi.getValueName());
 
         // Serialize decision support rules only for measurement items (not prevention items)
-        if (h2.get("measurement_type") != null) {
-            log.debug("MEASUREMENT TYPE " + (String) h2.get("measurement_type"));
+        if (h2.get(MEASUREMENT_TYPE) != null) {
+            log.debug("Measurement type {}", h2.get(MEASUREMENT_TYPE));
 
             // Serialize time-based recommendations into <rules> element
             List<Recommendation> dsR = fsi.getRecommendations();
             if (dsR != null) {
-                Element rules = new Element("rules");
+                XmlElement rules = new XmlElement(RULES);
                 for (Recommendation e : dsR) {
                     log.debug("BEFORE ADDING ");
                     rules.addContent(e.getFlowsheetXML());
@@ -1535,7 +1882,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             List<TargetColour> targetColour = fsi.getTargetColour();
 
             if (targetColour != null) {
-                Element ruleset = new Element("ruleset");
+                XmlElement ruleset = new XmlElement(RULESET);
 
                 for (TargetColour t : targetColour) {
                     ruleset.addContent(t.getFlowsheetXML());
@@ -1548,7 +1895,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
 
     /**
-     * Exports an entire flowsheet to a JDOM2 XML {@link Element} for serialization.
+     * Exports an entire flowsheet to an XML {@link XmlElement} for serialization.
      *
      * <p>This method produces a complete XML representation of a {@link MeasurementFlowSheet},
      * including:</p>
@@ -1565,11 +1912,17 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * copying and can also be used for flowsheet export/backup functionality.</p>
      *
      * @param mFlowsheet MeasurementFlowSheet the flowsheet to export
-     * @return Element the root JDOM2 {@code <flowsheet>} element containing the full definition
+     * @return XmlElement the root {@code <flowsheet>} element containing the full definition
      */
-    public Element getExportFlowsheet(MeasurementFlowSheet mFlowsheet) {
-        EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-        Element va = new Element("flowsheet");
+    public XmlElement getExportFlowsheet(MeasurementFlowSheet mFlowsheet) {
+        return exportFlowsheet(mFlowsheet, true);
+    }
+
+    private XmlElement exportFlowsheet(MeasurementFlowSheet mFlowsheet, boolean includeMeasurementDefinitions) {
+        EctMeasurementTypeBeanHandler mType = includeMeasurementDefinitions
+                ? new EctMeasurementTypeBeanHandler()
+                : null;
+        XmlElement va = new XmlElement("flowsheet");
 
 
         // Serialize flowsheet-level attributes. makeNewFlowsheet re-parses this element to copy a
@@ -1582,7 +1935,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         // top_HTML is a file name; the rendered HTML (getTopHTMLStream) would be re-read as a name.
         addAttributeifValueNotNull(va, "top_HTML", mFlowsheet.getTopHTMLFileName());
         // Without ds_rules the copy never loads the flowsheet's DRL and has no decision support.
-        addAttributeifValueNotNull(va, "ds_rules", mFlowsheet.getDsRulesFileName());
+        addAttributeifValueNotNull(va, DS_RULES, mFlowsheet.getDsRulesFileName());
         addAttributeifValueNotNull(va, "dxcode_triggers", mFlowsheet.getDxTriggersString());
         addAttributeifValueNotNull(va, "program_triggers", mFlowsheet.getProgramTriggersString());
         // Flags are written only when they differ from createflowsheet's defaults.
@@ -1598,7 +1951,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         Enumeration enu = indicatorHash.keys();
         while (enu.hasMoreElements()) {
             String key = (String) enu.nextElement();
-            Element ind = new Element("indicator");
+            XmlElement ind = new XmlElement("indicator");
             addAttributeifValueNotNull(ind, "key", key);
             addAttributeifValueNotNull(ind, "colour", (String) indicatorHash.get(key));
             va.addContent(ind);
@@ -1607,82 +1960,82 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         List<String> measurements = mFlowsheet.getMeasurementList();
 
         log.debug("SET HAS MEASUREMENTS" + measurements);
-        int count = 0;
         if (measurements != null) {
             for (String mstring : measurements) {
-                //java.util.List ruleList = mFlowsheet.getRules(mstring);
+                va.addContent(exportItem(mFlowsheet, mstring));
 
-                EctMeasurementTypesBean measurementTypesBean = mType.getMeasurementType(mstring);
-
-                Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(mstring);
-
-                Element item = new Element("item");
-
-
-                addAttributeifValueNotNull(item, "prevention_type", (String) h2.get("prevention_type"));
-                addAttributeifValueNotNull(item, "measurement_type", (String) h2.get("measurement_type"));
-                addAttributeifValueNotNull(item, "display_name", (String) h2.get("display_name"));
-                addAttributeifValueNotNull(item, "guideline", (String) h2.get("guideline"));
-                addAttributeifValueNotNull(item, "graphable", (String) h2.get("graphable"));
-                addAttributeifValueNotNull(item, "value_name", (String) h2.get("value_name"));
-                addAttributeifValueNotNull(item, "ds_rules", (String) h2.get("ds_rules"));
-
-                // Rules are exported for prevention items as well as measurement items: processItems()
-                // attaches <rules> to both (Flu, PAP, MAM, ... on Diabetes, HIV and Periodic Health
-                // Visit), and customizeFlowSheet() rebuilds every customized copy from this export, so a
-                // measurement-only guard here silently dropped those reminders (#4433). Items are keyed
-                // by their measurement or prevention type, which is mstring.
-                // Serialize time-based recommendations into <rules> child element
-                List<Recommendation> dsR = mFlowsheet.getDSElements(mstring);
-                if (dsR != null) {
-                    Element rules = new Element("rules");
-                    for (Recommendation e : dsR) {
-                        rules.addContent(e.getFlowsheetXML());
+                if (includeMeasurementDefinitions) {
+                    EctMeasurementTypesBean measurementTypesBean = mType.getMeasurementType(mstring);
+                    // Include the measurement type definition for self-contained export
+                    if (measurementTypesBean != null) {
+                        ExportMeasurementType emt = new ExportMeasurementType();
+                        XmlElement export = emt.exportElement(measurementTypesBean);
+                        va.addContent(export);
+                    } else {
+                        log.debug("--- not loaded --- {}", mstring);
                     }
-                    item.addContent(rules);
-                }
-
-                // Serialize value-based threshold rules into <ruleset> child element
-                FlowSheetItem fsi = mFlowsheet.getFlowSheetItem(mstring);
-                List<TargetColour> targetColour = fsi.getTargetColour();
-
-                if (targetColour != null) {
-                    Element ruleset = new Element("ruleset");
-
-                    for (TargetColour t : targetColour) {
-                        ruleset.addContent(t.getFlowsheetXML());
-                    }
-                    item.addContent(ruleset);
-                }
-
-                va.addContent(item);
-                count++;
-
-
-                // Include the measurement type definition for self-contained export
-                if (measurementTypesBean != null) {
-                    ExportMeasurementType emt = new ExportMeasurementType();
-                    Element export = emt.exportElement(measurementTypesBean);
-                    va.addContent(export);
-                } else {
-                    log.debug("--- not loaded --- " + mstring);
                 }
             }
         }
         return va;
     }
 
+    private XmlElement exportItem(MeasurementFlowSheet mFlowsheet, String mstring) {
+        Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(mstring);
+
+        XmlElement item = new XmlElement("item");
+
+
+        addAttributeifValueNotNull(item, PREVENTION_TYPE, (String) h2.get(PREVENTION_TYPE));
+        addAttributeifValueNotNull(item, MEASUREMENT_TYPE, (String) h2.get(MEASUREMENT_TYPE));
+        addAttributeifValueNotNull(item, "display_name", (String) h2.get("display_name"));
+        addAttributeifValueNotNull(item, "guideline", (String) h2.get("guideline"));
+        addAttributeifValueNotNull(item, "graphable", (String) h2.get("graphable"));
+        addAttributeifValueNotNull(item, "value_name", (String) h2.get("value_name"));
+        addAttributeifValueNotNull(item, DS_RULES, (String) h2.get(DS_RULES));
+
+        // Rules are exported for prevention items as well as measurement items: processItems()
+        // attaches <rules> to both (Flu, PAP, MAM, ... on Diabetes, HIV and Periodic Health
+        // Visit), and customizeFlowSheet() rebuilds every customized copy from this export, so a
+        // measurement-only guard here silently dropped those reminders (#4433). Items are keyed
+        // by their measurement or prevention type, which is mstring.
+        // Serialize time-based recommendations into <rules> child element
+        List<Recommendation> dsR = mFlowsheet.getDSElements(mstring);
+        if (dsR != null) {
+            XmlElement rules = new XmlElement(RULES);
+            for (Recommendation e : dsR) {
+                rules.addContent(e.getFlowsheetXML());
+            }
+            item.addContent(rules);
+        }
+
+        // Serialize value-based threshold rules into <ruleset> child element
+        FlowSheetItem fsi = mFlowsheet.getFlowSheetItem(mstring);
+        List<TargetColour> targetColour = fsi.getTargetColour();
+
+        if (targetColour != null) {
+            XmlElement ruleset = new XmlElement(RULESET);
+
+            for (TargetColour t : targetColour) {
+                ruleset.addContent(t.getFlowsheetXML());
+            }
+            item.addContent(ruleset);
+        }
+
+        return item;
+    }
+
     /**
      * Conditionally sets an XML attribute on an element, skipping null values.
      *
      * <p>Helper method to avoid setting attributes with null values, which would
-     * cause a JDOM2 {@link org.jdom2.IllegalDataException}.</p>
+     * throw a {@link NullPointerException}.</p>
      *
-     * @param element Element the JDOM2 element to set the attribute on
+     * @param element XmlElement the element to set the attribute on
      * @param attr String the attribute name
      * @param value String the attribute value, or {@code null} to skip
      */
-    private void addAttributeifValueNotNull(Element element, String attr, String value) {
+    private void addAttributeifValueNotNull(XmlElement element, String attr, String value) {
         if (value != null) {
             element.setAttribute(attr, value);
         }

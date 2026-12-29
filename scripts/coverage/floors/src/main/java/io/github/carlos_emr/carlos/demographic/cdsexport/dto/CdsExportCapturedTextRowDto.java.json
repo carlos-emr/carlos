@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportCapturedTextRowDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 64,
+    "lines": 96.88,
+    "instructions": 95.85,
+    "branches": 75.68,
+    "sourceBlob": "b928189e910ae4798f9d7a6fc580ab8f71d5a9bd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

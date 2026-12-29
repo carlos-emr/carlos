@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest;
@@ -36,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.layout.PatternLayout;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -210,6 +212,26 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
     }
 
     @Test
+    void shouldKeepTheFirstExtensionAudit_whenSavingTheNextExtensionFails() {
+        Demographic demographic = createTestDemographicWithId(TEST_DEMO_NO);
+        DemographicExt first = createTestDemographicExt(TEST_DEMO_NO, "FIRST", "first");
+        DemographicExt next = createTestDemographicExt(TEST_DEMO_NO, "NEXT", "second");
+        first.setId(null);
+        next.setId(null);
+        demographic.setExtras(new DemographicExt[]{first, next});
+        doAnswer(call -> { first.setId(65); return null; }).when(mockDemographicExtDao).saveEntity(same(first));
+        doThrow(new IllegalStateException("save failed")).when(mockDemographicExtDao).saveEntity(same(next));
+
+        assertThatThrownBy(() -> manager.addDemographic(mockLoggedInInfo, demographic))
+                .isInstanceOf(IllegalStateException.class).hasMessage("save failed");
+
+        var data = org.mockito.ArgumentCaptor.forClass(String.class);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(mockLoggedInInfo), eq("DemographicManager.addDemographic ext"), data.capture()));
+        assertThat(data.getValue()).isEqualTo("id=65;key=FIRST");
+    }
+
+    @Test
     void shouldRetainTheRemovedExtensionKey_withoutRecordingItsValue() {
         Demographic demographic = createTestDemographicWithId(TEST_DEMO_NO);
         DemographicExt ext = createTestDemographicExt(TEST_DEMO_NO, "FAKE_REMOVED_KEY", "PRIVATE_EXTENSION_VALUE");
@@ -224,6 +246,26 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
                 eq(mockLoggedInInfo), eq("DemographicManager.removeDemographicExt"), data.capture()));
         assertThat(data.getValue()).contains("id=77", "key=FAKE_REMOVED_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE");
+    }
+
+    @Test
+    void shouldAuditOnlyAttemptedDeletions_whenRemovingTheFirstExtensionFails() {
+        Demographic demographic = createTestDemographicWithId(TEST_DEMO_NO);
+        DemographicExt first = createTestDemographicExt(TEST_DEMO_NO, "FIRST", "first");
+        DemographicExt next = createTestDemographicExt(TEST_DEMO_NO, "NEXT", "second");
+        first.setId(77);
+        next.setId(78);
+        when(mockDemographicExtDao.getDemographicExtByDemographicNo(TEST_DEMO_NO)).thenReturn(List.of(first, next));
+        when(mockDemographicExtDao.find(first.getId())).thenReturn(first);
+        doThrow(new IllegalStateException("delete failed")).when(mockDemographicExtDao).removeDemographicExt(77);
+
+        assertThatThrownBy(() -> manager.deleteDemographic(mockLoggedInInfo, demographic))
+                .isInstanceOf(IllegalStateException.class).hasMessage("delete failed");
+
+        var data = org.mockito.ArgumentCaptor.forClass(String.class);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(mockLoggedInInfo), eq("DemographicManager.deleteDemographic ext"), data.capture()));
+        assertThat(data.getValue()).isEqualTo("id=77;key=FIRST");
     }
 
     @AfterEach
@@ -392,6 +434,19 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
     @DisplayName("Security and Privilege Checks")
     @Tag("security")
     class SecurityTests {
+
+        @Test
+        void shouldRequireGeneralReadForStringIds_evenWhenPatientAccessIsGranted() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_demographic", SecurityInfoManager.READ, null))
+                    .thenReturn(false);
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_demographic", SecurityInfoManager.READ, TEST_DEMO_NO))
+                    .thenReturn(true);
+
+            String number = String.valueOf(TEST_DEMO_NO);
+            assertThatThrownBy(() -> manager.getDemographic(mockLoggedInInfo, number))
+                    .isInstanceOf(SecurityException.class);
+            verify(mockDemographicDao, never()).getDemographicById(any());
+        }
 
         @Test
         @DisplayName("should throw RuntimeException when read privilege denied for getDemographic")
@@ -2259,6 +2314,33 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
             when(mockSecurityInfoManager.getReadableDemographicIds(any(), anyCollection())).thenReturn(Set.of(1));
             assertThat(manager.getActiveDemographicAfter(mockLoggedInInfo, after))
                     .extracting(Demographic::getDemographicNo).containsExactly(1);
+        }
+
+        @Test
+        void shouldAuditOnlyReadablePatientsInOrderAndInBoundedBatches_whenExportingTheFullRoster() {
+            int limit = DemographicDao.MAX_SEARCH_RESULT_SIZE;
+            List<Integer> ids = java.util.stream.IntStream.rangeClosed(1, limit + 2).boxed().toList().reversed();
+            when(mockDemographicDao.getActiveDemographicAfter(null))
+                    .thenReturn(ids.stream().map(id -> createTestDemographicWithId(id)).toList());
+            when(mockSecurityInfoManager.getReadableDemographicIds(eq(mockLoggedInInfo), anyCollection()))
+                    .thenAnswer(call -> {
+                        logActionMock.verifyNoInteractions();
+                        Set<Integer> readable = new HashSet<>(call.<Collection<Integer>>getArgument(1));
+                        readable.remove(limit);
+                        return readable;
+                    });
+
+            List<Integer> permitted = ids.stream().filter(id -> id != limit).toList();
+            assertThat(manager.getActiveDemographicAfter(mockLoggedInInfo, null))
+                    .extracting(Demographic::getDemographicNo).containsExactlyElementsOf(permitted);
+
+            ArgumentCaptor<List<String>> batches = ArgumentCaptor.captor();
+            logActionMock.verify(() -> LogAction.addLogsSynchronous(eq(mockLoggedInInfo),
+                    eq("DemographicManager.getActiveDemographicAfter(date)"), batches.capture()), times(2));
+            List<String> expected = permitted.stream().map(id -> "id=" + id).toList();
+            assertThat(batches.getAllValues()).containsExactly(
+                    expected.subList(0, limit), expected.subList(limit, expected.size()));
+            logActionMock.verifyNoMoreInteractions();
         }
 
         @Test

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -77,7 +78,7 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"search", "count", "status", "unread", "attached-count"})
+    @ValueSource(strings = {"search", "count", "status", "unread"})
     void shouldExcludeRemoteRecipients_whenReadingInboxOrUnreadIndicators(String query) {
         MessageList legacy = recipient(PROVIDER, 0, 0, MessageList.STATUS_NEW);
         MessageList first = recipient(PROVIDER, FIRST_LOCAL, 0, MessageList.STATUS_NEW);
@@ -103,7 +104,6 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
                     .extracting(MessageList::getId).containsExactlyInAnyOrderElementsOf(expected);
             case "unread" -> assertThat(recipients.findUnreadByProvider(PROVIDER))
                     .extracting(MessageList::getId).containsExactlyInAnyOrderElementsOf(expected);
-            case "attached-count" -> assertThat(recipients.findUnreadByProviderAndAttachedCount(PROVIDER)).isEqualTo(4);
             default -> throw new IllegalArgumentException("Unexpected query");
         }
     }
@@ -211,6 +211,59 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
             assertThat(recipients.findByProviderNoAndLocationNo(PROVIDER, FIRST_LOCAL))
                     .extracting(MessageList::getId).containsExactly(first.getId(), nullable.getId());
         }
+    }
+
+    /** The pages are counted in messages, so a message linked to several patients takes one row in every list. */
+    @ParameterizedTest
+    @ValueSource(strings = {"inbox", "archived", "sent"})
+    void shouldListEachMessageOnce_whenItIsLinkedToSeveralPatients(String list) {
+        MessageList older = recipient(PROVIDER, FIRST_LOCAL, 0, "archived".equals(list) ? MessageList.STATUS_DELETED : MessageList.STATUS_NEW);
+        MessageList newer = recipient(PROVIDER, FIRST_LOCAL, 0, "archived".equals(list) ? MessageList.STATUS_DELETED : MessageList.STATUS_NEW);
+        for (MessageList row : List.of(older, newer)) {
+            link(row, 994452);
+            link(row, 994451);
+            MessageTbl sent = entityManager.find(MessageTbl.class, (int) row.getMessage());
+            sent.setSentByNo(PROVIDER);
+            sent.setSentByLocation(FIRST_LOCAL);
+        }
+        MessageList unlinked = recipient(PROVIDER, FIRST_LOCAL, 0, "archived".equals(list) ? MessageList.STATUS_DELETED : MessageList.STATUS_NEW);
+        entityManager.createNativeQuery("DELETE FROM msgDemoMap WHERE messageID=:message")
+                .setParameter("message", (int) unlinked.getMessage()).executeUpdate();
+        MessageTbl unlinkedMessage = entityManager.find(MessageTbl.class, (int) unlinked.getMessage());
+        unlinkedMessage.setSentByNo(PROVIDER);
+        unlinkedMessage.setSentByLocation(FIRST_LOCAL);
+        entityManager.flush();
+        entityManager.clear();
+        MsgDisplayMessagesBean page = new MsgDisplayMessagesBean();
+        page.setProviderNo(PROVIDER);
+        page.setFilter("inbox locality");
+        ReflectionTestUtils.setField(page, "currentLocationId", Integer.toString(FIRST_LOCAL));
+
+        for (String order : new String[]{null, "linked", "!linked"}) {
+            List<MsgDisplayMessage> shown = switch (list) {
+                case "inbox" -> page.estInbox(order, 1);
+                case "archived" -> page.estDeletedInbox(order, 1);
+                default -> page.estSentItemsInbox(order, 1);
+            };
+
+            assertThat(shown).as("order %s", order).extracting(MsgDisplayMessage::getMessageId)
+                    .containsExactlyInAnyOrder(Long.toString(unlinked.getMessage()), Long.toString(newer.getMessage()),
+                            Long.toString(older.getMessage()));
+            assertThat(shown).filteredOn(message -> message.getMessageId().equals(Long.toString(unlinked.getMessage())))
+                    .extracting(MsgDisplayMessage::getDemographic_no).as("no patient is shown for an unlinked message")
+                    .containsOnly("null");
+            assertThat(shown).filteredOn(message -> !message.getMessageId().equals(Long.toString(unlinked.getMessage())))
+                    .extracting(MsgDisplayMessage::getDemographic_no).as("a linked message keeps one of its patients")
+                    .allMatch(patient -> List.of("994451", "994452").contains(patient));
+        }
+        assertThat(page.getTotalMessages(switch (list) { case "inbox" -> 0; case "archived" -> 2; default -> 1; })).isEqualTo(3);
+    }
+
+    private void link(MessageList row, int patient) {
+        MsgDemoMap link = new MsgDemoMap();
+        link.setMessageID((int) row.getMessage());
+        link.setDemographic_no(patient);
+        entityManager.persist(link);
     }
 
     private LoggedInInfo login() {

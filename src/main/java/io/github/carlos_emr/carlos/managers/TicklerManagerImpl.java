@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -32,7 +32,6 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import java.io.IOException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -41,6 +40,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
@@ -83,8 +83,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
 public class TicklerManagerImpl implements TicklerManager {
-
-    private static final String TICKLER_EMAIL_TEMPLATE_FILE = "/tickler_email_notification_template.txt";
     private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_WRITE = "w";
     private static final String PRIVILEGE_UPDATE = "u";
@@ -375,24 +373,8 @@ public class TicklerManagerImpl implements TicklerManager {
             }
             pa = null;
 
-            // if this providers wrote the tickler, they should see it..doesn't matter
-            // about the role based access
-            if (!add) {
-                if (Objects.equals(t.getCreator(), providerNo)) {
-                    add = true;
-                }
-
-            }
-
-            // apply defaults - i think this is already added above
-            if (!add) {
-                if (ticklerRole.equals(role.getRoleName())) {
-                    add = true;
-                }
-            }
-
-            // did it pass the test?
-            if (add) {
+            // The creator and providers in the assigned role also have access.
+            if (add || Objects.equals(t.getCreator(), providerNo) || ticklerRole.equals(role.getRoleName())) {
                 filteredTicklers.add(t);
             }
         }
@@ -471,9 +453,9 @@ public class TicklerManagerImpl implements TicklerManager {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public Integer getTicklerDemographicNoForUpdate(LoggedInInfo actor, Integer id) {
         checkPrivilege(actor, PRIVILEGE_UPDATE);
-        if (id == null || id <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid tickler identifier");
+        if (id == null || id <= 0) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException("Invalid tickler identifier");
         List<Integer> patients = ticklerDao.lockPatientForUpdate(id);
-        if (patients.isEmpty()) throw new jakarta.ws.rs.NotFoundException();
+        if (patients.isEmpty()) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException();
         if (patients.size() != 1) throw new IllegalStateException("Invalid tickler identity result");
         Integer patient = patients.getFirst();
         // A legacy tickler stored without a patient (demographic_no 0 or NULL) has no
@@ -606,10 +588,10 @@ public class TicklerManagerImpl implements TicklerManager {
     public StatusChange updateStatusIfCurrent(LoggedInInfo loggedInInfo, Integer ticklerId, String provider,
                                               Tickler.STATUS renderedStatus, Tickler.STATUS status) {
         checkPrivilege(loggedInInfo, PRIVILEGE_UPDATE);
-        if (ticklerId == null || ticklerId <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid tickler identifier");
+        if (ticklerId == null || ticklerId <= 0) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException("Invalid tickler identifier");
 
         Tickler tickler = ticklerDao.findForUpdate(ticklerId);
-        if (tickler == null) throw new jakarta.ws.rs.NotFoundException();
+        if (tickler == null) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException();
         if (isAssignedPatient(tickler.getDemographicNo())) {
             requirePatientWrite(loggedInInfo, tickler.getDemographicNo(), PRIVILEGE_UPDATE);
         }
@@ -651,13 +633,6 @@ public class TicklerManagerImpl implements TicklerManager {
         return locked;
     }
 
-    @Deprecated
-    @Override
-    public void sendNotification(LoggedInInfo loggedInInfo, Tickler t) throws IOException {
-        throw new UnsupportedOperationException("This method is no longer supported.");
-
-    }
-
     @Override
     @Transactional
     public void completeTickler(LoggedInInfo loggedInInfo, Integer tickler_id, String provider) {
@@ -678,6 +653,13 @@ public class TicklerManagerImpl implements TicklerManager {
     @Transactional
     public void resolveTicklersBySubstring(LoggedInInfo loggedInInfo, String providerNo, List<String> demographicIds,
                                            String remString) {
+        resolveTicklersExcept(loggedInInfo, providerNo, demographicIds, remString, tickler -> false);
+    }
+
+    @Override
+    @Transactional
+    public void resolveTicklersExcept(LoggedInInfo loggedInInfo, String providerNo, List<String> demographicIds,
+                                      String remString, Predicate<Tickler> keep) {
         checkPrivilege(loggedInInfo, PRIVILEGE_UPDATE);
 
         List<Integer> tmp = new ArrayList<Integer>();
@@ -685,6 +667,7 @@ public class TicklerManagerImpl implements TicklerManager {
             tmp.add(Integer.parseInt(str));
         }
         List<Tickler> ticklers = new ArrayList<>(ticklerDao.findActiveByMessageForPatients(tmp, remString));
+        ticklers.removeIf(keep);
         ticklers.sort(java.util.Comparator.comparing(Tickler::getId));
         for (Tickler t : ticklers) {
             deleteTickler(loggedInInfo, t.getId(), providerNo);
@@ -722,22 +705,8 @@ public class TicklerManagerImpl implements TicklerManager {
     }
 
     @Override
-    public void saveCustomFilter(CustomFilter filter) {
-        if (filter.getId() == null || filter.getId().intValue() == 0) {
-            customFilterDao.persist(filter);
-        } else {
-            customFilterDao.merge(filter);
-        }
-    }
-
-    @Override
     public void deleteCustomFilter(String name) {
         customFilterDao.deleteCustomFilter(name);
-    }
-
-    @Override
-    public void deleteCustomFilterById(Integer id) {
-        customFilterDao.remove(id);
     }
 
     @Override
@@ -798,9 +767,13 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> result = ticklerDao.listTicklers(demographicNo, beginDate, endDate);
 
-        for (Tickler tmp : result) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
+            for (Tickler tmp : result) {
+                auditData.add("ticklerId=" + tmp.getId());
+            }
             // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.listTicklers", "ticklerId=" + tmp.getId());
+            LogAction.addLogsSynchronous(loggedInInfo, "TicklerManager.listTicklers", auditData);
         }
 
         return result;
@@ -812,9 +785,13 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> result = ticklerDao.findActiveByDemographicNo(demographicNo);
 
-        for (Tickler tmp : result) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
+            for (Tickler tmp : result) {
+                auditData.add("ticklerId=" + tmp.getId());
+            }
             // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.listTicklers", "ticklerId=" + tmp.getId());
+            LogAction.addLogsSynchronous(loggedInInfo, "TicklerManager.listTicklers", auditData);
         }
 
         return result;
@@ -827,10 +804,13 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> result = ticklerDao.search_tickler_bydemo(demographicNo, status, beginDate, endDate);
 
-        for (Tickler tmp : result) {
+        if (result != null && !result.isEmpty()) {
+            List<String> auditData = new ArrayList<>(result.size());
+            for (Tickler tmp : result) {
+                auditData.add("ticklerId=" + tmp.getId());
+            }
             // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.search_tickler_bydemo",
-                    "ticklerId=" + tmp.getId());
+            LogAction.addLogsSynchronous(loggedInInfo, "TicklerManager.search_tickler_bydemo", auditData);
         }
 
         return result;

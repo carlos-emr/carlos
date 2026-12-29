@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralCorrectionLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 176,
+    "lines": 90.9090909090909,
+    "instructions": 88.92889288928893,
+    "branches": 76.08695652173913,
+    "sourceBlob": "acb95e09faa3f52f18bde8ac6ec1e2c7082c3a39"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

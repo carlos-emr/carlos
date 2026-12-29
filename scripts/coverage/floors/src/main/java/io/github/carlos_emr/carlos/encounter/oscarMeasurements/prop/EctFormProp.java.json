@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/prop/EctFormProp.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 80.0,
+    "instructions": 85.45,
+    "branches": 66.67,
+    "sourceBlob": "c6c82ba39109692ea6a4d49e301247fa316bd43f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

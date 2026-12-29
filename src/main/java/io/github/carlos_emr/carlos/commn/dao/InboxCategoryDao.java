@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -82,16 +82,21 @@ public class InboxCategoryDao {
     private EntityManager entityManager;
 
     /**
-     * Which stored dates the inbox lab and document date bounds compare, from the
-     * {@code inboxDateSearchType} system preference: the clinical (service/observation) date or the
-     * date CARLOS received or created the item. The counts must use the same mode as the inbox
-     * result lists, which read that preference too. HRM counts compare the received time in both
-     * modes.
+     * Which stored dates the inbox date bounds compare, from the {@code inboxDateSearchType} system
+     * preference: the clinical (service/observation/report) date or the date CARLOS received or
+     * created the item. The counts must use the same mode as the inbox result lists, which read that
+     * preference too.
      */
     public enum DateSearchType {
-        /** Lab {@code hl7TextInfo.obr_date} and document {@code observationdate}; the default. */
+        /**
+         * Lab {@code hl7TextInfo.obr_date}, document {@code observationdate} and hospital report
+         * {@code reportDate}; the default.
+         */
         SERVICE_OBSERVATION("serviceObservation"),
-        /** Lab {@code hl7TextMessage.created} and document {@code contentdatetime}. */
+        /**
+         * Lab {@code hl7TextMessage.created}, document {@code contentdatetime} and hospital report
+         * {@code timeReceived}.
+         */
         RECEIVED_CREATED("receivedCreated");
 
         private final String preferenceValue;
@@ -194,14 +199,14 @@ public class InboxCategoryDao {
                 filter.healthNumber(), filter.patientSearch(), filter.providerSearch(), filter.providerNo(),
                 filter.status(), filter.abnormalStatus(), filter.startDate(), filter.endDate());
         int total = switch (operation) {
-            case LAB_UNMATCHED -> state.getLabCountForUnmatched();
-            case ABNORMAL -> state.getAbnormalCount(true);
-            case NORMAL -> state.getAbnormalCount(false);
-            case DOCUMENT_UNMATCHED -> state.getDocumentCountForUnmatched();
+            case LAB_UNMATCHED -> state.getLabCountForUnmatched(visible);
+            case ABNORMAL -> state.getAbnormalCount(true, visible);
+            case NORMAL -> state.getAbnormalCount(false, visible);
+            case DOCUMENT_UNMATCHED -> state.getDocumentCountForUnmatched(visible);
             case LAB_PATIENT -> state.getLabCountForPatientSearch(visible);
             case LAB_DEMOGRAPHIC -> state.getLabCountForDemographic(demographicNo);
             case DOCUMENT_PATIENT -> state.getDocumentCountForPatientSearch(visible);
-            case HRM_PATIENT -> state.getHRMDocumentCountForPatient();
+            case HRM_PATIENT -> state.getHRMDocumentCountForPatient(visible);
             case HRM_UNMATCHED -> state.getHRMDocumentCountForUnmatched();
         };
         return new Counts(total, state.patients);
@@ -213,6 +218,7 @@ public class InboxCategoryDao {
         private static final String SQL_LIKE_PARAM = " like ? ";
         private static final String SQL_IS_NOT_NULL = " IS NOT NULL ";
         private static final String SQL_IS_NOT_NULL_NO_PREFIX = "IS NOT NULL ";
+        private static final String DOCUMENT_JOIN = " LEFT JOIN document doc ON cd.document_no = doc.document_no";
 
         /** True when the bounds compare received/created dates rather than observation dates. */
         private final boolean receivedCreated;
@@ -236,7 +242,6 @@ public class InboxCategoryDao {
         private final boolean providerSearch;
         private String documentDateSql = "";
         private String documentAbnormalSql = "";
-        private String documentJoinSql = "";
         private String labDateSql = "";
         private String labAbnormalSql = "";
         private String hrmDateSql = "";
@@ -283,6 +288,7 @@ public class InboxCategoryDao {
             this.abnormalStatus = abnormalStatus;
 
             this.receivedCreated = dateSearchType == DateSearchType.RECEIVED_CREATED;
+            String hrmDateColumn = receivedCreated ? "h.timeReceived" : "h.reportDate";
 
             if (startDate != null && !startDate.equals("")) {
                 if (receivedCreated) {
@@ -297,7 +303,7 @@ public class InboxCategoryDao {
                     labDateParams.add(startDate);
                 }
 
-                hrmDateSql += "AND h.timeReceived >= :hrmStartDate ";
+                hrmDateSql += "AND " + hrmDateColumn + " >= :hrmStartDate ";
                 hrmParams.put("hrmStartDate", startDate + " 00:00:00");
             }
 
@@ -314,7 +320,7 @@ public class InboxCategoryDao {
                     labDateParams.add(java.time.LocalDate.parse(endDate).plusDays(1).toString());
                 }
 
-                hrmDateSql += "AND h.timeReceived <= :hrmEndDate ";
+                hrmDateSql += "AND " + hrmDateColumn + " <= :hrmEndDate ";
                 hrmParams.put("hrmEndDate", endDate + " 23:59:59");
             }
 
@@ -326,10 +332,6 @@ public class InboxCategoryDao {
                     documentAbnormalSql = " AND (doc.abnormal = FALSE OR doc.abnormal IS NULL) ";
                     labAbnormalSql = " AND (info.result_status IS NULL OR info.result_status != 'A') ";
                 }
-            }
-
-            if (!documentDateSql.equals("") || !documentAbnormalSql.equals("")) {
-                documentJoinSql = " LEFT JOIN document doc ON cd.document_no = doc.document_no";
             }
 
             if (providerSearch) {
@@ -371,10 +373,23 @@ public class InboxCategoryDao {
             return !matchesAnyStatus();
         }
 
+        /**
+         * The rows {@link InboxDocumentResultsDao} lists: no deleted document, and no removed link
+         * ('X') unless the caller asks for that status. A count with more rows than the list shows
+         * could never be brought to zero.
+         */
+        private String listedDocumentsSql() {
+            return " AND (doc.status IS NULL OR doc.status <> 'D') AND plr.status "
+                    + (matchesAnyStatus() ? "IS NOT NULL AND plr.status <> 'X' " : SQL_EQUALS_PARAM);
+        }
+
         /** Counts distinct unmatched HL7 reports within this request's provider, status and date filters. */
-        public int getLabCountForUnmatched()
+        public int getLabCountForUnmatched(ReportVisibility visible)
                 throws SQLException {
-            String sql = " SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count "
+            String selectClause = visible == null
+                    ? " SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count "
+                    : " SELECT HIGH_PRIORITY DISTINCT info.lab_no AS report_no ";
+            String sql = selectClause
                     + " FROM providerLabRouting plr "
                     + " LEFT JOIN patientLabRouting plr2 ON plr.lab_no = plr2.lab_no AND plr2.lab_type = 'HL7'"
                     + " RIGHT JOIN hl7TextInfo info ON plr.lab_no = info.lab_no"
@@ -393,12 +408,18 @@ public class InboxCategoryDao {
             if (bindsStatusParameter()) params.add(status);
             params.addAll(labDateParams);
 
+            if (visible != null) {
+                return countVisibleReports(queryRows(sql, params), visible);
+            }
             return queryTrustedCount(sql, params);
         }
 
         /** Counts distinct scoped reports; a missing abnormal flag belongs to the normal partition. */
-        public int getAbnormalCount(boolean isAbnormal) throws SQLException {
-            String sql = " SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count "
+        public int getAbnormalCount(boolean isAbnormal, ReportVisibility visible) throws SQLException {
+            String selectClause = visible == null
+                    ? " SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count "
+                    : " SELECT HIGH_PRIORITY DISTINCT info.lab_no AS report_no ";
+            String sql = selectClause
                     + " FROM providerLabRouting plr JOIN hl7TextInfo info ON info.lab_no = plr.lab_no "
                     + (receivedCreated
                         ? " JOIN hl7TextMessage message ON message.lab_id = info.lab_no " : "")
@@ -416,17 +437,23 @@ public class InboxCategoryDao {
             if (bindsStatusParameter()) params.add(status);
             if (providerSearch) params.add(searchProviderNo);
             params.addAll(labDateParams);
+            if (visible != null) {
+                return countVisibleReports(queryRows(sql, params), visible);
+            }
             return queryTrustedCount(sql, params);
         }
 
-        public int getDocumentCountForUnmatched()
+        public int getDocumentCountForUnmatched(ReportVisibility visible)
                 throws SQLException {
-            String sql = " SELECT HIGH_PRIORITY COUNT(1) as count "
+            String selectClause = visible == null
+                    ? " SELECT HIGH_PRIORITY COUNT(1) as count "
+                    : " SELECT HIGH_PRIORITY DISTINCT cd.document_no AS report_no ";
+            String sql = selectClause
                     + " FROM ctl_document cd "
                     + "LEFT JOIN providerLabRouting plr ON plr.lab_no = cd.document_no"
-                    + documentJoinSql
+                    + DOCUMENT_JOIN
                     + " WHERE plr.lab_type = 'DOC' "
-                    + " AND plr.status " + (matchesAnyStatus() ? SQL_IS_NOT_NULL : SQL_EQUALS_PARAM)
+                    + listedDocumentsSql()
                     + (providerSearch ? " AND plr.provider_no = ? " : "")
                     + " AND cd.module_id = -1 "
                     + documentAbnormalSql
@@ -436,7 +463,31 @@ public class InboxCategoryDao {
             if (providerSearch) params.add(searchProviderNo);
             params.addAll(documentDateParams);
 
+            if (visible != null) {
+                return countVisibleReports(queryRows(sql, params), visible);
+            }
             return queryTrustedCount(sql, params);
+        }
+
+        private int countVisibleReports(List<Tuple> rows, ReportVisibility visible) {
+            int total = 0;
+            for (List<Tuple> batch : com.google.common.collect.Lists.partition(rows, 500)) {
+                List<Integer> reportIds = batch.stream()
+                        .map(row -> number(row.get("report_no")))
+                        .filter(id -> id > 0)
+                        .distinct()
+                        .toList();
+                if (reportIds.isEmpty()) {
+                    continue;
+                }
+                var allowed = visible.prepare(reportIds);
+                for (Integer reportId : reportIds) {
+                    if (allowed.test(0, reportId)) {
+                        total++;
+                    }
+                }
+            }
+            return total;
         }
 
         /** Accumulates one patient summary per patient, counting each matching raw report once. */
@@ -468,7 +519,7 @@ public class InboxCategoryDao {
             params.addAll(labDateParams);
 
             List<Tuple> rows = queryRows(sql, params);
-            if (visible != null) return countVisible(rows, visible, true);
+            if (visible != null) return countVisible(rows, visible, Operation.LAB_PATIENT);
             int totalCount = 0;
             for (Tuple row : rows) {
                 int count = number(row.get(COUNT_COLUMN));
@@ -527,12 +578,12 @@ public class InboxCategoryDao {
                     + " FROM ctl_document cd "
                     + "LEFT JOIN demographic d  ON cd.module_id = d.demographic_no "
                     + "LEFT JOIN providerLabRouting plr ON cd.document_no = plr.lab_no "
-                    + documentJoinSql
+                    + DOCUMENT_JOIN
                     + " WHERE   d.last_name" + (StringUtils.isEmpty(patientLastName) ? SQL_IS_NOT_NULL : " like ?  ")
                     + hinFilter()
                     + " AND d.first_name" + (StringUtils.isEmpty(patientFirstName) ? SQL_IS_NOT_NULL : SQL_LIKE_PARAM)
                     + " AND plr.lab_type = 'DOC' "
-                    + " AND plr.status " + (matchesAnyStatus() ? SQL_IS_NOT_NULL : SQL_EQUALS_PARAM)
+                    + listedDocumentsSql()
                     + (providerSearch ? "AND plr.provider_no = ? " : "")
                     + documentAbnormalSql
                     + documentDateSql
@@ -547,7 +598,7 @@ public class InboxCategoryDao {
             params.addAll(documentDateParams);
 
             List<Tuple> rows = queryRows(sql, params);
-            if (visible != null) return countVisible(rows, visible, false);
+            if (visible != null) return countVisible(rows, visible, Operation.DOCUMENT_PATIENT);
             int count = 0;
             for (Tuple row : rows) {
                 int documents = number(row.get(COUNT_COLUMN));
@@ -558,7 +609,8 @@ public class InboxCategoryDao {
             return count;
         }
 
-        private int countVisible(List<Tuple> rows, ReportVisibility visible, boolean labs) {
+        private int countVisible(List<Tuple> rows, ReportVisibility visible, Operation category) {
+            boolean labs = category == Operation.LAB_PATIENT;
             var byPatient = new java.util.LinkedHashMap<Integer, PatientCount>();
             int total = 0;
             for (List<Tuple> batch : com.google.common.collect.Lists.partition(rows, 500)) {
@@ -571,7 +623,8 @@ public class InboxCategoryDao {
                     var previous = byPatient.get(patient);
                     int count = previous == null ? 1 : previous.labs() + previous.documents() + 1;
                     byPatient.put(patient, new PatientCount(patient, row.get("first_name", String.class),
-                            row.get("last_name", String.class), labs ? count : 0, labs ? 0 : count, 0));
+                            row.get("last_name", String.class), labs ? count : 0, labs ? 0 : count,
+                            category == Operation.HRM_PATIENT ? count : 0));
                     total++;
                 }
             }
@@ -617,14 +670,16 @@ public class InboxCategoryDao {
         /**
          * Counts matching HRM documents and updates the patient summaries.
          *
+         * @param visible optional choice of the reports to count
          * @return total matching documents across the grouped patient rows
          * @throws SQLException if a database count operation fails
          */
-        public int getHRMDocumentCountForPatient() throws SQLException {
+        public int getHRMDocumentCountForPatient(ReportVisibility visible) throws SQLException {
             int count = 0;
 
             StringBuilder sql = new StringBuilder();
             sql.append("SELECT HIGH_PRIORITY d.demographic_no, d.first_name, d.last_name, COUNT(DISTINCT h.id) AS count ")
+               .append(visible == null ? "" : ", h.id AS report_no ")
                .append(" FROM HRMDocumentToDemographic hd ")
                .append(" LEFT JOIN HRMDocumentToProvider hp ON hd.hrmDocumentId = hp.hrmDocumentId ")
                .append(" LEFT JOIN HRMDocument h ON hd.hrmDocumentId = h.id ")
@@ -634,7 +689,8 @@ public class InboxCategoryDao {
                .append(hinFilter("LIKE :patientHealthNumber"))
                .append(" AND d.first_name ").append(StringUtils.isNotEmpty(patientFirstName) ? "LIKE :patientFirstName " : SQL_IS_NOT_NULL_NO_PREFIX)
                .append(hrmSignedOff).append(hrmDateSql).append(hrmProviderSql)
-               .append(" GROUP BY d.demographic_no ");
+               .append(visible == null ? " GROUP BY d.demographic_no "
+                       : " GROUP BY d.demographic_no, d.first_name, d.last_name, h.id ");
 
             Query query = entityManager.createNativeQuery(sql.toString(), Tuple.class);
 
@@ -652,6 +708,7 @@ public class InboxCategoryDao {
 
             // Executing the query and processing the results
             List<Tuple> results = query.getResultList();
+            if (visible != null) return countVisible(results, visible, Operation.HRM_PATIENT);
 
             for (Tuple result : results) {
                 int hrmCount = ((Number) result.get(COUNT_COLUMN)).intValue();

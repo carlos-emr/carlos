@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -241,9 +241,16 @@
                                 document.getElementById('edit' + rowId).style.display = '';
                                 document.getElementById('working' + rowId).style.display = 'none';
                             },
-                            onFailure: function () {
+                            onFailure: function (transport) {
                                 restoreSaveButton();
-                                alert('Unable to save billing code. Please verify the values and try again.');
+                                // A refused price is answered with its reason; any other failure has none to show.
+                                var reason;
+                                try {
+                                    reason = JSON.parse(transport.responseText).error;
+                                } catch (e) {
+                                    reason = null;
+                                }
+                                alert(reason || 'Unable to save billing code. Please verify the values and try again.');
                             }
                         });
 

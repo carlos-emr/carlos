@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/Parameter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 90.91,
+    "instructions": 84.48,
+    "branches": 100.0,
+    "sourceBlob": "dca7440f50a8c22eff2a536d5c5dc02114e1615f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

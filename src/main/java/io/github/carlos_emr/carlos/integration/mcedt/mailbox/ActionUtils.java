@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,9 +30,6 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
-import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_MCEDT_UPDATES;
-import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_MCEDT_UPLOADS;
-
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -52,7 +49,6 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
@@ -68,8 +64,6 @@ import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.TypeListData;
 import ca.ontario.health.edt.TypeListResult;
-import ca.ontario.health.edt.UpdateRequest;
-import ca.ontario.health.edt.UploadData;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -84,10 +78,6 @@ public class ActionUtils {
         return result;
     }
 
-    static void setDetails(HttpServletRequest request, Detail detail) {
-        request.getSession().setAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST, detail); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-    }
-
     static void removeDetails(HttpServletRequest request) {
         request.getSession().removeAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
     }
@@ -97,50 +87,8 @@ public class ActionUtils {
         return result;
     }
 
-    static void setResourceList(HttpServletRequest request, List<DetailDataCustom> resourceList) {
-        request.getSession().setAttribute(McedtConstants.SESSION_KEY_CUSTOM_RESOURCE_LIST, resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-    }
-
     static void removeResourceList(HttpServletRequest request) {
         request.getSession().removeAttribute(McedtConstants.SESSION_KEY_CUSTOM_RESOURCE_LIST);
-    }
-
-    static void clearUpdateList(HttpServletRequest request) {
-        clear(request.getSession(), SESSION_KEY_MCEDT_UPDATES);
-    }
-
-    static List<UpdateRequest> getUpdateList(HttpServletRequest request) {
-        return getUpdateList(request.getSession());
-    }
-
-    static List<UpdateRequest> getUpdateList(HttpSession session) {
-        return getSessionList(session, SESSION_KEY_MCEDT_UPDATES);
-    }
-
-    static List<UploadData> getUploadList(HttpServletRequest request) {
-        return getUploadList(request.getSession());
-    }
-
-    static void clearUploadList(HttpServletRequest request) {
-        clear(request.getSession(), SESSION_KEY_MCEDT_UPLOADS);
-    }
-
-    static List<UploadData> getUploadList(HttpSession session) {
-        return getSessionList(session, SESSION_KEY_MCEDT_UPLOADS);
-    }
-
-    private static void clear(HttpSession session, String sessionKey) {
-        session.removeAttribute(sessionKey);
-    }
-
-    private static <T> List<T> getSessionList(HttpSession session, String sessionKey) {
-        @SuppressWarnings("unchecked")
-        List<T> result = (List<T>) session.getAttribute(sessionKey);
-        if (result == null) {
-            result = new ArrayList<T>();
-            session.setAttribute(sessionKey, result); // nosemgrep: tainted-session-from-http-request -- initialized empty list, not from user input
-        }
-        return result;
     }
 
     static List<BigInteger> getResourceIds(HttpServletRequest request) {
@@ -159,15 +107,7 @@ public class ActionUtils {
         request.getSession().setAttribute(McedtConstants.SESSION_KEY_TYPE_LIST, result); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
     }
 
-    static void removeTypeList(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_TYPE_LIST);
-    }
-
     /*KAI FUNCTIONS*/
-
-    static BigInteger getUploadResourceId(HttpServletRequest request) {
-        return (BigInteger) request.getSession().getAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID);
-    }
 
     static void setUploadResourceId(HttpServletRequest request, BigInteger result) {
         request.getSession().setAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID, result); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
@@ -532,46 +472,6 @@ public class ActionUtils {
             }
         }
         return typeDesc;
-    }
-
-    static boolean filterResourceStatus(DetailData detailData) {
-        boolean displayResource = true;
-
-        switch (detailData.getStatus()) {
-            case WIP:
-                displayResource = false;
-                break;
-            case DOWNLOADABLE:
-                displayResource = false;
-                break;
-            case DELETED:
-                displayResource = false;
-                break;
-            default:
-                displayResource = true;
-        }
-
-        return displayResource;
-    }
-
-    static boolean filterResourceStatus(DetailDataCustom detailData) {
-        boolean displayResource = true;
-
-        switch (detailData.getStatus()) {
-            case WIP:
-                displayResource = false;
-                break;
-            case DOWNLOADABLE:
-                displayResource = false;
-                break;
-            case DELETED:
-                displayResource = false;
-                break;
-            default:
-                displayResource = true;
-        }
-
-        return displayResource;
     }
 
     static DetailDataCustom mapDetailData(ResourceForm form, DetailDataCustom detailDataK, DetailData detailData) {

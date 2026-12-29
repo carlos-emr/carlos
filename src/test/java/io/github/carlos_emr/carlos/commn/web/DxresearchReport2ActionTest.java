@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -39,8 +39,10 @@ import org.apache.struts2.ActionSupport;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
+import org.mockito.stubbing.Answer;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -75,10 +77,7 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
     private CodingSystemManager codingSystemManager;
 
     @BeforeEach
-    void setUp() throws Exception {
-        // Note: MockitoAnnotations.openMocks() is already called by CarlosTestBase.setUpBase();
-        // calling it again here would cause redundant mock initialization.
-
+    void setUp() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(true);
 
@@ -111,55 +110,17 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
             assertThat(result).isEqualTo(ActionSupport.ERROR);
         }
 
-        @Test
-        @DisplayName("should return ERROR when provider_no is empty")
-        void shouldReturnError_whenProviderNoIsEmpty() throws Exception {
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "",
+                "<script>alert(1)</script>",
+                "1' OR '1'='1",
+                "1234567"
+        })
+        @DisplayName("should return ERROR for an invalid provider identifier")
+        void shouldReturnError_whenProviderIsInvalid(String providerNo) throws Exception {
             addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when provider_no contains XSS payload")
-        void shouldReturnError_whenProviderNoContainsXss() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "<script>alert(1)</script>");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when provider_no contains SQL injection")
-        void shouldReturnError_whenProviderNoContainsSqlInjection() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "1' OR '1'='1");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when provider_no exceeds 6 characters")
-        void shouldReturnError_whenProviderNoTooLong() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "1234567");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when _grp_ group name contains special characters")
-        void shouldReturnError_whenGroupNameContainsSpecialChars() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "_grp_<script>x</script>");
+            addRequestParameter("provider_no", providerNo);
 
             String result = executeAction(action);
 
@@ -487,6 +448,93 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
         }
     }
 
+    // ── provider groups ─────────────────────────────────────────────────
+
+    /**
+     * The administration page accepts any group name of up to ten characters, and this report's own
+     * selector offers every stored group, so a name must never be refused for the characters in it.
+     */
+    @Nested
+    @DisplayName("provider groups offered by the report's own selector")
+    class ProviderGroups {
+
+        private static final List<String> REPORTS = List.of("patientRegistedAll", "patientRegistedDistincted",
+                "patientRegistedDeleted", "patientRegistedActive", "patientRegistedResolve");
+
+        @ParameterizedTest
+        @CsvSource({
+                "patientRegistedAll, IT Support", "patientRegistedAll, Dr-Smith", "patientRegistedAll, Team A.",
+                "patientRegistedAll, Équipe 1", "patientRegistedDistincted, IT Support",
+                "patientRegistedDeleted, IT Support", "patientRegistedActive, IT Support",
+                "patientRegistedResolve, IT Support"
+        })
+        @DisplayName("should report on the group's providers whatever characters its name has")
+        void shouldReportOnTheGroupsProviders_forAnyStoredGroupName(String report, String group) throws Exception {
+            when(mockMyGroupDao.getGroupDoctors(group)).thenReturn(List.of("doc1", "doc2"));
+            List<List<String>> asked = new ArrayList<>();
+            Answer<List<DxRegistedPTInfo>> cohort = call -> {
+                asked.add(call.getArgument(1));
+                return List.of(new DxRegistedPTInfo("FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100",
+                        "FAKE-HIN", "icd9", "250", "2026-01-01", "2026-08-06", "A"));
+            };
+            when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenAnswer(cohort);
+            when(mockDxresearchDAO.patientRegistedDistincted(any(), any())).thenAnswer(cohort);
+            when(mockDxresearchDAO.patientRegistedDeleted(any(), any())).thenAnswer(cohort);
+            when(mockDxresearchDAO.patientRegistedActive(any(), any())).thenAnswer(cohort);
+            when(mockDxresearchDAO.patientRegistedResolve(any(), any())).thenAnswer(cohort);
+            addRequestParameter("method", report);
+            addRequestParameter("provider_no", "_grp_" + group);
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(asked).containsExactly(List.of("doc1", "doc2"));
+            assertThat((List<?>) getMockRequest().getAttribute("listview")).hasSize(1);
+            assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo(report);
+            assertThat(getMockRequest().getAttribute("dxReportUnknownGroup")).isNull();
+        }
+
+        @Test
+        @DisplayName("should download the cohort of a group whose name has a space")
+        void shouldDownloadTheCohort_forAGroupNameWithASpace() throws Exception {
+            addRequestParameter("method", "patientExcelReport");
+            addRequestParameter("provider_no", "_grp_IT Support");
+            String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
+                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
+                            "FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100", "FAKE-HIN",
+                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
+            addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+
+            assertThat(getMockResponse().getStatus()).isEqualTo(200);
+            assertThat(getMockResponse().getContentAsByteArray())
+                    .startsWith((byte) 0x50, (byte) 0x4B, (byte) 0x03, (byte) 0x04);
+        }
+
+        /**
+         * The lookup answers {@code null} for a group without members, which is also what a deleted
+         * group leaves behind. The page says so; it neither fails nor asks for every patient.
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"_grp_FAKE gone", "_grp_", "_grp_<script>x</script>"})
+        @DisplayName("should say that the group was not found, without querying the registry")
+        void shouldSayThatTheGroupWasNotFound_whenItHasNoProviders(String group) throws Exception {
+            for (String report : REPORTS) {
+                getMockRequest().removeAllParameters();
+                getMockRequest().removeAttribute("dxReportUnknownGroup");
+                addRequestParameter("method", report);
+                addRequestParameter("provider_no", group);
+
+                assertThat(executeAction(action)).as(report).isEqualTo(ActionSupport.SUCCESS);
+
+                assertThat(getMockRequest().getAttribute("dxReportUnknownGroup")).as(report).isEqualTo(Boolean.TRUE);
+                assertThat((List<?>) getMockRequest().getAttribute("listview")).as(report).isEmpty();
+                assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo(report);
+            }
+            verifyNoInteractions(mockDxresearchDAO);
+        }
+    }
+
     // ── addSearchCode ───────────────────────────────────────────────────
 
     @Nested
@@ -524,6 +572,19 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
     @Nested
     @DisplayName("Named quick-list report criteria")
     class QuickListCriteria {
+        @Test
+        void shouldClearCodesInPlace_thenRemoveTheEmptySessionAttribute() {
+            List<dxCodeSearchBean> stored = new ArrayList<>(List.of(code("icd9", "401")));
+            setSessionAttribute("codeSearch", stored);
+
+            assertThat(action.clearSearchCode()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(stored).isEmpty();
+            assertThat(mockSession.getAttribute("codeSearch")).isSameAs(stored);
+
+            assertThat(action.clearSearchCode()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockSession.getAttribute("codeSearch")).isNull();
+        }
+
         @Test
         void shouldAddEveryNamedListCodeOnce_acrossRepeatedApplications() throws Exception {
             addRequestParameter("method", "addSearchCode");

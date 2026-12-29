@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopeEnforcement.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 84.21,
+    "instructions": 91.4,
+    "branches": 100.0,
+    "sourceBlob": "7dfd223d1ffc694e1bbfe139bf89999e96e44aca"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

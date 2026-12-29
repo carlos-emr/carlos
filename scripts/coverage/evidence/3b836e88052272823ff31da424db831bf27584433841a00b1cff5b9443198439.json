@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d4666dfb6f02ea8763d0b11f77d9b8eeeacb4790",
+  "comparisonSha256": "ce75e8ecf68b4230a0d6cedddebb69c3263ca51047ceda095ab4c9519f0c586d",
+  "baselineCommit": "f8d69efa5f4abf0afc94c60b902147562f8c7ebd",
+  "baselineSourceTree": "d4666dfb6f02ea8763d0b11f77d9b8eeeacb4790",
+  "baselineReportSha256": "5ebc0471451e16205267a0dd1c5b8183854b1cc202ba7d7580270a9824a6b628",
+  "baselineLane": "SMART shared session mutex and lifecycle regression tests (#7484, #7562)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartSessionBinding.java": {
+      "executableLines": 51,
+      "lines": 98.03921568627452,
+      "instructions": 97.74011299435028,
+      "branches": 94.44444444444444,
+      "sourceBlob": "4830f7094c0b73495914c67564a91bca4ddc2fd3"
+    }
+  }
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AllergyMergedDemographicDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 25,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "986c6c104948a7b3f420bfe7d9a1a8e7016dfe93"
+    "sourceBlob": "4f338f3ed975c3f7dadc1455ea8e8caa14a50f73"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "4a8393bcef3a5706bcb8191bcc8a933dc5766ab5eb24fabb290af6cef65b678a"
 }

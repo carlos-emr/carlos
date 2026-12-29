@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -285,6 +286,9 @@ class FlowSheetDrug2ActionUnitTest extends CarlosWebTestBase {
         int listEnd = page.indexOf("</ul>", loop);
 
         assertThat(listing).isPositive();
+        assertThat(page.substring(listing, listEnd))
+                .contains("getCurrentUniquePrescriptionsByPatient(Integer.parseInt(demographic_no))")
+                .doesNotContain(".isCurrent()");
         assertThat(linkedCodes).as("linked ATC codes are read before the drug list").isBetween(listing, loop);
         assertThat(linkedBranch).as("a linked drug is shown before any link is offered").isBetween(loop, saveForm);
         assertThat(blankBranch).as("a drug without an ATC code is not offered").isBetween(linkedBranch, saveForm);

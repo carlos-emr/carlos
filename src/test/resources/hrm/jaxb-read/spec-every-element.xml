@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+
+  Synthetic OntarioMD HRM 1.1.2 report for HrmJaxbReadCompatibilityUnitTest. It is valid against
+  the bundled schema and uses every element, choice and code value a report can carry: each report
+  class, media, format and result status; both content forms; all four partial-date forms with and
+  without a time zone; both address forms with a postal code and a zip code; both phone number
+  forms; every contact purpose, name purpose and name part qualifier. All data is FAKE.
+-->
+<OmdCds xmlns="cds" xmlns:cds="cds" xmlns:cdsd="cds_dt">
+  <PatientRecord>
+    <Demographics>
+      <Names>
+        <cdsd:NamePrefix>Mrs</cdsd:NamePrefix>
+        <cdsd:LegalName namePurpose="L">
+          <cdsd:FirstName><cdsd:Part>FAKE-Alice</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType><cdsd:PartQualifier>BR</cdsd:PartQualifier></cdsd:FirstName>
+          <cdsd:LastName><cdsd:PartQualifier>SP</cdsd:PartQualifier><cdsd:PartType>FAMC</cdsd:PartType><cdsd:Part>FAKE-Patient</cdsd:Part></cdsd:LastName>
+          <cdsd:OtherName><cdsd:Part>FAKE-Middle</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType><cdsd:PartQualifier>CL</cdsd:PartQualifier></cdsd:OtherName>
+          <cdsd:OtherName><cdsd:Part>FAKE-Second</cdsd:Part><cdsd:PartType>FAMC</cdsd:PartType><cdsd:PartQualifier>IN</cdsd:PartQualifier></cdsd:OtherName>
+        </cdsd:LegalName>
+        <cdsd:OtherNames namePurpose="HC">
+          <cdsd:OtherName><cdsd:Part>FAKE-Card</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType></cdsd:OtherName>
+          <cdsd:OtherName><cdsd:Part>FAKE-Holder</cdsd:Part><cdsd:PartType>FAMC</cdsd:PartType></cdsd:OtherName>
+        </cdsd:OtherNames>
+        <cdsd:OtherNames namePurpose="AL">
+          <cdsd:OtherName><cdsd:Part>FAKE-Alias</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType><cdsd:PartQualifier>CL</cdsd:PartQualifier></cdsd:OtherName>
+        </cdsd:OtherNames>
+        <cdsd:OtherNames namePurpose="C"/>
+        <cdsd:LastNameSuffix>III</cdsd:LastNameSuffix>
+      </Names>
+      <DateOfBirth><cdsd:FullDate>1980-02-03</cdsd:FullDate></DateOfBirth>
+      <HealthCard>
+        <cdsd:ProvinceCode>CA-ON</cdsd:ProvinceCode>
+        <cdsd:Expirydate>2030-12-31</cdsd:Expirydate>
+        <cdsd:Version>AB</cdsd:Version>
+        <cdsd:Number>FAKE0000000001</cdsd:Number>
+      </HealthCard>
+      <ChartNumber>FAKE-CHART-1</ChartNumber>
+      <Gender>F</Gender>
+      <UniqueVendorIdSequence>FAKE-0001</UniqueVendorIdSequence>
+      <Address addressType="M"><cdsd:Formatted>FAKE 1 Main Street
+FAKE City ON  K1A 0B1</cdsd:Formatted></Address>
+      <Address addressType="R">
+        <cdsd:Structured>
+          <cdsd:Line1>FAKE 2 Main Street</cdsd:Line1>
+          <cdsd:Line2>Unit 3</cdsd:Line2>
+          <cdsd:Line3></cdsd:Line3>
+          <cdsd:City>FAKE City</cdsd:City>
+          <cdsd:CountrySubdivisionCode>CA-ON</cdsd:CountrySubdivisionCode>
+          <cdsd:PostalZipCode><cdsd:PostalCode>K1A0B1</cdsd:PostalCode></cdsd:PostalZipCode>
+        </cdsd:Structured>
+      </Address>
+      <Address addressType="M">
+        <cdsd:Structured>
+          <cdsd:Line1>FAKE 4 Border Road</cdsd:Line1>
+          <cdsd:City>FAKE Town</cdsd:City>
+          <cdsd:CountrySubdivisionCode>US-NY</cdsd:CountrySubdivisionCode>
+          <cdsd:PostalZipCode><cdsd:ZipCode>12345-6789</cdsd:ZipCode></cdsd:PostalZipCode>
+        </cdsd:Structured>
+      </Address>
+      <Address addressType="R"><cdsd:Structured><cdsd:Line1>FAKE 5 Short Lane</cdsd:Line1></cdsd:Structured></Address>
+      <PhoneNumber phoneNumberType="R"><cdsd:phoneNumber>555-0100</cdsd:phoneNumber></PhoneNumber>
+      <PhoneNumber phoneNumberType="C"><cdsd:phoneNumber>(555) 010-0101</cdsd:phoneNumber><cdsd:extension>12</cdsd:extension></PhoneNumber>
+      <PhoneNumber phoneNumberType="W"><cdsd:areaCode>555</cdsd:areaCode><cdsd:number>0102</cdsd:number><cdsd:extension>345</cdsd:extension><cdsd:exchange>010</cdsd:exchange></PhoneNumber>
+      <PhoneNumber phoneNumberType="R"><cdsd:areaCode>555</cdsd:areaCode><cdsd:number>0103</cdsd:number></PhoneNumber>
+      <PreferredPhone>C</PreferredPhone>
+      <PreferredOfficialLanguage>FRE</PreferredOfficialLanguage>
+      <PreferredSpokenLanguage>FAKE-Language</PreferredSpokenLanguage>
+      <Contact cds:ContactPurpose="EC">
+        <Name><cdsd:FirstName>FAKE-Emergency</cdsd:FirstName><cdsd:MiddleName>FAKE-M</cdsd:MiddleName><cdsd:LastName>FAKE-Contact</cdsd:LastName></Name>
+        <PhoneNumber phoneNumberType="C"><cdsd:phoneNumber>555-0110</cdsd:phoneNumber></PhoneNumber>
+        <PhoneNumber phoneNumberType="W"><cdsd:areaCode>555</cdsd:areaCode><cdsd:number>0111</cdsd:number></PhoneNumber>
+        <EmailAddress>fake.contact@example-clinic.ca</EmailAddress>
+        <Note>FAKE note for the emergency contact</Note>
+      </Contact>
+      <Contact cds:ContactPurpose="NK"><Name><cdsd:LastName>FAKE-Kin</cdsd:LastName></Name></Contact>
+      <Contact cds:ContactPurpose="AS"><Name><cdsd:FirstName>FAKE-Substitute</cdsd:FirstName></Name></Contact>
+      <Contact cds:ContactPurpose="CG"><Name/></Contact>
+      <Contact cds:ContactPurpose="PA"><Name><cdsd:FirstName>FAKE-Attorney</cdsd:FirstName></Name><Note></Note></Contact>
+      <Contact cds:ContactPurpose="IN"><Name><cdsd:FirstName>FAKE-Insurer</cdsd:FirstName></Name></Contact>
+      <Contact cds:ContactPurpose="GT"><Name><cdsd:FirstName>FAKE-Guarantor</cdsd:FirstName></Name></Contact>
+      <Contact cds:ContactPurpose="O"><Name><cdsd:FirstName>FAKE-Other</cdsd:FirstName></Name></Contact>
+      <NoteAboutPatient>FAKE note line one
+  FAKE note line two, indented, with  two spaces&#x9;and a tab &amp; an ampersand </NoteAboutPatient>
+      <PatientWarningFlags>1</PatientWarningFlags>
+      <EnrollmentStatus>1</EnrollmentStatus>
+      <EnrollmentDate><cdsd:YearMonth>2020-01</cdsd:YearMonth></EnrollmentDate>
+      <EnrollmentTerminationDate><cdsd:YearOnly>2024</cdsd:YearOnly></EnrollmentTerminationDate>
+      <TerminationReason>14</TerminationReason>
+      <PrimaryPhysician>
+        <OHIPPhysicianId>123456</OHIPPhysicianId>
+        <Name><cdsd:FirstName>FAKE-Primary</cdsd:FirstName><cdsd:LastName>FAKE-Doctor</cdsd:LastName></Name>
+      </PrimaryPhysician>
+      <Email>fake.patient@example-clinic.ca</Email>
+      <FamilyMemberLink>FAKE-0002</FamilyMemberLink>
+      <PersonStatusCode>A</PersonStatusCode>
+      <PersonStatusDate><cdsd:DateTime>2026-07-15T13:14:15-04:00</cdsd:DateTime></PersonStatusDate>
+      <SIN>FAKE00001</SIN>
+    </Demographics>
+    <ReportsReceived>
+      <Media>Download</Media>
+      <Format>Binary</Format>
+      <FileExtensionAndVersion>.pdf</FileExtensionAndVersion>
+      <Content><cdsd:Media>JVBERi0xLjQKJUZBS0UgSFJNIFBERiBCWVRFUwolJUVPRgo=</cdsd:Media></Content>
+      <Class>Diagnostic Imaging Report</Class>
+      <SubClass>FAKE-XRAY^Chest X-Ray</SubClass>
+      <EventDateTime><cdsd:DateTime>2026-07-15T13:14:15.123-04:00</cdsd:DateTime></EventDateTime>
+      <ReceivedDateTime><cdsd:DateTime>2026-07-15T18:00:00Z</cdsd:DateTime></ReceivedDateTime>
+      <ReviewedDateTime><cdsd:FullDate>2026-07-16</cdsd:FullDate></ReviewedDateTime>
+      <AuthorPhysician><cdsd:FirstName>FAKE-Author</cdsd:FirstName><cdsd:LastName>FAKE-Radiologist</cdsd:LastName></AuthorPhysician>
+      <ReviewingOHIPPhysicianId>654321</ReviewingOHIPPhysicianId>
+      <SendingFacility>F001</SendingFacility>
+      <SendingFacilityReportNumber>FAKE-DI-0001</SendingFacilityReportNumber>
+      <OBRContent>
+        <AccompanyingSubClass>FAKE-XRAY</AccompanyingSubClass>
+        <AccompanyingMnemonic>FAKE-CXR</AccompanyingMnemonic>
+        <AccompanyingDescription>FAKE chest two views</AccompanyingDescription>
+        <ObservationDateTime><cdsd:DateTime>2026-07-15T12:00:00</cdsd:DateTime></ObservationDateTime>
+      </OBRContent>
+      <OBRContent/>
+      <ResultStatus>S</ResultStatus>
+    </ReportsReceived>
+    <ReportsReceived>
+      <Media>Email</Media>
+      <Format>Text</Format>
+      <FileExtensionAndVersion>.txt</FileExtensionAndVersion>
+      <Content><cdsd:TextContent>FAKE diagnostic test line 1
+    FAKE indented line 2 with trailing spaces&#x20;&#x20;&#x20;
+FAKE line 3 &lt;not markup&gt; &amp; symbols é ü 中
+</cdsd:TextContent></Content>
+      <Class>Diagnostic Test Report</Class>
+      <SubClass>FAKE-ECG</SubClass>
+      <EventDateTime><cdsd:FullDate>2026-07-15-04:00</cdsd:FullDate></EventDateTime>
+      <ReceivedDateTime><cdsd:YearMonth>2026-07</cdsd:YearMonth></ReceivedDateTime>
+      <ReviewedDateTime><cdsd:YearMonth>2026-08Z</cdsd:YearMonth></ReviewedDateTime>
+      <SendingFacility>F002</SendingFacility>
+      <SendingFacilityReportNumber>FAKE-DT-0002</SendingFacilityReportNumber>
+      <ResultStatus>P</ResultStatus>
+    </ReportsReceived>
+    <ReportsReceived>
+      <Media>Portable Media</Media>
+      <Format>Text</Format>
+      <FileExtensionAndVersion>.rtf 1.9</FileExtensionAndVersion>
+      <Content><cdsd:TextContent></cdsd:TextContent></Content>
+      <Class>Other Letter</Class>
+      <EventDateTime><cdsd:YearOnly>2026</cdsd:YearOnly></EventDateTime>
+      <ReceivedDateTime><cdsd:YearOnly>2026-04:00</cdsd:YearOnly></ReceivedDateTime>
+      <AuthorPhysician><cdsd:LastName>FAKE-Letter-Writer</cdsd:LastName></AuthorPhysician>
+      <ResultStatus>C</ResultStatus>
+    </ReportsReceived>
+    <ReportsReceived>
+      <Media>Hardcopy</Media>
+      <Format>Binary</Format>
+      <FileExtensionAndVersion>.tiff</FileExtensionAndVersion>
+      <Content><cdsd:Media>
+        SUkqAAgAAAABAAABAwABAAAAAQAAAAAAAAA=
+      </cdsd:Media></Content>
+      <Class>Consultant Report</Class>
+      <EventDateTime><cdsd:YearMonth>2026-07-04:00</cdsd:YearMonth></EventDateTime>
+      <ReceivedDateTime><cdsd:FullDate>2026-07-20Z</cdsd:FullDate></ReceivedDateTime>
+      <ResultStatus>D</ResultStatus>
+    </ReportsReceived>
+    <ReportsReceived>
+      <FileExtensionAndVersion>.html</FileExtensionAndVersion>
+      <Class>Medical Records Report</Class>
+    </ReportsReceived>
+    <ReportsReceived>
+      <Media>Download</Media>
+      <Format>Text</Format>
+      <FileExtensionAndVersion>.txt</FileExtensionAndVersion>
+      <Content><cdsd:TextContent>FAKE cardio respiratory text</cdsd:TextContent></Content>
+      <Class>Cardio Respiratory Report</Class>
+      <SubClass>FAKE-PFT</SubClass>
+      <OBRContent><AccompanyingSubClass>FAKE-1</AccompanyingSubClass><ObservationDateTime><cdsd:YearOnly>2025Z</cdsd:YearOnly></ObservationDateTime></OBRContent>
+      <OBRContent><AccompanyingMnemonic>FAKE-2</AccompanyingMnemonic><ObservationDateTime><cdsd:YearMonth>2025-06</cdsd:YearMonth></ObservationDateTime></OBRContent>
+      <OBRContent><AccompanyingDescription>FAKE-3</AccompanyingDescription><ObservationDateTime><cdsd:FullDate>2025-06-07</cdsd:FullDate></ObservationDateTime></OBRContent>
+      <OBRContent><ObservationDateTime><cdsd:DateTime>2025-06-07T08:09:10.5+05:30</cdsd:DateTime></ObservationDateTime></OBRContent>
+      <ResultStatus>S</ResultStatus>
+    </ReportsReceived>
+    <TransactionInformation>
+      <MessageUniqueID>FAKE-MSG-0001</MessageUniqueID>
+      <DeliverToUserID>D123456</DeliverToUserID>
+      <Provider><cdsd:FirstName>FAKE-Clin</cdsd:FirstName><cdsd:LastName>FAKE-Recipient</cdsd:LastName></Provider>
+    </TransactionInformation>
+    <TransactionInformation>
+      <MessageUniqueID>FAKE-MSG-0002</MessageUniqueID>
+      <DeliverToUserID>N12345678</DeliverToUserID>
+      <Provider><cdsd:LastName>FAKE-Nurse-Practitioner</cdsd:LastName></Provider>
+    </TransactionInformation>
+  </PatientRecord>
+</OmdCds>

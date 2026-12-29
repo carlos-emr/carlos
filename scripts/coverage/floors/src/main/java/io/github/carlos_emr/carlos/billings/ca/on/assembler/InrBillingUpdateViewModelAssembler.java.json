@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/InrBillingUpdateViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 100.0,
+    "instructions": 96.55,
+    "branches": 70.0,
+    "sourceBlob": "66f3cce476d8b15c3f19e740ad2032b78d2b1824"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

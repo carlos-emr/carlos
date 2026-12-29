@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmDeleteImmSchedule2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 67.27,
+    "instructions": 69.23,
+    "branches": 53.85,
+    "sourceBlob": "a541b158349369be2cfca535ff9961963f11d8bd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -769,19 +769,6 @@ public class BillingOnFormViewModelAssembler {
 
     private static String nullToEmpty(String s) {
         return s == null ? "" : s;
-    }
-
-    /** OWASP-style HTML body escape for the pre-rendered multisite-provider
-     *  HTML strings. Defers to {@link io.github.carlos_emr.carlos.utility.SafeEncode}
-     *  so the rules match the JSP's {@code <carlos:encode>} tag. */
-    private static String escapeForHtml(String s) {
-        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(s);
-    }
-
-    /** OWASP-style HTML attribute escape for the {@code <option value='...'>}
-     *  attribute the multisite-provider HTML emits. */
-    private static String escapeForHtmlAttr(String s) {
-        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(s);
     }
 
     private static String firstNonNull(String primary, String fallback) {

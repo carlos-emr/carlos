@@ -1,8 +1,10 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const { FakeDocument, byClass, descendants, make } = require('./chartspace-fake-dom.js');
 
@@ -125,6 +127,92 @@ test('an EMPTY block moves to the hidden panel, enables the toggle and is announ
   assert.equal($('cs-announcer').textContent, 'Allergies: no records, moved to hidden sections');
 });
 
+test('CARLOS Rx launches from an empty medication box for the patient whose chart is open', async () => {
+  const box = { id: 'medications', load: () => Promise.resolve({ status: 'EMPTY', items: [] }),
+    toViewModel: () => ({ state: 'EMPTY', items: [] }), render() {} };
+  const { $, card } = await startShell(null, undefined, {
+    carlosRx: true, contextPath: '/clinic', demographicNo: '47', chartContext: 'chart.123',
+    layout: { version: 2, right: ['medications'] }
+  }, { chartSpace: { blocks: { medications: box } } });
+  assert.equal(card.parentNode, $('cs-right'));
+  const link = byClass(card, 'cs-rx-link')[0];
+  assert.equal(link.getAttribute('href'), '/clinic/carlosrx/prescribe?demographicNo=47&chartContext=chart.123');
+  assert.equal(link.getAttribute('rel'), 'opener');
+  assert.equal(link.getAttribute('target'), '_blank');
+});
+
+test('a provider who leaves CARLOS Rx off can open legacy Rx from either block', async () => {
+  for (const [id, action] of [['medications', 'choosePatient'], ['allergies', 'showAllergy']]) {
+    const box = { id, load: () => Promise.resolve({ status: 'EMPTY', items: [] }),
+      toViewModel: () => ({ state: 'EMPTY', items: [] }), render() {} };
+    const { card, $ } = await startShell(null, undefined, {
+      carlosRx: false, chartContext: 'ctx', layout: { version: 2, right: [id] }
+    }, { chartSpace: { blocks: { [id]: box } } });
+    assert.equal(card.parentNode, $('cs-right'));
+    const link = byClass(card, 'cs-rx-link')[0];
+    assert.equal(link.getAttribute('href'), '/carlos/rx/' + action + '?demographicNo=2&chartContext=ctx');
+    assert.equal(link.getAttribute('rel'), 'opener');
+    assert.equal(link.textContent, 'Rx');
+  }
+});
+
+test('both Rx modules paste into the matching ChartSpace editor without advancing its saved note', async () => {
+  for (const route of ['rx', 'carlosrx']) {
+    const { doc, window } = await startShell(OK_JSON, undefined, { carlosRx: route === 'carlosrx', chartContext: 'ctx' });
+    const frame = make(doc, doc.body, 'iframe', { id: 'cs-notes-frame' });
+    const elements = { demographicNo: { value: '2' }, chartContext: { value: 'ctx' } };
+    const calls = [];
+    frame.contentDocument = { forms: { caseManagementEntryForm: { elements } } };
+    frame.contentWindow = { document: frame.contentDocument, pasteToEncounterNote(text, editor, callback, source, requireImmediate) {
+      assert.equal(requireImmediate, true);
+      calls.push(text);
+      return true;
+    } };
+    const jsp = fs.readFileSync(path.join(JS_DIR, '../../WEB-INF/jsp', route, 'ViewScript2.jsp'), 'utf8');
+    const source = jsp.slice(jsp.indexOf('function printPaste2Parent('), jsp.indexOf('function writeToEncounter('))
+      .replace(/<%--[\s\S]*?--%>/g, '')
+      .replace(/<%= SafeEncode.forJavaScript\(viewScriptChartContext\) %>/g, 'ctx')
+      .replace(/<%[\s\S]*?%>/g, '2').replace(/<carlos:encode\b[^>]*\/>/g, 'provider');
+    const state = {
+      document: doc, window: { parent: { opener: window } }, notesConflict: false, hasPreview: true, isReprint: false,
+      faxQueued: false, faxSubmissionPending: false, faxSubmissionUncertain: false, faxPreviewReloading: false,
+      frames: { preview: { document: { getElementById: () => ({}) } } }, matchesFaxPreview: () => true,
+      printIframe: () => calls.push('print'), writeToEncounter: () => calls.push('server append'),
+      alert: () => calls.push('refused')
+    };
+    vm.runInNewContext(source, state);
+    const print = () => state.printPaste2Parent(true, false, true, 'prescription');
+    assert.equal(await print(), true);
+    assert.match(calls.shift(), /prescription/);
+    assert.deepEqual(calls.splice(0), ['print']);
+    elements.chartContext.value = 'different';
+    assert.equal(await print(), false);
+    elements.chartContext.value = 'ctx';
+    elements.demographicNo.value = '3';
+    assert.equal(await print(), false);
+    elements.demographicNo.value = '2';
+    frame.contentWindow.pasteToEncounterNote = () => false;
+    assert.equal(await print(), false);
+    frame.contentDocument = null;
+    assert.equal(await print(), false);
+    assert.deepEqual(calls, ['refused', 'refused', 'refused', 'refused']);
+    assert.equal(state.faxPasteCanRetry, true);
+  }
+});
+
+test('CARLOS Rx offers allergies only on successful patient reads, after personal opt-in', async () => {
+  for (const json of [OK_JSON, { status: 'EMPTY', items: [] }]) {
+    const { card, $ } = await startShell(json, undefined, { carlosRx: true });
+    assert.equal(card.parentNode, $('cs-right'));
+    assert.equal(byClass(card, 'cs-rx-link')[0].getAttribute('href'), '/carlos/carlosrx/allergies?demographicNo=2');
+  }
+  for (const [json, options] of [[OK_JSON, {}], [OK_JSON, { carlosRx: true, template: { sample: 'test' } }],
+    [{ status: 'NO_ACCESS' }, { carlosRx: true }], [{ status: 'ERROR' }, { carlosRx: true }]]) {
+    const { doc } = await startShell(json, undefined, options);
+    assert.equal(byClass(doc.body, 'cs-rx-link').length, 0);
+  }
+});
+
 test('More boxes shows a chip per box inside it: faded when empty, never draggable without editing', async () => {
   const { $ } = await startShell({ status: 'EMPTY', items: [] });
   assert.equal($('cs-drawer').hidden, false, 'the drawer appears once it holds a box');
@@ -155,6 +243,25 @@ test('an off box with no data stays out of the page; with data it waits in More 
   assert.equal(empty.$('cs-drawer').hidden, true);
   const withData = await startShell(OK_JSON, undefined, { layout: off });
   assert.equal(withData.card.parentNode, withData.$('cs-hidden-body'));
+});
+
+test('a tucked or off box that fails to load waits in More boxes marked as failed, never as empty', async () => {
+  for (const mode of ['tuck', 'off']) {
+    const layoutWith = { version: 2, right: ['allergies'], boxes: { allergies: { mode } } };
+    const { $, card } = await startShell({ status: 'ERROR', items: [] }, undefined, { layout: layoutWith });
+    assert.equal(card.parentNode, $('cs-hidden-body'), mode + ': kept in More boxes');
+    const chip = byClass($('cs-drawer-chips'), 'cs-chip')[0];
+    assert.ok(chip.className.split(' ').includes('has-error'), mode + ': not styled as empty');
+    assert.equal(chip.getAttribute('aria-label'), 'Allergies: This section could not be loaded');
+  }
+});
+
+test('a tucked box the provider may not read is marked in More boxes with its own wording', async () => {
+  const layoutWith = { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'tuck' } } };
+  const { $ } = await startShell({ status: 'NO_ACCESS', items: [] }, undefined, { layout: layoutWith });
+  const chip = byClass($('cs-drawer-chips'), 'cs-chip')[0];
+  assert.ok(chip.className.split(' ').includes('has-error'), 'not styled as empty');
+  assert.equal(chip.getAttribute('aria-label'), 'Allergies: You do not have access to this section');
 });
 
 test('a NO_ACCESS block stays visible and is announced', async () => {
@@ -632,6 +739,67 @@ test('a legacy popup opened from ChartSpace reloads a box through opener.reloadN
   assert.equal(shell.calls(), 2);
 });
 
+test('returning from either Rx link reloads both allergies and medications', async () => {
+  const win = refreshWindow();
+  const listeners = {};
+  win.props.addEventListener = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
+  const loads = { allergies: 0, medications: 0 };
+  const blocks = {};
+  for (const id of Object.keys(loads)) {
+    blocks[id] = {
+      id,
+      load() { loads[id]++; return Promise.resolve({ state: 'EMPTY', items: [] }); },
+      toViewModel: answer => answer,
+      render() {}
+    };
+  }
+  const { doc } = await startShell(null, undefined, {
+    carlosRx: true, layout: { version: 2, right: Object.keys(blocks) }
+  }, { ...win.props, chartSpace: { blocks } });
+  const links = byClass(doc.body, 'cs-rx-link');
+  assert.equal(links.length, 2);
+  for (const [index, link] of links.entries()) {
+    doc.dispatch('click', { target: link });
+    listeners.focus.forEach(fn => fn({ type: 'focus' }));
+    win.flush();
+    await settleAll();
+    assert.deepEqual(loads, { allergies: index + 2, medications: index + 2 });
+  }
+  // A prescriber can consult the chart before saving or open Rx via a middle click.
+  // Exercise both modules without relying on an opener or another click on the chart.
+  let expected = 3;
+  for (const directory of ['carlosrx/js', 'share/javascript']) {
+    const events = {};
+    const tab = {
+      addEventListener(name, fn) {
+        assert.equal(events[name], undefined, 'initialize refresh once per tab');
+        events[name] = fn;
+      },
+      BroadcastChannel: class {
+        constructor(name) { this.listener = win.channels[name]; }
+        postMessage(data) { this.listener?.onmessage({ data }); }
+        close() {}
+      }
+    };
+    tab.top = tab;
+    const context = require(path.join(JS_DIR, '../..', directory, 'rx-patient-context.js'));
+    context.create('2').install(tab);
+    context.create('2').install(tab);
+    for (const trigger of ['blur', 'blur', 'pagehide']) {
+      events[trigger]();
+      win.flush();
+      await settleAll();
+      expected++;
+      assert.deepEqual(loads, { allergies: expected, medications: expected });
+    }
+    context.create('3').install(tab);
+    events.blur();
+    win.flush();
+    await settleAll();
+    assert.deepEqual(loads, { allergies: expected, medications: expected }, 'different patient');
+  }
+});
+
 test('a box whose row link opened a new window reloads once when the chart has the focus again', async () => {
   const win = refreshWindow();
   const listeners = {};
@@ -793,7 +961,8 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
 
   cs.applyLayout(JSON.stringify(MOVED), false);
   assert.equal(shell.card.parentNode, shell.$('cs-left'));
-  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED, widgetKeys: {} });
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED, widgetKeys: {}, versions: {} },
+    'an editor that sends no versions leaves the kept layout based on none');
   assert.equal(shell.$('cs-layout-temporary').hidden, false);
   assert.equal(shell.$('cs-layout-reload').hidden, true, 'no new widget: no reload');
   assert.equal(cs.chartShowsSaved(), false, 'the editor is told the chart shows a layout for it alone');
@@ -805,6 +974,32 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
   assert.equal(shell.$('cs-layout-reload').hidden, false, 'a widget with no box yet: the page offers a reload');
   cs.applyLayout('not json', false);
   assert.equal(storage.getItem(TEMPORARY_KEY), null, 'unreadable: ignored');
+});
+
+test('a chart takes the clinic version its editor stored, keeping its layout and an unknown basis unknown', async () => {
+  const storage = fakeStorage();
+  const shell = await startShell(OK_JSON, undefined, { layout: OWN, canEdit: true, layoutVersions: { provider: 'v1', clinic: 'c0' } },
+    { sessionStorage: storage }, (doc) => {
+      make(doc, doc.body, 'span', { id: 'cs-layout-temporary', hidden: true });
+      make(doc, doc.body, 'p', { id: 'cs-layout-reload', hidden: true });
+    });
+  const cs = shell.window.ChartSpace;
+  cs.adoptClinicVersion('c1');
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' });
+  assert.deepEqual(JSON.parse(cs.chartLayout()), OWN, 'the layout shown is unchanged');
+  assert.equal(storage.getItem(TEMPORARY_KEY), null, 'nothing kept for a saved layout');
+
+  cs.applyLayout(JSON.stringify(MOVED), false, undefined, JSON.stringify({ provider: 'v1', clinic: 'c1' }));
+  cs.adoptClinicVersion('c2');
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, { provider: 'v1', clinic: 'c2' },
+    'a layout for this chart alone keeps the new basis through a reload');
+  assert.deepEqual(JSON.parse(cs.chartLayout()), MOVED);
+
+  cs.applyLayout(JSON.stringify(MOVED), false);
+  cs.adoptClinicVersion('c3');
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), {}, 'a basis the chart does not know stays unknown');
+  cs.adoptClinicVersion(undefined);
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, {});
 });
 
 test('a chart offers a reload when the template editor gives a widget id to another widget', async () => {
@@ -1136,6 +1331,46 @@ test('the template editor opened from a chart starts from what that chart shows'
   const alone = await startShell(OK_JSON, undefined,
     { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' } }, { opener: { closed: true }, sessionStorage: fakeStorage() });
   assert.equal(alone.card.parentNode, alone.$('cs-right'), 'the chart has closed: the saved layout');
+});
+
+test('a chart keeps the versions its layout is based on, for the template editor it opens, through a reload too', async () => {
+  const storage = fakeStorage();
+  const shell = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, layoutVersions: { provider: 'v1', clinic: 'c1' } }, { sessionStorage: storage });
+  const cs = shell.window.ChartSpace;
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' }, 'the page\'s own');
+
+  cs.applyLayout(JSON.stringify(MOVED), false, undefined, JSON.stringify({ provider: 'v1', clinic: 'c1' }));
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, { provider: 'v1', clinic: 'c1' },
+    'a layout for this chart alone keeps the versions it was made from');
+  const reloaded = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, layoutVersions: { provider: 'v2', clinic: 'c1' } }, { sessionStorage: storage });
+  assert.deepEqual(JSON.parse(reloaded.window.ChartSpace.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' },
+    'the kept layout is still based on v1, not on the newer saved layout the page loaded');
+
+  cs.applyLayout(JSON.stringify(OWN), true, undefined, JSON.stringify({ provider: 'v3', clinic: 'c1' }));
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v3', clinic: 'c1' }, 'saved: its versions');
+});
+
+test('the template editor opened from a chart saves against the versions of the layout that chart shows', async () => {
+  let attached = null;
+  const opener = { closed: false, ChartSpace: {
+    chartLayout: () => JSON.stringify(MOVED),
+    chartLayoutVersions: () => JSON.stringify({ provider: 'v1', clinic: 'c1' })
+  } };
+  await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' }, layoutVersions: { provider: 'v2', clinic: 'c2' } },
+    { opener, sessionStorage: fakeStorage(), chartSpace: { editor: { attach: (page) => { attached = page; } } } });
+  assert.deepEqual(attached.layout(), MOVED);
+  assert.deepEqual(attached.options.layoutVersions, { provider: 'v1', clinic: 'c1' },
+    'the chart\'s versions, never those of the layout the template loaded since');
+  assert.deepEqual(attached.options.savedLayoutVersions, { provider: 'v2', clinic: 'c2' }, 'which Discard goes back to');
+
+  const older = { closed: false, ChartSpace: { chartLayout: () => JSON.stringify(MOVED) } };
+  await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' }, layoutVersions: { provider: 'v2', clinic: 'c2' } },
+    { opener: older, sessionStorage: fakeStorage(), chartSpace: { editor: { attach: (page) => { attached = page; } } } });
+  assert.deepEqual(attached.options.layoutVersions, {}, 'a chart that cannot say: no basis, so a save is refused, never misplaced');
 });
 
 test('a chart-only widget replacement refuses a saved result under the wrong heading after reload and refresh', async () => {

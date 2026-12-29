@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/security/CarlosMethodSecurity.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 95.0,
+    "instructions": 97.26,
+    "branches": 94.44,
+    "sourceBlob": "ab755fade14fbc946964fc6e0f7627068f976d48"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

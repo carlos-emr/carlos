@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (C) 2026 CARLOS Contributors
+
 -- CARLOS EMR devcontainer-only login for the Administration lock-test provider.
 --
 -- admin_test_data.sql seeds provider 999996 ("Account, Lock Test") for BOTH the

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrOperationOutcomeParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 59,
+    "lines": 96.61,
+    "instructions": 95.22,
+    "branches": 84.0,
+    "sourceBlob": "aa3310b41628a07a287c6f0a8fc2284e6b681f2a"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -173,7 +174,7 @@ class RootEntryRedirectFilterUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/closenreload", "/errorpage", "/failure", "/loginfailed", "/logoutPage", "/securityError"})
+    @ValueSource(strings = {"/closenreload", "/errorpage", "/failure", "/loginfailed", "/securityError"})
     @DisplayName("should not enforce method guard for Struts-owned public utility pages")
     void shouldNotEnforceMethodGuard_forStrutsOwnedPublicUtilityPages(String publicPath) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");
@@ -184,6 +185,36 @@ class RootEntryRedirectFilterUnitTest {
 
         verify(chain).doFilter(request, response);
         verify(response, never()).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(dispatcher, never()).forward(request, response);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("should pass logout page view methods through to Struts")
+    void shouldPassLogoutPageViewMethods_throughToStruts(String method) throws Exception {
+        when(request.getContextPath()).thenReturn("/carlos");
+        when(request.getRequestURI()).thenReturn("/carlos/logoutPage");
+        when(request.getMethod()).thenReturn(method);
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(dispatcher, never()).forward(request, response);
+    }
+
+    @Test
+    @DisplayName("should reject logout page non view methods before CSRF")
+    void shouldRejectLogoutPageNonViewMethods_beforeCsrf() throws Exception {
+        when(request.getContextPath()).thenReturn("/carlos");
+        when(request.getRequestURI()).thenReturn("/carlos/logoutPage");
+        when(request.getMethod()).thenReturn("POST");
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).setHeader("Allow", "GET, HEAD");
+        verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(chain, never()).doFilter(request, response);
         verify(dispatcher, never()).forward(request, response);
     }
 

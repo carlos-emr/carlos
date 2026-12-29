@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceWidget.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 3,
     "lines": 100.0,
     "instructions": 89.47368421052632,
     "branches": 50.0,
-    "sourceBlob": "790cbe349620a3171ceb6bfea85e94110eb24684"
+    "sourceBlob": "221f76097e568d9587a3fb8d97ad7ded514b84d3"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

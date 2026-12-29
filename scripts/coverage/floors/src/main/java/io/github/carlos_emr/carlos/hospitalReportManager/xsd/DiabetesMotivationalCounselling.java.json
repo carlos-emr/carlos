@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DiabetesMotivationalCounselling.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 14.29,
+    "instructions": 17.65,
+    "branches": 100.0,
+    "sourceBlob": "8959ba3b929925fb36a253c24797a9c512df5481"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

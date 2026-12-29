@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -101,6 +102,49 @@ class DemographicExportAction42ActionPreventionSourceUnitTest extends Demographi
         var audit = ArgumentCaptor.forClass(OscarLog.class);
         logActionMock.verify(() -> LogAction.addLogSynchronous(audit.capture()));
         assertThat(audit.getValue().getData()).contains("outcome=incomplete");
+    }
+
+    /** CDS requires ImmunizationName; the stored code is all the chart knows of an unnamed vaccine. */
+    @Test
+    @DisplayName("should name a vaccine by its product, else by its Health Canada type, else by its stored code")
+    void shouldNameEveryVaccination_fromProductOrTypeOrStoredCode() throws Exception {
+        chart(101, "FAKE-Ann");
+        when(request.getParameter("exImmunizations")).thenReturn("on");
+        var stored = List.of("Td", "HPV Vaccine", "OtherA", "FAKE-CLINIC-VAX");
+        try (var catalogue = mockStatic(Util.class, call -> switch (call.getMethod().getName()) {
+                    case "isNonImmunizationPrevention" -> false;
+                    // As in the shipped catalogue: OtherA has an empty type, an unknown code has none.
+                    case "getImmunizationType" -> switch (call.<String>getArgument(0)) {
+                        case "Td", "HPV" -> call.getArgument(0);
+                        case "OtherA" -> "";
+                        default -> null;
+                    };
+                    default -> call.callRealMethod();
+                });
+                var data = mockStatic(PreventionData.class)) {
+            var rows = new ArrayList<Map<String, Object>>();
+            for (String type : stored) {
+                String id = String.valueOf(11 + rows.size());
+                rows.add(Map.of("id", id, "type", type, "prevention_date", "2026-10-" + id, "refused", "0"));
+                data.when(() -> PreventionData.getPreventionById(id)).thenReturn(
+                        "Td".equals(type) ? Map.of("name", "FAKE product") : Map.of("din", "00" + id));
+            }
+            data.when(() -> PreventionData.getPreventionData(any(), eq(101))).thenReturn(rows);
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+        String xml = new String(streamedArchive().get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
+        var entries = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type, xml)
+                .getOmdCds().getPatientRecord().getImmunizationsArray();
+        assertThat(entries).extracting(entry -> entry.getImmunizationName())
+                .containsExactly("FAKE product", "HPV", "OtherA", "FAKE-CLINIC-VAX");
+        assertThat(entries).extracting(entry -> String.valueOf(entry.getImmunizationType()))
+                .containsExactly("Td", "HPV", "null", "null");
+        assertThat(entries).extracting(entry -> entry.getResidualInfo().getDataElementArray(0).getContent())
+                .satisfiesExactly(
+                        summary -> assertThat(summary).startsWith("[Immunization Name]:FAKE product,["),
+                        summary -> assertThat(summary).contains("[DIN]:0012", ",[Immunization Name]:HPV,["),
+                        summary -> assertThat(summary).contains("[DIN]:0013", ",[Immunization Name]:OtherA,["),
+                        summary -> assertThat(summary).contains("[DIN]:0014", ",[Immunization Name]:FAKE-CLINIC-VAX,["));
     }
 
     private static Map<String, Object> vaccination(String id, String status) {

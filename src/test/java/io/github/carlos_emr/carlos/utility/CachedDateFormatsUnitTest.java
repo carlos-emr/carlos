@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS EMR Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -130,6 +131,34 @@ class CachedDateFormatsUnitTest {
         assertThat(sizes[1]).as("a repeated pattern reuses its cached formatter").isEqualTo(1);
         // pattern, pattern+fr, pattern+en, and the no-arg sentinel are four distinct, non-colliding keys
         assertThat(sizes[2]).as("each distinct key caches its own formatter").isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("should use the default time zone of the call, like new SimpleDateFormat(pattern)")
+    void shouldFollowTheDefaultTimeZone_whenItChangesAfterTheFirstUse() throws Exception {
+        TimeZone before = TimeZone.getDefault();
+        try {
+            for (String zone : new String[]{"UTC", "Pacific/Auckland", "America/Toronto"}) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone));
+                assertThat(CachedDateFormats.format(FIXED, "yyyy-MM-dd HH"))
+                        .as("format in %s", zone).isEqualTo(new SimpleDateFormat("yyyy-MM-dd HH").format(FIXED));
+                assertThat(CachedDateFormats.parse("2024-06-01", "yyyy-MM-dd", Locale.CANADA))
+                        .as("parse in %s", zone)
+                        .isEqualTo(new SimpleDateFormat("yyyy-MM-dd", Locale.CANADA).parse("2024-06-01"));
+                assertThat(CachedDateFormats.formatDefault(FIXED))
+                        .as("default format in %s", zone).isEqualTo(new SimpleDateFormat().format(FIXED));
+            }
+        } finally {
+            TimeZone.setDefault(before);
+        }
+    }
+
+    @Test
+    @DisplayName("should not keep the zone of a parsed text for the next caller of the pattern")
+    void shouldFormatInTheDefaultZone_afterParsingATextWithItsOwnZone() throws Exception {
+        String pattern = "yyyy-MM-dd'T'HH:mm:ssZ";
+        CachedDateFormats.parse("2024-01-01T00:00:00+1300", pattern);
+        assertThat(CachedDateFormats.format(FIXED, pattern)).isEqualTo(new SimpleDateFormat(pattern).format(FIXED));
     }
 
     @Test

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Pins changed_line_audit.py: diff parsing, per-file counting and the JaCoCo XML guard.
 
 Run: python3 -m unittest scripts/coverage/test_changed_line_audit.py

@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -29,7 +30,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,7 +67,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnXmlCount_whenCountClientRequestsIt() throws Exception {
         when(mockMessagingManager.getMyInboxMessageCount(any(LoggedInInfo.class), eq("999998"), anyBoolean()))
                 .thenReturn(5);
-        try (Response response = request().path("/messaging/count")
+        try (RestTestResponse response = request().path("/messaging/count")
                 .replaceHeader("Accept", "application/xml").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getMediaType().toString()).startsWith("application/xml");
@@ -115,7 +116,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
             when(mockMessagingManager.getMyInboxMessages(any(LoggedInInfo.class), eq("999998"), eq(MessageList.STATUS_NEW), eq(0), eq(20)))
                 .thenReturn(List.of(msg));
 
-            Response response = request().path("/messaging/unread")
+            RestTestResponse response = request().path("/messaging/unread")
                 .query("startIndex", 0)
                 .query("limit", 20)
                 .get();
@@ -130,7 +131,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
             when(mockMessagingManager.getMyInboxMessages(any(LoggedInInfo.class), eq("999998"), eq(MessageList.STATUS_NEW), eq(0), eq(20)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/messaging/unread")
+            RestTestResponse response = request().path("/messaging/unread")
                 .query("startIndex", 0)
                 .query("limit", 20)
                 .get();
@@ -146,7 +147,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
         @org.junit.jupiter.params.provider.CsvSource({"-1,20", "0,-1", "0,5001"})
         @DisplayName("should answer 400 without reading messages for a negative or oversized page (#6038)")
         void shouldReturnBadRequest_whenPagingIsInvalid(int startIndex, int limit) {
-            Response response = request().path("/messaging/unread")
+            RestTestResponse response = request().path("/messaging/unread")
                 .query("startIndex", startIndex)
                 .query("limit", limit)
                 .get();
@@ -166,7 +167,7 @@ class MessagingServiceEndpointTest extends CarlosRestTestBase {
             when(mockMessagingManager.getMyInboxMessageCount(any(LoggedInInfo.class), eq("999998"), anyBoolean()))
                 .thenReturn(5);
 
-            Response response = request().path("/messaging/count").get();
+            RestTestResponse response = request().path("/messaging/count").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

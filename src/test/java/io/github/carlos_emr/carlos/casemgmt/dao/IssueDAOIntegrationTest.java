@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -269,26 +269,6 @@ public class IssueDAOIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(results).isEmpty();
-        }
-    }
-
-    /** Tests for searchNoRolesConcerned. */
-    @Nested
-    @DisplayName("searchNoRolesConcerned (uses ?0 and ?1 with same value)")
-    class SearchNoRolesConcerned {
-
-        @Test
-        @Tag("search")
-        @DisplayName("should search by code and description without role filter")
-        @SuppressWarnings("unchecked")
-        void shouldSearchByCodeAndDescription() {
-            // When
-            List results = issueDAO.searchNoRolesConcerned("Hyper");
-
-            // Then
-            assertThat(results).isNotEmpty();
-            Issue first = (Issue) results.get(0);
-            assertThat(first.getCode()).isEqualTo("HYPER001");
         }
     }
 

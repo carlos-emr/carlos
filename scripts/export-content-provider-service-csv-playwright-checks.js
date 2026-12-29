@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Provider Service Report ▸ Export (CSV): the file's numbers against the notes that were written.
  * User path: Schedule ▸ Administration ▸ Reports ▸ Provider Service Report ▸ Start / End month ▸ Export

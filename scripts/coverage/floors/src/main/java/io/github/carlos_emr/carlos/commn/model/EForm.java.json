@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EForm.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8d7a6e4b81fa37e4b6b3e03d2ceeecdcbbf92ae3"
+  },
+  "evidenceSha256": "409508e4f81c62ce06ffe7e3b1b8842d4ccc87915fa5bd2e85490da3a38f9658"
+}

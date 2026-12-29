@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/model/PerformingPractitioner.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 35.71,
+    "instructions": 41.46,
+    "branches": 0.0,
+    "sourceBlob": "5b9a3a3f870b85d82242e5145fc9a2becdaf00e5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

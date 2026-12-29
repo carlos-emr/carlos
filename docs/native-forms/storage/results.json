@@ -1,0 +1,149 @@
+{
+  "server": "11.8.10-MariaDB-ubu2404",
+  "carlosRevision": "d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c",
+  "nativeFormCount": 61,
+  "schemaProbes": {
+    "carlos-on": {
+      "tables": 51,
+      "rows": 106,
+      "values": 13812,
+      "nulls": 6728,
+      "scopedReads": 154,
+      "parents": 49,
+      "absentParents": [
+        "formBCAR",
+        "formBCAR2007",
+        "formBCAR2012",
+        "formBCAR2020",
+        "formBCBirthSumMo",
+        "formBCBirthSumMo2008",
+        "formBCClientChartChecklist",
+        "formBCINR",
+        "formBCNewBorn",
+        "formBCNewBorn2008",
+        "formInvoice",
+        "wcb"
+      ]
+    },
+    "carlos-bc": {
+      "tables": 61,
+      "rows": 126,
+      "values": 21806,
+      "nulls": 10678,
+      "scopedReads": 182,
+      "parents": 57,
+      "absentParents": [
+        "formInvoice",
+        "formLabReq07",
+        "formLabReq10",
+        "formPositionHazard"
+      ]
+    },
+    "oscar19-5036-on": {
+      "tables": 52,
+      "rows": 105,
+      "values": 13114,
+      "nulls": 6375,
+      "scopedReads": 152,
+      "parents": 48,
+      "absentParents": [
+        "formBCAR",
+        "formBCAR2007",
+        "formBCAR2012",
+        "formBCBirthSumMo",
+        "formBCBirthSumMo2008",
+        "formBCClientChartChecklist",
+        "formBCINR",
+        "formBCNewBorn",
+        "formBCNewBorn2008",
+        "formBPMH",
+        "formInvoice",
+        "formRourke2020",
+        "wcb"
+      ]
+    },
+    "oscar19-5040-on": {
+      "tables": 52,
+      "rows": 105,
+      "values": 13114,
+      "nulls": 6375,
+      "scopedReads": 152,
+      "parents": 48,
+      "absentParents": [
+        "formBCAR",
+        "formBCAR2007",
+        "formBCAR2012",
+        "formBCBirthSumMo",
+        "formBCBirthSumMo2008",
+        "formBCClientChartChecklist",
+        "formBCINR",
+        "formBCNewBorn",
+        "formBCNewBorn2008",
+        "formBPMH",
+        "formInvoice",
+        "formRourke2020",
+        "wcb"
+      ]
+    },
+    "oscar19-5040-bc": {
+      "tables": 56,
+      "rows": 113,
+      "values": 15428,
+      "nulls": 7508,
+      "scopedReads": 164,
+      "parents": 52,
+      "absentParents": [
+        "formBCAR",
+        "formBCAR2007",
+        "formBCAR2012",
+        "formInvoice",
+        "formLabReq",
+        "formLabReq07",
+        "formLabReq10",
+        "formPositionHazard",
+        "formRourke2020"
+      ]
+    }
+  },
+  "sharedColumnProbes": {
+    "oscar19-5036-on": {
+      "tables": 49,
+      "rows": 99,
+      "values": 13080,
+      "nulls": 6374,
+      "scopedReads": 145,
+      "parents": 47,
+      "excluded": {
+        "formBCAR2020": "no-target-table",
+        "formBCAR2020Data": "no-target-table",
+        "formBCAR2020Text": "no-target-table"
+      }
+    },
+    "oscar19-5040-on": {
+      "tables": 49,
+      "rows": 99,
+      "values": 13080,
+      "nulls": 6374,
+      "scopedReads": 145,
+      "parents": 47,
+      "excluded": {
+        "formBCAR2020": "no-target-table",
+        "formBCAR2020Data": "no-target-table",
+        "formBCAR2020Text": "no-target-table"
+      }
+    },
+    "oscar19-5040-bc": {
+      "tables": 56,
+      "rows": 113,
+      "values": 14852,
+      "nulls": 7220,
+      "scopedReads": 164,
+      "parents": 52,
+      "excluded": {
+        "formRourke2009": {
+          "excludedSourceColumns": 288
+        }
+      }
+    }
+  }
+}

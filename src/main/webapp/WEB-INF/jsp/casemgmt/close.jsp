@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -30,4 +30,4 @@
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/closeEncounter.js" integrity="sha384-9hTToCFITHytKW93sXEO9qgjUVvDyH3/eC83Rgl4kxatqUVXM3gInH8YyGE7eZTi"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/closeEncounter.js" integrity="sha384-K4juFNJbTgzfAYV1Uu42g4mBLj6VIE/sJ8fhJFfQmQ4/aB+WsVgt7F8Ax5RDbOLg"></script>

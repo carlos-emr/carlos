@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/DoseText.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 91,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6d3bec177fafef5d32684ecb34dac671f94c0bd3"
+    "sourceBlob": "3478943f81b9882b24699e5ca9e312065f83f9f7"
   },
-  "evidenceSha256": "62f6e1e688bb5776742c716ff8f3a81c6d96015c28f9368008a7c1b9e4ee3439"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

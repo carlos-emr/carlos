@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/FilterDefinition.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 34,
     "lines": 100.0,
-    "instructions": 97.26027397260275,
+    "instructions": 98.74,
     "branches": 87.5,
-    "missedLines": [],
-    "missedBranchLines": [
-      69,
-      75
-    ],
-    "executableLines": 14,
-    "sourceBlob": "9f33c4f062afd6a3a69a1dab057efe25e5dc91ed"
+    "sourceBlob": "27b097c93ade04e064d367efdd247bba02ea2089"
   },
-  "evidenceSha256": "8dc96595ee3be73c938d9716378a18212dabdbbe5cc97cbf12bb6337e3c2e21a"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

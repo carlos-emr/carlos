@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnRaSettlementService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.88,
+    "sourceBlob": "5332a7c9b04863a34cfb102e6405aad376dc4635"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,11 +1,12 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Modifications by CARLOS Contributors, 2026.
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -17,15 +18,15 @@ const test = require('node:test');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {PROVIDER_LINKING_RULES_LOCK, documentReferenceColumns, planDocumentFixtureId, assertSplitFixtureId} = require('./lib/document-fixture-allocation');
+const {ROUTING_COORDINATION_KEYS, REPORT_LOCK_FILTER, documentReferenceColumns, planDocumentFixtureId, assertSplitFixtureId} = require('./lib/document-fixture-allocation');
 const {createStoredDocumentFixture} = require('./lib/stored-document-mutation-fixture');
 
 function database({inventory = [['document', 'document_no', '0']], values = {}, next = '22', overrideMaximum} = {}) {
   const queries = [];
   const scopeValues = (table, column, where) => {
     const rows = values[`${table}.${column}:${where}`] || values[`${table}.${column}`] || [];
-    return /CAST\(lab_no AS CHAR\) <> '-2147483648'/.test(where)
-      ? rows.filter(value => value !== PROVIDER_LINKING_RULES_LOCK) : rows;
+    return where === REPORT_LOCK_FILTER
+      ? rows.filter(value => !ROUTING_COORDINATION_KEYS.includes(value)) : rows;
   };
   const sql = {
     rows(query) {queries.push(query); assert(query.includes('information_schema.COLUMNS c')); return structuredClone(inventory);},
@@ -78,34 +79,47 @@ test('declared unusual-column foreign keys and duplicate metadata rows remain in
 
 for (const [table, column, where] of [
   ['providerLabRouting', 'lab_no', "lab_type='DOC'"], ['patientLabRouting', 'lab_no', "lab_type='DOC'"],
-  ['providerLabRoutingLock', 'lab_no', `BINARY CAST(lab_no AS CHAR) <> '${PROVIDER_LINKING_RULES_LOCK}'`], ['casemgmt_note_link', 'table_id', 'table_name=5'],
+  ['providerLabRoutingLock', 'lab_no', REPORT_LOCK_FILTER], ['casemgmt_note_link', 'table_id', 'table_name=5'],
 ]) test(`semantic ${table} references reserve their real document scope`, () => {
   const {sql} = database({values: {[`${table}.${column}:${where}`]: ['6000']}});
   assert.equal(planDocumentFixtureId(sql).sourceId, '6001');
 });
 
-test('the exact global provider-linking sentinel does not reserve an unsigned document identity', () => {
-  const values = {'providerLabRoutingLock.lab_no': [PROVIDER_LINKING_RULES_LOCK, '6000']};
-  const before = structuredClone(values);
-  assert.equal(planDocumentFixtureId(database({values}).sql).sourceId, '6001');
-  assert.equal(planDocumentFixtureId(database({values: {'providerLabRoutingLock.lab_no': [PROVIDER_LINKING_RULES_LOCK]}}).sql).sourceId, '22');
-  assert.deepEqual(values, before, 'Allocation must not delete or change the global lock');
-  const dao = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDao.java'), 'utf8');
-  assert.match(dao, /PROVIDER_LINKING_RULES_LOCK\s*=\s*Integer\.MIN_VALUE\s*;/,
-    'Review the harness sentinel exception if the application constant changes');
-  assert.equal(PROVIDER_LINKING_RULES_LOCK, String(-(2 ** 31)));
+test('the three reserved routing keys match the application coordination locks', () => {
+  const root = path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos');
+  const source = file => fs.readFileSync(path.join(root, file), 'utf8');
+  assert.match(source('commn/dao/ProviderLabRoutingDao.java'), /PROVIDER_LINKING_RULES_LOCK\s*=\s*Integer\.MIN_VALUE\s*;/);
+  assert.match(source('managers/PreventionManagerImpl.java'),
+    /STOP_SIGN_LOCK\s*=\s*ProviderLabRoutingDao\.PROVIDER_LINKING_RULES_LOCK\s*\+\s*1\s*;/);
+  assert.match(source('commn/dao/UserPropertyDAOImpl.java'),
+    /MCEDT_ACCOUNT_LOCK\s*=\s*ProviderLabRoutingDao\.PROVIDER_LINKING_RULES_LOCK\s*\+\s*2\s*;/);
+  assert.deepEqual(ROUTING_COORDINATION_KEYS, [0, 1, 2].map(offset => String(-(2 ** 31) + offset)));
 });
 
-for (const invalid of ['-1', '-2147483647', '-2147483648-other', '-02147483648', '-2147483648 ', ' -2147483648', '2.5', '']) {
+test('coordination locks never reserve unsigned IDs or hide real document references', () => {
+  const values = {'providerLabRoutingLock.lab_no': [...ROUTING_COORDINATION_KEYS, '6000']};
+  const before = structuredClone(values);
+  assert.equal(planDocumentFixtureId(database({values}).sql).sourceId, '6001');
+  const onlyLocks = {'providerLabRoutingLock.lab_no': ROUTING_COORDINATION_KEYS};
+  assert.equal(planDocumentFixtureId(database({values: onlyLocks}).sql).sourceId, '22');
+  assert.deepEqual(values, before, 'Allocation must preserve all coordination rows');
+});
+
+for (const invalid of [
+  '-1', '-2147483645', '-2147483647 ', '-2147483646-other', '-2147483648-other',
+  '-02147483648', '-2147483648 ', ' -2147483648', '2.5', '',
+]) {
   test(`the global-lock exception still refuses unfamiliar lock value ${JSON.stringify(invalid)}`, () => {
-    assert.throws(() => planDocumentFixtureId(database({values: {'providerLabRoutingLock.lab_no': [PROVIDER_LINKING_RULES_LOCK, invalid]}}).sql),
-      /Unfamiliar document reference value/);
+    const values = {'providerLabRoutingLock.lab_no': [...ROUTING_COORDINATION_KEYS, invalid]};
+    assert.throws(() => planDocumentFixtureId(database({values}).sql), /Unfamiliar document reference value/);
   });
 }
 
 test('the global-lock exception never excuses a negative identity in another document reference', () => {
-  assert.throws(() => planDocumentFixtureId(database({values: {'document.document_no': [PROVIDER_LINKING_RULES_LOCK]}}).sql),
-    /Unfamiliar document reference value/);
+  for (const key of ROUTING_COORDINATION_KEYS) {
+    assert.throws(() => planDocumentFixtureId(database({values: {'document.document_no': [key]}}).sql),
+      /Unfamiliar document reference value/);
+  }
 });
 
 test('textual numeric identities use numeric maximum rather than lexical9 before100', () => {

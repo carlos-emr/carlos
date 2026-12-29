@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/MessengerBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 94.73684210526316,
-    "instructions": 93.61702127659575,
+    "executableLines": 19,
+    "lines": 94.74,
+    "instructions": 93.62,
     "branches": 75.0,
-    "sourceBlob": "98d55fa51742ef095a91f65a25b6c82228662c69"
+    "sourceBlob": "0b4c2b0d7030a75b064856928f7b776525d71b1d"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

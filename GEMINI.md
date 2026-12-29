@@ -1,3 +1,9 @@
+<!--
+  SPDX-FileCopyrightText: 2025 Magenta Health
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
 # CARLOS EMR - Healthcare Electronic Medical Records System
 
 > **⚠️ DEVCONTAINER ENVIRONMENT NOTICE**
@@ -412,14 +418,17 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 - **New Files**: Use CARLOS project header (see `docs/copyright-header-carlos.md`)
 - **Modified Files**: Preserve all existing headers; optionally add modification notice for functional changes
 - **Never Remove**: Existing copyright notices - this violates GPL
-- **Never Change GPL Version**: Preserve GPL2, GPL2+, GPL3, etc. exactly as-is in each file
+- **Never Change GPL Version**: Preserve GPL2, GPL3, GPL3+, etc. exactly as-is in each file. On
+  `release/2026.08` the former GPL-2.0-or-later notices were deliberately moved to GPL-3.0-or-later;
+  new files use `GPL-3.0-or-later`, and `python3 scripts/legal/relicense_gpl3_headers.py --check` must
+  pass. Never change a GPL-2.0-only notice.
 - **Attribution**: See `NOTICE.md` for full project attribution and heritage documentation
 
 ## Healthcare Integration Standards
 
 **Standards & Protocols**:
 - **HL7 v2/v3**: Full message processing with MSH, PID, OBX, ORC, OBR segment handlers
-- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), Saxon-HE remains 11.6, and outbound JSON retains the legacy blank-primitive contract
+- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), JAXP uses the JDK transformer, CARLOS persists DOMs through DomXml, and outbound JSON retains the legacy blank-primitive contract
 - **SNOMED CT**: Clinical terminology with core dataset loading
 - **ICD-9/ICD-10**: Diagnosis coding systems fully integrated
 - **ATC Codes**: Anatomical Therapeutic Chemical classification for medications
@@ -431,7 +440,8 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 - **DrugRef**: Drug reference database integration
 
 **Medical Forms Integration**:
-- **Rourke Growth Charts**: Multiple versions (2006, 2009, 2017, 2020) for pediatric care
+- **Rourke Baby Record**: Editions 2000 to 2020, only as packages of the `carlos-forms-rourke` repository. The record is licensed work: never add its pages, charts, notes or wording here
+- **Pictures and printed pages**: They travel with the package of the form (`carlos-forms`, `carlos-forms-rourke`). Never add one here. Without the package, Print says that the page is not installed (see `docs/README-form-resources.md`)
 - **BCAR Forms**: British Columbia Antenatal Record for pregnancy care
 - **Mental Health Assessments**: Standardized clinical assessment forms
 - **Laboratory Requisitions**: Province-specific lab ordering forms
@@ -460,7 +470,7 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
-- **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
+- **MariaDB/MySQL**: Database with custom connection tracking (`CarlosDataSource`)
 
 ### Web Technologies
 - **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
@@ -689,7 +699,7 @@ This migration pattern allows CARLOS EMR to modernize incrementally while mainta
   - New actions should be added to the appropriate domain-specific module file, not to `struts.xml`
 - **Database Configuration**:
   - Custom MySQL dialect: `OscarMySQL5Dialect`
-  - Connection tracking: `OscarTrackingBasicDataSource`
+  - Connection tracking: `CarlosDataSource`
   - Legacy MySQL compatibility settings
 - **Security Configuration**:
   - `web.xml` - Filter chain with CSRFGuard 4.5 CSRF protection (see `docs/csrf-protection-architecture.md`)
@@ -760,7 +770,7 @@ build-demo.sh           # filters the dev demo dataset to the live (pruned) sche
 **Development Database**:
 - Container: `db-connect` alias → MariaDB as root user
 - Port 3306 with health checks, 2G memory limit
-- Seeded with medical forms (Rourke charts, BCAR) and reference data
+- Seeded with medical forms (BCAR, growth charts) and reference data
 - **Default login**: username `carlosdoc`, password `carlos2026`, PIN `2026`
 
 ---

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingInrReportViewModelAssembler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 121,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 93.75,
-    "sourceBlob": "e1b5d28cf1b8f637ed2b44b47d6878953930e870"
+    "sourceBlob": "70ba29511c2c75a8674a295525cfd1a860f1f021"
   },
-  "evidenceSha256": "2463617f13dc20015c388393abe0ddd473f98cb59ba328b7b669fa8c15627415"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

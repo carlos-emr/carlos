@@ -1,0 +1,6 @@
+"Scenario","From","To","CARLOS expected","CARLOS shown","CARLOS matched","CARLOS screen","CARLOS expected flu invoice total","CARLOS displayed flu invoice total","OSCAR19 expected","OSCAR19 shown","OSCAR19 matched","OSCAR19 screen","OSCAR19 expected flu invoice total","OSCAR19 displayed flu invoice total"
+"after file billed","2026-11-01","2026-11-30","24","24","24","rows","","","24","24","24","rows","",""
+"after file unbilled","2026-11-01","2026-11-30","0","0","0","empty message","","","0","0","0","empty message","",""
+"after file unsettled","2026-11-01","2026-11-30","376","376","376","rows","","","376","0","0","no rows","",""
+"after file flu","2026-11-01","2026-11-30","16","16","16","rows","627.20","627.20","16","0","0","failed!!!","682.40",""
+"after file billob","2026-11-01","2026-11-30","0","0","0","empty message","","","0","0","0","failed!!!","",""

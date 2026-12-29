@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -86,17 +86,16 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                 .hasMessage("Unauthorised Access. Object[_demographic]");
         verifyNoInteractions(mockConsentDao, mockConsentTypeDao);
         var mapper = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper();
-        try (var actual = mapper.toResponse((Exception) denied);
-             var legacy = mapper.toResponse(new RuntimeException("Unauthorised Access. Object[_demographic]"))) {
-            assertThat(actual.getStatus()).isEqualTo(legacy.getStatus()).isEqualTo(500);
-            assertThat(actual.getMediaType()).isEqualTo(legacy.getMediaType());
-            assertThat(actual.getEntity()).usingRecursiveComparison().ignoringFields("timestamp")
-                    .isEqualTo(legacy.getEntity());
-            assertThat(actual.getEntity()).extracting("timestamp").asString()
-                    .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
-            assertThat(legacy.getEntity()).extracting("timestamp").asString()
-                    .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
-        }
+        var actual = mapper.toResponse((Exception) denied);
+        var legacy = mapper.toResponse(new RuntimeException("Unauthorised Access. Object[_demographic]"));
+        assertThat(actual.getStatusCode().value()).isEqualTo(legacy.getStatusCode().value()).isEqualTo(500);
+        assertThat(actual.getHeaders().getContentType()).isEqualTo(legacy.getHeaders().getContentType());
+        assertThat(actual.getBody()).usingRecursiveComparison().ignoringFields("timestamp")
+                .isEqualTo(legacy.getBody());
+        assertThat(actual.getBody()).extracting("timestamp").asString()
+                .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
+        assertThat(legacy.getBody()).extracting("timestamp").asString()
+                .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
     }
 
     @BeforeEach
@@ -274,6 +273,30 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isTrue();
             verify(mockConsentDao).merge(existing);
+        }
+
+        @Test
+        @DisplayName("should upgrade implied opt-in to explicit opt-in and skip re-stamping when unchanged")
+        void shouldUpgradeImpliedConsentToExplicit_whenExplicitChangesWithoutOptOutChange() {
+            ConsentType ct = createActiveConsentType(1, "EMAIL");
+            Consent existing = new Consent();
+            setConsentId(existing, 10);
+            existing.setConsentType(ct);
+            existing.setDemographicNo(100);
+            existing.setOptout(false);
+            existing.setExplicit(false);
+            when(mockConsentTypeDao.find(1)).thenReturn(ct);
+            when(mockConsentDao.findByDemographicAndConsentTypeId(100, ct.getId())).thenReturn(existing);
+
+            manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false);
+            assertThat(existing.isExplicit()).as("implied opt-in upgraded to explicit opt-in").isTrue();
+            assertThat(existing.getEditDate()).isNotNull();
+            assertThat(existing.getConsentDate()).isNotNull();
+
+            java.util.Date upgradedEditDate = new java.util.Date(1_700_000_000_000L);
+            existing.setEditDate(upgradedEditDate);
+            manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false);
+            assertThat(existing.getEditDate()).as("identical repeat save leaves edit date unchanged").isEqualTo(upgradedEditDate);
         }
 
         @Test

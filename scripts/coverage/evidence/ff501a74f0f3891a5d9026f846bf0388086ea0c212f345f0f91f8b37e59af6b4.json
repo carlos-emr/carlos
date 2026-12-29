@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4acd35fcd0de580cac579d6c44b03bff3139411b",
+  "comparisonSha256": "37e354f8ee64b800e2d5bed21b6a0e8c0dfdb6c398b87aecb99071ec5cbdbaa2",
+  "baselineCommit": "dbc13702f3c3251253b9f86e3a81cf357a8072c2",
+  "baselineSourceTree": "4acd35fcd0de580cac579d6c44b03bff3139411b",
+  "baselineReportSha256": "d6457b8b0160b2ceae1fcb9d167cfb6cdfc84cb9dda6f57157066dd10f0e3978",
+  "baselineLane": "Combined Rx JDK 25 unit, H2 integration and patient isolation tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 840,
+      "lines": 91.78571428571429,
+      "instructions": 92.80415430267063,
+      "branches": 78.87640449438203,
+      "sourceBlob": "ed5198463bfa8622658a4f0f9a6c362edd243434"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2076,
+      "lines": 54.190751445086704,
+      "instructions": 53.17693059628544,
+      "branches": 38.73937677053824,
+      "sourceBlob": "d03e4f35c8ae72bffa401ef365f99cbedc21f14f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInteractionWarningLevelResolver.java": {
+      "executableLines": 41,
+      "lines": 95.1219512195122,
+      "instructions": 98.27586206896552,
+      "branches": 91.17647058823529,
+      "sourceBlob": "0ff87a561bd3e255d599e269c5259f6d719b0039"
+    }
+  }
+}

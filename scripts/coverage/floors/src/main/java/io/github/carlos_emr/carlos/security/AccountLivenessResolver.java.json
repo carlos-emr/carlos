@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/security/AccountLivenessResolver.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 49,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 88.63636363636364,
-    "sourceBlob": "d977367104ce1abd8e0e9a6c20b91f61b9676a5d"
+    "branches": 90.91,
+    "sourceBlob": "834e8c0bb9b0cf03d5ae9142d1de8b4b7031745f"
   },
-  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

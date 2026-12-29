@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/UserSessionManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 0,
     "lines": 100.0,
-    "sourceBlob": "8c4cd9b90a668e21a108ba3a03a9ef664e58b310",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "4d7d0e8fe555b22c74720a8afaf76c8b2009ff38"
   },
-  "evidenceSha256": "fbcb8b7b7637d70aa24bb86ef094daa230babd2161df54a9f3496f3b4f36e0b3"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityUpdatePinHandler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 9,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 3,
-    "sourceBlob": "8d03428508089e793372eb102d2ec953f82133f7"
+    "sourceBlob": "f4fa8b6478d33ca00694cce03e9873d2cfb475f6"
   },
-  "evidenceSha256": "d43a08f1c69ec9742af557463f1c1a045493f4710c16a62087120ad89994a8d3"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

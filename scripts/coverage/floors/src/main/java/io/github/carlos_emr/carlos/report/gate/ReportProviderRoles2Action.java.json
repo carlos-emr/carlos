@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportProviderRoles2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 60.53,
+    "instructions": 58.2,
+    "branches": 46.88,
+    "sourceBlob": "3bd4a38fc4d659a92fa83e8a8777a1509811701c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

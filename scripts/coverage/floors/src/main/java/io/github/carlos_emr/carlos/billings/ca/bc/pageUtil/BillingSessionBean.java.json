@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSessionBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 253,
+    "lines": 87.35,
+    "instructions": 86.38,
+    "branches": 57.14,
+    "sourceBlob": "6242fb579596ff5855d88c1a982bb30194dc5ea8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

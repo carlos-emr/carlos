@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Helpers for workflow checks that must prove a request reached (or was refused by) the packaged
 // nginx + ModSecurity front door rather than CSRFGuard or bare Tomcat.
 const h = require('./playwright-harness');

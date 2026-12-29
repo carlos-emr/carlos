@@ -270,12 +270,20 @@ every derivation. The base URL derived this way is logged once, origin only.
   Secure on HTTPS. It is not a CARLOS `HttpSession` and carries no user identity or CSRF authority.
   The render lease invalidates both handles on every completion path; TTL is only the backstop.
 - **Exact resource grants.** Before serving the composed document, the renderer records exact local
-  script, stylesheet, font, image, signature, and literal APCache references. LoginFilter permits
+  script, stylesheet, font, image, signature, and literal APCache references. When a script of the
+  page adds the file name to the image address as it runs (`'…imagefile=' + name`), the pictures of
+  the eForm folder that the page's own scripts name in a string literal are recorded too, never a
+  name from a field value or data block, and never a provider's signature stamp. An address also
+  counts when it is the whole value of a list option or a `data-*` attribute, because the form's
+  author wrote those. An `input` value may be typed text: it is rewritten and recorded only when the
+  clinic's blank template (`eform.form_html`) names the same file. LoginFilter permits
   only loopback GET/HEAD requests for those exact passive static paths. Dedicated image/signature
   servlets and the read-only APCache bridge independently require the live cookie and their exact
   asset/id/key grant. APCache derives patient/provider identity from the saved fdid, rejects
   appointment-dependent APs when no appointment context exists, and never accepts browser-supplied
-  patient/provider identities.
+  patient/provider identities. The page's CSP lets a form frame the image servlet and nothing else
+  (`frame-src`), so a form can show a page of the eForm image folder but no other page of the server;
+  that servlet serves HTML sandboxed, so scripts of the framed page do not run.
 - **Fresh browser per render.** No cookies, storage, or cache can bleed between renders or
   users. `driver.quit()` in a `finally` block tears down chromedriver and Chromium, and the
   caller-owned chromedriver service is stopped afterwards as a backstop
@@ -306,8 +314,11 @@ every derivation. The base URL derived this way is logged once, origin only.
     sets `form-action 'none'`, and pre-navigation shims contain alert/confirm/prompt/window.open.
   - **Incomplete document — explicit approval required:** any failed resource type that can affect
     clinical content (`Document`, `Image`, `Script`, `Stylesheet`, `Font`, `Media`, `XHR`, or
-    `Fetch`), visible elements excluded from print layout, a stored signature that cannot be
-    represented, or an unavailable/failed timer compatibility shim. Rendering stops before returning
+    `Fetch`), a visible picture that is broken on the finished page (also when the same file loaded
+    under another address), visible elements excluded from print layout, pictures or embedded files
+    that hardening removed from a Rich Text Letter, a stored signature that cannot be
+    represented or that the print layout hides everywhere (form or letter; a copy for the screen only
+    is no loss while the same signature prints), or an unavailable/failed timer compatibility shim. Rendering stops before returning
     a PDF and raises a typed incompleteness report containing PHI-free categories and counts. The web
     layer informs the clinician, then issues a one-time, 2-minute approval capability bound to the
     session, provider, patient, requested form, operation, and exact issue digest. A retry proceeds
@@ -420,7 +431,8 @@ passive half.
 ### What the composer removes, and why removal is mandatory
 
 `removeInteractiveEditorContent` strips, matching on both the script URL and the `imagefile=` asset
-name (clinic forms reference these either way):
+name (clinic forms reference these either way). The file name must match exactly, in any case: a
+clinic's own `faxControlTotals.js` is not the fax dialog, and what it fills in belongs in the PDF.
 
 | Removed | Reason |
 |---|---|
@@ -429,8 +441,9 @@ name (clinic forms reference these either way):
 | `printControl.js`, `faxControl.js` | Print/fax dialogs — no meaning in a PDF. |
 | `imageControl.js` | Editor image insertion UI. |
 | `signatureControl` (any URL form) | Signature *capture*. Stored signatures are spliced server-side. |
-| `eform_floating_toolbar` | Save/Print/Download/Fax/Attach toolbar. |
+| `eform_floating_toolbar.js` | Save/Print/Download/Fax/Attach toolbar. |
 | `#edit-controllers`, `.edit-controllers` | The toolbar mount point the form itself renders. |
+| `<script src="$%7Boscar_image_path%7Dx.js">` beside another tag that loads `x.js` | The viewer does not expand that spelling of the marker, so only the PDF would run the file twice. |
 
 `APCache.js` is deliberately **kept** — it populates clinical field content, which is why the
 capability-scoped APCache endpoint exists at all.
@@ -472,7 +485,8 @@ would mint preview/write state on a read-only path).
 mappings administrators create themselves). On a fresh install that tag 404s, and `Script` is a
 content-critical resource type — so the completeness gate blocked the PDF over an asset that is
 absent by design. `removeAbsentOptionalStamps` drops the tag only when the file is genuinely absent
-from the eForm image directory; if the directory cannot be read, the tag is left in place so the
+from the eForm image directory, and only that tag: `drstamps.js` or `totals.js?v=stamps.js` stays.
+If the directory cannot be read, the tag is left in place so the
 browser gate still reports the real failure rather than silently hiding it.
 
 ### Stored letters are decoded before they are spliced
@@ -493,6 +507,11 @@ costs the clinician a signature — that was tried and reverted. Execution is co
 forbidden: no session or cookie in the render browser, egress blocked at the network layer,
 `connect-src` limited to the APCache endpoint, and any non-GET request fails the render gate.
 
+An `object` element is replaced by the content it holds, and an SVG picture given as a `data:`
+address stays in an `img` element, where browsers run none of its scripts. Any other embedded file or
+picture address that is removed is counted in a hidden `#carlos-letter-content-removed` element; the
+page gate adds that count to the excluded elements, so an incomplete letter needs approval.
+
 ### Ordering inside the composer is load-bearing
 
 `buildPdfHtml` runs in a fixed order and each step depends on the previous one:
@@ -500,8 +519,8 @@ forbidden: no session or cookie in the render browser, egress blocked at the net
 1. `applyLetterHtml` — whole-document replacement, so every later substitution must follow it.
 2. `applySignatureHtml` — reads geometry from the letter's own `signatureControl.initialize(...)`.
 3. `applyRendererViewProfile` — strips the editor, injects dependencies + the shim + hidden inputs.
-4. Legacy image-path rewrites (`.do` spelling first, then `${oscar_image_path}`, then
-   `/eform/displayImage`) — these must run after letter/signature injection so they also cover the
+4. Legacy image-path rewrites (`.do` spelling first, then `displayImage?imagefile=` relative to
+   the viewer page, then `${oscar_image_path}`, then `/eform/displayImage`) — these must run after letter/signature injection so they also cover the
    freshly injected markup.
 5. `removeAbsentOptionalStamps`, then grant population (`authorizeAssets`, `authorizeApKeys`).
 
@@ -638,11 +657,14 @@ operational configuration matter:
   404 in the browser console on a fresh install. Shipping a default empty `stamps.js` would not
   clobber clinic files (the deployer's exists-guard already protects them), and not emitting the tag
   when no stamps exist is the other option; neither is done here.
-- **Viewer-relative URLs built inside JavaScript strings are not re-anchored.**
-  `EForm.rewriteViewerRelativeAssetReferences` re-anchors `../` references in element attributes, but
-  a URL assembled in a script literal (`var url = "../eform/displayAttachedFiles"`) resolves against
-  the render page's shallower path and misses the context. Stripping the editor makes this moot for
-  the known cases; it would resurface for any clinic script that fetches by relative path.
+- **Relative addresses inside a clinic's own `.js` file are not rewritten.** The composer points the
+  eForm image route at the render servlet in attributes, styles and inline scripts, also in the
+  short form that is relative to the viewer page (`displayImage?imagefile=…`,
+  `./displayImage.do?imagefile=…`). It does not read the script files of the eForm folder. A
+  relative address in such a file resolves against the render page's shallower path, fails, and the
+  PDF asks for approval. The way out is to build the address in an inline script of the form. Other
+  viewer-relative addresses in inline scripts (`var url = "../eform/displayAttachedFiles"`) are not
+  rewritten either; stripping the editor makes that moot for the known cases.
 
 Two further limitations are operational realities of the later hardening work (proxy-aware
 base-URL derivation, the advisory startup probe, and per-command WebDriver timeouts), not

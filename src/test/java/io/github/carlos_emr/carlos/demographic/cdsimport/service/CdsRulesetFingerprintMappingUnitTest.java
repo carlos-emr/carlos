@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -28,6 +29,12 @@ import static org.assertj.core.api.Assertions.*;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
+
+import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDocumentDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
+import static org.mockito.Mockito.*;
 
 import java.io.IOException;
 import java.net.URL;
@@ -45,6 +52,9 @@ class CdsRulesetFingerprintMappingUnitTest {
                         "commn/model/CdsImportUnit",
                         "commn/model/CdsImportCheckpoint",
                         "PMmodule/model/Program",
+                        "commn/model/converter/LegacyCharZeroOneBooleanConverter",
+                        "commn/model/converter/AppointmentBookingSourceConverter",
+                        "commn/model/converter/NullSafeEnumConverter",
                         "PMmodule/model/ProgramProvider",
                         "commn/model/ProviderDefaultProgram",
                         "model/security/Secrole",
@@ -107,6 +117,26 @@ class CdsRulesetFingerprintMappingUnitTest {
                         "casemgmt/dao/CaseManagementIssueDAOImpl",
                         "casemgmt/dao/IssueDAO",
                         "casemgmt/dao/IssueDAOImpl"));
+    }
+
+    @Test
+    void shouldRefuseStagedImport_whenConverterManifestHasChanged() {
+        var ledger = mock(CdsImportLedgerService.class);
+        var configuration = mock(CdsImportConfigurationService.class);
+        var document = mock(CdsImportJobDocumentDto.class);
+        var job = mock(CdsImportJobDto.class);
+        var command = mock(CdsImportCommand.class);
+        when(command.sourceProfile()).thenReturn("FAKE");
+        when(document.command()).thenReturn(command);
+        when(configuration.normalizationPolicyDigest(command)).thenReturn("a".repeat(64));
+        when(job.rulesetDigest()).thenReturn("b".repeat(64));
+        when(ledger.status("staged")).thenReturn(job);
+        var planning = new CdsImportPlanningService(ledger, configuration, null, null, null, null,
+                null, null, null, null, null);
+        assertThatThrownBy(() -> planning.plan("staged", 1, document, null))
+                .isInstanceOf(CdsImportException.class).hasMessageContaining("IMPORT_RULESET_OR_OPTIONS_INCOMPATIBLE");
+        verify(ledger).status("staged");
+        verifyNoMoreInteractions(ledger);
     }
 
     private static void assertMappedByteChanges(List<String> mappings) {

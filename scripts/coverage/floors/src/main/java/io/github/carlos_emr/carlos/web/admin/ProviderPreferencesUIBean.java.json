@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/web/admin/ProviderPreferencesUIBean.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 35,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 27,
-    "sourceBlob": "c34bf8513c1ddb88b00cd6e7576a3ffaedf2fe71"
+    "sourceBlob": "dacdc06c289751f138c1860f844db7dc63b93287"
   },
-  "evidenceSha256": "e03836b8c350d4fed640df5bc858dc9a3401e6a73dbdb4c944333c1fcfa66273"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

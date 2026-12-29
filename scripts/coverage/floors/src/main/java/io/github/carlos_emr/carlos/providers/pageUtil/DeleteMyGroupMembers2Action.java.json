@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/DeleteMyGroupMembers2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 100.0,
-    "sourceBlob": "50fe85ec56c8cfee7f02387ee93d0317cf6715d6",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "f3b51b7a027963996b4eee5e9a2f8d389b348438"
   },
-  "evidenceSha256": "0a885ba4614d915bf9f92fe0911f85949a685c6162ac6960160e370930e417f4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

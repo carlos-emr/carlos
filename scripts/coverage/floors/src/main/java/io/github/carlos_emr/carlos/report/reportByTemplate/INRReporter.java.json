@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/INRReporter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 106,
     "lines": 100.0,
-    "sourceBlob": "4fe64310b54ccd158f12ba3d56158bdc2a26562a",
     "instructions": 100.0,
-    "branches": 66.66
+    "branches": 66.66,
+    "sourceBlob": "ea089d29caaa1e9b2fe912d1d62116f18294d27d"
   },
-  "evidenceSha256": "ae329f6b7503098b8629e04f31649d0fc33fd699aed5f175b1057963271d6d3e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

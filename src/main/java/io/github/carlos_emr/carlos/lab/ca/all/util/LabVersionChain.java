@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -28,6 +28,8 @@ import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 
+import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -47,6 +49,16 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public final class LabVersionChain {
 
     private LabVersionChain() {
+    }
+
+    /** Laboratories recycle accessions. Apply the same four-month limit to stored OBR dates
+     * when delivering reports, opening them for review and replacing measurements. */
+    public static boolean withinVersionWindow(String first, String second) {
+        var a = ConversionUtils.fromTimestampString(first);
+        var b = ConversionUtils.fromTimestampString(second);
+        if (a == null || b == null) return false;
+        int months = a.before(b) ? UtilDateUtilities.getNumMonths(a, b) : UtilDateUtilities.getNumMonths(b, a);
+        return months < 4;
     }
 
     /** Lab numbers are unsigned; see the skip in {@link #parse(String)} for why that matters. */

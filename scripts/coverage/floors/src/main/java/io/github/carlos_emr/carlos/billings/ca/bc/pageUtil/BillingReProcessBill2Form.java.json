@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingReProcessBill2Form.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 179,
+    "lines": 97.77,
+    "instructions": 98.21,
+    "branches": 100.0,
+    "sourceBlob": "7e0b6b46275333958ef54ce373d1246609df6b47"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

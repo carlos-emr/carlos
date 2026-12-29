@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),h=require('./lib/playwright-harness'),{finishRows}=require('./waf-clinical-text-corpus-playwright-checks');
 test('a later missing prerequisite cannot downgrade an earlier WAF row failure to SKIP',()=>{

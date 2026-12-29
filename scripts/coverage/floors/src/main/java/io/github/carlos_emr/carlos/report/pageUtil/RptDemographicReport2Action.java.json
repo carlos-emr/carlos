@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDemographicReport2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 90,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 92.3076923076923,
-    "sourceBlob": "4e5e4329be4f7cc2b210964518583f54e7f2c165"
+    "sourceBlob": "f38be626639afec97940c2f6d9c19184a1c03516"
   },
-  "evidenceSha256": "46c315ea10620deb4bc8677fdba872a440ee10a03456234949aac78a112b672c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

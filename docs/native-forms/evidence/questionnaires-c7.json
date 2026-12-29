@@ -1,0 +1,606 @@
+{
+  "satisfaction-scale": {
+    "oscar": {
+      "passed": false,
+      "journey_completed": true,
+      "field_count": 27,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        200,
+        200
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": true,
+      "display_mismatch_counts": {
+        "create-redisplay": 3,
+        "reopen": 3,
+        "edit-redisplay": 3,
+        "reopen-edited": 3,
+        "history-first": 3,
+        "history-second": 3
+      },
+      "history_editable_control_count": [
+        27,
+        27
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0
+    },
+    "stock": {
+      "passed": true,
+      "journey_completed": true,
+      "field_count": 27,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        302,
+        302
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": null,
+      "display_mismatch_counts": {},
+      "history_editable_control_count": [
+        27,
+        27
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0
+    },
+    "mvc": {
+      "passed": true,
+      "journey_completed": true,
+      "field_count": 27,
+      "screens_checked": 15,
+      "post_count": 3,
+      "post_http_statuses": [
+        302,
+        302,
+        302
+      ],
+      "insert_count": 3,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": null,
+      "display_mismatch_counts": {},
+      "history_editable_control_count": [
+        0,
+        0
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "imported_OSCAR_19": {
+        "identityAndResponsesEqual": true,
+        "comparedColumns": 32,
+        "idRemapped": true,
+        "displayed": 27,
+        "mismatchCount": 0,
+        "editableControls": 0,
+        "appendsVerified": true,
+        "historyUnchanged": true,
+        "unchangedAfterEdits": true
+      },
+      "verified_receipts": 3,
+      "CSRF_present": true,
+      "blank_pixels_different_from_stock_768": 0,
+      "create_page_pixel_differences_from_stock_768": [
+        0,
+        0,
+        0
+      ],
+      "edit_page_pixel_differences_from_stock_768": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "home-fast": {
+    "oscar": {
+      "passed": false,
+      "journey_completed": true,
+      "field_count": 63,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        200,
+        200
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": true,
+      "display_mismatch_counts": {
+        "create-redisplay": 25,
+        "reopen": 25,
+        "edit-redisplay": 25,
+        "reopen-edited": 25,
+        "history-first": 25,
+        "history-second": 25
+      },
+      "history_editable_control_count": [
+        63,
+        63
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 2,
+      "failed_back_from_pages": [
+        3,
+        3
+      ]
+    },
+    "stock": {
+      "passed": false,
+      "journey_completed": true,
+      "field_count": 63,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        302,
+        302
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": null,
+      "display_mismatch_counts": {},
+      "history_editable_control_count": [
+        63,
+        63
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 2,
+      "failed_back_from_pages": [
+        3,
+        3
+      ]
+    },
+    "mvc": {
+      "passed": true,
+      "journey_completed": true,
+      "field_count": 63,
+      "screens_checked": 15,
+      "post_count": 3,
+      "post_http_statuses": [
+        302,
+        302,
+        302
+      ],
+      "insert_count": 3,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": null,
+      "display_mismatch_counts": {},
+      "history_editable_control_count": [
+        0,
+        0
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "imported_OSCAR_19": {
+        "identityAndResponsesEqual": true,
+        "comparedColumns": 68,
+        "idRemapped": true,
+        "displayed": 63,
+        "mismatchCount": 0,
+        "editableControls": 0,
+        "appendsVerified": true,
+        "historyUnchanged": true,
+        "unchangedAfterEdits": true
+      },
+      "verified_receipts": 3,
+      "CSRF_present": true,
+      "blank_pixels_different_from_stock_768": 0,
+      "create_page_pixel_differences_from_stock_768": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "edit_page_pixel_differences_from_stock_768": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "sf36": {
+    "oscar": {
+      "passed": false,
+      "journey_completed": true,
+      "field_count": 204,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        200,
+        200
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {
+        "create": [
+          "Q3jYesLot"
+        ]
+      },
+      "display_mismatches_only_unchecked_boxes": true,
+      "display_mismatch_counts": {
+        "create-redisplay": 37,
+        "reopen": 37,
+        "edit-redisplay": 37,
+        "reopen-edited": 37,
+        "history-first": 37,
+        "history-second": 37
+      },
+      "history_editable_control_count": [
+        172,
+        172
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "DOM_names_different_from_column": {
+        "Q3jYesLot": "Q3jesLot"
+      }
+    },
+    "stock": {
+      "passed": false,
+      "journey_completed": true,
+      "field_count": 204,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        302,
+        302
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {
+        "create": [
+          "Q3jYesLot"
+        ]
+      },
+      "display_mismatches_only_unchecked_boxes": true,
+      "display_mismatch_counts": {
+        "create-redisplay": 1,
+        "reopen": 1,
+        "history-first": 1
+      },
+      "history_editable_control_count": [
+        172,
+        172
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "DOM_names_different_from_column": {
+        "Q3jYesLot": "Q3jesLot"
+      }
+    },
+    "mvc": {
+      "passed": true,
+      "journey_completed": true,
+      "field_count": 204,
+      "screens_checked": 15,
+      "post_count": 3,
+      "post_http_statuses": [
+        302,
+        302,
+        302
+      ],
+      "insert_count": 3,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": null,
+      "display_mismatch_counts": {},
+      "history_editable_control_count": [
+        0,
+        0
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "imported_OSCAR_19": {
+        "identityAndResponsesEqual": true,
+        "comparedColumns": 209,
+        "idRemapped": true,
+        "displayed": 204,
+        "mismatchCount": 0,
+        "editableControls": 0,
+        "appendsVerified": true,
+        "historyUnchanged": true,
+        "unchangedAfterEdits": true
+      },
+      "verified_receipts": 3,
+      "CSRF_present": true,
+      "blank_pixels_different_from_stock_768": 0,
+      "create_page_pixel_differences_from_stock_768": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "edit_page_pixel_differences_from_stock_768": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "caregiver-sf36": {
+    "oscar": {
+      "passed": false,
+      "journey_completed": true,
+      "field_count": 204,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        200,
+        200
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {
+        "create": [
+          "Q3jYesLot"
+        ]
+      },
+      "display_mismatches_only_unchecked_boxes": true,
+      "display_mismatch_counts": {
+        "create-redisplay": 37,
+        "reopen": 37,
+        "edit-redisplay": 37,
+        "reopen-edited": 37,
+        "history-first": 37,
+        "history-second": 37
+      },
+      "history_editable_control_count": [
+        172,
+        172
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "DOM_names_different_from_column": {
+        "Q3jYesLot": "Q3jesLot"
+      }
+    },
+    "stock": {
+      "passed": false,
+      "journey_completed": true,
+      "field_count": 204,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        302,
+        302
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {
+        "create": [
+          "Q3jYesLot"
+        ]
+      },
+      "display_mismatches_only_unchecked_boxes": true,
+      "display_mismatch_counts": {
+        "create-redisplay": 1,
+        "reopen": 1,
+        "history-first": 1
+      },
+      "history_editable_control_count": [
+        172,
+        172
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "DOM_names_different_from_column": {
+        "Q3jYesLot": "Q3jesLot"
+      }
+    },
+    "mvc": {
+      "passed": true,
+      "journey_completed": true,
+      "field_count": 204,
+      "screens_checked": 15,
+      "post_count": 3,
+      "post_http_statuses": [
+        302,
+        302,
+        302
+      ],
+      "insert_count": 3,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": null,
+      "display_mismatch_counts": {},
+      "history_editable_control_count": [
+        0,
+        0
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "imported_OSCAR_19": {
+        "identityAndResponsesEqual": true,
+        "comparedColumns": 209,
+        "idRemapped": true,
+        "displayed": 204,
+        "mismatchCount": 0,
+        "editableControls": 0,
+        "appendsVerified": true,
+        "historyUnchanged": true,
+        "unchangedAfterEdits": true
+      },
+      "verified_receipts": 3,
+      "CSRF_present": true,
+      "blank_pixels_different_from_stock_768": 0,
+      "create_page_pixel_differences_from_stock_768": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "edit_page_pixel_differences_from_stock_768": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "cesd": {
+    "oscar": {
+      "passed": false,
+      "journey_completed": true,
+      "field_count": 81,
+      "screens_checked": 7,
+      "post_count": 2,
+      "post_http_statuses": [
+        404,
+        404
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": true,
+      "display_mismatch_counts": {
+        "reopen": 20,
+        "reopen-edited": 20,
+        "history-first": 20,
+        "history-second": 20
+      },
+      "history_editable_control_count": [
+        81,
+        81
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 2,
+      "post_save_redisplay_failures": [
+        "create-redisplay",
+        "edit-redisplay"
+      ],
+      "wrong_return_link": "formCDSD.jsp",
+      "verified_synthetic_scores": [
+        12,
+        24
+      ]
+    },
+    "stock": {
+      "passed": true,
+      "journey_completed": true,
+      "field_count": 81,
+      "screens_checked": 9,
+      "post_count": 2,
+      "post_http_statuses": [
+        302,
+        302
+      ],
+      "insert_count": 2,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": null,
+      "display_mismatch_counts": {},
+      "history_editable_control_count": [
+        81,
+        81
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "verified_synthetic_scores": [
+        12,
+        24
+      ]
+    },
+    "mvc": {
+      "passed": true,
+      "journey_completed": true,
+      "field_count": 81,
+      "screens_checked": 15,
+      "post_count": 3,
+      "post_http_statuses": [
+        302,
+        302,
+        302
+      ],
+      "insert_count": 3,
+      "old_rows_unchanged": true,
+      "identity_verified": true,
+      "SQL_mismatches": {},
+      "display_mismatches_only_unchecked_boxes": null,
+      "display_mismatch_counts": {},
+      "history_editable_control_count": [
+        0,
+        0
+      ],
+      "print_invocations": 1,
+      "print_pages": 1,
+      "browser_and_http_error_count": 0,
+      "verified_synthetic_scores": [
+        12,
+        12,
+        24
+      ],
+      "imported_OSCAR_19": {
+        "identityAndResponsesEqual": true,
+        "comparedColumns": 86,
+        "idRemapped": true,
+        "displayed": 81,
+        "mismatchCount": 0,
+        "editableControls": 0,
+        "appendsVerified": true,
+        "historyUnchanged": true,
+        "unchangedAfterEdits": true
+      },
+      "verified_receipts": 3,
+      "CSRF_present": true,
+      "blank_pixels_different_from_stock_768": 0,
+      "create_page_pixel_differences_from_stock_768": [
+        0,
+        0
+      ],
+      "edit_page_pixel_differences_from_stock_768": [
+        0,
+        0
+      ]
+    }
+  }
+}

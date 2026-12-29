@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.managers;
 
@@ -41,6 +41,7 @@ class EmailManagerOutboxUnitTest extends CarlosUnitTestBase {
     @Mock private EmailLogDaoImpl emailLogDao;
     @Mock private DemographicManager demographicManager;
     @Mock private ProviderManager2 providerManager;
+    @Mock private EmailComposeManager emailComposeManager;
     @InjectMocks private EmailManager emailManager;
 
     @Test

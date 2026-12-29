@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -38,6 +38,7 @@ import jakarta.jws.WebService;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdatePages;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PrescriptionTransfer;
@@ -93,6 +94,7 @@ public class PrescriptionWs extends AbstractWs {
             requirePatientAccess(RX_OBJECT, "r", demographicId);
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
+        AppointmentUpdatePages.checkSoapFeedLimit(itemsToReturn);
         List<Prescription> prescriptions = prescriptionManager.getPrescriptionsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
         if (demographicId == null) {
             prescriptions = readableRows(RX_OBJECT, prescriptions, Prescription::getDemographicId);

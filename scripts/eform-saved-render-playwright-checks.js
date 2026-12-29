@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -135,6 +136,15 @@ function releaseDirtyFlag() {
 <img id="BGImage1" src="\${oscar_image_path}${bgImageName}" style="position:relative;left:0;top:0;width:750px;height:140px;">
 <input name="patient_nameL" id="patient_nameL" type="text" value="TemplateSeed" class="noborder" style="position:absolute;left:40px;top:32px;width:220px;height:22px;" oscarDB="patient_nameL">
 <input name="subject" id="subject" type="text" value="Saved Render Subject" class="noborder" style="position:absolute;left:40px;top:72px;width:220px;height:22px;">
+<div id="choices" style="position:relative;margin-top:80px;">
+<input type="checkbox" name="clearedBox" id="clearedBox" checked>
+<input type="checkbox" name="offByScript" id="offByScript" checked>
+<input type="checkbox" name="standing" id="standing1"><input type="checkbox" name="standing" id="standing2">
+<input type="checkbox" name="standing" id="standing3"><input type="checkbox" name="standing" id="standing4">
+<input type="number" step="any" name="weight" id="weight" value="1">
+<select name="areas" id="areas" multiple><option value="n" selected>North</option><option value="s" selected>South</option></select>
+<script>document.getElementById('offByScript').disabled = true;</script>
+</div>
 </div>
 <div class="DoNotPrint" id="BottomButtons" style="position:absolute;top:180px;left:0;">
   <input value="Submit" name="SubmitButton" id="SubmitButton" type="submit" onclick="releaseDirtyFlag();">
@@ -348,6 +358,11 @@ async function saveEformAndCaptureFdid(page, savedValue) {
   await assertNotErrorPage(page, 'add eForm page');
   await page.locator('#patient_nameL').fill(savedValue);
   await page.locator('#remote_eform_subject').fill('Playwright Saved Render Subject');
+  await page.locator('#clearedBox').uncheck();
+  await page.locator('#standing3').check();
+  await page.locator('#standing4').check();
+  await page.locator('#weight').fill('72.5');
+  await page.locator('#areas').selectOption([]);
 
   await Promise.all([
     page.waitForLoadState('domcontentloaded').catch(() => {}),
@@ -361,6 +376,8 @@ async function saveEformAndCaptureFdid(page, savedValue) {
     patientValue: document.getElementById('patient_nameL') ? document.getElementById('patient_nameL').value : '',
     autoclose: document.getElementById('isSuccess_Autoclose') ? document.getElementById('isSuccess_Autoclose').value : '',
     closeIntercepted: Boolean(window.__playwrightCloseIntercepted),
+    // The browser sends nothing while a field holds a value it refuses, and says so only at that field.
+    refusedFields: Array.from(document.querySelectorAll('#FormName :invalid'), field => `${field.id}: ${field.validationMessage}`),
   }));
 
   assert(/^\d+$/.test(state.fdid), `Expected numeric fdid after save, got ${JSON.stringify(state)}`);
@@ -380,6 +397,15 @@ async function assertSavedFormState(page, expectedValue, expectedFdid, screensho
   }));
   assert(state.fdid === expectedFdid, `${screenshotName} did not render the expected fdid: ${JSON.stringify(state)}`);
   assert(state.patientValue === expectedValue, `${screenshotName} did not render persisted patient value: ${JSON.stringify(state)}`);
+  // What a browser posts nothing for: a cleared box and an emptied list. The box the form's own script
+  // switched off keeps the template's tick, and boxes that share a name are told apart.
+  const choices = await page.evaluate(() => ({
+    ticked: Array.from(document.querySelectorAll('#choices input:checked'), box => box.id),
+    chosen: Array.from(document.getElementById('areas').selectedOptions, option => option.value),
+    weight: document.getElementById('weight').value,
+  }));
+  assert(JSON.stringify(choices) === JSON.stringify({ ticked: ['offByScript', 'standing3', 'standing4'], chosen: [], weight: '72.5' }),
+    `${screenshotName} did not render the boxes, list and number as they were left: ${JSON.stringify(choices)}`);
   await screenshot(page, screenshotName);
 }
 

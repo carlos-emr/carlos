@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -26,9 +26,16 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -82,6 +89,10 @@ public class SRFaxProviderClient implements FaxProviderClient {
     private static final String ACTION_GET_STATUS = "Get_FaxStatus";
     private static final String ACTION_UPDATE_VIEWED = "Update_Viewed_Status";
     private static final String ACTION_STOP_FAX = "Stop_Fax";
+
+    /** How SRFax writes the arrival of a received fax. */
+    private static final DateTimeFormatter ARRIVAL_TIME = new DateTimeFormatterBuilder().parseCaseInsensitive()
+            .appendPattern("MMM d/[uuuu][uu] h:mm a").toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT);
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -244,12 +255,14 @@ public class SRFaxProviderClient implements FaxProviderClient {
         if (rows != null && rows.isArray()) {
             for (JsonNode row : rows) {
                 FaxJob faxJob = new FaxJob();
-                String fileName = textOrDefault(row, "FileName", "FaxFileName", "FaxName", String.valueOf(System.currentTimeMillis()));
+                // An unnamed fax gets the same name at every listing: a failed download is recognized by it.
+                String fileName = textOrDefault(row, "FileName", "FaxFileName", "FaxName",
+                        "unnamed-" + textOrDefault(row, "EpochTime", "Date", "").replaceAll("\\W+", "-"));
                 faxJob.setFile_name(fileName);
                 faxJob.setRecipient(textOrDefault(row, "CallerID", "FromFaxNumber", "Unknown"));
                 faxJob.setStatus(FaxJob.STATUS.RECEIVED);
                 faxJob.setStatusString("Ready for SRFax download");
-                faxJob.setStamp(new Date());
+                faxJob.setStamp(arrivalTime(textAt(row, "Date")));
 
                 // Per SRFax spec, the FaxDetailsID is embedded in the FileName after a pipe character.
                 // Example: "20260219124500-1234-1_1|12345678"
@@ -272,6 +285,26 @@ public class SRFaxProviderClient implements FaxProviderClient {
             logger.info("SRFax inbox listed unreadCount={}", result.size());
         }
         return result;
+    }
+
+    /**
+     * SRFax lists when a fax arrived as, for example, "Apr 30/15 02:45 PM", in the time zone set for
+     * the account. Its {@code EpochTime} is shifted by that zone too, so it is not a real epoch time.
+     *
+     * @return the arrival time, or the time now when SRFax gives none that can be true
+     */
+    private static Date arrivalTime(String listed) {
+        Date now = new Date();
+        if (listed == null) {
+            return now;
+        }
+        try {
+            Date arrived = Date.from(LocalDateTime.parse(listed.trim(), ARRIVAL_TIME)
+                    .atZone(ZoneId.systemDefault()).toInstant());
+            return arrived.after(now) ? now : arrived;
+        } catch (DateTimeParseException _) {
+            return now;
+        }
     }
 
     /**
@@ -648,6 +681,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
         RequestConfig requestConfig = RequestConfig.custom()
                 .setConnectionRequestTimeout(Timeout.ofSeconds(30))
                 .setResponseTimeout(Timeout.ofSeconds(60))
+                .setRedirectsEnabled(false)
                 .build();
 
         // RequestConfig no longer carries the TCP connect timeout (httpclient5 >= 5.2); without
@@ -664,6 +698,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
         try (CloseableHttpClient client = HttpClients.custom()
                 // Fax jobs own retries; internal 503 retries drain uncapped bodies before returning.
                 .disableAutomaticRetries()
+                .disableRedirectHandling()
                 .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
                         .setDefaultConnectionConfig(connectionConfig)
                         .build())

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmSchemaValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 72,
+    "lines": 81.94,
+    "instructions": 82.03,
+    "branches": 50.0,
+    "sourceBlob": "cd7edea1002345fc75ca7b0192dcd2e18621aca1"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

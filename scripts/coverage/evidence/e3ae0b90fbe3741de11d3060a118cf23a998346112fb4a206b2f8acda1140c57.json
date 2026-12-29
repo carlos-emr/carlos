@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "013e18fce428997297ad8e2f54a3795a5f6ace10",
+  "comparisonSha256": "562dd7eb59b14d947b989ebb85e8bf6a232aaf8331cd17ccb71967e3edc3f633",
+  "baselineCommit": "a05eaa61f414d2cccb974e5f44df996fa47c3adc",
+  "baselineSourceTree": "013e18fce428997297ad8e2f54a3795a5f6ace10",
+  "baselineReportSha256": "bd1c6eb8e728483a0001ee0bb047f3975e4cbd48ae43968a53bbd35f23aa17da",
+  "baselineLane": "JDK 25.0.3, JaCoCo 0.8.16, 385 focused XML, OLIS, SOAP, JSP and form tests. Changed lines against the reviewed comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalRiskConfigService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 7,
+      "sourceBlob": "c498376367d58b6a2218f0e6e05f2d22eaaf5c00"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveSchedule2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.22222222222223,
+      "missedLines": [],
+      "missedBranchLines": [
+        135
+      ],
+      "executableLines": 48,
+      "sourceBlob": "04377d5893621c8c12aa286a58f2ddb139ebc55b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEnvelopeCodec.java": {
+      "lines": 89.90825688073394,
+      "instructions": 87.2865275142315,
+      "branches": 60.0,
+      "missedLines": [
+        123,
+        126,
+        149,
+        155,
+        232,
+        233,
+        245,
+        268,
+        269,
+        270,
+        291
+      ],
+      "missedBranchLines": [
+        122,
+        125,
+        148,
+        154,
+        183,
+        244,
+        251,
+        263,
+        267,
+        269,
+        282,
+        286,
+        290,
+        296,
+        300
+      ],
+      "executableLines": 109,
+      "sourceBlob": "4d77ea16128a62b913088af392d5d3fa5f5f3c7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/util/MsgCommxml.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "f6ed0ea7b04d2e940c4df8a5217ff62c157a8df8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/util/Msgxml.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "cd7234e6dfd4d6ae75aac6315bb70cebda7f5d86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/xml.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "58cad827adb64c7c4822323a91e952f023b9faa7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 108,
+      "sourceBlob": "1a87e5a438e23e19ec5dfca7ce8e30da08f2ccd3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/UtilXML.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 20,
+      "sourceBlob": "e868a648d662a5b2b57768b3345de8216004d262"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/XmlUtils.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "c7af6213ff1ba92bc73a96de1bdb9025bb9ebc84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/DomXml.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 232,
+      "sourceBlob": "962edcc3421e1e874893ba1e886bbd470bb830a2"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

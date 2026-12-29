@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9b925d37486cab2994964cff28d6cc04b07391c3",
+  "comparisonSha256": "9ffd875105bb09680de2a32fdd67ad911ca97c7424d0ae2f41b8c1014a2a9f39",
+  "baselineCommit": "e6c957920506c4c771d2930a6eb700862dbbdec1",
+  "baselineSourceTree": "9b925d37486cab2994964cff28d6cc04b07391c3",
+  "baselineReportSha256": "126d2ff2fdfefa419c2f7c112364d027dc1c83dac5584d77aa15faa94e812d5e",
+  "baselineLane": "PR #7547, OpenJDK 25.0.3, JaCoCo 0.8.16. Batch10bCharacterizationTest after the LabType license header update in #7609. Three cases passed with no skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/LabType.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b094021d625385b744f82e6a65114e159f419b7"
+    }
+  }
+}

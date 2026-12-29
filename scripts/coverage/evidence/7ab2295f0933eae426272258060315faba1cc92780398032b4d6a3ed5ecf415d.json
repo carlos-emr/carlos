@@ -1,0 +1,922 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7d9164c9d422f5110a6ff1d9df17c4eb274d8b06",
+  "comparisonSha256": "807bc46882d23dacd107d3ebbf1cf5c7044952981c6da155bf51e4d27cb6ff25",
+  "baselineCommit": "2890f49a90ef09eb42f3cd5ae005b126fd9326b0",
+  "baselineSourceTree": "7d9164c9d422f5110a6ff1d9df17c4eb274d8b06",
+  "baselineReportSha256": "97c1836a62483a6d9458de63f4affd1c7bf94518c6af87e2b8c0012828b60026",
+  "baselineLane": "JDK 25 focused unit + H2 integration JaCoCo run for clean PR #7416 port",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/DefaultRoleAccessDAO.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "db09c47f8101d9db2c4f9d9ab3f5852eeae3e71f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/DefaultRoleAccessDAOImpl.java": {
+      "executableLines": 11,
+      "lines": 27.27,
+      "instructions": 32.69,
+      "branches": 0.0,
+      "sourceBlob": "eeb27122178ee332cb2237f5decc66c674674ea9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/SecUserRoleDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3277c6ef4aab35b6a5454f1530135f07e2743d94"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/SecUserRoleDaoImpl.java": {
+      "executableLines": 35,
+      "lines": 62.86,
+      "instructions": 57.89,
+      "branches": 45.83,
+      "sourceBlob": "40c429b4c788305bf05c641733b71948657805c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManager.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f55f3fc41aafa63f7539e8ebc4b524d9f6021295"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManagerImpl.java": {
+      "executableLines": 121,
+      "lines": 24.79,
+      "instructions": 18.74,
+      "branches": 20.0,
+      "sourceBlob": "e62a3fabe46601f3681949fe32003615229ef61d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProviderManager.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cbecf683f1ad4975bde295b9f0c7147ff6db4d2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProviderManagerImpl.java": {
+      "executableLines": 18,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "8b299e2bd9128188ad06b47993dd10dcd504d956"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/utility/DateUtils.java": {
+      "executableLines": 152,
+      "lines": 16.45,
+      "instructions": 23.14,
+      "branches": 17.92,
+      "sourceBlob": "35c3bd02f6522d3022bfcd7fa419ef9c020ab3c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java": {
+      "executableLines": 734,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a22c2a680578fe2fc35cca714ebaabd9a44942eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBilling2Action.java": {
+      "executableLines": 435,
+      "lines": 85.06,
+      "instructions": 87.11,
+      "branches": 70.69,
+      "sourceBlob": "46044fd10d92766892e97f96e7814bfdb196dfab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/BillingMoney.java": {
+      "executableLines": 74,
+      "lines": 93.24,
+      "instructions": 90.52,
+      "branches": 76.67,
+      "sourceBlob": "5afb754d4a4d21e555b78c5998dbc9f791ca3fbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnCorrectionViewModelAssembler.java": {
+      "executableLines": 179,
+      "lines": 55.31,
+      "instructions": 50.8,
+      "branches": 35.61,
+      "sourceBlob": "1877b502991e5e178b42f353539b99909374c868"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormViewModelAssembler.java": {
+      "executableLines": 373,
+      "lines": 74.8,
+      "instructions": 72.8,
+      "branches": 51.79,
+      "sourceBlob": "ad69a4f93eae2df7bfa54fd0321d42601f4f6069"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnStatusViewModelAssembler.java": {
+      "executableLines": 383,
+      "lines": 79.37,
+      "instructions": 75.22,
+      "branches": 50.91,
+      "sourceBlob": "24e07b367090e5018881c871c831fa8d8ca9fe7f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnThirdPartyInvoiceViewModelAssembler.java": {
+      "executableLines": 185,
+      "lines": 67.57,
+      "instructions": 63.33,
+      "branches": 36.0,
+      "sourceBlob": "1d67118926b621b0d851f1889218fbea2da535de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/command/Commands.java": {
+      "executableLines": 26,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "d2ac6ea46bc7537f5869fcf32ca8884e723da786"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimsErrorReportParser.java": {
+      "executableLines": 120,
+      "lines": 72.5,
+      "instructions": 69.29,
+      "branches": 88.89,
+      "sourceBlob": "caede7ef72889578ae8889fc205861202ca3b620"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnRaService.java": {
+      "executableLines": 552,
+      "lines": 76.81,
+      "instructions": 75.59,
+      "branches": 72.39,
+      "sourceBlob": "55c3a2c5c66d15edb5a5f36f1f99710f105d9f85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteLinkDAO.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "954dfe4c9e38620b7fbbd5615268a65e6c1052b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteLinkDAOImpl.java": {
+      "executableLines": 49,
+      "lines": 89.8,
+      "instructions": 87.04,
+      "branches": 62.5,
+      "sourceBlob": "746730856134abf86cbc44697472bf3d12054c78"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/IssueDAO.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "90400e92d4117822b682d16b145738ed69c6e9a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/IssueDAOImpl.java": {
+      "executableLines": 82,
+      "lines": 70.73,
+      "instructions": 70.57,
+      "branches": 64.29,
+      "sourceBlob": "879b07f2a616e53f4d0799c727ed99f66b21e4c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManager.java": {
+      "executableLines": 3,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "de8b4346dc89a4afd19cffa0460023e290cab1ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "executableLines": 1377,
+      "lines": 4.58,
+      "instructions": 2.76,
+      "branches": 1.09,
+      "sourceBlob": "3d0c145ebf71554ba7b5eba99c54cbff18f1f2dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewAction.java": {
+      "executableLines": 231,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "b00abb658622b06c171423da41bc13feb91f4583"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppDefinitionDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dc7ff502fe709ad04aae690740225e7a0b67a312"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppDefinitionDaoImpl.java": {
+      "executableLines": 10,
+      "lines": 20.0,
+      "instructions": 10.81,
+      "branches": 0.0,
+      "sourceBlob": "7eb758eb1a139bb90745d896bc80252b464c5a21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillCenterDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "40cdf2093865984350a0c0794ffecd0bfb94aebe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillCenterDaoImpl.java": {
+      "executableLines": 5,
+      "lines": 40.0,
+      "instructions": 28.57,
+      "branches": 100.0,
+      "sourceBlob": "196ba74d0d4bf05175bb0eb930ab6897199674cf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0e0de44726265874a959ff7d079151a5c806ec40"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDaoImpl.java": {
+      "executableLines": 283,
+      "lines": 50.18,
+      "instructions": 43.68,
+      "branches": 30.43,
+      "sourceBlob": "e999836fd833cdfe620dba2554e226a32935c8df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONEAReportDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "31ce242e5f8d87e49e71878fc17b5ab49ab104af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONEAReportDaoImpl.java": {
+      "executableLines": 65,
+      "lines": 78.46,
+      "instructions": 82.47,
+      "branches": 87.5,
+      "sourceBlob": "4cf27b98070981cdcab737432c2f7c51e6869154"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDao.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "13f15c47cb1580cbff0bfa87b8fc83845f15c814"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDaoImpl.java": {
+      "executableLines": 243,
+      "lines": 76.13,
+      "instructions": 77.48,
+      "branches": 70.69,
+      "sourceBlob": "c4860ee15eab24c4e71c9fd92570e0750de54c75"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONPaymentDao.java": {
+      "executableLines": 12,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "b4ca2f1a66a45f514ee21a90aa49a3c3e06a0fad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONPaymentDaoImpl.java": {
+      "executableLines": 140,
+      "lines": 62.14,
+      "instructions": 62.74,
+      "branches": 80.77,
+      "sourceBlob": "61ac9680771b254d1c9e5b278d7fc1eedd4c13b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationRequestDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ea424d111d9f034b7493c9535b8b173a1eb33056"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationRequestDaoImpl.java": {
+      "executableLines": 144,
+      "lines": 72.22,
+      "instructions": 71.39,
+      "branches": 75.0,
+      "sourceBlob": "e143f3fde8f87e9122167036d1ec41d7272e32af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicContactDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d9ebfa20511a5d0cf5df5ad96810140c0f6bcc20"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicContactDaoImpl.java": {
+      "executableLines": 66,
+      "lines": 60.61,
+      "instructions": 59.15,
+      "branches": 33.33,
+      "sourceBlob": "3207246b1cda86e821508787fc8a9021772156d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicCustDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2933cd62912514fc87297feb3a74d164553f23b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicCustDaoImpl.java": {
+      "executableLines": 31,
+      "lines": 64.52,
+      "instructions": 53.85,
+      "branches": 100.0,
+      "sourceBlob": "b60ddca670ba08303c35288236fb51e893172b70"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
+      "executableLines": 5,
+      "lines": 20.0,
+      "instructions": 60.0,
+      "branches": 0.0,
+      "sourceBlob": "2d178fd354b9b6fbf1f86fb3976a381a70f2e549"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 1337,
+      "lines": 53.4,
+      "instructions": 51.43,
+      "branches": 48.57,
+      "sourceBlob": "29b6dac1e472c79cc7ac6e814caaa48764af4451"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a594d41a67fba2277bb70fdc41362108680bccf2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "executableLines": 300,
+      "lines": 63.67,
+      "instructions": 61.21,
+      "branches": 55.48,
+      "sourceBlob": "9aa5f962ca1c0b3359ffdeeabbd38a0a4710e610"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DxresearchDAO.java": {
+      "executableLines": 2,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "fa51eea251a58a630f901a4e0931c4dc112f17ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DxresearchDAOImpl.java": {
+      "executableLines": 276,
+      "lines": 16.3,
+      "instructions": 15.72,
+      "branches": 15.38,
+      "sourceBlob": "4136b68e99a125f159a34f5408f1a12c2df8977b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormValueDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b2ed170a5e8d00b1906d820dbc451ce4b9d0e7c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormValueDaoImpl.java": {
+      "executableLines": 54,
+      "lines": 55.56,
+      "instructions": 54.65,
+      "branches": 45.0,
+      "sourceBlob": "a6c7644c3ff6602e0e69b91059871df3dd77e1be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/GroupMembersDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6ce3e7990e883e5f507df47f59abca54a6fc286d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/GroupMembersDaoImpl.java": {
+      "executableLines": 41,
+      "lines": 4.88,
+      "instructions": 2.3,
+      "branches": 0.0,
+      "sourceBlob": "252f8fcdf901599e579ff6af48d0c7382b9315e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/GroupNoteDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "675917205f989177926ee2d8d0413e8125cbd693"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/GroupNoteDaoImpl.java": {
+      "executableLines": 15,
+      "lines": 86.67,
+      "instructions": 74.6,
+      "branches": 0.0,
+      "sourceBlob": "e91497124054d7c003d90b120c32a704210a408f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/HnrDataValidationDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7661a635b5ffbc4be171e949e5be6e437c1844f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/HnrDataValidationDaoImpl.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6e685ea50058c82fc23157e46f97d05cfa8049eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ISO36612Dao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ab2a1383bff25d1c13f05f1f6446735b03422bbf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ISO36612DaoImpl.java": {
+      "executableLines": 37,
+      "lines": 8.11,
+      "instructions": 7.76,
+      "branches": 0.0,
+      "sourceBlob": "3d7c7069e518d5ffccd8a83640d1a5d5737c99cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "executableLines": 6,
+      "lines": 33.33,
+      "instructions": 13.04,
+      "branches": 100.0,
+      "sourceBlob": "97191a789a554c3884be47032bbe74dae6ebd841"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "executableLines": 583,
+      "lines": 67.41,
+      "instructions": 68.92,
+      "branches": 78.79,
+      "sourceBlob": "a38cb336c15cd6eb6f4068b2f22c4b0d913b45da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementMapDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3c75ba104dd3ca2244e8d98d387ab0522fe377ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementMapDaoImpl.java": {
+      "executableLines": 68,
+      "lines": 45.59,
+      "instructions": 36.23,
+      "branches": 0.0,
+      "sourceBlob": "9aeac9cec8e869c964a2ecb4081f8fd2211732ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsDeletedDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4fa41aec58de45bdfaea37b1340063966b1fbc4e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsDeletedDaoImpl.java": {
+      "executableLines": 10,
+      "lines": 20.0,
+      "instructions": 8.0,
+      "branches": 100.0,
+      "sourceBlob": "34da2cd0fea6d0933ea3309289f1c8a1568811bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MessageListDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cf7e8c857daf6ab5fec064c81b8ed7a18a4bce97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MessageListDaoImpl.java": {
+      "executableLines": 78,
+      "lines": 87.18,
+      "instructions": 88.63,
+      "branches": 59.18,
+      "sourceBlob": "da0e032abb7631f0a40f4950f1e8a7618d9b79e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarCommLocationsDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5d7aa6a4e959b7988cb2eca2faed3661a15e55b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarCommLocationsDaoImpl.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bc5dfa4ee1b284005a4de55ac6da4ede806f8eae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarJobTypeDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "539b00e2c2f07a7d29145f62f371252eab7021b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarJobTypeDaoImpl.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ef2501225e373470af8e32be05f7e2bf0930e9ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarLogDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e0632c874dd287d3df0a02a759caf615bbbc3700"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarLogDaoImpl.java": {
+      "executableLines": 130,
+      "lines": 73.08,
+      "instructions": 71.45,
+      "branches": 51.67,
+      "sourceBlob": "c1ed783da30aaa1e016fb8946ffc75216d79f790"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDao.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9d90a97fcd57c3733ccfefb8a6bcb137068d3745"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "executableLines": 106,
+      "lines": 43.4,
+      "instructions": 43.74,
+      "branches": 62.5,
+      "sourceBlob": "9631db85390c2c5b11a8d0ff2ef01a1a05fc1aca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "05a33d87613814cafb9b518f2d0fd7d9e6c5b57f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionDaoImpl.java": {
+      "executableLines": 93,
+      "lines": 68.82,
+      "instructions": 65.83,
+      "branches": 100.0,
+      "sourceBlob": "8cc579522257e6eacffc8af80b9191893c77f547"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RScheduleDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2623eb10d0edc260b12f8d5903b4dfae15187d06"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RScheduleDaoImpl.java": {
+      "executableLines": 53,
+      "lines": 22.64,
+      "instructions": 20.35,
+      "branches": 100.0,
+      "sourceBlob": "19cb1f409a295b403ba84662e1e490ee356b02a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RemoteAttachmentsDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "378d02c6e260532f55538165581fa6781eaf133b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RemoteAttachmentsDaoImpl.java": {
+      "executableLines": 5,
+      "lines": 40.0,
+      "instructions": 23.53,
+      "branches": 100.0,
+      "sourceBlob": "eba2ce148825b4d3967ee2b343e4576b888011a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ReportAgeSexDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ad00eeb28631fbbcea3d05feb4205fff8f75d49c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ReportAgeSexDaoImpl.java": {
+      "executableLines": 39,
+      "lines": 30.77,
+      "instructions": 24.18,
+      "branches": 100.0,
+      "sourceBlob": "23eda394b311d25aaf3e41514d8f6efcba431aed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ResourceStorageDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f98a1dd6503766222f2953944808ee8fd3999552"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ResourceStorageDaoImpl.java": {
+      "executableLines": 14,
+      "lines": 14.29,
+      "instructions": 6.67,
+      "branches": 100.0,
+      "sourceBlob": "3a55ff2289f230d0cc191f3bb545173d523b0c0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1cda51ed5ef1ce5df6b525bf268434e24affa333"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateDaoImpl.java": {
+      "executableLines": 27,
+      "lines": 25.93,
+      "instructions": 23.08,
+      "branches": 100.0,
+      "sourceBlob": "82d4e18b403963ed1f3284859f9404fa4c6979aa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecObjPrivilegeDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0e987dda2db387d26456374eaee03c7633841752"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecObjPrivilegeDaoImpl.java": {
+      "executableLines": 53,
+      "lines": 24.53,
+      "instructions": 19.41,
+      "branches": 0.0,
+      "sourceBlob": "eff863158197523e535663642f61fc3eae43be6b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityArchiveDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cb25172b94607dd068c8c8947858318376d34052"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityArchiveDaoImpl.java": {
+      "executableLines": 11,
+      "lines": 45.45,
+      "instructions": 41.67,
+      "branches": 100.0,
+      "sourceBlob": "6ccf4ddedeaa5ed55d1a3e27c7390ca1dcaf1754"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityDao.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c1fd3127e6aca7c404ee8938c665ab155d0f8264"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityDaoImpl.java": {
+      "executableLines": 89,
+      "lines": 83.15,
+      "instructions": 81.67,
+      "branches": 76.19,
+      "sourceBlob": "d3ed1f2c461f6160793c10308eb863f3e0b001ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemPreferencesDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "14b61e8f8a1f15c637d969c232e13de6b1607592"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemPreferencesDaoImpl.java": {
+      "executableLines": 63,
+      "lines": 39.68,
+      "instructions": 36.26,
+      "branches": 20.59,
+      "sourceBlob": "9ed544fd07202d4e7f38dc67fb26ace75f066a3f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserDSMessagePrefsDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "87d90791d4a25f0362b4795ee49621dcc36abe10"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserDSMessagePrefsDaoImpl.java": {
+      "executableLines": 40,
+      "lines": 77.5,
+      "instructions": 80.11,
+      "branches": 57.14,
+      "sourceBlob": "e3dc6d8c763b221076f58ef448a6a4c072bf78a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DxresearchReport2Action.java": {
+      "executableLines": 221,
+      "lines": 94.57,
+      "instructions": 95.33,
+      "branches": 84.82,
+      "sourceBlob": "49138ca8ec3a1ac43828bcd57d9b15fcfd44d8e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/security/SecobjprivilegeDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "eafec6cef1df4a5175797249b727729e5e425d5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/security/SecobjprivilegeDaoImpl.java": {
+      "executableLines": 51,
+      "lines": 45.1,
+      "instructions": 53.04,
+      "branches": 45.45,
+      "sourceBlob": "22ab021cb6b1b9e3c5cae738a541c49c17f3c183"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/security/SecuserroleDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2dfd1ccb2e78e731daa3eb980d7086a03dce38e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/security/SecuserroleDaoImpl.java": {
+      "executableLines": 148,
+      "lines": 66.89,
+      "instructions": 75.33,
+      "branches": 75.0,
+      "sourceBlob": "b313c9c4c213880f0f9e4da639d6ae4afabf5348"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditHelper.java": {
+      "executableLines": 20,
+      "lines": 40.0,
+      "instructions": 37.65,
+      "branches": 30.43,
+      "sourceBlob": "8bf5fb3784ca19db03186da30dc16e15c9e4660b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "executableLines": 1258,
+      "lines": 78.46,
+      "instructions": 80.75,
+      "branches": 65.25,
+      "sourceBlob": "cbf6332171c681de705a0ce9aa18017fc65f5007"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "executableLines": 399,
+      "lines": 89.72,
+      "instructions": 89.48,
+      "branches": 85.8,
+      "sourceBlob": "066a544460737ef3284cfb015834ae2631608a8a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "executableLines": 972,
+      "lines": 90.02,
+      "instructions": 90.17,
+      "branches": 75.63,
+      "sourceBlob": "ab4e91b095732b2539c8b46b0f185fc3068456bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 836,
+      "lines": 91.27,
+      "instructions": 91.59,
+      "branches": 76.21,
+      "sourceBlob": "237dd3795bfd1c57e3e917488346b5b23847f651"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/ActionUtils.java": {
+      "executableLines": 32,
+      "lines": 28.12,
+      "instructions": 38.71,
+      "branches": 60.0,
+      "sourceBlob": "ab99588317b00de25d85b71c44aef427c6e25afb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Action2Utils.java": {
+      "executableLines": 112,
+      "lines": 21.43,
+      "instructions": 18.71,
+      "branches": 13.16,
+      "sourceBlob": "0264b72f1ef761061729a0dd51bd9114dd1706ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/ActionUtils.java": {
+      "executableLines": 227,
+      "lines": 48.9,
+      "instructions": 52.84,
+      "branches": 46.67,
+      "sourceBlob": "259bd2089595923d5657b58983790b035e7b8186"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/Connection.java": {
+      "executableLines": 52,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "a959d880ba43335677bc406bc31153f65f6665d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/BillingONManager.java": {
+      "executableLines": 33,
+      "lines": 57.58,
+      "instructions": 57.58,
+      "branches": 37.5,
+      "sourceBlob": "65915d208fbc3a4490053f0cfc8ea8bd6b73495b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DashboardManager.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e658d3e80a39fc1049d00460eea024ee9063b7bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DashboardManagerImpl.java": {
+      "executableLines": 332,
+      "lines": 22.29,
+      "instructions": 21.9,
+      "branches": 14.89,
+      "sourceBlob": "efab7b31f1479995df2a6d07282233e8b010bad5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUp.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a84b4ee3e97a12214dc2e097f84273c5af3faa97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java": {
+      "executableLines": 78,
+      "lines": 84.62,
+      "instructions": 84.1,
+      "branches": 81.48,
+      "sourceBlob": "9d5ee290d6badf98f08c7a74097139a213915e2c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/LabManagerImpl.java": {
+      "executableLines": 52,
+      "lines": 65.38,
+      "instructions": 65.78,
+      "branches": 78.57,
+      "sourceBlob": "d7e048a43794f57c10c702c16c236ac504f6cdcb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/NioFileManager.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ee9cf79fedbfdb1da128b66ae352d116dd74986f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/NioFileManagerImpl.java": {
+      "executableLines": 359,
+      "lines": 61.56,
+      "instructions": 64.65,
+      "branches": 53.89,
+      "sourceBlob": "16349d1288e0464ff18e35e28f7966cb7ea50a07"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/OscarJobManager.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1caf90505f5d0acfbff22514556f3e03f4b375ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/OscarJobManagerImpl.java": {
+      "executableLines": 34,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "a45e7931d6a271c721353ed5037bfc92cd1ecee0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManager.java": {
+      "executableLines": 7,
+      "lines": 57.14,
+      "instructions": 58.33,
+      "branches": 100.0,
+      "sourceBlob": "ee42ec07fdbe8f49ed41a49709a7303fb0b05fb1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManagerImpl.java": {
+      "executableLines": 334,
+      "lines": 48.5,
+      "instructions": 45.97,
+      "branches": 46.94,
+      "sourceBlob": "936050289ee921c6784d401b2ec9f17e5003e086"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/services/LookupManager.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e50e9932db2fc8a8e280c5107e540a91a6c33c5e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/services/LookupManagerImpl.java": {
+      "executableLines": 13,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "809225e819795d0f3a9d75e75fb285aec1994d5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/services/security/RolesManager.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a39f3b0f2059a78373bea7c62cb53f18624b6fcb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/services/security/RolesManagerImpl.java": {
+      "executableLines": 14,
+      "lines": 35.71,
+      "instructions": 20.75,
+      "branches": 100.0,
+      "sourceBlob": "1762c9e64a5077c8d605e808d69c22d88e50e2ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ConfigXmlUtils.java": {
+      "executableLines": 72,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "193d7f1ed401a92d29d265e3bc98fe956bc860ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "executableLines": 152,
+      "lines": 91.45,
+      "instructions": 93.4,
+      "branches": 88.57,
+      "sourceBlob": "6d2477c52dbb414c9050bbf2dd39d9fbd7b97256"
+    }
+  }
+}

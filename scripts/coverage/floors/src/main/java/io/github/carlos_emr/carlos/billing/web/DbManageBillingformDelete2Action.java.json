@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/web/DbManageBillingformDelete2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 34.48,
+    "instructions": 31.82,
+    "branches": 10.0,
+    "sourceBlob": "25de523dd3f7fa8488e7a115975bac55a0ea9c97"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 29,
     "lines": 84.61538461538461,
     "instructions": 87.12871287128714,
     "branches": 100.0,
-    "sourceBlob": "f51acccbb71cfa2ca239186250df4213ed048d30"
+    "sourceBlob": "165d07c173cc6c1120463d606c2c94443bea00fb"
   },
-  "evidenceSha256": "830ba8d536a29b75c99f995b0505aa5c458e0312ea70d27d974b25e9129db00c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

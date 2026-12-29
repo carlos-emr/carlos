@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "de961fe880c65ce9507baed6adbe8ca1f6622a85",
+  "comparisonSha256": "cff5d0e15e7fc88714ae395da27ad8081696d2a9801cacf87f692ca4af3683f2",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "20ebe84f28523337720f55cc51e01842da3b9d7b",
+  "baselineSourceTree": "de961fe880c65ce9507baed6adbe8ca1f6622a85",
+  "baselineReportSha256": "3792c12360ffbf489f1a9e368043653f61d38e58e5845ca15fd593f9adb21349",
+  "baselineLane": "Focused run for the Login2Action.java change in #7133, local and not in CI, on commit 20ebe84f28 (release/2026.08 merged in): 17 Surefire test classes (the Login2Action tests, EditDocumentJspIntegrationTest and SurefireIncludeCoverageUnitTest), mvn -o -B -ntp -Dgroups= test jacoco:report -Dtest=<those classes>, OpenJDK 25.0.5, no tag filter. This is a FOCUSED run, not the complete release lane: only the row of Login2Action.java is measured from its jacoco.xml with the checker's own measure(). baselineTestCounts is the total of this run's 17 Surefire XML reports. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 479,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "d1ca0a0e6ace7104567b0c0aca865876f87e4c896ef89031fb39c4d95d0ac24e",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "20ebe84f28523337720f55cc51e01842da3b9d7b",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7c1fe0bee9cb861fdb4d13a09a1197c6925adcae"
+    }
+  }
+}

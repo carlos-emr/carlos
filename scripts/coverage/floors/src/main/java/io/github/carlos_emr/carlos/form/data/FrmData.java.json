@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/data/FrmData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 137,
+    "lines": 65.71428571428571,
+    "instructions": 56.22489959839358,
+    "branches": 62.5,
+    "sourceBlob": "12110f99acb4939f83389e59414a598acc396639"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

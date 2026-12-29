@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -27,6 +27,13 @@
 
 package io.github.carlos_emr.carlos.utility;
 
+/**
+ * Clones values stored in or retrieved from a {@link QueueCache}.
+ *
+ * <p>Each cache serializes calls to its cloner under its reentrant write lock.</p>
+ *
+ * @param <V> the cached value type
+ */
 public interface QueueCacheValueCloner<V> {
     V cloneBean(V var1);
 }

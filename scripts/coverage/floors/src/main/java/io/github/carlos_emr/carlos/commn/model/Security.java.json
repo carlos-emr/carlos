@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Security.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 119,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 10,
-    "sourceBlob": "7addcce9740735e7f6c6632e3e6c4f8828886a16"
+    "sourceBlob": "c1f12c942e34aacbc3a3dfe4b47734b53fc008dd"
   },
-  "evidenceSha256": "f0f3dba1a3487412112a1dd09b5a3568a37f8ca13352fffdacb10cfa4304d8e4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

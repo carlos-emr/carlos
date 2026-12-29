@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/filter/OneIdProtocolBoundaryFilter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 183,
+    "lines": 83.06010928961749,
+    "instructions": 83.31346841477949,
+    "branches": 73.37662337662337,
+    "sourceBlob": "0db4507162b57f6cf88171a24766d81e984ff8f2"
+  },
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+}

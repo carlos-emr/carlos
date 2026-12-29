@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -188,6 +188,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ProviderManager.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         manager = createAndRegisterMock(CaseManagementManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        when(manager.filterNotes(any(), any(), anyCollection(), any())).thenAnswer(call ->
+                new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         demographics = createAndRegisterMock(DemographicDao.class);
         allergies = createAndRegisterMock(AllergyDao.class);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
@@ -213,7 +216,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         StaticWebApplicationContext web = new StaticWebApplicationContext();
         web.getBeanFactory().registerSingleton("ectProgramManager", defaultPrograms);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
-        for (String module : List.of("_demographic", "_eChart", "_casemgmt.notes")) {
+        for (String module : List.of("_demographic", "_eChart", "_casemgmt.notes", "_rx", "_allergy", "_prevention", "_tickler", "_dxresearch",
+                "_newCasemgmt.otherMeds", "_newCasemgmt.riskFactors", "_newCasemgmt.familyHistory",
+                "_newCasemgmt.medicalHistory")) {
             when(security.hasPrivilege(login, module, "r", "101")).thenReturn(true);
         }
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
@@ -435,7 +440,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                     eq(false), eq(false), eq(false), eq(false), eq(false), eq(false), isNull(), isNull(), eq(request), any());
         }
         assertThat(response.getContentType()).isEqualTo("application/pdf");
-        verifyNoInteractions(manager, notes, demographics, allergies);
+        verify(manager).isClientInProgramDomain("4249", "101");
+        verifyNoMoreInteractions(manager);
+        verifyNoInteractions(notes, demographics, allergies);
         verify(security).hasPrivilege(login, "_eChart", "r", "101");
         verify(security).hasPrivilege(login, "_casemgmt.notes", "r", "101");
     }
@@ -444,6 +451,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     @CsvSource({"printRx,_rx", "printLabs,_lab", "printPreventions,_prevention", "printAllergies,_allergy"})
     void shouldRefuseASectionBeforeTheCdsCheckOrThePdf_whenTheReaderMayNotReadIt(String section, String object)
             throws Exception {
+        when(security.hasPrivilege(login, object, "r", "101")).thenReturn(false);
         request.setParameter(section, "true");
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
             entry.print();
@@ -455,6 +463,26 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         verify(security).hasPrivilege(login, object, "r", "101");
         // The CDS check would tell a reader without the section's object whether imported data exists there.
         verifyNoInteractions(projections);
+    }
+
+    @Test
+    void shouldRefusePrintBeforeCreatingAPdf_whenPatientIsOutsideProgramDomain() throws Exception {
+        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
+        try (var renderer = mockConstruction(CaseManagementPrint.class)) {
+            entry.print();
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(renderer.constructed()).isEmpty();
+        }
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        verifyNoInteractions(projections);
+    }
+
+    @Test
+    void shouldReturnNotFoundBeforePdfHeaders_whenPatientIsAbsent() throws Exception {
+        fullChart.print();
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
@@ -571,7 +599,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute(formKey)).isSameAs(draft);
         assertThat(draft.getCaseNote()).isSameAs(unsaved);
         assertThat(unsaved.getNote()).isEqualTo("Keep exact unsaved draft café 中文");
-        verifyNoInteractions(manager, notes, demographics, allergies);
+        verify(manager).isClientInProgramDomain("4249", "101");
+        verifyNoMoreInteractions(manager);
+        verifyNoInteractions(notes, demographics, allergies);
         logActionMock.verifyNoInteractions();
     }
 
@@ -636,7 +666,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute(formKey)).isSameAs(draft);
         assertThat(draft.getCaseNote()).isSameAs(unsaved);
         assertThat(unsaved.getNote()).isEqualTo("Keep exact draft\n  H&P café 中文 ");
-        verifyNoInteractions(manager, notes, demographics, allergies);
+        verify(manager).isClientInProgramDomain("4249", "101");
+        verifyNoMoreInteractions(manager);
+        verifyNoInteractions(notes, demographics, allergies);
     }
 
     static Stream<Arguments> readableFullChartContexts() {
@@ -754,7 +786,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
             verify(printer, times(7)).printCPPItem(anyString(), eq(all));
             contexts.verify(() -> ChartProgramContext.resolve(request), times(1));
         }
-        verifyNoInteractions(manager);
+        verify(manager).isClientInProgramDomain("4249", "101");
+        verify(manager, times(8)).filterNotes(eq(login), eq("4249"), anyCollection(), any());
         assertThat(all).containsExactly(first, second);
     }
 

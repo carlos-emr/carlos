@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -35,6 +36,8 @@ import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
 import io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportActorDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportChartCheckpointDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDocumentDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportLeaseDto;
@@ -176,6 +179,29 @@ class CdsExportChartAdoptionUnitTest {
                         new CdsExportStagedFileDto(random(), "SOURCE_VALUES", values, 12),
                         new CdsExportStagedFileDto(random(), "SOURCE_INDEX", "9".repeat(64), 30)),
                 new CdsExportStagedFileDto(random(), "SOURCE_MANIFEST", "8".repeat(64), 40));
+    }
+
+    @Test
+    void shouldFingerprintTheRenderingPackage_withoutChangingVisitProvenance() throws Exception {
+        var legacy = new ReportRevision(5, "formRourke2017", 27, null, null, null);
+        var first = legacy.withRendering(new ReportRendering("rourke-2017", "2017", "a".repeat(64),
+                "formRourke2017", "print", "all", null));
+        var changed = legacy.withRendering(new ReportRendering("rourke-2017", "2017", "b".repeat(64),
+                "formRourke2017", "print", "all", null));
+        var refused = legacy.withRendering(ReportRendering.refused("FORM_RELEASE_UNAVAILABLE"));
+        var json = CdsExportChartCheckpointReader.JSON;
+        assertThat(json.valueToTree(legacy).has("rendering")).isFalse();
+        var fingerprints = new java.util.HashSet<String>();
+        var other = capture(5, "2".repeat(64)).capture();
+        for (var revision : List.of(legacy, first, changed, refused)) {
+            assertThat(revision.digest()).isNull();
+            var table = new CdsExportCapturedTableDto(Set.of("ID", "demographic_no"), 1, "e".repeat(64), List.of(), List.of(), revision);
+            var receipt = new CdsExportNativeCaptureDto(2, other.runId(), 1, 5, other.cohortSha256(), other.readStartedAt(),
+                    other.readCompletedAt(), Map.of(revision.table(), table), 2, 12, other.values(), other.index());
+            assertThat(json.readValue(json.writeValueAsBytes(table), CdsExportCapturedTableDto.class)).isEqualTo(table);
+            fingerprints.add(CdsExportChartFingerprints.capture(receipt));
+        }
+        assertThat(fingerprints).hasSize(4);
     }
 
     private static String random() {

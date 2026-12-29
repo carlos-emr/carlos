@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b237d110e4040fd318e4ce9637422c9ed6ddb284",
+  "comparisonSha256": "243184613f0398866af8a6c1ab8aab36aa341ae8fca08655c3df8d92056f1c03",
+  "baselineCommit": "7d7f1ad69b495929b36c0dcc2c388cf979686076",
+  "baselineSourceTree": "b237d110e4040fd318e4ce9637422c9ed6ddb284",
+  "baselineReportSha256": "e6f99200a571e470bbefa305a1ceccb2c713aca0d8f9bd45af5d1f391d960e34",
+  "baselineLane": "JDK 25 merged allergy DAO integration and Rx warning setting tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AllergyMergedDemographicDaoImpl.java": {
+      "executableLines": 25,
+      "lines": 68.0,
+      "instructions": 65.0,
+      "branches": 100.0,
+      "sourceBlob": "4f338f3ed975c3f7dadc1455ea8e8caa14a50f73"
+    }
+  }
+}

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -185,6 +185,24 @@ public class SecUserRole implements Serializable {
 
     public void setLastUpdateDate(Date lastUpdateDate) {
         this.lastUpdateDate = lastUpdateDate;
+    }
+
+    /**
+     * Returns a detached copy of {@code source} with an independent {@code lastUpdateDate}, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source SecUserRole DTO to copy, may be {@code null}
+     * @return SecUserRole detached copy, or {@code null}
+     */
+    public static SecUserRole copyOf(SecUserRole source) {
+        if (source == null) {
+            return null;
+        }
+        SecUserRole copy = new SecUserRole(source._roleName, source._providerNo);
+        copy.setActive(source._active);
+        copy.setOrgCd(source.orgCd);
+        copy.setLastUpdateDate(source.lastUpdateDate == null ? null : new Date(source.lastUpdateDate.getTime()));
+        return copy;
     }
 
 }

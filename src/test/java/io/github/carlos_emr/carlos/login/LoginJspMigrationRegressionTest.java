@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -154,6 +155,16 @@ class LoginJspMigrationRegressionTest {
             }
         }
         return sources;
+    }
+
+    @Test
+    @DisplayName("the shared sign-in frame should use the device font without a webfont download")
+    void shouldUseSystemFonts_forSignInFrame() throws IOException {
+        String head = Files.readString(WEBAPP.resolve("WEB-INF/jspf/login-shell-head.jspf"));
+        String css = Files.readString(WEBAPP.resolve("share/css/login-shell.css"));
+
+        assertThat(head).contains("/share/css/login-shell.css").containsOnlyOnce("<link ");
+        assertThat(css).contains("font-family: system-ui").doesNotContain("@font-face", "@import");
     }
 
     /**
@@ -345,8 +356,7 @@ class LoginJspMigrationRegressionTest {
                 .doesNotContain("../administration/index");
         assertThat(mainMenu)
                 .contains("String administrationUrl = request.getContextPath() + \"/administration\"")
-                .contains("openScheduleMenuSection")
-                .contains("SafeEncode.forJavaScriptAttribute(administrationUrl)")
+                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(administrationUrl)%>\" data-menu-section")
                 .doesNotContain("/administration/")
                 .doesNotContain("/administration/index");
         assertThat(appointmentProviderAdminDay)
@@ -414,9 +424,10 @@ class LoginJspMigrationRegressionTest {
 
         assertThat(loginFailedJsp)
                 .contains("request.getAttribute(\"errormsg\")")
-                .contains("request.getParameter(\"errormsg\")");
+                .contains("Login2Action.resolveLoginFailedErrorCode(request, request.getParameter(\"errorCode\"))")
+                .doesNotContain("request.getParameter(\"errormsg\")");
         assertThat(loginFailedJsp.indexOf("request.getAttribute(\"errormsg\")"))
-                .isLessThan(loginFailedJsp.indexOf("request.getParameter(\"errormsg\")"));
+                .isLessThan(loginFailedJsp.indexOf("request.getParameter(\"errorCode\")"));
         assertThat(loginFailedJsp)
                 .contains("request.setAttribute(\"errormsg\", errormsg)")
                 .contains("${pageContext.request.contextPath}/images/favicon.ico")
@@ -476,6 +487,17 @@ class LoginJspMigrationRegressionTest {
     }
 
     @Test
+    @DisplayName("third party login and consent should use the shared CARLOS branding and project link")
+    void shouldShowCarlosBranding_forThirdPartyLogin() throws IOException {
+        assertThat(Files.readString(THIRD_PARTY_LOGIN_JSP, StandardCharsets.UTF_8))
+                .contains("/WEB-INF/jspf/login-shell-head.jspf")
+                .contains("/WEB-INF/jspf/login-brand-panel.jspf")
+                .contains("your CARLOS account")
+                .contains("href=\"https://github.com/carlos-emr/carlos\"")
+                .contains("rel=\"noopener noreferrer\"");
+    }
+
+    @Test
     @DisplayName("third party login should rely on rotated session cookie")
     void shouldUseRotatedSessionCookie_forThirdPartyLogin() throws IOException {
         String thirdPartyLoginJsp = Files.readString(THIRD_PARTY_LOGIN_JSP, StandardCharsets.UTF_8);
@@ -519,7 +541,7 @@ class LoginJspMigrationRegressionTest {
                 .contains("if (session == null)")
                 .contains("Login2Action.hasValidLoginCredentialsToken(request)")
                 .contains("Login2Action.loginFailedRedirectUrl(request,")
-                .contains("Login2Action.message(request, \"provider.providerchangepassword.errorSessionExpired\")")
+                .contains("\"provider.providerchangepassword.errorSessionExpired\"")
                 .doesNotContain("getAttribute(\"userName\")")
                 .doesNotContain("setAttribute(\"userName\"")
                 .doesNotContain("Session expired. Please log in again.")
@@ -540,7 +562,7 @@ class LoginJspMigrationRegressionTest {
                 .contains("response.sendRedirect(ContainerRequestPath.localPath(request, \"/forcepasswordreset\"))")
                 .contains("hasValidLoginCredentialsToken")
                 .contains("loginFailedRedirectUrl")
-                .contains("URLEncoder.encode(errorMessage, StandardCharsets.UTF_8)")
+                .contains("URLEncoder.encode(safeCode, StandardCharsets.UTF_8)")
                 .contains("removeAttributesFromSession(request);")
                 .doesNotContain("FORCE_PASSWORD_RESET_PENDING_ATTR")
                 .doesNotContain("session.setAttribute(\"userName\"")

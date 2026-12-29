@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingCalendarPopup2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 80.0,
+    "instructions": 64.37,
+    "branches": 40.0,
+    "sourceBlob": "064827ca17d04472db2e962cb3886cbd95dcfb00"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

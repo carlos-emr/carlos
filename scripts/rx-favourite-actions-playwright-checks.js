@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Chart > Rx > Edit favourites. Existing checks edit a name/unit and retry a
 // server error; these exercise dosing/flags, client validation and cancelled Delete.
 const h = require('./lib/playwright-harness');

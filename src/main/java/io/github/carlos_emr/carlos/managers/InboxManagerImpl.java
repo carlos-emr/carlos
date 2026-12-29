@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,8 +31,10 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.lab.service.InboxReportAccessService;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Enumeration;
@@ -40,17 +42,11 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Vector;
+import java.util.Objects;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.PMmodule.utility.UtilDateUtilities;
-import io.github.carlos_emr.carlos.commn.dao.DocumentResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.model.Queue;
-import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
@@ -64,7 +60,6 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
@@ -73,14 +68,11 @@ public class InboxManagerImpl implements InboxManager {
     private Logger logger = MiscUtils.getLogger();
 
     @Autowired
-    private QueueDocumentLinkDao queueDocumentLinkDAO;
-    @Autowired
-    private SecUserRoleDao secUserRoleDao;
-
+    private InboxReportAccessService reportAccess;
 
     @Override
-    public Collection<LabResultData> getUnsignedHospitalReports(LoggedInInfo loggedInInfo) {
-        return new HRMResultsData().unsignedForProvider(loggedInInfo);
+    public int countUnsignedHospitalReports(LoggedInInfo loggedInInfo) {
+        return HRMResultsData.countUnsigned(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -108,8 +100,7 @@ public class InboxManagerImpl implements InboxManager {
             view = ALL;
         }
 
-        boolean remainingLabs = REMAINING_LABS.equals(view);
-        boolean mixLabsAndDocs = NORMAL.equals(view) || ALL.equals(view) || LABS_AND_DOCUMENTS.equals(view) || remainingLabs;
+        boolean mixLabsAndDocs = NORMAL.equals(view) || ALL.equals(view);
 
         Date startDate = query.getStartDate();
         Date endDate = query.getEndDate();
@@ -133,22 +124,6 @@ public class InboxManagerImpl implements InboxManager {
         if (searchProviderNo == null) {
             searchProviderNo = providerNo;
         }
-        List<String> activeRoleNames = new ArrayList<>();
-        List<SecUserRole> roles = secUserRoleDao.getUserRoles(providerNo);
-        for (SecUserRole r : roles) {
-            if (r.getActive() && r.getRoleName() != null) {
-                activeRoleNames.add(r.getRoleName());
-            }
-        }
-
-        List<QueueDocumentLink> qd = queueDocumentLinkDAO.getQueueDocLinks();
-        HashMap<String, String> docQueue = new HashMap<String, String>();
-        for (QueueDocumentLink qdl : qd) {
-            Integer i = qdl.getDocId();
-            Integer n = qdl.getQueueId();
-            docQueue.put(i.toString(), n.toString());
-        }
-
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean(InboxResultsDao.class);
         String patientFirstName = query.getPatientFirstName();
         String patientLastName = query.getPatientLastName();
@@ -157,39 +132,15 @@ public class InboxManagerImpl implements InboxManager {
         ArrayList<LabResultData> labdocs = new ArrayList<LabResultData>();
         int omittedDocumentRows = 0;
 
-        if (!remainingLabs && !LABS.equals(view) && !ABNORMAL.equals(view)) {
+        if (!LABS.equals(view) && !ABNORMAL.equals(view)) {
             String providerFilter = searchProviderNo;
-            String effectiveProviderNo = providerNo;
             String statusFilter = ackStatus;
             Boolean abnormalFilter = isAbnormal;
-            DocumentResultsDao documentResultsDao = SpringUtils.getBean(DocumentResultsDao.class);
-            HashMap<String, Boolean> queueReadCache = new HashMap<>();
             InboxDocumentResults documents = visibleDocuments(page, pageSize, offset ->
                     inboxResultsDao.readDocumentResults(providerFilter, demographicNo,
                             patientFirstName, patientLastName, patientHealthNumber, statusFilter, true, offset, pageSize,
-                            mixLabsAndDocs, abnormalFilter, null, null, null), data -> {
-                String docId = data.getSegmentID();
-                String queueId = docQueue.get(docId);
-                boolean allowed = documentResultsDao.isSentToProvider(docId, effectiveProviderNo);
-                if (!allowed && queueId != null && Integer.parseInt(queueId.trim()) != Queue.DEFAULT_QUEUE_ID) {
-                    allowed = queueReadCache.computeIfAbsent("_queue." + queueId.trim(), key -> {
-                        Vector<Object> rows = OscarRoleObjectPrivilege.getPrivilegeProp(key);
-                        return OscarRoleObjectPrivilege.evaluateRows(
-                                OscarRoleObjectPrivilege.extractRows(rows, key), key,
-                                effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
-                    });
-                }
-                if (!allowed || !IncomingDocumentCapacityResponse.positiveId(docId)) {
-                    return false;
-                }
-                try {
-                    IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(
-                            SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, Integer.parseInt(docId));
-                } catch (SecurityException denied) {
-                    return false;
-                }
-                return true;
-            });
+                            mixLabsAndDocs, abnormalFilter, null, null, null),
+                    ids -> reportAccess.readableInboxDocuments(loggedInInfo, ids));
             labdocs.addAll(documents.items());
             omittedDocumentRows = documents.omittedRows();
         }
@@ -208,50 +159,54 @@ public class InboxManagerImpl implements InboxManager {
         }
         labdocs = validlabdocs;
 
-        // HRM offsets refer to a fixed date range, independent of which labs filled this page.
-        if (!LABS_AND_DOCUMENTS.equals(view) && !remainingLabs) {
-            labdocs.addAll(new HRMResultsData().populateHRMdocumentsResultsData(loggedInInfo, searchProviderNo,
-                    ackStatus, query.getNewestDate(), startDate, true, page, pageSize));
-        }
+        // Hospital reports keep the dates of the search on every page. A range taken from the labs of one
+        // page would leave older reports out of it, and the offset of the next page would skip them.
+        HRMResultsData hrmResult = new HRMResultsData();
+        labdocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProviderNo, ackStatus,
+                query.getNewestDate(), startDate, true, page, pageSize));
         Date oldestLab = labdocs.stream().map(LabResultData::getDateObj)
-                .filter(java.util.Objects::nonNull).min(Date::compareTo).orElse(null);
+                .filter(Objects::nonNull).min(Date::compareTo).orElse(null);
         Collections.sort(labdocs);
 
         HashMap<String, LabResultData> labMap = new HashMap<String, LabResultData>();
         LinkedHashMap<String, ArrayList<String>> accessionMap = new LinkedHashMap<String, ArrayList<String>>();
 
-        int accessionNumCount = 0;
         for (LabResultData result : labdocs) {
-            if (startDate != null && startDate.after(result.getDateObj())) {
+            // A report without a readable date stays in the list: it may well belong to these dates.
+            Date reportDate = result.getDateObj();
+            if (startDate != null && reportDate != null && startDate.after(reportDate)) {
                 continue;
             }
 
-            if (endDate != null && endDate.before(result.getDateObj())) {
+            if (endDate != null && reportDate != null && endDate.before(reportDate)) {
                 continue;
             }
 
-            String segmentId = result.getSegmentID();
-            if (result.isDocument())
-                segmentId += "d";
-            else if (result.isHRM())
-                segmentId += "h";
+            // Every type numbers its own reports, so a number alone does not name one.
+            String segmentId = result.getSegmentID() + result.labType;
 
             labMap.put(segmentId, result);
             ArrayList<String> labNums = new ArrayList<String>();
 
-            if (result.accessionNumber == null || result.accessionNumber.equals("")) {
+            if ("HL7".equals(result.labType) || result.accessionNumber == null
+                    || result.accessionNumber.equals("") || "null".equals(result.accessionNumber)) {
+                // An HL7 version is an independently reviewed report (matching DmsInboxManage2Action.preserveSelectedReports).
+                // Missing accessions also carry no evidence of a shared family, whatever their source.
+                String uniqueKey = "seg:" + segmentId;
+                if (!accessionMap.containsKey(uniqueKey)) {
+                    labNums.add(segmentId);
+                    accessionMap.put(uniqueKey, labNums);
+                }
+            } else if (!accessionMap.containsKey("acc:" + result.accessionNumber + result.labType)) {
                 labNums.add(segmentId);
-                accessionNumCount++;
-                accessionMap.put("noAccessionNum" + accessionNumCount + result.labType, labNums);
-            } else if (!accessionMap.containsKey(result.accessionNumber + result.labType)) {
-                labNums.add(segmentId);
-                accessionMap.put(result.accessionNumber + result.labType, labNums);
+                accessionMap.put("acc:" + result.accessionNumber + result.labType, labNums);
 
                 // Different MDS Labs may have the same accession Number if they are seperated
                 // by two years. So accession numbers are limited to matching only if their
                 // labs are within one year of eachother
             } else {
-                labNums = accessionMap.get(result.accessionNumber + result.labType);
+                String accessionKey = "acc:" + result.accessionNumber + result.labType;
+                labNums = accessionMap.get(accessionKey);
                 boolean matchFlag = false;
                 for (int j = 0; j < labNums.size(); j++) {
                     LabResultData matchingResult = labMap.get(labNums.get(j));
@@ -274,7 +229,7 @@ public class InboxManagerImpl implements InboxManager {
                 }
                 if (!matchFlag) {
                     labNums.add(segmentId);
-                    accessionMap.put(result.accessionNumber + result.labType, labNums);
+                    accessionMap.put(accessionKey, labNums);
                 }
             }
         }
@@ -394,6 +349,7 @@ public class InboxManagerImpl implements InboxManager {
 
         InboxManagerResponse response = new InboxManagerResponse();
         response.setOmittedDocumentRows(omittedDocumentRows);
+        response.setHospitalReportPageOccupied(hrmResult.isPageOccupied());
         response.setPageNum(page);
         response.setDocType(docType);
         response.setPatientDocs(patientDocs);
@@ -423,7 +379,7 @@ public class InboxManagerImpl implements InboxManager {
         String sID = (data.segmentID).trim();
         for (int i = 0; i < doclabs.size(); i++) {
             LabResultData lrd = doclabs.get(i);
-            if (sID.equals((lrd.segmentID).trim()) && data.isDocument() == lrd.isDocument()) {
+            if (sID.equals((lrd.segmentID).trim()) && Objects.equals(data.labType, lrd.labType)) {
                 unique = false;
                 break;
             }
@@ -434,17 +390,27 @@ public class InboxManagerImpl implements InboxManager {
     /** Apply the page offset to authorized rows, preserving the DAO's stable date and ID order. */
     static InboxDocumentResults visibleDocuments(int page, int size,
             java.util.function.IntFunction<InboxDocumentResults> read,
-            java.util.function.Predicate<LabResultData> authorized) {
+            Function<Set<Integer>, Set<Integer>> authorized) {
         if (page < 0 || size <= 0) throw new IllegalArgumentException("Invalid inbox page");
         long skip = (long) page * size;
         int omitted = 0;
         var visible = new ArrayList<LabResultData>();
-        var seen = new java.util.HashSet<String>();
+        var seen = new java.util.HashSet<Integer>();
         for (int sourcePage = 0; ; sourcePage++) {
             var batch = read.apply(sourcePage);
             omitted = Math.addExact(omitted, batch.omittedRows());
+            // A raw page may contain repeats, omitted documents and hidden rows. Keep
+            // its original length for pagination and its first occurrence for display.
+            var candidates = new LinkedHashMap<Integer, LabResultData>();
             for (LabResultData row : batch.items()) {
-                if (!seen.add(row.getSegmentID()) || !authorized.test(row)) continue;
+                if (!IncomingDocumentCapacityResponse.positiveId(row.getSegmentID())) continue;
+                int id = Integer.parseInt(row.getSegmentID());
+                if (seen.add(id)) candidates.put(id, row);
+            }
+            Set<Integer> readable = candidates.isEmpty() ? Set.of() : authorized.apply(candidates.keySet());
+            for (var candidate : candidates.entrySet()) {
+                if (!readable.contains(candidate.getKey())) continue;
+                LabResultData row = candidate.getValue();
                 if (skip > 0) {
                     skip--;
                 } else {

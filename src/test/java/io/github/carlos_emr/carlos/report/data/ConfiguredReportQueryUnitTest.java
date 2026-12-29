@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -23,6 +24,8 @@ package io.github.carlos_emr.carlos.report.data;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -30,11 +33,13 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** Exercises detached metadata, null and whitespace compatibility, budgets, and cleanup on failure. */
 @Tag("unit")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ConfiguredReportQueryUnitTest {
     @Test
     void shouldPreserveLabelsNullsAndRawText_whenDetachingReportRows() throws Exception {
@@ -458,6 +463,33 @@ class ConfiguredReportQueryUnitTest {
                         });
             }
         }
+    }
+
+    @Test
+    void shouldStartTheQueryClock_afterAReportHasWaitedForItsTurn() throws Exception {
+        var turn = new java.util.concurrent.atomic.AtomicLong();
+        var remaining = new java.util.ArrayList<Long>();
+        try (var run = mockStatic(ReportRun.class); var jdbc = mockStatic(LegacyJdbcQuery.class)) {
+            run.when(ReportRun::awaitTurn).thenAnswer(call -> {
+                Thread.sleep(5);
+                turn.set(System.nanoTime());
+                return null;
+            });
+            jdbc.when(() -> LegacyJdbcQuery.getBoundedReportResultSet(any(), anyInt(), anyLong(), any(Object[].class)))
+                    .thenAnswer(call -> {
+                        remaining.add(call.<Long>getArgument(2) - turn.getAndSet(Long.MAX_VALUE));
+                        throw new SQLException("synthetic stop");
+                    });
+            for (org.assertj.core.api.ThrowableAssert.ThrowingCallable query : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                    () -> ConfiguredReportQuery.read("select 1"),
+                    () -> ConfiguredReportQuery.readFirst("select 1"),
+                    () -> ConfiguredReportQuery.columnNames("select 1"))) {
+                assertThatThrownBy(query).hasMessage("synthetic stop");
+            }
+            run.verify(ReportRun::awaitTurn, times(3));
+        }
+        assertThat(remaining).hasSize(3).allSatisfy(left ->
+                assertThat(left).isGreaterThanOrEqualTo(java.util.concurrent.TimeUnit.SECONDS.toNanos(30)));
     }
 
     @Test

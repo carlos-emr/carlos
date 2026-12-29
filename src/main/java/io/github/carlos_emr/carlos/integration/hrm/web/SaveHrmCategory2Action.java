@@ -1,0 +1,159 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.hrm.web;
+
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+/**
+ * Struts 7 POST-only action serving {@code POST admin/SaveHrmCategory} to create or update
+ * clinic HRM category definitions.
+ *
+ * @since 2026-12-20
+ */
+public class SaveHrmCategory2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+    private static final int MAX_NAME_LEN = 255;
+    private static final int MAX_FACILITY_LEN = 50;
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient HrmFeatureAvailability featureAvailability;
+    private final transient HRMCategoryDao hrmCategoryDao;
+    private final transient HrmFacilitySubClassRuleRepository subClassRuleRepository;
+
+    /**
+     * Public no-argument constructor resolving Spring-managed collaborators lazily.
+     */
+    public SaveHrmCategory2Action() {
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
+                HrmAdminSupport.optionalBean(HrmFeatureAvailability.class),
+                SpringUtils.getBean(HRMCategoryDao.class),
+                HrmAdminSupport.optionalBean(HrmFacilitySubClassRuleRepository.class));
+    }
+
+    /**
+     * Explicit constructor for dependency injection and unit testing.
+     */
+    public SaveHrmCategory2Action(
+            SecurityInfoManager securityInfoManager,
+            HrmFeatureAvailability featureAvailability,
+            HRMCategoryDao hrmCategoryDao,
+            HrmFacilitySubClassRuleRepository subClassRuleRepository) {
+        this.securityInfoManager = securityInfoManager;
+        this.featureAvailability = featureAvailability != null ? featureAvailability : new HrmFeatureAvailability();
+        this.hrmCategoryDao = hrmCategoryDao;
+        this.subClassRuleRepository = subClassRuleRepository;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+
+        if (!HrmAdminSupport.requirePost(request, response)) {
+            return NONE;
+        }
+        LoggedInInfo loggedInInfo = HrmAdminSupport.requireAdminPrivilege(
+                securityInfoManager, request, SecurityInfoManager.WRITE);
+        if (!featureAvailability.isOntarioDeployment()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
+        List<String> errors = new ArrayList<>();
+        String categoryName = HrmAdminSupport.trimToNull(request.getParameter("categoryName"));
+        String mnemonic = HrmAdminSupport.trimToNull(request.getParameter("subClassNameMnemonic"));
+        String facilityId = HrmAdminSupport.trimToNull(request.getParameter("sendingFacilityId"));
+        Integer existingId = HrmAdminSupport.parseInteger(request.getParameter("categoryId"));
+
+        if (categoryName == null) {
+            errors.add("Category name is required");
+        } else if (categoryName.length() > MAX_NAME_LEN) {
+            errors.add("Category name exceeds maximum length of 255 characters");
+        }
+        if (mnemonic != null && mnemonic.length() > MAX_NAME_LEN) {
+            errors.add("Subclass mnemonic exceeds maximum length of 255 characters");
+        }
+        if (facilityId != null && facilityId.length() > MAX_FACILITY_LEN) {
+            errors.add("Sending facility ID exceeds maximum length of 50 characters");
+        }
+
+        if (!errors.isEmpty()) {
+            ViewHrmCategories2Action view = new ViewHrmCategories2Action(
+                    securityInfoManager, featureAvailability, hrmCategoryDao, subClassRuleRepository);
+            HrmAdminSupport.applyNoStoreHeaders(response);
+            request.setAttribute(ViewHrmCategories2Action.VIEW_MODEL_ATTR,
+                    view.assembleModel(true, "", errors));
+            return INPUT;
+        }
+
+        HRMCategory category;
+        boolean updating = false;
+        if (existingId != null && existingId.intValue() > 0) {
+            category = hrmCategoryDao.find(existingId.intValue());
+            if (category == null) {
+                category = new HRMCategory();
+            } else {
+                updating = true;
+            }
+        } else {
+            category = new HRMCategory();
+        }
+        category.setCategoryName(categoryName);
+        category.setSubClassNameMnemonic(mnemonic);
+        category.setSendingFacilityId(facilityId);
+
+        if (updating) {
+            hrmCategoryDao.merge(category);
+        } else {
+            hrmCategoryDao.persist(category);
+        }
+
+        LogAction.addLogSynchronous(
+                loggedInInfo,
+                updating ? LogConst.UPDATE : LogConst.ADD,
+                LogConst.CON_HRM,
+                category.getId() == null ? "" : String.valueOf(category.getId()),
+                null,
+                "hrm.category.save");
+
+        HrmAdminSupport.redirectSeeOther(request, response, "/admin/ViewHrmCategories?outcome=CATEGORY_SAVED");
+        return NONE;
+    }
+}

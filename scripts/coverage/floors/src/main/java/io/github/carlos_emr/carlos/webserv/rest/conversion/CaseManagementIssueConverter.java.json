@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/CaseManagementIssueConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 93.75,
+    "instructions": 96.83,
+    "branches": 100.0,
+    "sourceBlob": "724406db5792bcecdf40fd2e31abb0407d961c05"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

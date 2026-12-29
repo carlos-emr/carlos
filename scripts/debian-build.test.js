@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,7 +7,7 @@ const { spawnSync } = require('node:child_process');
 
 test('source Debian build clears stale versioned WARs before selecting its output', () => {
   const rules = fs.readFileSync(path.join(__dirname, '..', 'debian', 'rules'), 'utf8');
-  assert.match(rules, /\$\(MVN\) \$\(MVN_FLAGS\) clean package; \\\n\s*cp -f target\/carlos-\*\.war/);
+  assert.match(rules, /\$\(MVN\) \$\(MVN_FLAGS\) \$\$pinned clean package; \\\n\s*cp -f target\/carlos-\*\.war/);
   // A supplied, independently verified WAR remains usable without compiling.
   assert.match(rules, /if \[ -n "\$\$CARLOS_WAR" \]; then/);
   assert.match(rules, /\$\(MVN\) -f "\$\$src\/pom\.xml"[^;]*\bclean package; \\\n\s*cp -f "\$\$src"\/target\/drugref2\*\.war/);
@@ -18,17 +18,22 @@ test('source Debian build clears stale versioned WARs before selecting its outpu
 // reads: every shipped OSCAR 19 manifest parses and carries its kind's format -- a
 // malformed one fails an import at a clinic, not a build, unless it is caught
 // here. The recipe is run against a tree of manifests, good and bad.
-for (const [label, body, expected] of [
-  ['the shipped manifests', null, 0],
-  ['an older schema format', '{"format": 5, "kind": "o19map-schema"}', 1],
-  ['a newer schema format', '{"format": 7, "kind": "o19map-schema"}', 1],
-  ['a props manifest with the preflight format', '{"format": 2, "kind": "o19map-props"}', 1],
-  ['the older preflight format', '{"format": 1, "kind": "o19-preflight"}', 1],
-  ['a preflight manifest with the schema format', '{"format": 6, "kind": "o19-preflight"}', 1],
-  ['an unknown kind', '{"format": 1, "kind": "unknown"}', 1],
-  ['a boolean format', '{"format": true, "kind": "o19map-schema"}', 1],
-  ['a manifest with no kind', '{"format": 1}', 1],
-  ['a file that is not JSON', '{not json', 1],
+for (const [label, name, body] of [
+  ['the shipped manifests', null, null],
+  ['the previous schema format', 'o19map_schema.json', '{"format":8,"kind":"o19map-schema"}'],
+  ['a newer schema format', 'o19map_schema.json', '{"format":10,"kind":"o19map-schema"}'],
+  ['a string format', 'o19map_schema.json', '{"format":"9","kind":"o19map-schema"}'],
+  ['a floating-point format', 'o19map_schema.json', '{"format":9.0,"kind":"o19map-schema"}'],
+  ['a boolean format', 'o19map_schema.json', '{"format":true,"kind":"o19map-schema"}'],
+  ['a duplicate format', 'o19map_schema.json', '{"format":8,"format":9,"kind":"o19map-schema"}'],
+  ['a props manifest with the preflight format', 'o19map_props.json', '{"format":2,"kind":"o19map-props"}'],
+  ['the older preflight format', 'o19_preflight.json', '{"format":1,"kind":"o19-preflight"}'],
+  ['a preflight manifest with the schema format', 'o19_preflight.json', '{"format":9,"kind":"o19-preflight"}'],
+  ['an unknown kind', 'o19map_schema.json', '{"format":9,"kind":"unknown"}'],
+  ['a manifest with no kind', 'o19map_schema.json', '{"format":9}'],
+  ['a file that is not JSON', 'o19map_schema.json', '{not json'],
+  ['a missing manifest', 'o19map_schema.json', null],
+  ['an unregistered payload', 'zz_bad.json', '{"format":9,"kind":"o19map-schema"}'],
 ]) {
   test(`dh_auto_test validates every shipped OSCAR 19 manifest (${label})`, () => {
     const os = require('node:os');
@@ -52,22 +57,31 @@ for (const [label, body, expected] of [
       for (const name of Object.keys(stock.assets)) {
         fs.copyFileSync(path.join(sourceAssets, name), path.join(fixtureAssets, name));
       }
-      if (body !== null) fs.writeFileSync(path.join(dir, 'zz_bad.json'), body);
-      const result = spawnSync('sh', ['-c', recipe], {
+      // A recipe line fails the build immediately. Run all preceding checks
+      // in the fixture too, so another missing input cannot mask a failure.
+      for (const file of ['debian/test-address-index.py', 'debian/build-address-index.py',
+        'scripts/ci/installed_o19_manifests.py']) {
+        const destination = path.join(root, file);
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.copyFileSync(path.join(__dirname, '..', file), destination);
+      }
+      if (name && body === null) fs.unlinkSync(path.join(dir, name));
+      else if (name) fs.writeFileSync(path.join(dir, name), body);
+      const result = spawnSync('sh', ['-ec', recipe], {
         cwd: root,
         encoding: 'utf8',
-        env: body === null ? process.env : { ...process.env, PYTHONOPTIMIZE: '1' },
+        env: !name ? process.env : { ...process.env, PYTHONOPTIMIZE: '1' },
       });
       assert.ifError(result.error);
-      assert.equal(result.status, expected, result.stderr);
-      if (expected !== 0) assert.match(result.stderr, /zz_bad\.json/);
+      assert.equal(result.status, name ? 1 : 0, result.stderr);
+      if (name) assert.ok(result.stderr.includes(name), result.stderr);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
 }
 
-test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and customized installs', async (t) => {
+test('packaged Tomcat allows a compact headers opt-out but always disables the Base64 intrinsic', async (t) => {
   const { once } = require('node:events');
   const net = require('node:net');
   const root = fs.mkdtempSync('/tmp/carlos-tomcat-');
@@ -87,7 +101,7 @@ test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and cus
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos.properties'), '');
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
   fs.symlinkSync(path.join(root, 'etc/carlos-emr/tomcat'), path.join(root, 'var/lib/carlos-emr/catalina/conf'));
-  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
+  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\nMODULES="java.base java.compiler jdk.compiler"\n');
   fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
   const catalina = path.join(root, 'usr/share/tomcat11/bin/catalina.sh');
   fs.writeFileSync(catalina, '#!/bin/sh\nset -eu\n[ "$1" = run ]\nprintf "%s\\n" "$CATALINA_OPTS"\n', { mode: 0o755 });
@@ -96,7 +110,12 @@ test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and cus
   await once(database.listen(0, '127.0.0.1'), 'listening');
   t.after(() => new Promise(resolve => database.close(resolve)));
 
-  for (const siteOptions of ['', '-Dclinic.example=true -XX:+UseBASE64Intrinsics']) {
+  const clinicOptions = '-Dclinic.example=true -XX:+UseBASE64Intrinsics';
+  for (const [siteOptions, expectedHeaders] of [
+    ['', '-XX:+UseCompactObjectHeaders'],
+    [clinicOptions, '-XX:+UseCompactObjectHeaders'],
+    [`${clinicOptions} -XX:-UseCompactObjectHeaders`, '-XX:-UseCompactObjectHeaders'],
+  ]) {
     fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos-emr.env'), `CARLOS_JAVA_OPTS="${siteOptions}"\n`);
     const result = spawnSync('bash', [launcher, 'run'], {
       env: {
@@ -112,9 +131,20 @@ test('packaged Tomcat starts with the Base64 intrinsic disabled on fresh and cus
     assert.equal(result.status, 0, result.stderr);
     const options = result.stdout.trim().split(/\s+/);
     if (siteOptions) assert.ok(options.includes('-Dclinic.example=true'));
+    assert.equal(options.filter(option => /^-XX:[+-]UseCompactObjectHeaders$/.test(option)).at(-1),
+      expectedHeaders);
     assert.equal(options.filter(option => /^-XX:[+-]UseBASE64Intrinsics$/.test(option)).at(-1),
       '-XX:-UseBASE64Intrinsics');
   }
+});
+
+test('development Tomcat enables compact object headers in its active CATALINA_OPTS', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '..', '.devcontainer/development/Dockerfile'), 'utf8');
+  const assignments = dockerfile.split('\n').filter(line => /^\s*ENV\s+CATALINA_OPTS[=\s]/i.test(line));
+  assert.equal(assignments.length, 1);
+  const options = assignments[0].slice(assignments[0].indexOf('=') + 1).split(/[\s"]+/);
+  assert.deepEqual(options.filter(option => /^-XX:[+-]UseCompactObjectHeaders$/.test(option)),
+    ['-XX:+UseCompactObjectHeaders']);
 });
 
 test('Tomcat startup invalidates only generated JSP code without following cache symlinks', () => {
@@ -382,7 +412,7 @@ test('packaged Tomcat launcher hands catalina the preflight agent and refuses a 
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos-emr.env'), 'CARLOS_JAVA_OPTS=""\n');
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
   fs.symlinkSync(path.join(root, 'etc/carlos-emr/tomcat'), path.join(root, 'var/lib/carlos-emr/catalina/conf'));
-  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
+  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\nMODULES="java.base java.compiler jdk.compiler"\n');
   fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
   fs.writeFileSync(path.join(root, 'usr/share/tomcat11/bin/catalina.sh'),
     '#!/bin/sh\nset -eu\nprintf "%s\\n" "$CATALINA_OPTS"\n', { mode: 0o755 });
@@ -423,7 +453,7 @@ test('packaged Tomcat launcher fails closed on tampered conf or catalina/bin/set
   }
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/carlos.properties'), '');
   fs.writeFileSync(path.join(root, 'etc/carlos-emr/tomcat/server.xml'), '<Server/>');
-  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\n');
+  fs.writeFileSync(path.join(root, 'jdk/release'), 'JAVA_VERSION="25"\nMODULES="java.base java.compiler jdk.compiler"\n');
   fs.symlinkSync('/bin/true', path.join(root, 'jdk/bin/java'));
   fs.writeFileSync(path.join(root, 'usr/share/tomcat11/bin/catalina.sh'), '#!/bin/sh\necho STARTED\n', { mode: 0o755 });
   const run = () => spawnSync('bash', [launcher, 'run'], {

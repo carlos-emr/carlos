@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/AbstractEmbeddedLabDocumentAction.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 96,
+    "lines": 98.96,
+    "instructions": 98.79,
+    "branches": 93.75,
+    "sourceBlob": "ab2ec36b6a8d68c1e41ed5b5bb2d3862d773b610"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

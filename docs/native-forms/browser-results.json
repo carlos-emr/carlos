@@ -1,0 +1,735 @@
+{
+  "war": "94ec958c22a4c60aa0e149ac50a807cddd52c01ff5f8592b59fab06b6d329dc9",
+  "packageDigests": {
+    "2minwalk": "64a3795b4e72228df09374ce6ff61d942993ad56ebbb46f696de7e1b258bf99f",
+    "internet-access": "b599698cbcdd0c40434d9bb6a4eb89afd55e30392227b380afa6bbf7e01c9a95",
+    "treatment-preference": "06775bfa338422130f655636547c2ce14b5000a472b74a55bca7c7d01b012deb"
+  },
+  "rows": [
+    {
+      "form": "walk",
+      "build": "oscar",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 16,
+      "projectionLosses": [
+        "Q1FullTandem10",
+        "Q1SideBySide10",
+        "Q3Cmt",
+        "Q3LessThan11s",
+        "Q3LessThan16s"
+      ],
+      "historyEditable": 16,
+      "inserts": [
+        {
+          "status": 200,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 200,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": [
+          "Q3Cmt"
+        ]
+      }
+    },
+    {
+      "form": "walk",
+      "build": "stock",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 16,
+      "projectionLosses": [
+        "Q3Cmt"
+      ],
+      "historyEditable": 16,
+      "inserts": [
+        {
+          "status": 302,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": [
+          "Q3Cmt"
+        ]
+      }
+    },
+    {
+      "form": "walk",
+      "build": "mvc",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 16,
+      "projectionLosses": [],
+      "historyEditable": 0,
+      "inserts": [
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": []
+      },
+      "inertJSON": true,
+      "sri": 4,
+      "cspDocuments": 7,
+      "allDocuments": 11,
+      "confirmations": [
+        "save",
+        "save"
+      ],
+      "verifiedScripts": {
+        "native": "89ff324fa3c6d6ef9ced38c2dac6ef5fb6842bd4007b82f6e15197a868c538b3",
+        "view": "79eda1826072ec953f009904facc7eb031a4d3d199226d5e496a4f3b1af0be2c"
+      },
+      "initialWarnings": 0,
+      "savePosition": 704,
+      "screens": {
+        "blank": 0,
+        "create-entered": 0,
+        "reopen-edited": 164
+      },
+      "liveCss": "3d6989fcd00f8c9c6b1538fdfe4487e83029e6f54a1da820b45d9adfad1b449a",
+      "printedCheckedBoxes": 2,
+      "printedBlankBoxes": 8,
+      "captureSha256": {
+        "blank": "6e5d57a3a38dd1b97e8bfed0cbb6d2abb6aa0ee240f6b480aefc46088d4ad4de",
+        "create-entered": "3fec57c809ce757621bb65187246e0a6e5011735a009ae77ad3f224eb40da15e",
+        "reopen-edited": "0d254f460a3e220a82b6c305ab1cf62c0b0abc02a666cc704fcb8c2d84e9d1d3",
+        "printed": "52cafc87e39777cf1059f15be74a0adc3c33b8b7effb595c5e4d8c7ae8d3bc2d"
+      }
+    },
+    {
+      "form": "walk",
+      "build": "fallback",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 16,
+      "projectionLosses": [],
+      "historyEditable": 16,
+      "inserts": [
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": []
+      },
+      "initialWarnings": 0,
+      "savePosition": 703.65625,
+      "screens": {
+        "blank": 0,
+        "create-entered": 0,
+        "reopen-edited": 164
+      }
+    },
+    {
+      "form": "internet-access",
+      "build": "oscar",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 12,
+      "projectionLosses": [
+        "computerY",
+        "infoN",
+        "infoY",
+        "internetHome",
+        "internetOther",
+        "internetOtherTx",
+        "internetWork",
+        "internetY"
+      ],
+      "historyEditable": 12,
+      "inserts": [
+        {
+          "status": 200,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 200,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": [
+          "internetOtherTx"
+        ]
+      }
+    },
+    {
+      "form": "internet-access",
+      "build": "stock",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 12,
+      "projectionLosses": [
+        "internetOtherTx"
+      ],
+      "historyEditable": 12,
+      "inserts": [
+        {
+          "status": 302,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": [
+          "internetOtherTx"
+        ]
+      }
+    },
+    {
+      "form": "internet-access",
+      "build": "mvc",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 12,
+      "projectionLosses": [],
+      "historyEditable": 0,
+      "inserts": [
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": []
+      },
+      "inertJSON": true,
+      "sri": 4,
+      "cspDocuments": 7,
+      "allDocuments": 11,
+      "confirmations": [
+        "save",
+        "save"
+      ],
+      "verifiedScripts": {
+        "view": "79eda1826072ec953f009904facc7eb031a4d3d199226d5e496a4f3b1af0be2c",
+        "native": "89ff324fa3c6d6ef9ced38c2dac6ef5fb6842bd4007b82f6e15197a868c538b3"
+      },
+      "initialWarnings": 0,
+      "savePosition": 682.96875,
+      "screens": {
+        "blank": 0,
+        "create-entered": 0,
+        "reopen-edited": 159
+      },
+      "liveCss": "3d6989fcd00f8c9c6b1538fdfe4487e83029e6f54a1da820b45d9adfad1b449a",
+      "printedCheckedBoxes": 5,
+      "printedBlankBoxes": 4,
+      "captureSha256": {
+        "blank": "d6d0c7b15bce0b71dafcfc64a626cc322d33665a785b2802bce703afb449bf3e",
+        "create-entered": "beea3364c9482913e87dd7e7867ded237dcc9c7517829247d74fd7d3de427514",
+        "reopen-edited": "0baa15817980525060c3f3f7c874083dc9782c83d655b3081cc2786836dea442",
+        "printed": "fb02151898974436d7bb9024becde1a878bc191d0ec80cce42965ff7e0946c5e"
+      }
+    },
+    {
+      "form": "internet-access",
+      "build": "fallback",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 12,
+      "projectionLosses": [],
+      "historyEditable": 12,
+      "inserts": [
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": []
+      },
+      "initialWarnings": 0,
+      "savePosition": 682.703125,
+      "screens": {
+        "blank": 0,
+        "create-entered": 0,
+        "reopen-edited": 157
+      }
+    },
+    {
+      "form": "treatment-preference",
+      "build": "oscar",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 3,
+      "projectionLosses": [
+        "controlGr",
+        "treatmentGr"
+      ],
+      "historyEditable": 3,
+      "inserts": [
+        {
+          "status": 200,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 200,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": []
+      }
+    },
+    {
+      "form": "treatment-preference",
+      "build": "stock",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 3,
+      "projectionLosses": [],
+      "historyEditable": 3,
+      "inserts": [
+        {
+          "status": 302,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": []
+      }
+    },
+    {
+      "form": "treatment-preference",
+      "build": "mvc",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 3,
+      "projectionLosses": [],
+      "historyEditable": 0,
+      "inserts": [
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": []
+      },
+      "inertJSON": true,
+      "sri": 4,
+      "cspDocuments": 7,
+      "allDocuments": 11,
+      "confirmations": [
+        "save",
+        "save"
+      ],
+      "verifiedScripts": {
+        "view": "79eda1826072ec953f009904facc7eb031a4d3d199226d5e496a4f3b1af0be2c",
+        "native": "89ff324fa3c6d6ef9ced38c2dac6ef5fb6842bd4007b82f6e15197a868c538b3"
+      },
+      "initialWarnings": 0,
+      "savePosition": 652.03125,
+      "screens": {
+        "blank": 0,
+        "create-entered": 0,
+        "reopen-edited": 0
+      },
+      "liveCss": "3d6989fcd00f8c9c6b1538fdfe4487e83029e6f54a1da820b45d9adfad1b449a",
+      "printedCheckedBoxes": 1,
+      "printedBlankBoxes": 2,
+      "captureSha256": {
+        "blank": "5036ed01269be9448cc50102b16e81aa7d3fd8d7dcec981ff5aab13c5dba71d2",
+        "create-entered": "b24e4860a2011418107cb3f5bf238bd49004ab8aaa209c90cc8a629648c13cef",
+        "reopen-edited": "c4a380aa3ff67c244aa2c7c3c23044d560d0a41a84c0d66b2e628a2ef7687a4c",
+        "printed": "ba10e2b34254a2aa29371f1135e1ea7573e025cc6a0833d28454877e792cb1cd"
+      }
+    },
+    {
+      "form": "treatment-preference",
+      "build": "fallback",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 2,
+      "reads": 9,
+      "fields": 3,
+      "projectionLosses": [],
+      "historyEditable": 3,
+      "inserts": [
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        },
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": {
+        "called": 1,
+        "pages": 1,
+        "missing": []
+      },
+      "initialWarnings": 0,
+      "savePosition": 652.171875,
+      "screens": {
+        "blank": 0,
+        "create-entered": 0,
+        "reopen-edited": 0
+      }
+    },
+    {
+      "form": "import-history",
+      "build": "oscar",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 0,
+      "reads": 2,
+      "fields": 16,
+      "projectionLosses": [
+        "Q1Cmt",
+        "Q1FullTandem3To9",
+        "Q3LessThan11s"
+      ],
+      "historyEditable": 16,
+      "inserts": [],
+      "pdf": null,
+      "allRowsUnchanged": true
+    },
+    {
+      "form": "import-history",
+      "build": "stock",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 0,
+      "reads": 2,
+      "fields": 16,
+      "projectionLosses": [
+        "Q1Cmt"
+      ],
+      "historyEditable": 16,
+      "inserts": [],
+      "pdf": null,
+      "allRowsUnchanged": true
+    },
+    {
+      "form": "import-history",
+      "build": "mvc",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 0,
+      "reads": 2,
+      "fields": 16,
+      "projectionLosses": [],
+      "historyEditable": 0,
+      "inserts": [],
+      "pdf": null,
+      "inertJSON": true,
+      "sri": 4,
+      "cspDocuments": 2,
+      "allDocuments": 2,
+      "confirmations": [],
+      "verifiedScripts": {
+        "view": "79eda1826072ec953f009904facc7eb031a4d3d199226d5e496a4f3b1af0be2c",
+        "native": "89ff324fa3c6d6ef9ced38c2dac6ef5fb6842bd4007b82f6e15197a868c538b3"
+      },
+      "allRowsUnchanged": true,
+      "liveCss": "3d6989fcd00f8c9c6b1538fdfe4487e83029e6f54a1da820b45d9adfad1b449a"
+    },
+    {
+      "form": "import-history",
+      "build": "fallback",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 0,
+      "reads": 2,
+      "fields": 16,
+      "projectionLosses": [],
+      "historyEditable": 16,
+      "inserts": [],
+      "pdf": null,
+      "allRowsUnchanged": true
+    },
+    {
+      "form": "validation",
+      "build": "mvc",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 0,
+      "reads": 1,
+      "fields": 16,
+      "projectionLosses": [],
+      "historyEditable": null,
+      "inserts": [],
+      "pdf": null,
+      "inertJSON": true,
+      "sri": 4,
+      "cspDocuments": 1,
+      "allDocuments": 1,
+      "confirmations": [
+        "other",
+        "other",
+        "incomplete",
+        "save",
+        "other"
+      ],
+      "verifiedScripts": {
+        "native": "89ff324fa3c6d6ef9ced38c2dac6ef5fb6842bd4007b82f6e15197a868c538b3",
+        "view": "79eda1826072ec953f009904facc7eb031a4d3d199226d5e496a4f3b1af0be2c"
+      },
+      "allRowsUnchanged": true,
+      "noInitialWarning": true,
+      "liveCss": "3d6989fcd00f8c9c6b1538fdfe4487e83029e6f54a1da820b45d9adfad1b449a"
+    },
+    {
+      "form": "concurrent",
+      "build": "mvc",
+      "complete": true,
+      "failure": null,
+      "errors": [],
+      "changes": 1,
+      "reads": 7,
+      "fields": 16,
+      "projectionLosses": [],
+      "historyEditable": 0,
+      "inserts": [
+        {
+          "status": 302,
+          "csrf": true,
+          "inserted": 1,
+          "oldRowsUnchanged": true,
+          "sqlMismatch": [],
+          "providerMatches": true
+        }
+      ],
+      "pdf": null,
+      "inertJSON": true,
+      "sri": 4,
+      "cspDocuments": 4,
+      "allDocuments": 6,
+      "confirmations": [
+        "incomplete",
+        "save",
+        "incomplete",
+        "save"
+      ],
+      "verifiedScripts": {
+        "view": "79eda1826072ec953f009904facc7eb031a4d3d199226d5e496a4f3b1af0be2c",
+        "native": "89ff324fa3c6d6ef9ced38c2dac6ef5fb6842bd4007b82f6e15197a868c538b3"
+      },
+      "distinctEditors": true,
+      "updatedColumns": [
+        "ID",
+        "formEdited",
+        "Q3Cmt"
+      ],
+      "unchangedNulls": 7,
+      "obsolete": {
+        "status": 409,
+        "csrf": true,
+        "visibleMessage": {
+          "status": true,
+          "conflict": false,
+          "reopen": false,
+          "wrongCode": false
+        },
+        "allRowsUnchanged": true
+      },
+      "liveCss": "3d6989fcd00f8c9c6b1538fdfe4487e83029e6f54a1da820b45d9adfad1b449a"
+    }
+  ],
+  "overlay": {
+    "native.jsp": "d8fc04f7bd348ead81d775d645385cf06c52b19c40a0115dc19deaf6607cc96a",
+    "screen.css": "3d6989fcd00f8c9c6b1538fdfe4487e83029e6f54a1da820b45d9adfad1b449a"
+  },
+  "stock": "d09ece3",
+  "stockWar": "f4d84411e84b42f79156d4e736f95b8d831c428a026926bf841c97ab43715328",
+  "oscar": "OSCAR 19 5036 executable and 5040 Ontario database package",
+  "viewport": {
+    "width": 768,
+    "height": 768
+  },
+  "context": "Synthetic loopback only. Fallback verified on the base candidate with empty package directory. Three reviewed packages installed on the running instance. Mounted rows reflect the final JSP and CSS overlay on that WAR. Stock CARLOS and OSCAR baseline rows are separate sessions.",
+  "metric": "ImageMagick compare -metric AE against stock CARLOS screenshots at matching workflow points. PDF page count and entered text tested with pdftotext. Checked boxes inspected in the final pdftoppm raster.",
+  "limits": [
+    "Historical native JSP controls were still editable without a visible Save button in fallback and stock. Installed package history was read only.",
+    "Stale save displayed the generic CARLOS 409 error with no explicit reopen advice.",
+    "Only synthetic data and Chromium were used for these workflow and print comparisons."
+  ]
+}

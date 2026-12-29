@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #5279 section 8: a Canadian Vaccine Catalogue lot's expiry date on a recorded vaccination.
  * prevention-brand-picker covers a catalogue lot with NO expiry date, and a historical undated lot; this covers dated

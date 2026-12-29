@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,32 +22,38 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import java.io.InputStream;
+import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormInstanceTo1;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletConfig;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
 
 /**
  * Guards the CARLOS REST API surface registration against drift between the two
- * CXF JAX-RS servers that publish the {@code io.github.carlos_emr.carlos.webserv.rest}
+ * Spring WebMVC REST applications that publish the {@code io.github.carlos_emr.carlos.webserv.rest}
  * data services:
  *
  * <ul>
- *   <li>the session surface {@code /ws/rs} (the {@code jaxrServer} server in
- *       {@code spring_ws.xml}), and</li>
- *   <li>the OAuth surface {@code /ws/services} (the {@code restServices} server in
+ *   <li>the session surface {@code /ws/rs} (the {@code jaxrServer} surface in
+ *       {@code applicationContextREST.xml}), and</li>
+ *   <li>the OAuth surface {@code /ws/services} (the {@code restServices} surface in
  *       {@code applicationContextREST.xml}).</li>
  * </ul>
  *
@@ -63,12 +69,8 @@ import org.xml.sax.InputSource;
 @Tag("rest")
 class RestServiceSurfaceRegistrationUnitTest {
 
-    private static final String SESSION_CONFIG = "spring_ws.xml";
-    private static final String OAUTH_CONFIG = "applicationContextREST.xml";
-
-    /** CXF JAX-RS server addresses that publish the REST data services on each surface. */
-    private static final String SESSION_SERVER_ADDRESS = "/rs";
-    private static final String OAUTH_SERVER_ADDRESS = "/services";
+    private static final String SESSION = "jaxrServer";
+    private static final String OAUTH = "restServices";
 
     private static final String REST_PACKAGE_PREFIX = "io.github.carlos_emr.carlos.webserv.rest.";
     private static final String DOCUMENT_SERVICE = REST_PACKAGE_PREFIX + "DocumentService";
@@ -77,11 +79,47 @@ class RestServiceSurfaceRegistrationUnitTest {
     private static final String OAUTH_ONLY_SERVICE =
             "io.github.carlos_emr.carlos.webserv.oauth.OAuthStatusService";
 
+    @ParameterizedTest
+    @CsvSource({
+            "/ws/rs,       GET,  application/json, application/json, 200",
+            "/ws/services, GET,  application/json, application/json, 200",
+            "/ws/services, GET,  application/json, application/xml,  406",
+            "/ws/rs,       HEAD, application/json, application/json, 415",
+            "/ws/rs,       PUT,  application/xml,  application/json, 415"
+    })
+    void shouldIgnoreContentTypeOnlyForGet_whenReadingJsonEFormInstances(
+            String mount, String method, String contentType, String accept, int status) throws Exception {
+        var service = mock(EFormService.class);
+        var instance = new EFormInstanceTo1();
+        instance.setFdid(17);
+        when(service.getEFormInstance(17)).thenReturn(RestResponse.successResponse(instance));
+        var servlet = new RestServlet(new RestApplication(
+                List.of(service), List.of(new MappingJackson2HttpMessageConverter()), List.of()));
+        servlet.init(new MockServletConfig());
+        try {
+            String path = "/eform/instance/17";
+            var request = new MockHttpServletRequest(method, mount + path);
+            request.setServletPath(mount);
+            request.setPathInfo(path);
+            request.setContentType(contentType);
+            request.addHeader("Accept", accept);
+            var response = new MockHttpServletResponse();
+            servlet.service(request, response);
+            assertThat(response.getStatus()).isEqualTo(status);
+            if (status == 200) {
+                assertThat(response.getContentType()).startsWith("application/json");
+                assertThat(response.getContentAsString()).contains("\"fdid\":17");
+            }
+        } finally {
+            servlet.destroy();
+        }
+    }
+
     /** The session {@code /ws/rs} surface must publish DocumentService (the gap fixed by #2961). */
     @Test
     @DisplayName("should register DocumentService on the session surface (/ws/rs)")
     void shouldRegisterDocumentService_onSessionSurface() throws Exception {
-        assertThat(serviceBeanClasses(SESSION_CONFIG, SESSION_SERVER_ADDRESS))
+        assertThat(serviceBeanClasses(SESSION))
                 .as("DocumentService must be reachable on the session /ws/rs surface, "
                         + "consistent with the OAuth /ws/services surface (issue #2961)")
                 .contains(DOCUMENT_SERVICE);
@@ -91,7 +129,7 @@ class RestServiceSurfaceRegistrationUnitTest {
     @Test
     @DisplayName("should register DocumentService on the OAuth surface (/ws/services)")
     void shouldRegisterDocumentService_onOAuthSurface() throws Exception {
-        assertThat(serviceBeanClasses(OAUTH_CONFIG, OAUTH_SERVER_ADDRESS))
+        assertThat(serviceBeanClasses(OAUTH))
                 .as("DocumentService must remain reachable on the OAuth /ws/services surface")
                 .contains(DOCUMENT_SERVICE);
     }
@@ -101,9 +139,9 @@ class RestServiceSurfaceRegistrationUnitTest {
     @DisplayName("should expose the same rest-package data services on both surfaces")
     void shouldExposeSameRestServices_onBothSurfaces() throws Exception {
         Set<String> session = restPackageServices(
-                serviceBeanClasses(SESSION_CONFIG, SESSION_SERVER_ADDRESS));
+                serviceBeanClasses(SESSION));
         Set<String> oauth = restPackageServices(
-                serviceBeanClasses(OAUTH_CONFIG, OAUTH_SERVER_ADDRESS));
+                serviceBeanClasses(OAUTH));
 
         assertThat(session)
                 .as("every rest-package data service on the OAuth surface must also be "
@@ -118,73 +156,57 @@ class RestServiceSurfaceRegistrationUnitTest {
     /**
      * Every rest-package resource is published as a singleton behind a Spring CGLIB proxy:
      * {@code WebServiceLoggingAdvice} advises all of them, and some are {@code @Transactional}.
-     * CXF injects a {@code @Context} field or setter into the object it is given, which is the
-     * proxy, while the resource method runs on the proxy's target and reads {@code null}. The
-     * appointment write-mode header was ignored on every deployed request that way. A resource
-     * takes per-request values from {@code AbstractServiceImpl} or a {@code @Context} parameter.
+     * Request-scoped objects must be read from {@link RestRequestContext} (via
+     * {@link AbstractServiceImpl}) rather than injected into fields or setters on the proxy.
      */
     @Test
-    @DisplayName("should not inject @Context into a field or setter of a proxied REST resource")
-    void shouldNotInjectContextIntoMembers_ofProxiedRestResources() throws Exception {
+    @DisplayName("should not store request-scoped servlet objects in fields of proxied REST resources")
+    void shouldNotInjectRequestScopedFields_inProxiedRestResources() throws Exception {
         Set<String> services = new LinkedHashSet<>(
-                restPackageServices(serviceBeanClasses(SESSION_CONFIG, SESSION_SERVER_ADDRESS)));
-        services.addAll(restPackageServices(serviceBeanClasses(OAUTH_CONFIG, OAUTH_SERVER_ADDRESS)));
+                restPackageServices(serviceBeanClasses(SESSION)));
+        services.addAll(restPackageServices(serviceBeanClasses(OAUTH)));
         assertThat(services).contains(REST_PACKAGE_PREFIX + "ScheduleService");
 
-        Set<String> injectedMembers = new LinkedHashSet<>();
+        Set<String> requestScopedFields = new LinkedHashSet<>();
         for (String service : services) {
             for (Class<?> type = Class.forName(service); type != null && type != Object.class;
                     type = type.getSuperclass()) {
                 for (java.lang.reflect.Field field : type.getDeclaredFields()) {
-                    if (field.isAnnotationPresent(jakarta.ws.rs.core.Context.class)) {
-                        injectedMembers.add(type.getSimpleName() + "." + field.getName());
-                    }
-                }
-                for (java.lang.reflect.Method method : type.getDeclaredMethods()) {
-                    if (method.isAnnotationPresent(jakarta.ws.rs.core.Context.class)) {
-                        injectedMembers.add(type.getSimpleName() + "." + method.getName() + "()");
+                    if (jakarta.servlet.ServletRequest.class.isAssignableFrom(field.getType())
+                            || jakarta.servlet.ServletResponse.class.isAssignableFrom(field.getType())) {
+                        requestScopedFields.add(type.getSimpleName() + "." + field.getName());
                     }
                 }
             }
         }
 
-        assertThat(injectedMembers)
-                .as("@Context fields and setters of resources in %s", REST_PACKAGE_PREFIX)
+        assertThat(requestScopedFields)
+                .as("request-scoped servlet fields of resources in %s", REST_PACKAGE_PREFIX)
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("should exclude CXF payload logging from credential-bearing Ocean surfaces")
+    @DisplayName("should exclude payload logging filters from credential-bearing Ocean surfaces")
     void shouldNotLogOceanPayloads_onEitherSurface() throws Exception {
-        for (String config : new String[] {SESSION_CONFIG, OAUTH_CONFIG}) {
-            Document doc = parse(config);
-            String address = config.equals(SESSION_CONFIG) ? SESSION_SERVER_ADDRESS : OAUTH_SERVER_ADDRESS;
-            Element server = serverByAddress(doc, address);
-            assertThat(server).as("REST server %s in %s", address, config).isNotNull();
-            assertNoLogging(server, beanClassesById(doc));
-            NodeList buses = doc.getElementsByTagName("cxf:bus");
-            for (int i = 0; i < buses.getLength(); i++) {
-                assertNoLogging((Element) buses.item(i), beanClassesById(doc));
-            }
+        Document doc = RestConfiguration.load();
+        for (String id : new String[] {SESSION, OAUTH}) {
+            assertNoLogging(RestConfiguration.application(doc, id), beanClassesById(doc));
         }
     }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    @DisplayName("should detect referenced logging interceptors on the server and bus")
-    void shouldDetectLoggingReferences_whenReintroduced(boolean busLevel) throws Exception {
-        Document doc = parse(SESSION_CONFIG);
-        Element owner = busLevel ? (Element) doc.getElementsByTagName("cxf:bus").item(0)
-                : serverByAddress(doc, SESSION_SERVER_ADDRESS);
-        assertThat(owner).isNotNull();
-        Element interceptors = doc.createElement(busLevel ? "cxf:inInterceptors" : "jaxrs:inInterceptors");
+    @DisplayName("should detect referenced logging features in providers and filters")
+    void shouldDetectLoggingReferences_whenReintroduced(boolean filter) throws Exception {
+        Document doc = RestConfiguration.load();
+        Element owner = RestConfiguration.application(doc, SESSION);
+        Element interceptors = RestConfiguration.entries(owner, filter ? "filters" : "providers");
         Element reference = doc.createElement("ref");
         // Use an innocuous alias: the check must follow the reference to its class.
         reference.setAttribute("bean", "transportDiagnostics");
         interceptors.appendChild(reference);
-        owner.appendChild(interceptors);
         Map<String, String> classes = beanClassesById(doc);
-        classes.put("transportDiagnostics", "org.apache.cxf.ext.logging.LoggingInInterceptor");
+        classes.put("transportDiagnostics", "org.springframework.web.filter.CommonsRequestLoggingFilter");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> assertNoLogging(owner, classes))
                 .isInstanceOf(AssertionError.class).hasMessageContaining("logging");
     }
@@ -214,57 +236,8 @@ class RestServiceSurfaceRegistrationUnitTest {
         return out;
     }
 
-    /**
-     * Collects the service classes registered under the {@code <jaxrs:serviceBeans>} of the
-     * single {@code <jaxrs:server>} with the given {@code address} in the config. Both inline
-     * {@code <bean class="...">} registrations and {@code <ref bean="id"/>} references (resolved
-     * to the referenced top-level bean's {@code class}) are counted, so the parity check sees the
-     * real registrations regardless of which form a service uses.
-     */
-    private static Set<String> serviceBeanClasses(String configPath, String serverAddress) throws Exception {
-        Document doc = parse(configPath);
-        Map<String, String> beanClassById = beanClassesById(doc);
-
-        Element server = serverByAddress(doc, serverAddress);
-        assertThat(server)
-                .as("config %s must declare a <jaxrs:server> at address %s", configPath, serverAddress)
-                .isNotNull();
-
-        Set<String> classes = new LinkedHashSet<>();
-        NodeList serviceBeansList = server.getElementsByTagName("jaxrs:serviceBeans");
-        for (int i = 0; i < serviceBeansList.getLength(); i++) {
-            Element serviceBeans = (Element) serviceBeansList.item(i);
-
-            NodeList beans = serviceBeans.getElementsByTagName("bean");
-            for (int j = 0; j < beans.getLength(); j++) {
-                String clazz = ((Element) beans.item(j)).getAttribute("class");
-                if (clazz != null && !clazz.isBlank()) {
-                    classes.add(clazz.trim());
-                }
-            }
-
-            NodeList refs = serviceBeans.getElementsByTagName("ref");
-            for (int j = 0; j < refs.getLength(); j++) {
-                String refId = ((Element) refs.item(j)).getAttribute("bean");
-                String clazz = beanClassById.get(refId == null ? "" : refId.trim());
-                if (clazz != null && !clazz.isBlank()) {
-                    classes.add(clazz.trim());
-                }
-            }
-        }
-        return classes;
-    }
-
-    /** Finds the single {@code <jaxrs:server>} element whose {@code address} matches, or null. */
-    private static Element serverByAddress(Document doc, String serverAddress) {
-        NodeList servers = doc.getElementsByTagName("jaxrs:server");
-        for (int i = 0; i < servers.getLength(); i++) {
-            Element server = (Element) servers.item(i);
-            if (serverAddress.equals(server.getAttribute("address"))) {
-                return server;
-            }
-        }
-        return null;
+    private static Set<String> serviceBeanClasses(String id) throws Exception {
+        return new LinkedHashSet<>(RestConfiguration.classes(id, "resources"));
     }
 
     /** Maps every top-level {@code <bean id="..." class="...">} id to its class for ref resolution. */
@@ -282,30 +255,4 @@ class RestServiceSurfaceRegistrationUnitTest {
         return byId;
     }
 
-    /** Parses a classpath config resource with a hardened, namespace-unaware DOM parser. */
-    private static Document parse(String configPath) throws Exception {
-        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        dbf.setValidating(false);
-        dbf.setNamespaceAware(false);
-        // Defense-in-depth XML hardening — the inputs are trusted local config
-        // files, but pinning secure-processing + disabling external entities
-        // keeps the test robust across JAXP implementations.
-        dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        dbf.setXIncludeAware(false);
-        dbf.setExpandEntityReferences(false);
-        DocumentBuilder db = dbf.newDocumentBuilder();
-        db.setEntityResolver((publicId, systemId) ->
-                new InputSource(new java.io.StringReader("")));
-
-        try (InputStream in = RestServiceSurfaceRegistrationUnitTest.class.getClassLoader()
-                .getResourceAsStream(configPath)) {
-            if (in == null) {
-                throw new java.io.FileNotFoundException("Resource not found on classpath: " + configPath);
-            }
-            return db.parse(in);
-        }
-    }
 }

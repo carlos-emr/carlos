@@ -1,0 +1,24 @@
+{
+  "comment": "Typed numbers and the limits of their question, for the page (typedAnswer in controls.js) and for the server (AnswerValues). 'number' is the entry of the control in the layout. An answer that is accepted is stored as it was typed. 'broken' names the limit that refuses it. Zeros at the end of the decimal places do not count as places, because a scale that shows 82.50 has not measured more than one that shows 82.5.",
+  "cases": [
+    {"typed": "82.5", "number": {"fractionDigits": 1}},
+    {"typed": "82.50", "number": {"fractionDigits": 1}},
+    {"typed": "82.500", "number": {"fractionDigits": 1}},
+    {"typed": "82.55", "number": {"fractionDigits": 1}, "broken": "fractionDigits"},
+    {"typed": "82.550", "number": {"fractionDigits": 1}, "broken": "fractionDigits"},
+    {"typed": "82.550", "number": {"fractionDigits": 2}},
+    {"typed": "82.05", "number": {"fractionDigits": 1}, "broken": "fractionDigits"},
+    {"typed": "7.0", "number": {"fractionDigits": 0}},
+    {"typed": "7.00", "number": {"fractionDigits": 0, "min": 7, "max": 7}},
+    {"typed": "7.5", "number": {"fractionDigits": 0}, "broken": "fractionDigits"},
+    {"typed": "-7.0", "number": {"fractionDigits": 0}},
+    {"typed": "0.0", "number": {"fractionDigits": 0}},
+    {"typed": "100", "number": {"fractionDigits": 0}},
+    {"typed": "100", "number": {"integerDigits": 2}, "broken": "integerDigits"},
+    {"typed": "99.0", "number": {"integerDigits": 2, "fractionDigits": 0}},
+    {"typed": "10.0", "number": {"max": 9.9}, "broken": "max"},
+    {"typed": "0.50", "number": {"min": 0.5}},
+    {"typed": "0.50", "number": {"min": 0.5, "exclusiveMin": true}, "broken": "min"},
+    {"typed": "-0.5", "number": {"signed": false}, "broken": "signed"}
+  ]
+}

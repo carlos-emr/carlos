@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "687a0c52a170d241bc19130a7c330625c69b3c24",
+  "comparisonSha256": "5a7e14e9190494dd4ee7aaa0605e3e403a22e0cda4c87301e6f57e0b96aed561",
+  "baselineCommit": "ceae442cfd1bf3814787ea5ec26f7873c9877bba",
+  "baselineSourceTree": "687a0c52a170d241bc19130a7c330625c69b3c24",
+  "baselineReportSha256": "ecbb6c55818f52f886fc6898a4a49ddd65744a530bf4ab14400fa09c013ec534",
+  "baselineLane": "Restoring the migrations 2026.08.0-beta11 shipped: comment-only changes to these six sources (their compiled classes are byte-identical before and after). Focused Java 25 Surefire run of the H2 and unit test classes that name them, with JaCoCo 0.8.16: 1028 tests, 0 failures or errors, 16 skips (CdsExportSelectionIntegrationTest). Existing higher floors are retained: DemographicCust and DemographicCustArchive reach theirs only in the full suite.",
+  "files": {
+    "src/main/java/db/migration/common/V1_0_59_72__Convert_phone_numbers.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1953ec1e5ac3d083d55ecf69113ec019e4e56e60"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicCust.java": {
+      "executableLines": 35,
+      "lines": 100.0,
+      "instructions": 98.58,
+      "branches": 92.86,
+      "sourceBlob": "5a0eba413c9eea5a6be00ed77d049a42d62f448b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicCustArchive.java": {
+      "executableLines": 29,
+      "lines": 37.93,
+      "instructions": 44.0,
+      "branches": 100.0,
+      "sourceBlob": "bb5fdb3b80eabc44ad77634e2b13500a1e868616"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedNoteReconciler.java": {
+      "executableLines": 181,
+      "lines": 95.03,
+      "instructions": 94.07,
+      "branches": 74.0,
+      "sourceBlob": "3fe3947740897ce43043d9506befdc42a2d9c537"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPatientAlertColumnHistory.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "096ec2feaea550d1f996ca02b29e7cc909357523"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedReceiptVerificationService.java": {
+      "executableLines": 187,
+      "lines": 100.0,
+      "instructions": 98.9,
+      "branches": 84.75,
+      "sourceBlob": "f33e6bbe15e5f259efaea1ee5a07df059d0be377"
+    }
+  }
+}

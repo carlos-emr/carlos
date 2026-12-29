@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationHealthCareTeamViewModel.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 34,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 94.11764705882354,
-    "sourceBlob": "b40894112710983532f530b1acc84010ddf4e218"
+    "branches": 94.12,
+    "sourceBlob": "d52511c80a833df9e5aa5099aafc4ce2b05d92b7"
   },
-  "evidenceSha256": "f578ee6af3bbc891a9af4330a87ecacf5dda30af0da947ee6e572be7e67b1bf4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,23 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/db/LegacyJdbcQuery.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 360,
     "lines": 97.77777777777777,
     "instructions": 97.58454106280193,
     "branches": 87.5,
-    "missedLines": [
-      293,
-      294,
-      295,
-      297,
-      300
-    ],
-    "missedBranchLines": [
-      268,
-      294,
-      299
-    ],
-    "executableLines": 73,
-    "sourceBlob": "e4612f6791b1a2634b2c13cce8c1897704ff051e"
+    "sourceBlob": "4c278d1674970a910ef1d152838f7d167c8d8077"
   },
-  "evidenceSha256": "3513f72ce2aef069043185fc7a95619999d048f844259eb68f35ab3f9aad6881"
+  "evidenceSha256": "4250ead56c967007e05da6afa1aba0b5b2405b73904b49592973c60e737ad1a2"
 }

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.        
     This program is free software; you can redistribute it and/or               
     modify it under the terms of the GNU General Public License                 
-    as published by the Free Software Foundation; either version 2              
+    as published by the Free Software Foundation; either version 3              
     of the License, or (at your option) any later version.                      
                                                                                 
     This program is distributed in the hope that it will be useful,             
@@ -97,6 +97,7 @@
 
         <title><fmt:message key='form.bcnewborn.title2008Page3'/></title>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
 
         <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/bcArStyle.css">
         <!-- calendar stylesheet -->
@@ -476,7 +477,7 @@
                 <td align="right"></td>
                 <td align="right"><b><fmt:message key="global.btnEdit"/>:</b>
                     <a href="form/formBCNewBorn2008pg1?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>"><fmt:message key="form.bcnewborn.part1"/><font size=-2></font></a> |
-                    <a href="form/formBCNewBorn2008pg2?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>"><fmt:message key="form.bcnewborn.part2"/> </a> |
+                    <a href="form/formBCNewBorn2008pg2?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>"><fmt:message key="form.bcnewborn.part2"/> <span class="small8">(pg.1)</span></a> |
                     <fmt:message key="form.bcnewborn.part2"/> <font size=-2>(pg.2)</font> |
                 </td>
                 <%
@@ -566,7 +567,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_hospitalName", "")) %>"
                                        @oscar.formDB/></td>
                             <td><fmt:message key='form.bcnewborn.date'/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="pg1_formDate_cal">
-                                <%=bSync ? ("<b><a href=# onClick='syncDemo(); return false;'><font color='red'><fmt:message key='form.bcnewborn.synchronize'/></font></a></b>") : "" %>
+                                <% if (bSync) { %><b><a href=# onClick='syncDemo(); return false;'><font color='red'><fmt:message key='form.bcnewborn.synchronize'/></font></a></b><% } %>
                                 <br>
                                 <input type="text" name="pg1_formDate" id="pg1_formDate" size="10"
                                        maxlength="10"
@@ -1037,7 +1038,7 @@
                             <input type="text" name="Section15NeurologicalCommentPg3"
                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section15NeurologicalCommentPg3", "")) %>"
                                    @oscar.formDB/><br>
-                            <fmt:message key='form.bcnewborn.other'/>
+                            <fmt:message key='form.bcnewborn.examOther'/>
                             <input type="checkbox"
                                    name="Section15OtherNormalPg3" <%= props.getProperty("Section15OtherNormalPg3", "") %>
                                    @oscar.formDB dbType="tinyint(1)"/>
@@ -1058,7 +1059,7 @@
                                     src="<%= request.getContextPath() %>/images/cal.gif" id="DatePg3_cal"><br><fmt:message key='ddmmyyyy'/>
                         </td>
                         <td><fmt:message key='form.bcnewborn.signature'/><br><input type="text" name="SIGNATUREPg3" id="SIGNATUREPg3"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SIGNATURE", "")) %>" @oscar.formDB/><br>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SIGNATUREPg3", "")) %>" @oscar.formDB/><br>
                             <fmt:message key='form.bcnewborn.mdRm'/>
                         </td>
                     </tr>

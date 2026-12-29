@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/DocumentWordBoxes.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 94.87,
+    "instructions": 96.78,
+    "branches": 68.18,
+    "sourceBlob": "63039be76b78725b4a7d904a1ac9b8b4ec13604d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

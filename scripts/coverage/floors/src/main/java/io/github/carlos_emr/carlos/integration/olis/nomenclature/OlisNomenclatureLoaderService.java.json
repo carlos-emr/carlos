@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/nomenclature/OlisNomenclatureLoaderService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 193,
+    "lines": 90.67357512953367,
+    "instructions": 90.67357512953367,
+    "branches": 68.33333333333333,
+    "sourceBlob": "57bc1ea54d9ed23aaa4b49b69ef4a061b486c0c6"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

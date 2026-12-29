@@ -12,7 +12,7 @@ This header should be added to files only when explicitly requested. Do not auto
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -43,6 +43,6 @@ This header should be added to files only when explicitly requested. Do not auto
 ## License Information
 
 - **License Type**: GPL GNU General Public License
-- **Version**: GPL v2 or later
+- **Version**: GPL v3 or later (GPL v2 or later before the `release/2026.08` relicensing)
 - **Organization**: Magenta Health
 - **Location**: Toronto, Ontario, Canada

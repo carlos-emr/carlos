@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/OneIdLoginPageBootstrap.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 60,
+    "lines": 83.33333333333333,
+    "instructions": 88.57142857142857,
+    "branches": 56.81818181818182,
+    "sourceBlob": "5bfcc5912332fe5ea53a363d0fb57bde29d34dc5"
+  },
+  "evidenceSha256": "5d4c22f24e19d618d6899e462bfa3dfc7e2e691bb36c2ceed0c2e3addb54f4c9"
+}

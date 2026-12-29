@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/FixedJasperDataSources.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 95.1219512195122,
+    "instructions": 94.08866995073892,
+    "branches": 94.28571428571429,
+    "sourceBlob": "08b3bac8cf5a6fb8fcfc0894477245757d0f47a2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

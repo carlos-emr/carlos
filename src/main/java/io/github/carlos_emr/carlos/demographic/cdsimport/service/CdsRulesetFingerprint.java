@@ -1,18 +1,18 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -159,13 +159,27 @@ public record CdsRulesetFingerprint(String sha256) {
         "webserv/rest/conversion/DrugConverter",
         "webserv/transfer_objects/DrugTransfer",
         "webserv/rest/conversion/DrugConverterImpl",
-        "commn/model/converter/LegacyFalseFlagConverter",
-        "commn/model/converter/LegacyZeroFloatConverter",
+        "commn/model/converter/LegacyCharZeroOneBooleanConverter",
+        "commn/model/converter/AppointmentBookingSourceConverter",
+        "commn/model/converter/NullSafeEnumConverter",
         "lab/ca/all/parsers/CdsLaboratoryMessageParser",
         "lab/ca/all/parsers/CMLHandler",
         "lab/ca/all/parsers/Factory",
         "utility/PathValidationUtils",
         "utility/XmlUtils",
+        "utility/xml/tree/XmlAttribute",
+        "utility/xml/tree/XmlCdata",
+        "utility/xml/tree/XmlCharacters",
+        "utility/xml/tree/XmlComment",
+        "utility/xml/tree/XmlContent",
+        "utility/xml/tree/XmlDocument",
+        "utility/xml/tree/XmlElement",
+        "utility/xml/tree/XmlFormat",
+        "utility/xml/tree/XmlNamespace",
+        "utility/xml/tree/XmlProcessingInstruction",
+        "utility/xml/tree/XmlText",
+        "utility/xml/tree/XmlTreeParser",
+        "utility/xml/tree/XmlTreeWriter",
         "commn/dao/AbstractDaoImpl",
         "commn/dao/EntityIdentifierPaths",
         "dao/AbstractJpaDao",
@@ -191,7 +205,17 @@ public record CdsRulesetFingerprint(String sha256) {
         "commn/dao/MeasurementsExtDaoImpl",
         "report/data/QueryByExampleSqlValidator",
         "commn/model/Provider",
-        "utility/OscarTrackingBasicDataSource"
+        "utility/CarlosDataSource",
+        "utility/CarlosConnectionCheckout",
+        "utility/CarlosConnectionFactory",
+        "utility/CarlosDriverConnectionFactory",
+        "utility/CarlosHikariPoolBridge",
+        "utility/ForwardingCallableStatement",
+        "utility/ForwardingConnection",
+        "utility/ForwardingDatabaseMetaData",
+        "utility/ForwardingPreparedStatement",
+        "utility/ForwardingResultSet",
+        "utility/ForwardingStatement"
     };
 
     private record Cached(
@@ -293,6 +317,7 @@ public record CdsRulesetFingerprint(String sha256) {
                     new String[] {
                         "cds-import/schema/EMR_Data_Migration_Schema.xsd",
                         "cds-import/schema/EMR_Data_Migration_Schema_DT.xsd",
+                        "cds-export/o19-archived-columns.json",
                         "spoken_languages_codes.properties",
                         "oscar/prevention/PreventionItems.xml",
                         "META-INF/services/org.mariadb.jdbc.plugin.TlsSocketPlugin",

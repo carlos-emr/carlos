@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -21,9 +22,11 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.struts2.ActionSupport;
@@ -35,14 +38,17 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -52,6 +58,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -65,16 +72,19 @@ import static org.mockito.Mockito.when;
 @Tag("form")
 class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
+    private SecurityInfoManager security;
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final FrmRecord record = mock(FrmRecord.class);
+    private final RemovedForms removedForms = mock(RemovedForms.class);
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedConstruction<FrmRecordFactory> factories;
 
     @BeforeEach
     void setUp() throws Exception {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
+        registerMock(RemovedForms.class, removedForms);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
@@ -89,7 +99,6 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         factories = mockConstruction(FrmRecordFactory.class,
                 (factory, context) -> when(factory.factory("Rourke2017")).thenReturn(record));
         when(record.getFormRecord(any(), anyInt(), anyInt())).thenReturn(new Properties());
-        when(record.getGraph(any(LoggedInInfo.class), anyInt(), anyInt())).thenReturn(new Properties());
         request.setParameter("form_class", "Rourke2017");
         request.setParameter("demographic_no", "1373");
         request.setParameter("formId", "0");
@@ -131,18 +140,108 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should still draw the growth graph by GET, as the graph links open it")
-    void shouldDrawTheGraph_whenOpenedByGet() throws Exception {
+    @DisplayName("should deny a graph before reading the chart without form read permission")
+    void shouldDenyTheGraph_whenReadAccessMissing() {
         request.setMethod("GET");
         request.setParameter("submit", "graph");
-        when(record.findActionValue("graph")).thenReturn("graph");
-        when(record.createActionURL("graph", "graph", "1373", "0"))
-                .thenReturn("graph?demographic_no=1373&formId=0");
+        var action = new Frm2Action();
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
+        verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,0", "GET,42", "HEAD,42"})
+    @DisplayName("should authorize the graph request and forward to the refusal without reading growth history")
+    void shouldNotReadGrowthHistoryForRetiredGraphRequests(String method, String id) {
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
+        request.setMethod(method);
+        request.setParameter("submit", "graph");
+        request.setParameter("formId", id);
 
         assertThat(new Frm2Action().execute()).isEqualTo("graph");
+        assertThat(request.getAttribute("saveSuccess")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"));
+        verifyNoInteractions(record);
+    }
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(record).getGraph(any(LoggedInInfo.class), eq(1373), eq(0));
+    @Test
+    void shouldRejectMalformedSaveAndPrintBeforeWriting() {
+        request.setMethod("POST");
+        request.setParameter("submit", "printall");
+        request.setParameter("formId", "invalid");
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(record);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unavailable", "unsent", "unexplained"})
+    void shouldReportAStaleSaveAndPrintEvenWhenPackageAdviceIsUnavailable(String scenario) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", "printall");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
+                .thenThrow(new StaleFormRevisionException());
+        if ("unsent".equals(scenario)) {
+            when(removedForms.explainUnsaved(request, response, "Rourke2017"))
+                    .thenThrow(new IOException("Unable to show the explanation"));
+        } else if ("unavailable".equals(scenario)) {
+            springUtilsMock.when(() -> SpringUtils.getBean(RemovedForms.class)).thenReturn(null);
+        }
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldExplainInsteadOfSaving_whenTheFormThatTookThePageOverWasRemoved() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
+                .thenThrow(new StaleFormRevisionException());
+        when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
+        verify(removedForms).explainUnsaved(request, response, "Rourke2017");
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRejectTheRetiredLetterCommand_withoutAuditingAnUpdate() {
+        request.setMethod("POST");
+        request.setParameter("submit", "saveFormLetter");
+
+        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+
+        verifyNoInteractions(record);
+        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"save,-1", "save,0", "update,-1", "update,0", "autosaveAjax,-1", "autosaveAjax,0"})
+    void shouldNotAcknowledgeOrAuditASave_whenThereIsNoSavedId(String operation, int result) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", operation.equals("update") ? "save" : operation);
+        if (operation.equals("update")) request.setParameter("update", "true");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class))).thenReturn(result);
+
+        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+
+        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verify(record).saveFormRecord(any(LoggedInInfo.class), any(Properties.class));
+        verify(record, never()).findActionValue(any());
+        logActionMock.verifyNoInteractions();
     }
 
     @Test

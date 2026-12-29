@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "69ce8266634ee2466a5bd8702a1581f4d847a8e2",
+  "comparisonSha256": "218d384a7aa892fc8d7e4c1f670f9314697308432af7df7586804dea0df4f305",
+  "baselineCommit": "115701869a5f5b9f7825e5ee358bba8c21c585e1",
+  "baselineSourceTree": "69ce8266634ee2466a5bd8702a1581f4d847a8e2",
+  "baselineReportSha256": "70e97f288e0e2d86df6a2183afa338247e456214f2306757246d7fa84d7c1fe7",
+  "baselineLane": "JDK 25 focused JDBC, H2, CDS, report and MariaDB 11.8.8 tests (730 unit and H2, 132 live MariaDB) with JaCoCo 0.8.16. Existing higher release floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportStatementWaitReadSupport.java": {
+      "executableLines": 307,
+      "lines": 89.57654723127035,
+      "instructions": 89.30566640063847,
+      "branches": 75.51020408163265,
+      "sourceBlob": "5808439f79263867dcbb4dd8f818ed437d50f718"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/jdbc/CdsStatementTimeouts.java": {
+      "executableLines": 29,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6efbb8216748a9103e045c45446b93f4088e194c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 536,
+      "lines": 93.65671641791045,
+      "instructions": 90.85494043447792,
+      "branches": 76.78571428571429,
+      "sourceBlob": "20e2d3373b2e3b7a25c3d5701c73caa47b4444f7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 756,
+      "lines": 97.35449735449735,
+      "instructions": 97.40853658536585,
+      "branches": 91.27358490566037,
+      "sourceBlob": "97e43ac04ca864d254bd83a13224ab3247ef2b93"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 29,
+      "lines": 96.55172413793103,
+      "instructions": 96.17834394904459,
+      "branches": 87.5,
+      "sourceBlob": "4f40d5d9cdfd401e7a632e3a10ecc530e113ae13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 284,
+      "lines": 98.59154929577464,
+      "instructions": 99.17695473251028,
+      "branches": 96.15384615384616,
+      "sourceBlob": "b166868f072b83e2d0901b560a70db669deb36b1"
+    }
+  }
+}

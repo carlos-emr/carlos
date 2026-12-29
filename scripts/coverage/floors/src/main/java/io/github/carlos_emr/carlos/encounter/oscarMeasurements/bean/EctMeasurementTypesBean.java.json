@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementTypesBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 84,
+    "lines": 66.67,
+    "instructions": 78.4,
+    "branches": 50.0,
+    "sourceBlob": "51a225b13bbe1b1f9a1e956736cdca8d38132918"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

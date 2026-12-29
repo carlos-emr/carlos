@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -217,7 +217,7 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
             throws Exception {
         var source = java.nio.file.Files.createFile(dir.resolve("in.hl7"));
         var cleaned = new java.util.concurrent.atomic.AtomicInteger();
-        try (var readers = org.mockito.Mockito.mockConstruction(java.io.FileReader.class);
+        try (var reader = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText.class);
                 var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
             properties.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
@@ -230,9 +230,31 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
             };
             assertThatThrownBy(() -> uploader.parse(null, "unit", source.toString(), 17, "127.0.0.1"))
                     .isInstanceOf(SecurityException.class);
-            assertThat(readers.constructed()).isEmpty();
+            reader.verifyNoInteractions();
             assertThat(cleaned.get()).isEqualTo(17);
             assertNoRecordTouched();
+        }
+    }
+
+    @Test
+    void shouldKeepAccentedNames_forFilesInLatin1AndUtf8(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        String message = "MSH|^~\\&|TEST|CLINIC|CARLOS|CLINIC|202610011000||ADT^A03|FAKE-1|P|2.3||||||8859/1\n"
+                + "PID|1||TEST-731^^^TEST^MR||FAKEH\u00c9BERT^REN\u00c9E\n";
+        for (String written : java.util.List.of("windows-1252", "UTF-8")) {
+            var source = java.nio.file.Files.writeString(dir.resolve("in.hl7"), message.replace("\n", "\r\n"),
+                    java.nio.charset.Charset.forName(written));
+            try (var handlers = org.mockito.Mockito.mockConstruction(PhsStarHandler.class);
+                    var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+                var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+                properties.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
+                org.mockito.Mockito.when(config.getProperty("DOCUMENT_DIR")).thenReturn(dir.toString());
+
+                assertThat(new io.github.carlos_emr.carlos.integration.hl7.handlers.upload.PhsStarHandler()
+                        .parse(null, "unit", source.toString(), 17, "127.0.0.1")).isEqualTo("success");
+
+                org.mockito.Mockito.verify(handlers.constructed().get(0)).init(message, null, "127.0.0.1");
+            }
         }
     }
 }

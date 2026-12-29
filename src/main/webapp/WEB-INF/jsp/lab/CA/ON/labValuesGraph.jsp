@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -254,20 +254,12 @@
                         RxPrescriptionData.Prescription[] arr = {};
                         arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demographicNo));
 
-                        long now = System.currentTimeMillis();
-                        long month = 1000L * 60L * 60L * 24L * 30L;
                         for (int idx = 0; idx < arr.length; ++idx) {
                             RxPrescriptionData.Prescription drug = arr[idx];
                             if (drug.isArchived()) {
                                 continue;
                             }
 
-                            String styleColor = "";
-                            if (drug.isCurrent() && (drug.getEndDate().getTime() - now <= month)) {
-                                styleColor = "style=\"color:orange;font-weight:bold;\"";
-                            } else if (drug.isCurrent()) {
-                                styleColor = "style=\"color:red;\"";
-                            }
                     %>
                     <li><input type="checkbox"  <%=getChecked(h, drug.getRegionalIdentifier())%> name="drug"
                                value="<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= drug.getFullOutLine().replaceAll(";", " ") %>' context="html"/>

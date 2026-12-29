@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/pdf/OlisLabPdfComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 340,
+    "lines": 97.6470588235294,
+    "instructions": 97.78516057585826,
+    "branches": 90.2439024390244,
+    "sourceBlob": "14d803f3b07e53cf1cab65aefc9d1e79d653b314"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

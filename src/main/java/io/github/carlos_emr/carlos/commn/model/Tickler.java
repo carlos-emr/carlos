@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -36,10 +36,15 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.converter.TicklerPriorityConverter;
 import io.github.carlos_emr.carlos.commn.model.converter.TicklerStatusConverter;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.webserv.rest.util.SmartDateDeserializer;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
 import jakarta.persistence.*;
 
 import org.hibernate.annotations.BatchSize;
@@ -48,6 +53,7 @@ import org.hibernate.annotations.FetchMode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "tickler")
 public class Tickler extends AbstractModel<Integer> {
 
@@ -90,6 +96,17 @@ public class Tickler extends AbstractModel<Integer> {
     @Convert(converter = TicklerStatusConverter.class)
     private STATUS status = STATUS.A;
 
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "status", length = 1, insertable = false, updatable = false)
+    private String recordedStatus = STATUS.A.name();
+
+    String statusForArchive() {
+        var converter = new TicklerStatusConverter();
+        return converter.convertToEntityAttribute(recordedStatus) == status
+                ? recordedStatus : converter.convertToDatabaseColumn(status);
+    }
+
     @Column(name = "creation_date")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createDate = new Date();
@@ -108,6 +125,17 @@ public class Tickler extends AbstractModel<Integer> {
     @Column(length = 6)
     @Convert(converter = TicklerPriorityConverter.class)
     private PRIORITY priority = PRIORITY.Normal;
+
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "priority", length = 6, insertable = false, updatable = false)
+    private String recordedPriority = PRIORITY.Normal.name();
+
+    String priorityForArchive() {
+        var converter = new TicklerPriorityConverter();
+        return converter.convertToEntityAttribute(recordedPriority) == priority
+                ? recordedPriority : converter.convertToDatabaseColumn(priority);
+    }
 
     @Column(name = "task_assigned_to")
     private String taskAssignedTo;
@@ -223,6 +251,8 @@ public class Tickler extends AbstractModel<Integer> {
         return serviceDate;
     }
 
+    /** A due date sent without a time is a day in the clinic, on both REST surfaces, not midnight UTC. */
+    @JsonDeserialize(using = SmartDateDeserializer.class)
     public void setServiceDate(Date serviceDate) {
         this.serviceDate = serviceDate;
     }

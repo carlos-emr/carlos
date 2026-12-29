@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ImportZipInputStream.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b4ae6611fc3773feb4d5db35bf2f8c2d0aef8f0a",
+    "requiredRefusalLines": [
+      58,
+      59,
+      75,
+      103
+    ]
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

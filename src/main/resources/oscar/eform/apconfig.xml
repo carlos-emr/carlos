@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Part of OSCAR. Modifications by CARLOS Contributors, 2026. -->
 <eformap-config>
 
 	<!-- DATE INFORMATION -->
@@ -43,12 +45,36 @@
 		</ap-sql>
 		<ap-output>${first_name} ${last_name}</ap-output>
 	</databaseap>
+	<!-- The name with the credential of current_user_credentials below, or the name alone. -->
 	<databaseap>
 		<ap-name>current_user_fname_lname_credentials</ap-name>
-		<ap-sql>SELECT provider.first_name, provider.last_name, IF(credentials IS NULL OR credentials = '', '',
-			CONCAT(', ', credentials)) as credentials FROM provider WHERE provider.provider_no='${provider}'
+		<ap-sql>SELECT provider.first_name, provider.last_name, CASE
+			WHEN provider.practitionerNoType IN ('CPSO', 'CPSBC') AND provider.provider_type IN ('doctor', 'resident') THEN ', MD'
+			WHEN provider.practitionerNoType = 'CNORNP' THEN ', NP'
+			WHEN provider.practitionerNoType = 'CNORN' THEN ', RN'
+			WHEN provider.practitionerNoType = 'CNORPN' THEN ', RPN'
+			WHEN provider.practitionerNoType IN ('CMO', 'CMBC') THEN ', RM'
+			ELSE '' END AS signer_credential
+			FROM provider WHERE provider.provider_no='${provider}'
 		</ap-sql>
-		<ap-output>${first_name} ${last_name}${credentials}</ap-output>
+		<ap-output>${first_name} ${last_name}${signer_credential}</ap-output>
+	</databaseap>
+	<!-- What a letter may write after the signer's name, from the College type in the provider record.
+		 Empty when that does not say one title: the physicians' colleges register other professions as
+		 well, and the nursing register of BC does not tell nurse practitioners from other nurses.
+		 current_user_fname_lname_credentials above and doctor_credentials below must follow the same rule. -->
+	<databaseap>
+		<ap-name>current_user_credentials</ap-name>
+		<ap-sql>SELECT CASE
+			WHEN provider.practitionerNoType IN ('CPSO', 'CPSBC') AND provider.provider_type IN ('doctor', 'resident') THEN 'MD'
+			WHEN provider.practitionerNoType = 'CNORNP' THEN 'NP'
+			WHEN provider.practitionerNoType = 'CNORN' THEN 'RN'
+			WHEN provider.practitionerNoType = 'CNORPN' THEN 'RPN'
+			WHEN provider.practitionerNoType IN ('CMO', 'CMBC') THEN 'RM'
+			ELSE '' END AS signer_credential
+			FROM provider WHERE provider.provider_no='${provider}'
+		</ap-sql>
+		<ap-output>${signer_credential}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>current_user_ohip_no</ap-name>
@@ -170,7 +196,7 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>label</ap-name>
-		<ap-sql>SELECT last_name, first_name, address, city, province, postal,
+		<ap-sql>SELECT last_name, first_name, address, city, CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province, postal,
             phone AS carlos_label_home_phone, phone2 AS carlos_label_work_phone,
             date_of_birth, month_of_birth, year_of_birth, sex, hin, ver
             FROM demographic WHERE demographic_no=${demographic}</ap-sql>
@@ -192,12 +218,13 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>address</ap-name>
-		<ap-sql>SELECT * FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<!-- The province lists of the chart store CA-BC; an address says BC. -->
+		<ap-sql>SELECT address, city, CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province, postal FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${address} \n${city}, ${province}, ${postal}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>addressline</ap-name>
-		<ap-sql>SELECT address, city, province, postal FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-sql>SELECT address, city, CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province, postal FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${address}, ${city}, ${province}, ${postal}</ap-output>
 	</databaseap>
 	<databaseap>
@@ -207,7 +234,7 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>province</ap-name>
-		<ap-sql>SELECT province FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-sql>SELECT CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${province}</ap-output>
 	</databaseap>
 	<databaseap>
@@ -273,7 +300,7 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>NameAddress</ap-name>
-		<ap-sql>SELECT * FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-sql>SELECT last_name, first_name, address, city, CASE WHEN province LIKE 'CA-__' THEN RIGHT(province, 2) ELSE province END AS province, postal FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${last_name}, ${first_name} \n${address} \n${city},${province} ${postal}</ap-output>
 	</databaseap>
 	<databaseap>
@@ -558,6 +585,21 @@
 		<ap-sql>SELECT provider_no FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${provider_no}</ap-output>
 	</databaseap>
+	<!-- The same rule as current_user_credentials above, for the patient's main provider. -->
+	<databaseap>
+		<ap-name>doctor_credentials</ap-name>
+		<ap-sql>SELECT CASE
+			WHEN provider.practitionerNoType IN ('CPSO', 'CPSBC') AND provider.provider_type IN ('doctor', 'resident') THEN 'MD'
+			WHEN provider.practitionerNoType = 'CNORNP' THEN 'NP'
+			WHEN provider.practitionerNoType = 'CNORN' THEN 'RN'
+			WHEN provider.practitionerNoType = 'CNORPN' THEN 'RPN'
+			WHEN provider.practitionerNoType IN ('CMO', 'CMBC') THEN 'RM'
+			ELSE '' END AS signer_credential
+			FROM provider, demographic WHERE demographic.demographic_no=${demographic} AND
+			demographic.provider_no=provider.provider_no
+		</ap-sql>
+		<ap-output>${signer_credential}</ap-output>
+	</databaseap>
 	<databaseap>
 		<ap-name>doctor_ohip_no</ap-name>
 		<ap-sql>SELECT provider.ohip_no FROM provider, demographic WHERE demographic.demographic_no=${demographic} AND
@@ -701,12 +743,16 @@
 		<ap-sql>SELECT ${appt_no} as appt_no</ap-sql>
 		<ap-output>${appt_no}</ap-output>
 	</databaseap>
+	<!-- The next_appt lookups are read together on one form: each must find the same visit, also when two
+	     start at the same time, so the visit's number ends each order. The first letter
+	     tells a cancelled (C, CS, CV), missed (N, NS, NV) or deleted (D) visit; ASCII() keeps a clinic's own
+	     c or d apart on any collation, and COALESCE keeps a visit that has no status. -->
 	<databaseap>
 		<ap-name>next_appt_provider_id</ap-name>
 		<ap-sql>SELECT appointment_date, provider_no FROM appointment
-			WHERE demographic_no=${demographic}
+			WHERE demographic_no=${demographic} AND COALESCE(ASCII(`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time, appointment_no LIMIT 1
 		</ap-sql>
 		<ap-output>${provider_no}</ap-output>
 	</databaseap>
@@ -714,26 +760,27 @@
 		<ap-name>next_appt_provider_name</ap-name>
 		<ap-sql>SELECT a.appointment_date, p.last_name, p.first_name FROM provider p, appointment a
 			WHERE a.demographic_no=${demographic} AND p.provider_no=a.provider_no
+			AND COALESCE(ASCII(a.`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time, a.appointment_no LIMIT 1
 		</ap-sql>
 		<ap-output>${last_name}, ${first_name}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>next_appt_date</ap-name>
 		<ap-sql>SELECT appointment_date, start_time from appointment WHERE
-			demographic_no = ${demographic} AND `status` NOT IN('C', 'N', 'NS')
+			demographic_no = ${demographic} AND COALESCE(ASCII(`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time, appointment_no LIMIT 1
 		</ap-sql>
 		<ap-output>${appointment_date}, ${start_time}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>next_appt_time</ap-name>
 		<ap-sql>SELECT LEFT(start_time,5) AS start_time from appointment WHERE
-			demographic_no = ${demographic} AND `status` NOT IN('C', 'N', 'NS')
+			demographic_no = ${demographic} AND COALESCE(ASCII(`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, appointment.start_time, appointment_no LIMIT 1
 		</ap-sql>
 		<ap-output>${start_time}</ap-output>
 	</databaseap>
@@ -741,7 +788,7 @@
 		<ap-name>nextf_appt_date</ap-name>
 		<ap-sql>SELECT DATE_FORMAT(appointment_date, '%Y-%b-%d' ) as
 			nextf_appt_date from appointment WHERE demographic_no =
-			${demographic} AND `status` NOT IN('C', 'N', 'NS') AND
+			${demographic} AND COALESCE(ASCII(`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D')) AND
 			appointment_date >= CURDATE( )
 			ORDER BY appointment_date LIMIT 1
 		</ap-sql>
@@ -1478,22 +1525,32 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>druglist_generic</ap-name>
-		<ap-sql>SELECT GROUP_CONCAT(DISTINCT if(LENGTH(d.GN) &gt; 4, GN, d.customName) , if(d.takemax &gt; d.takemin,
-			CONCAT(' ',d.takemin,'-',d.takemax,' '), CONCAT(' ',d.takemin,' ')) , d.freqcode , if(d.prn=1,' prn','')
+		<ap-sql>SELECT GROUP_CONCAT(DISTINCT if(LENGTH(d.GN) &gt; 4, GN, d.customName),
+			CASE WHEN d.takemin &gt; 0 AND d.takemax &gt; d.takemin THEN CONCAT(' ', d.takemin, '-', d.takemax)
+				WHEN d.takemin &gt; 0 AND d.takemax = d.takemin THEN CONCAT(' ', d.takemin)
+				WHEN d.takemin &gt; 0 AND COALESCE(d.takemax, 0) IN (0, -1) THEN CONCAT(' min ', d.takemin)
+				WHEN d.takemax &gt; 0 AND COALESCE(d.takemin, 0) IN (0, -1) THEN CONCAT(' max ', d.takemax)
+				ELSE '' END,
+			COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '') , if(d.prn=1,' prn','')
 			ORDER BY d.rx_date DESC SEPARATOR ' &#10;' ) AS rxgen
-			FROM drugs d WHERE d.demographic_no=${demographic} AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1
-			WEEK);
+			FROM drugs d WHERE d.demographic_no=${demographic} AND d.archived='0'
+			AND COALESCE(d.custom_note, 0) = 0 AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1 WEEK);
 		</ap-sql>
 		<ap-output>${rxgen}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>druglist_line</ap-name>
 		<ap-sql>SELECT GROUP_CONCAT(DISTINCT if(LENGTH(d.GN) &gt; 4, CONCAT(UCASE(SUBSTRING(d.BN, 1,
-			1)),LOWER(SUBSTRING(d.BN, 2))), d.customName) , IF(d.takemax &gt; d.takemin, CONCAT('
-			',d.takemin,'-',d.takemax,' '), CONCAT(' ',d.takemin,' ')) , d.freqcode , IF(d.prn=1,' prn','') ORDER BY
+			1)),LOWER(SUBSTRING(d.BN, 2))), d.customName),
+			CASE WHEN d.takemin &gt; 0 AND d.takemax &gt; d.takemin THEN CONCAT(' ', d.takemin, '-', d.takemax)
+				WHEN d.takemin &gt; 0 AND d.takemax = d.takemin THEN CONCAT(' ', d.takemin)
+				WHEN d.takemin &gt; 0 AND COALESCE(d.takemax, 0) IN (0, -1) THEN CONCAT(' min ', d.takemin)
+				WHEN d.takemax &gt; 0 AND COALESCE(d.takemin, 0) IN (0, -1) THEN CONCAT(' max ', d.takemax)
+				ELSE '' END,
+			COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '') , IF(d.prn=1,' prn','') ORDER BY
 			d.rx_date DESC SEPARATOR ', ' ) AS rxlist
-			FROM drugs d WHERE d.demographic_no=${demographic} AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1
-			WEEK);
+			FROM drugs d WHERE d.demographic_no=${demographic} AND d.archived='0'
+			AND COALESCE(d.custom_note, 0) = 0 AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1 WEEK);
 		</ap-sql>
 		<ap-output>${rxlist}</ap-output>
 	</databaseap>
@@ -2972,14 +3029,14 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>guardian_label</ap-name>
-		<ap-sql>select d.first_name, d.last_name, d.address, d.city, d.province, d.postal from relationships r,
+		<ap-sql>select d.first_name, d.last_name, d.address, d.city, CASE WHEN d.province LIKE 'CA-__' THEN RIGHT(d.province, 2) ELSE d.province END AS province, d.postal from relationships r,
 			demographic d where r.relation_demographic_no = d.demographic_no and r.demographic_no = ${demographic}
 		</ap-sql>
 		<ap-output>${first_name} ${last_name} \n${address} \n${city} ${province} \n${postal}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>guardian_label2</ap-name>
-		<ap-sql>select d.first_name, d.last_name, d.address, d.city, d.province, d.postal from DemographicContact r,
+		<ap-sql>select d.first_name, d.last_name, d.address, d.city, CASE WHEN d.province LIKE 'CA-__' THEN RIGHT(d.province, 2) ELSE d.province END AS province, d.postal from DemographicContact r,
 			demographic d where r.contactId = d.demographic_no and r.sdm = 'true' and r.demographicNo = ${demographic}
 		</ap-sql>
 		<ap-output>${first_name} ${last_name} \n${address} \n${city} ${province} \n${postal}</ap-output>
@@ -3010,14 +3067,20 @@
 		<ap-output>${list}</ap-output>
 	</databaseap>
 
-	<!-- Extended eform tags, cannot be directly called -->
+	<!-- Extended eform tags, cannot be directly called.
+	     A patient-independent eForm asks with '%' in place of a patient number. It reads every copy saved as
+	     patient-independent, also one filled in from another patient's chart: such a copy keeps that patient's
+	     number, but its values belong to the clinic. It never reads a copy of an ordinary patient form.
+	     NULLIF keeps '%' from being compared with demographic_no, where it would count as 0. -->
 	<databaseap>
 		<ap-name>_eform_values_first</ap-name>
 		<ap-sql>SELECT var_value FROM eform_values
 			WHERE var_name='${var_name}'
 			AND fdid=
 			(SELECT MIN(fdid) FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${var_value}</ap-output>
 	</databaseap>
@@ -3027,7 +3090,9 @@
 			WHERE var_name='${var_name}'
 			AND fdid=
 			(SELECT MAX(fdid) FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${var_value}</ap-output>
 	</databaseap>
@@ -3036,7 +3101,9 @@
 		<ap-sql>SELECT var_name AS fieldname, var_value AS fieldvalue FROM eform_values
 			WHERE fdid=
 			(SELECT MIN(fdid) FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${fieldname}, ${fieldvalue}</ap-output>
 		<ap-json-output>true</ap-json-output>
@@ -3046,7 +3113,9 @@
 		<ap-sql>SELECT var_name AS fieldname, var_value AS fieldvalue FROM eform_values
 			WHERE fdid=
 			(SELECT MAX(fdid) FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${fieldname}, ${fieldvalue}</ap-output>
 		<ap-json-output>true</ap-json-output>
@@ -3057,7 +3126,9 @@
 			WHERE var_name='${var_name}' AND var_value='${var_value}'
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3067,7 +3138,9 @@
 			WHERE var_name='${var_name}' AND NOT (var_value='' OR var_value IS NULL)
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3080,7 +3153,9 @@
 			WHERE var_name='${ref_var_name}' AND var_value='${ref_var_value}'
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1))
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1))
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3093,7 +3168,9 @@
 			WHERE var_name='${ref_var_name}' AND var_value='${ref_var_value}'
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1))
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1))
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3106,7 +3183,9 @@
 			WHERE var_name='${ref_var_name}' AND NOT (var_value='' OR var_value IS NULL)
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1))
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1))
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3119,7 +3198,9 @@
 			WHERE var_name='${ref_var_name}' AND NOT (var_value='' OR var_value IS NULL)
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1))
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1))
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>

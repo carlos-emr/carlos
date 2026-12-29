@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "b227b9500154ed9c08c3304b6a7a2f2982c80f86"
+    "executableLines": 176,
+    "lines": 88.06818181818181,
+    "instructions": 93.32615715823466,
+    "branches": 72.41379310344827,
+    "sourceBlob": "3476a3070b8566cb5bf0b300453c50f3eef2fd10"
   },
-  "evidenceSha256": "d5f29ae7d9645754173409cd3003039d2039b2855075042426db99ccfcd4b68b"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

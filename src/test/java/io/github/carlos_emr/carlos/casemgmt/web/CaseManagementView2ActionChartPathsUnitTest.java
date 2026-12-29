@@ -1,0 +1,249 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.casemgmt.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.services.security.RolesManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+/**
+ * The chart view action's program-domain refusals for its note lists, its Search tab's program
+ * options, the issue list's write access and the group-notes switch: paths of
+ * {@link CaseManagementView2Action} that the patient-isolation tests do not take.
+ *
+ * @since 2026-12-17
+ */
+@Tag("unit")
+@Tag("casemgmt")
+@DisplayName("Case management view chart paths")
+class CaseManagementView2ActionChartPathsUnitTest extends CarlosUnitTestBase {
+
+    private CaseManagementView2Action action;
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private MockHttpSession session;
+    private CaseManagementManager manager;
+    private ClientImageManager images;
+    private SecurityInfoManager security;
+    private LoggedInInfo user;
+
+    @BeforeEach
+    void prepare() {
+        registerMock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class,
+                new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService(
+                        mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class)));
+        action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        session = new MockHttpSession();
+        request = new MockHttpServletRequest();
+        request.setSession(session);
+        response = new MockHttpServletResponse();
+        action.request = request;
+        action.response = response;
+        session.setAttribute("userrole", "doctor");
+        session.setAttribute("user", "4249");
+        user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("4249");
+        LoggedInInfo.setLoggedInInfoIntoSession(session, user);
+        manager = mock(CaseManagementManager.class);
+        action.caseManagementMgr = manager;
+        images = mock(ClientImageManager.class);
+        action.clientImageMgr = images;
+        security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
+        action.securityInfoManager = security;
+    }
+
+    @Test
+    @DisplayName("should answer the domain error, reading no notes, when the patient is outside the provider's programs")
+    void shouldAnswerDomainError_whenPatientOutsideProgramDomain() throws Exception {
+        request.setParameter("demographicNo", "101");
+        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
+
+        assertThat(action.viewNotes()).isEqualTo("domain-error");
+        assertThat(action.viewNotesOpt()).isEqualTo("domain-error");
+
+        verify(manager, org.mockito.Mockito.times(2)).isClientInProgramDomain("4249", "101");
+        verify(manager, never()).getNotesWithLimit(anyString(), anyInt(), anyInt());
+        assertThat(request.getAttribute("notesToDisplay")).isNull();
+        verifyNoInteractions(images);
+    }
+
+    @Test
+    @DisplayName("should offer the roles and the provider's program domain on the Search tab when programs are enabled")
+    void shouldOfferProgramDomain_onSearchTabWhenProgramsEnabled() throws Exception {
+        ProgramManager programs = searchTab();
+        Program program = new Program();
+        when(programs.getProgramDomain("4249")).thenReturn(List.of(program));
+
+        assertThat(viewWithPrograms(true)).isEqualTo("page.casemgmt.view");
+
+        assertThat(request.getAttribute("program_domain")).isEqualTo(List.of(program));
+        assertThat(request.getAttribute("roles")).isEqualTo(List.of());
+        verify(programs).getProgramDomain("4249");
+    }
+
+    @Test
+    @DisplayName("should offer no program options on the Search tab, without reading programs, when programs are disabled")
+    void shouldOfferNoPrograms_onSearchTabWhenProgramsDisabled() throws Exception {
+        ProgramManager programs = searchTab();
+
+        assertThat(viewWithPrograms(false)).isEqualTo("page.casemgmt.view");
+
+        assertThat(request.getAttribute("program_domain")).isEqualTo(List.of());
+        verifyNoInteractions(programs);
+    }
+
+    /** A chart view of patient 101 on the Search tab; returns the program manager it may read. */
+    private ProgramManager searchTab() {
+        request.setParameter("demographicNo", "101");
+        request.setParameter("tab", "Search");
+        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
+        doReturn("FAKE patient").when(action).getDemoName("101");
+        doReturn("46").when(action).getDemoAge("101");
+        doReturn("1980-01-02").when(action).getDemoDOB("101");
+        RolesManager roles = mock(RolesManager.class);
+        when(roles.getRoles()).thenReturn(List.of());
+        action.roleMgr = roles;
+        ProgramManager programs = mock(ProgramManager.class);
+        action.programMgr = programs;
+        return programs;
+    }
+
+    private String viewWithPrograms(boolean enabled) throws Exception {
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+        when(properties.isProgramsEnabled()).thenReturn(enabled);
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            return action.view();
+        }
+    }
+
+    /** An issue display for an issue of the signed-in provider's patient, under program 3. */
+    private IssueDisplay display(String providerNo, CaseManagementIssue cmi) {
+        IssueDAO issues = mock(IssueDAO.class);
+        Issue issue = new Issue();
+        issue.setCode("FAKE-401");
+        issue.setDescription("FAKE hypertension");
+        when(issues.getIssue(7L)).thenReturn(issue);
+        ReflectionTestUtils.setField(action, "issueDao", issues);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("COMMUNITY_ISSUE_CODETYPE")).thenReturn("icd10");
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            return action.getIssueDisplay(providerNo, 3, cmi);
+        }
+    }
+
+    private static CaseManagementIssue issue() {
+        CaseManagementIssue cmi = new CaseManagementIssue();
+        cmi.setIssue_id(7L);
+        return cmi;
+    }
+
+    @Test
+    @DisplayName("should let the signed-in provider write an issue the case management rules allow")
+    void shouldGrantIssueWrite_whenSignedInProviderMayWriteIt() {
+        CaseManagementIssue cmi = issue();
+        when(manager.canWriteIssue(user, cmi, 3)).thenReturn(true);
+
+        IssueDisplay shown = display("4249", cmi);
+
+        assertThat(shown.writeAccess).isTrue();
+        assertThat(shown.code).isEqualTo("FAKE-401");
+        assertThat(shown.codeType).isEqualTo("ICD10");
+        verify(manager).canWriteIssue(user, cmi, 3);
+    }
+
+    @Test
+    @DisplayName("should refuse issue write when the case management rules refuse it")
+    void shouldRefuseIssueWrite_whenRulesRefuseIt() {
+        CaseManagementIssue cmi = issue();
+        when(manager.canWriteIssue(user, cmi, 3)).thenReturn(false);
+
+        assertThat(display("4249", cmi).writeAccess).isFalse();
+    }
+
+    @Test
+    @DisplayName("should refuse issue write, without asking the rules, for another provider, no login or no request")
+    void shouldRefuseIssueWrite_withoutMatchingSignedInProvider() {
+        assertThat(display("5000", issue()).writeAccess).as("another provider's list").isFalse();
+
+        LoggedInInfo.setLoggedInInfoIntoSession(session, null);
+        assertThat(display("4249", issue()).writeAccess).as("signed out").isFalse();
+
+        action.request = null;
+        assertThat(display("4249", issue()).writeAccess).as("no request").isFalse();
+
+        verify(manager, never()).canWriteIssue(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should treat group notes as off when no system preferences are available")
+    void shouldDisableGroupNotes_whenNoSystemPreferences() {
+        springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(null);
+
+        Boolean enabled = ReflectionTestUtils.invokeMethod(action, "isGroupNotesEnabled");
+
+        assertThat(enabled).isFalse();
+    }
+}

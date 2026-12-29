@@ -1,0 +1,82 @@
+<flowsheet name="hepc" display_name="Hepatitis C Flowsheet" warning_colour="#E00000" recommendation_colour="yellow" dxcode_triggers="icd9:0705" program_triggers="">
+  <indicator key="HIGH 1" colour="#E00000" />
+  <indicator key="HIGH" colour="orange" />
+  <indicator key="LOW" colour="#9999FF" />
+  <item measurement_type="HCVA" display_name="HCV Antibody" guideline="" graphable="yes" value_name="Postive" />
+  <item measurement_type="HPCP" display_name="PCR" guideline="" graphable="yes" value_name="Postive" />
+  <item measurement_type="HPCG" display_name="Geno Type" guideline="numeric (1-6)" graphable="yes" value_name="Geno Type Number" />
+  <item measurement_type="HCGA" display_name="Geno Sub Type" guideline="A B C" graphable="yes" value_name="Geno Sub Type" />
+  <item measurement_type="CIRR" display_name="Cirrhosis" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="FIBM" display_name="Fibrosis stage" guideline="0 to 100 kpa" graphable="yes" value_name="Fibrosis stage">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="FIBS" value="&gt;1" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="FIBS" display_name="Fibroscan Score" guideline="0 to 4, repeat annually" graphable="yes" value_name="Fibroscan Score">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="10-12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="APRI" display_name="APRI score &lt;a target=_new href='http://www.hepatitisc.uw.edu/page/clinical-calculators/apri'&gt;-calculator-&lt;/a&gt;" guideline="0-20" graphable="yes" value_name="APRI score">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="FIBS" value="&gt;0.7" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="FIB4" display_name="FIB4 &lt;a target=_new href='http://www.hepatitisc.uw.edu/page/clinical-calculators/fib-4'&gt;-calculator-&lt;/a&gt;" guideline="0 to 20" graphable="yes" value_name="FIB4">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="FIB4" value="&gt;1.44" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="USND" display_name="Ultrasound" guideline="at baseline and q 6 months if cirrhotic" graphable="no" value_name="Completed">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;6" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="5-6" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="TXHX" display_name="Tx Hx" guideline="" graphable="no" value_name="Tx Hx" />
+  <item measurement_type="HCPC" display_name="Hep C Pharmacare Criteria" guideline="" graphable="yes" value_name="Criteria Met" />
+  <item measurement_type="HAIM" display_name="Hepatitis A immunity" guideline="" graphable="yes" value_name="Immune" />
+  <item measurement_type="HBIM" display_name="Hepatitis B immunity" guideline="" graphable="yes" value_name="Immune" />
+  <item measurement_type="AST" display_name="AST" guideline="" graphable="yes" value_name="AST" />
+  <item measurement_type="ALT" display_name="ALT" guideline="" graphable="yes" value_name="ALT" />
+  <item measurement_type="ALP" display_name="ALP" guideline="" graphable="yes" value_name="ALP" />
+  <item measurement_type="Hb" display_name="Hb" guideline="" graphable="yes" value_name="Hb" />
+  <item measurement_type="PLT" display_name="PLT" guideline="" graphable="yes" value_name="PLT" />
+  <item measurement_type="WBC" display_name="WBC" guideline="" graphable="yes" value_name="WBC" />
+  <item measurement_type="NEUT" display_name="Neutrophils" guideline="" graphable="yes" value_name="Neutrophils" />
+  <item measurement_type="INR" display_name="INR" guideline="" graphable="yes" value_name="INR" />
+  <item measurement_type="EGFR" display_name="EGFR" guideline="" graphable="yes" value_name="GFR" />
+  <item measurement_type="TSH" display_name="TSH" guideline="" graphable="yes" value_name="TSH" />
+  <item measurement_type="HIV" display_name="HIV" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="HEPB" display_name="Hepatitis B" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="DEPR" display_name="Psych/Depression" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="AUDI" display_name="Alcohol Use Disorder" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="OUDI" display_name="Opioid Use Disorder" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="SUDI" display_name="Substance Use Disorder" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="STDI" display_name="Stimulant Use Disorder" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="TUDI" display_name="Tobacco Use Disorder" guideline="" graphable="yes" value_name="Present" />
+  <item measurement_type="PSUP" display_name="Peer Support" guideline="" graphable="yes" value_name="Reviewed" />
+  <item measurement_type="BARR" display_name="Barriers to care" guideline="" graphable="yes" value_name="Reviewed" />
+  <item measurement_type="DINC" display_name="Drug Interaction Check" guideline="" graphable="yes" value_name="Reviewed" />
+</flowsheet>

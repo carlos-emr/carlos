@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -188,6 +189,48 @@ class HtmlPdfRenderServiceSlotUnitTest {
         assertThat(production.slotImageMemoryBytes()).isEqualTo(Runtime.getRuntime().maxMemory() / 4 / 2);
         assertThat(production.availableSlots()).isEqualTo(2);
         assertThat(production.slotsAreFair()).isTrue();
+    }
+
+    @Test
+    void shouldRespectTheSharedSlotTimeout_whenOtherWorkflowsHoldBothSlots() throws Exception {
+        service = serviceWaiting(Duration.ZERO);
+        holdBothSlots();
+        var textOnly = executor.submit(() -> service.renderConversion(request("<p>FAKE-Body</p>")));
+        var result = textOnly.get(10, TimeUnit.SECONDS);
+        assertThat(result.degradations()).isEmpty();
+        assertThat(String.join(" ", TestPdfs.pageTexts(result.pdf()))).contains("FAKE-Body");
+        assertThat(service.availableSlots()).isZero();
+    }
+
+    @Test
+    void shouldLeaveRoomForOrdinaryRenders_whenConversionsAreQueued() throws Exception {
+        service = serviceWaiting(Duration.ZERO);
+        gate = new Gate(1);
+        TestImages.write(webRoot, "image.png", TestImages.png(40, 40));
+        var page = request("<img src=\"image.png\">");
+        var first = executor.submit(() -> service.renderConversion(page));
+        gate.awaitHolding();
+        var second = executor.submit(() -> service.renderConversion(page));
+        awaitCondition("second conversion", () -> service.conversionsWaiting() == 1 || second.isDone());
+
+        assertThat(second.isDone()).isFalse();
+        assertThat(service.render(page).degradations()).isEmpty();
+        gate.releaseOne();
+        assertThat(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).degradations()).isEmpty();
+        assertThat(second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).degradations()).isEmpty();
+    }
+
+    @Test
+    void shouldRestoreInterruptStatus_whenInterruptedBeforeConversionAdmission() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThatExceptionOfType(PDFGenerationException.class)
+                    .isThrownBy(() -> service.renderConversion(request("<p>interrupted</p>")))
+                    .satisfies(failure -> assertThat(failure.isRetryable()).isTrue());
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     // ---- no slot free -----------------------------------------------------------------------

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -58,6 +58,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
@@ -130,8 +131,9 @@
     vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));
 
     java.util.ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    String add = oscarRec.getString("global.btnAdd");
-    String delete = oscarRec.getString("global.btnDelete");
+    // The buttons post these words in every language; only their labels are translated.
+    String add = "Add";
+    String delete = "Delete";
     final boolean syncProgram = newCaseManagement && caisiProgram != null;
     final String program = caisiProgram;
 //set the primary role (mutually exclusive mutation blocks with defense-in-depth target re-validation)
@@ -140,14 +142,26 @@
         String roleName = request.getParameter("primaryRoleRole");
         if (!newCaseManagement || caisiProgram == null) {
             // The primary role lives on the OSCAR program membership; without it there is nothing to set.
+            OneIdProviderChangeInterceptor.withdraw(request);
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
         }
         final Long programId = Long.valueOf(caisiProgram);
         // changeStaffRole takes the role-administration lock, re-reads the actor's authority and
         // re-checks target and role scope inside the same transaction as the membership write.
-        targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null, formerRole -> {
-            SecRole secRole = secRoleDao.findByName(roleName);
+        String encodedRoleName = SafeEncode.forHtml(roleName);
+        msg = targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null, formerRole -> {
+            // The primary role names one of the provider's own roles; giving a new role is the Add action
+            // above. Only an active assignment grants anything, so an inactive one cannot lead either.
+            boolean held = false;
+            for (Secuserrole assignment : (List<Secuserrole>) secUserRoleDao.findActiveByProviderNo(providerNo)) {
+                held = held || roleName.equals(assignment.getRoleName());
+            }
+            SecRole secRole = held ? secRoleDao.findByName(roleName) : null;
+            if (secRole == null) {
+                OneIdProviderChangeInterceptor.withdraw(request);
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleName, SafeEncode.forHtml(providerNo));
+            }
             Long roleId = secRole.getId().longValue();
 
             ProgramProvider pp = programProviderDao.getProgramProvider(providerNo, programId);
@@ -161,7 +175,8 @@
                 pp.setRoleId(roleId);
                 programProviderDao.saveProgramProvider(pp);
             }
-            return null;
+            LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, providerNo + "|primaryRole>" + roleName, ip, null, null);
+            return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleName, SafeEncode.forHtml(providerNo));
         });
     } else if (request.getParameter("buttonUpdate") != null && request.getParameter("buttonUpdate").trim().length() > 0) {
 // update the role
@@ -178,6 +193,7 @@
             // a rolled-back change and no committed change goes unaudited.
             msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
                 if (!roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)) {
+                    OneIdProviderChangeInterceptor.withdraw(request);
                     return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
                 }
                 RecycleBin recycleBin = new RecycleBin();
@@ -191,18 +207,27 @@
                 LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, number + "|" + roleOld + ">" + roleNew, ip, null, null);
 
                 if (syncProgram) {
+                    // The membership holds the primary role, which is chosen in its own form below. It
+                    // follows this change only when it held the replaced role, or when none was set yet.
                     ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
                     if (programProvider == null) {
                         programProvider = new ProgramProvider();
+                        programProvider.setProgramId(Long.valueOf(program));
+                        programProvider.setProviderNo(number);
+                    } else {
+                        SecRole replacedRole = secRoleDao.findByName(roleOld);
+                        programProvider = replacedRole == null ? null
+                                : programProviderDao.getProgramProvider(number, Long.valueOf(program), Long.valueOf(replacedRole.getId()));
                     }
-
-                    programProvider.setProgramId(Long.valueOf(program));
-                    programProvider.setProviderNo(number);
-                    programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
-                    programProviderDao.saveProgramProvider(programProvider);
+                    if (programProvider != null) {
+                        programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
+                        programProviderDao.saveProgramProvider(programProvider);
+                    }
                 }
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
             });
+        } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
         }
     } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(add)) {
 // add the role
@@ -213,11 +238,9 @@
             msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
                 roleUpdates.add(loggedInInfo, number, roleNew);
                 LogAction.addLogStrict(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip, null, null);
-                if (syncProgram) {
-                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
-                    if (programProvider == null) {
-                        programProvider = new ProgramProvider();
-                    }
+                // A further role never replaces the primary role that the membership already holds.
+                if (syncProgram && programProviderDao.getProgramProvider(number, Long.valueOf(program)) == null) {
+                    ProgramProvider programProvider = new ProgramProvider();
                     programProvider.setProgramId(Long.valueOf(program));
                     programProvider.setProviderNo(number);
                     programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
@@ -226,6 +249,7 @@
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgAdded"), encodedRoleNew, SafeEncode.forHtml(number));
             });
         } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotAdded"), encodedRoleNew, SafeEncode.forHtml(number));
         }
     } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
@@ -236,6 +260,7 @@
 
         msg = targetValidator.changeStaffRole(loggedInInfo, number, null, null, formerRole -> {
             if (!roleUpdates.delete(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld)) {
+                OneIdProviderChangeInterceptor.withdraw(request);
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
             }
             RecycleBin recycleBin = new RecycleBin();
@@ -249,13 +274,13 @@
             LogAction.addLogStrict(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip, null, null);
 
             // A super-administrator may remove a legacy role that is no longer configured; such a
-            // role cannot be the membership's role, and an unconfigured remaining role is skipped.
+            // role cannot be the membership's role, and an unconfigured or inactive remaining role is skipped.
             SecRole deletedRole = syncProgram ? secRoleDao.findByName(roleOld) : null;
             ProgramProvider programProvider = deletedRole == null ? null
                     : programProviderDao.getProgramProvider(number, Long.valueOf(program), Long.valueOf(deletedRole.getId()));
             if (programProvider != null) {
                 SecRole nextRole = null;
-                for (Secuserrole remaining : (List<Secuserrole>) secUserRoleDao.findByProviderNo(number)) {
+                for (Secuserrole remaining : (List<Secuserrole>) secUserRoleDao.findActiveByProviderNo(number)) {
                     nextRole = secRoleDao.findByName(remaining.getRoleName());
                     if (nextRole != null) {
                         break;
@@ -322,6 +347,7 @@
     }
 
     List<Boolean> primaries = new ArrayList<Boolean>();
+    Set<String> activeRoleIds = new HashSet<>();
 
 //when caisi is off, we need to show which role is the one in the program_provider table for each providers.
     if (newCaseManagement) {
@@ -335,6 +361,9 @@
             for(Object secUserRoleItem : secUserRoleList) {
                 Secuserrole secUserRole = (Secuserrole) secUserRoleItem;
                 activeUsers.add(secUserRole.getProviderNo());
+                if (Integer.valueOf(1).equals(secUserRole.getActiveyn())) {
+                    activeRoleIds.add(String.valueOf(secUserRole.getId()));
+                }
             }
         }
 
@@ -402,6 +431,10 @@
         var items = new Array();
         <%
                 for(Properties prop:vec) {
+                        // Only an active role can be made the primary role.
+                        if (!activeRoleIds.contains(prop.getProperty("role_id"))) {
+                            continue;
+                        }
                         %>
         item = {
             providerNo: "<carlos:encode value='<%= (String)prop.get("provider_no") %>' context="javaScriptBlock"/>",
@@ -563,12 +596,12 @@
                 <input type="hidden" name="roleOld"
                        value="<carlos:encode value='<%= item.getProperty("role_name", "") %>' context="htmlAttribute"/>">
                 <div class="button-group">
-                    <input type="submit" name="submit" class="btn btn-primary"
-                           value="<fmt:message key="global.btnAdd"/>" disabled="disabled">
+                    <button type="submit" name="submit" class="btn btn-primary"
+                           value="Add" disabled="disabled"><fmt:message key="global.btnAdd"/></button>
                     <input type="submit" name="buttonUpdate" class="btn btn-info"
                            value="<fmt:message key="global.update"/>" <%= hasRoleId ? "" : "disabled"%>>
-                    <input type="submit" name="submit" class="btn btn-link" style="color:red;"
-                           value="<fmt:message key="global.btnDelete"/>" <%= hasRoleId ? "" : "disabled"%>>
+                    <button type="submit" name="submit" class="btn btn-link" style="color:red;"
+                           value="Delete" <%= hasRoleId ? "" : "disabled"%>><fmt:message key="global.btnDelete"/></button>
                 </div>
             </td>
         </tr>

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClient.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 9,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "629efea04ef33aafeb431ef8c12c3e1fe8cef3fd"
+    "sourceBlob": "2aebdfc899b9f2c8b9a80011c0d927e9271b556d"
   },
-  "evidenceSha256": "1dee05c92b59d9206482d1ec004775e90dbd3ed0a26a99ae2fa2f64244a1545b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

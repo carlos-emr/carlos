@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -58,6 +58,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.Gender" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProviderBillCenter" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%
     String curProvider_no = (String) session.getAttribute("user");
     //display the main providers page
@@ -178,6 +179,9 @@
             </tr>
         </table>
         <form method="post" action="${pageContext.request.contextPath}/admin/ProviderAddARecord" name="searchprovider" onsubmit="return onsub()">
+            <%-- One save per rendering: a double click or a reload of the result adds no second provider. --%>
+            <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
+                   value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.PROVIDER_ADD, null) %>' context="htmlAttribute"/>"/>
             <table cellspacing="0" cellpadding="2" width="90%" border="0">
                 <tr>
                     <td width="50%" align="right"><fmt:message key="admin.provider.formProviderNo"/><font color="red">:</font></td>
@@ -270,7 +274,7 @@
                     %>
                     </td>
                 </tr>
-
+                
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formSpecialty"/>:
                         </td>
@@ -295,10 +299,9 @@
                         </td>
                     </tr>
                     <tr>
-                        <td align="right"><fmt:message key="admin.provider.formDOB"/>(<font
-                                size="-1"><i><fmt:message key="admin.provideraddrecordhtm.dateFormat"/></i></font>):
+                        <td align="right"><fmt:message key="admin.provider.formDOB"/>:
                         </td>
-                        <td><input type="text" name="dob" maxlength="11"></td>
+                        <td><input type="date" name="dob" max="9999-12-31"></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formAddress"/>:
@@ -411,17 +414,14 @@
                         <td colspan="3">
                             <select name="xml_p_nbr">
                                 <%
-                                    ClinicNbrDao clinicNbrDAO = (ClinicNbrDao) SpringUtils.getBean(ClinicNbrDao.class);
-                                    List<ClinicNbr> nbrList = clinicNbrDAO.findAll();
-                                    Iterator<ClinicNbr> nbrIter = nbrList.iterator();
-                                    while (nbrIter.hasNext()) {
-                                        ClinicNbr tempNbr = nbrIter.next();
-                                        String valueString = tempNbr.getNbrValue() + " | " + tempNbr.getNbrString();
+                                    ClinicNbrDao clinicNbrDao = SpringUtils.getBean(ClinicNbrDao.class);
+                                    ArrayList<ClinicNbr> clinicNbrs = clinicNbrDao.findAll();
+                                    for (ClinicNbr nbr : clinicNbrs) {
+                                        String nbrValue = nbr.getNbrValue() != null ? nbr.getNbrValue() : "";
+                                        String nbrLabel = nbrValue + " | " + (nbr.getNbrString() != null ? nbr.getNbrString() : "");
                                 %>
-                                <option value="<%=tempNbr.getNbrValue()%>"><%=valueString%>
-                                </option>
-                                <%}%>
-
+                                <option value="<carlos:encode value='<%= nbrValue %>' context="htmlAttribute"/>"><carlos:encode value='<%= nbrLabel %>' context="html"/></option>
+                                <% } %>
                             </select>
                         </td>
                     </tr>
@@ -478,7 +478,7 @@
                         </td>
                     </tr>
 
-
+                
                 <tr>
                     <td colspan="2">
                         <div align="center">

@@ -16,7 +16,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>10-04-2016</version>
+		<version>12-25-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -63,14 +63,17 @@
 				ON ( d.demographic_no = dxr.demographic_no) 
 			
 				-- GET ALL MAMMOGRAM ENTRIES FROM PREVENTIONS
+				-- refused 0 is a screening done in the clinic and 3 one completed externally.
+				-- A result counts even if another entry of the patient is still pending.
 				LEFT JOIN ( 
-					SELECT p.demographic_no, p.id, pe.val
+					SELECT p.demographic_no, MAX(p.id) AS id,
+						MAX( CASE WHEN pe.val LIKE 'pending' THEN NULL ELSE pe.val END ) AS val
 					FROM preventions p		
 					LEFT JOIN preventionsExt pe
 					ON (pe.prevention_id = p.id AND pe.keyval LIKE "result") 
 					WHERE p.prevention_type LIKE ${prevention}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					AND DATE(p.prevention_date) > ${lowerLimit.date}
 					GROUP BY p.demographic_no HAVING COUNT(p.demographic_no) > -1 
 				) MAM
@@ -88,7 +91,7 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>10-04-2016</version>
+		<version>12-25-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="pstatus" name="Patient Status" value="'%AC%'" />

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormServiceGridComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 145,
+    "lines": 72.41,
+    "instructions": 73.03,
+    "branches": 70.37,
+    "sourceBlob": "4109f99ecc7bbf4ab5ad87d821057f076ee1d020"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

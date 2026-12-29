@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormDemographicLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 80.0,
+    "instructions": 71.76,
+    "branches": 30.0,
+    "sourceBlob": "584ce552f133f60cf3fd5e11a30373e0f118129b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

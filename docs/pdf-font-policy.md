@@ -1,11 +1,10 @@
 # PDF and report font policy
 
 Tracking: [#5046](https://github.com/carlos-emr/carlos/issues/5046) (application-wide audit,
-which absorbed [#4907](https://github.com/carlos-emr/carlos/issues/4907)). The Rourke 2020
-renderer's stricter contract is described in [rourke2020-pdf-fonts.md](rourke2020-pdf-fonts.md).
+which absorbed [#4907](https://github.com/carlos-emr/carlos/issues/4907)).
 
 CARLOS prints clinical and billing documents through three engines: JasperReports templates
-(labels, billing reports, day sheets, year-end statements, Rourke and BCAR forms, patient
+(labels, billing reports, day sheets, year-end statements, the BCAR 2020 form, patient
 letters), handwritten OpenPDF code (consultations, prescriptions, labs, HRM, chart and
 encounter prints, fax cover pages, form and eForm overlays) and Flying Saucer for HTML without
 scripts of its own (a form saved as a document or faxed, an HTML HRM report, an encrypted
@@ -113,11 +112,10 @@ life of the JVM, so a test must not extract a directory of its own (`TestFonts.s
 
 | Test | What it pins |
 | --- | --- |
-| `JasperTemplateFontPolicyUnitTest` | Compiles all 42 shipped templates through the default context: every text element resolves to an embedded bundled face, and every fixed-height box fits one line of it |
+| `JasperTemplateFontPolicyUnitTest` | Compiles all 23 shipped templates through the default context: every text element resolves to an embedded bundled face, and every fixed-height box fits one line of it |
 | `JasperReportTemplatesIntegrationTest` | Every packaged template compiles, now including the `.xml` ones |
 | `JasperBundledFontRenderingUnitTest` | Unnamed and logical-font text in 16/17pt boxes fills and exports intact; an unknown face fails |
-| `ClinicalFormJasperRenderingUnitTest` | Rourke 2017 (four pages) and BCAR 2020 print synthetic identifiers in their boxes, embedded |
-| `PatientEndYearStatementIntegrationTest`, `Rourke2020PdfReportIntegrationTest` | Existing end-to-end report checks |
+| `PatientEndYearStatementIntegrationTest` | Existing end-to-end report check |
 | `*Unicode*Test`, `LabPDFCreatorObrCommentUnitTest`, `FrmCustomedPDFServletUnitTest#shouldPrintCjkRecordText_inEveryRxSection` | Each OpenPDF printer below prints synthetic CJK and accented Latin record text with only embedded fonts |
 | `PdfFontsUnitTest` | The fallback and the `phrase`/`paragraph`/`showTextAligned` helpers |
 | `BundledFontResolverUnitTest`, `BundledFontSetUnitTest`, `BundledFontFileServiceUnitTest` | Every family resolves to a bundled face, bold selects the bold face, the files are verified and restored, a foreign-owned directory is not used |
@@ -158,14 +156,14 @@ are covered by the tests above.
 
 | Output | Disposition |
 | --- | --- |
-| All 42 shipped templates (labels, referral label, BC billing PDF reports and remittance, ON year-end statement, lab and billing day sheets, billing invoice, appointment receipt, Rourke 2017/2020, BCAR 2020) | **Fixed:** bundled embedded default and logical-name mapping; policy tests |
+| All 30 shipped templates (labels, referral label, BC billing PDF reports and remittance, ON year-end statement, lab and billing day sheets, billing invoice, appointment receipt, BCAR 2020) | **Fixed:** bundled embedded default and logical-name mapping; policy tests |
 | BC accounting/remittance CSV and Dx Research XLSX | **Moved off Jasper (#5438):** Commons CSV / streaming Apache POI; the nine spreadsheet templates were removed; shared remittance PDF subreports remain |
 | ON year-end statement | **Fixed:** template pins DejaVu (port of `main` e2dc6d0d49, byte-identical to #5067) |
 | BC write-off and account-receivable PDFs | **Fixed:** six labels/fields and the insurer header were fixed 10pt boxes holding 10pt text, which no common face fits; they now stretch like their neighbours |
 | Lab and billing day sheets (`printLabDaySheetAction`), sample `label.xml` / `label-appt.xml` | **Fixed:** they kept JasperReports 6 header syntax and did not load at all; converted. The day-sheet route has no UI link |
 | `csv_rep_payref.xml`, `msppremsums23.jrxml` | **Removed:** unreferenced and outside the report allowlist |
 | Site templates in `user.home` (`label.xml`, `Addresslabel.xml`, `pdfLabelMRP`) and uploaded patient-letter templates | **Covered** by the default font and logical-name mapping; a name nobody provides now fails |
-| CJK characters in Jasper output | **Open:** DejaVu has no CJK and Jasper cannot load the bundled WenQuanYi `.ttc` as a font-extension face. Rourke 2020 refuses such characters; the other renderers still drop them, as they did before. Needs a TTF fallback face (Jasper font set) or a shared refusal |
+| CJK characters in Jasper output | **Open:** DejaVu has no CJK and Jasper cannot load the bundled WenQuanYi `.ttc` as a font-extension face. The renderers still drop them, as they did before. Needs a TTF fallback face (Jasper font set) or a shared refusal |
 | `OscarDocumentCreator` error handling | **Open:** it logs and swallows `JRException`, so a failed fill can return a partial or empty document (BC PDFs and day sheets; spreadsheet downloads now own their error responses) |
 
 ### OpenPDF and PDFBox printers
@@ -180,11 +178,11 @@ are covered by the tests above.
 | Fax cover page (`PdfCoverPageCreator`) | **Fixed** |
 | eChart Print (`CaseManagementPrintPdf`) and its measurement extension | **Fixed** |
 | TIFF attachment page titles (`ImagePDFCreator`) | **Fixed** (were non-embedded Helvetica) |
-| Form overlays (`FrmPDFServlet`) and eForm overlays (`EFormPDFServlet`) | **Fixed**, including fit sizing |
+| Native forms | [Installed form packages](README-form-resources.md#printing) supply the reports for `PdfReportRenderer`. The legacy form overlay printer is retired. |
+| eForm overlays (`EFormPDFServlet`) | **Fixed**, including fit sizing |
 | Footer promo text and wrapped confidentiality footer | **Fixed** |
 | Preventions (`PreventionPrintPdf`), labs-not-included page | Already used `addText` |
 | `PdfRecordPrinter` OpenPDF sections | **Not reachable:** only its Jasper invoice method has a caller |
 | Annotated documents (`AnnotatedDocumentComposer`), envelopes (`GenerateEnvelopes2Action`), REST Rx print (`RxWebService`) | **Refuse, not silent:** they reject text their single face cannot draw. Printing CJK there needs per-run font switching |
 | BPMH and Form14 clipping | In #5067 |
-| Rourke 2020 field layout (growth values over guidance text, notes over section headers, dates across their guides) | **Fixed:** boxes re-measured from the background scans; a full-capacity pixel test pins it ([rourke2020-pdf-fonts.md](rourke2020-pdf-fonts.md#field-layout)) |
 | Browser-rendered eForm PDFs | Rendered by the eForm browser renderer, not covered here ([eform-browser-pdf-renderer.md](eform-browser-pdf-renderer.md)) |

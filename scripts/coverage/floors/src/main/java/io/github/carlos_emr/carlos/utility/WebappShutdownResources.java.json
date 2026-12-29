@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/WebappShutdownResources.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 89,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "2b8a024400eb1ac953f4c770d5839941db0c7d37"
+  },
+  "evidenceSha256": "2a6b4511540c68d35a01a5b8f7c2d403b738535091ff3a3641a8fa75233afd2b"
+}

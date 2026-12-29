@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -141,6 +142,7 @@ public class ViewChartSpaceAction extends ActionSupport {
         }
         var resolved = layoutService.resolve(provider);
         var keys = ChartSpaceIssuedWidgets.issue(request.getSession(), resolved.layout());
+        request.setAttribute("csCarlosRx", RxPageResolver.enabled(loggedIn));
         request.setAttribute(ChartSpaceViewModel.ATTRIBUTE,
                 pages.chart(request, validated.get(), patient, chartContext, resolved, keys));
         return SUCCESS;

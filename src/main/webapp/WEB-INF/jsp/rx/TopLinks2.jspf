@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version. *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -21,10 +21,12 @@
  * Ontario, Canada
  */%>
 
-<%@ page import="java.io.StringWriter" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %>
-<%@ page import="com.fasterxml.jackson.databind.ObjectMapper" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
+<%!
+    private static final com.fasterxml.jackson.databind.ObjectWriter PHARMACY_JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper().writer();
+%>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
@@ -49,8 +51,10 @@ function newWindow(url) {
     return false;
 }
 
-function getDrugRefStatus() {
-	const data = "method=verify";
+function getDrugRefStatus(autoRefresh = false) {
+	const check = ++drugRefStatusChecks;
+	// Both inactivity filters must ignore the delayed check.
+	const data = autoRefresh ? "method=verify&autoRefresh=true" : "method=verify";
 	const url = "${carlos:forJavaScript(ctx)}" + "/rx/updateDrugrefDB";
 
 	var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
@@ -65,11 +69,15 @@ function getDrugRefStatus() {
 		},
 		body: data
 	})
-		.then(response => {
-            if (!response.ok) throw new Error('DrugRef status request failed');
-            return response.json();
-        })
-		.then(json => {
+		.then(async response => {
+			if (!response.ok) throw new Error('DrugRef status request failed');
+			const json = await response.json();
+			if (check !== drugRefStatusChecks) return;
+			// Wait one full cache TTL from this page's response to stagger calls.
+			// A second hit is newer than the original and must not start a poll.
+			if (check === 1 && response.headers.get('X-DrugRef-Verify-Cache') === 'HIT') {
+				setTimeout(recheckDrugRefWhenVisible, 60000);
+			}
 			// !json.lastUpdate, not === 'updating'. RxUpdateDrugref2Action.verify()
 			// answers HTTP 200 with lastUpdate null when the DrugRef lookup itself
 			// failed, so the old test never matched a real outage: it fell through
@@ -95,9 +103,20 @@ function getDrugRefStatus() {
 			}
 		})
 		.catch(error => {
-			setDrugRefHeaderWarning(msgDrugrefUnavailableContact);
+			if (check === drugRefStatusChecks) setDrugRefHeaderWarning(msgDrugrefUnavailableContact);
 		});
+}
+
+let drugRefStatusChecks = 0;
+
+function recheckDrugRefWhenVisible() {
+    if (drugRefStatusChecks !== 1) return;
+    if (document.hidden) {
+        document.addEventListener('visibilitychange', recheckDrugRefWhenVisible, { once: true });
+        return;
     }
+    return getDrugRefStatus(true);
+}
 
 function setDrugRefHeaderWarning(message) {
     const alert = document.getElementById('drugrefHeaderAlert');
@@ -131,13 +150,8 @@ document.addEventListener("DOMContentLoaded", () => {
           <select id="Calcs" name="pharmacyId" onchange="populatePharmacy(this.value); showpic('Layer1');">
             <%
               if (pharmacyList != null) {
-                  ObjectMapper mapper = new ObjectMapper();
-                  // if you need dates or other features, you can configure here:
-                  // mapper.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false);
                   for (PharmacyInfo pi : pharmacyList) {
-                      StringWriter sw = new StringWriter();
-                      mapper.writeValue(sw, pi);
-                      String json = sw.toString();
+                      String json = PHARMACY_JSON.writeValueAsString(pi);
             %>
               <option value="<carlos:encode value='<%= json %>' context="htmlAttribute"/>" title="<carlos:encode value='<%= pi.getAddress() %>' context="htmlAttribute"/>, <carlos:encode value='<%= pi.getCity() %>' context="htmlAttribute"/>, Fax: <carlos:encode value='<%= pi.getFax() %>' context="htmlAttribute"/>">
                 <carlos:encode value='<%= pi.getName() %>' context="html"/>

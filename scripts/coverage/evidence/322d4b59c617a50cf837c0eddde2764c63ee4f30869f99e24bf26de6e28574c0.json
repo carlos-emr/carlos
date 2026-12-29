@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3cb7b37b0687929d751ce725479d680a87c8ccea",
+  "comparisonSha256": "1cc980f12a88f1a4bc0da943505f12e2540d28f99b860878619844c4753c44a7",
+  "baselineCommit": "527791d92b67d185c859126fabacab69bb49a418",
+  "baselineSourceTree": "3cb7b37b0687929d751ce725479d680a87c8ccea",
+  "baselineReportSha256": "20a9ff4b45b93d3150b82cc4384ea48f6573151a309396d2902edde548eea7c9",
+  "baselineLane": "JDK 25, CDS import and export statement wait unit tests (64 passed), JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/jdbc/CdsStatementTimeouts.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8143b4048a314e1e62830d31df8b55c506b5740b"
+    }
+  }
+}

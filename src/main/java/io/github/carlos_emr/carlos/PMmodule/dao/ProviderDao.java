@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -128,10 +128,25 @@ public interface ProviderDao {
 
     public void saveProvider(Provider provider);
 
+    /**
+     * Every provider record with this licence number, active or not and of any college: a clinic may keep the
+     * record of a departed provider, and different colleges give out the same digits.
+     *
+     * @param practitionerNo the licence number without a college prefix
+     * @return the records ordered by provider number; empty when the number is blank or unknown
+     */
+    public List<Provider> getProvidersByPractitionerNo(String practitionerNo);
+
+    /**
+     * @return the only provider with this licence number, or the only active one of several; {@code null} when
+     *         there is none or the number does not tell which provider is meant
+     */
     public Provider getProviderByPractitionerNo(String practitionerNo);
 
+    /** As {@link #getProviderByPractitionerNo(String)}, among the records with the given licence type. */
     public Provider getProviderByPractitionerNo(String practitionerNoType, String practitionerNo);
 
+    /** As {@link #getProviderByPractitionerNo(String)}, among the records with one of the given licence types. */
     public Provider getProviderByPractitionerNo(String[] practitionerNoTypes, String practitionerNo);
 
     public List<String> getUniqueTeams();

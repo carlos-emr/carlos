@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0d05b9b472e860661048187e427b47970497d025",
+  "comparisonSha256": "d68197df31c59fd21fb4aa45050b2578d76c6f6bbedf0f94b7ade8b8a2df2925",
+  "baselineCommit": "915a6680440ec56b9380aaadf07e639610a5ee4b",
+  "baselineSourceTree": "0d05b9b472e860661048187e427b47970497d025",
+  "baselineReportSha256": "1048abb36b945733e1fa09d82793be74642ba86e6bbbcbf80c9e9e8db9964087",
+  "baselineLane": "Track 1 PR 4 clean-room JaCoCo run (499 passing tests)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/GstReport.java": {
+      "executableLines": 47,
+      "lines": 4.26,
+      "instructions": 1.5,
+      "branches": 0.0,
+      "sourceBlob": "d2668947cfba55a6907974751c0ad44285ea4671"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPayeeAndClinicDisplayResolver.java": {
+      "executableLines": 78,
+      "lines": 47.44,
+      "instructions": 50.43,
+      "branches": 22.22,
+      "sourceBlob": "6e3d223aa93f9372815a2f9911333fbc2b826384"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingBillRef.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c2f1c050067838957d8af96aa209225d2b178a4a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingLineItem.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4fd41a36e09f784ab04ab052d41360c45c248d37"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingPreview.java": {
+      "executableLines": 3,
+      "lines": 100.0,
+      "instructions": 97.96,
+      "branches": 50.0,
+      "sourceBlob": "93935bd04f342814e8587b9e2334d0d410649ad7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingRecipient.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "51bab6b15cd77cd3bc403f2f788448503de8da2d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatement2Action.java": {
+      "executableLines": 205,
+      "lines": 83.9,
+      "instructions": 83.91,
+      "branches": 51.97,
+      "sourceBlob": "0aaf86c398ef67b2f2db4f79f451416ac7ee9814"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatementRepository.java": {
+      "executableLines": 80,
+      "lines": 2.5,
+      "instructions": 2.47,
+      "branches": 0.0,
+      "sourceBlob": "cde064715ff76213aa481031047de39b40a160e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingSummary.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "63a2f5ec7b6a1e986bc3efe468b25254753b85f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingTotals.java": {
+      "executableLines": 25,
+      "lines": 96.0,
+      "instructions": 96.72,
+      "branches": 58.33,
+      "sourceBlob": "7c2ce472095add6ae255c22480c0c2a47e2b16b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementNoteProgramResolver.java": {
+      "executableLines": 102,
+      "lines": 72.55,
+      "instructions": 82.46,
+      "branches": 55.43,
+      "sourceBlob": "5f73687744fdd503af6b8e7f1d266f87c4908c7f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "executableLines": 3117,
+      "lines": 4.75,
+      "instructions": 4.32,
+      "branches": 2.78,
+      "sourceBlob": "2f56ab806a8e32fc180a8b9182829a1bb09b2367"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0db7720c329f95ee2ee1d1d84548ce53b2e3e82e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/JpaEReferAttachmentDao.java": {
+      "executableLines": 41,
+      "lines": 87.8,
+      "instructions": 84.76,
+      "branches": 58.82,
+      "sourceBlob": "51e0d32b47fe276b81d1cdda012875b1c3e70bbd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/EReferAttachment.java": {
+      "executableLines": 24,
+      "lines": 87.5,
+      "instructions": 89.55,
+      "branches": 100.0,
+      "sourceBlob": "44e48d5bacbc5c1dcb4b68d600bd584c241d1b6c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/EReferAttachmentData.java": {
+      "executableLines": 17,
+      "lines": 64.71,
+      "instructions": 73.91,
+      "branches": 100.0,
+      "sourceBlob": "f55edbab828389d4b4871546313081fe0dfab9a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/EReferAttachmentDataCompositeKey.java": {
+      "executableLines": 24,
+      "lines": 58.33,
+      "instructions": 73.63,
+      "branches": 60.0,
+      "sourceBlob": "2f996e41302566d829f414f41baec3ced66df9c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oceanEReferal/pageUtil/OceanEReferralAttachment2Action.java": {
+      "executableLines": 163,
+      "lines": 85.89,
+      "instructions": 91.65,
+      "branches": 75.53,
+      "sourceBlob": "b46080ca59a601e6c804b191072885bf9bfafef8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oceanEReferal/pageUtil/OceanEReferralAttachmentUtil.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9621416a8598cc95e700f6753fa99b12366433bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java": {
+      "executableLines": 156,
+      "lines": 96.79,
+      "instructions": 97.71,
+      "branches": 65.0,
+      "sourceBlob": "5f8f6f9d2f13614663e1d74784ea26ebe55513cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/FormRourke2017Constants.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b9f939816146dc8de0784e0b18e6b583b4d3afca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/FormRourke2020Constants.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b26f2df09b72be074162405d61cdd7e5e039e9f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/FormValuePK.java": {
+      "executableLines": 24,
+      "lines": 79.17,
+      "instructions": 86.81,
+      "branches": 90.0,
+      "sourceBlob": "07f8d8518cae06f813389ad3b65e5c3c9608e8cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/tagLib/FormRourkeDiscussionRadioSelect.java": {
+      "executableLines": 61,
+      "lines": 83.61,
+      "instructions": 86.7,
+      "branches": 70.83,
+      "sourceBlob": "84ce6df1a399508d5ed184c60ef8871d0f8a9d5b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java": {
+      "executableLines": 235,
+      "lines": 81.28,
+      "instructions": 89.12,
+      "branches": 70.31,
+      "sourceBlob": "71867cdb2d466d9a4a2874362c809eab9977403e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java": {
+      "executableLines": 188,
+      "lines": 86.17,
+      "instructions": 91.4,
+      "branches": 61.9,
+      "sourceBlob": "54afbaedb25b4957e271ff79bb7952e6fbfdb282"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/NoteManager.java": {
+      "executableLines": 106,
+      "lines": 94.34,
+      "instructions": 97.16,
+      "branches": 77.42,
+      "sourceBlob": "dce032f6b01a8d1f96cf9eb85b9a5c1ba870d095"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java": {
+      "executableLines": 87,
+      "lines": 93.1,
+      "instructions": 95.02,
+      "branches": 88.33,
+      "sourceBlob": "b9580eb398139f496af44d37c4aa38a0fbc3c12b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java": {
+      "executableLines": 946,
+      "lines": 1.59,
+      "instructions": 1.86,
+      "branches": 0.35,
+      "sourceBlob": "d1e62019ff71c2e4bc8c09d6a850b0ce1f243f5f"
+    }
+  }
+}

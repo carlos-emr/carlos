@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -126,6 +127,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     private static final String PENDING_MFA_TOKEN_ATTR = PendingMfaChallenges.TOKEN_ATTR;
     private static final String PENDING_MFA_ATTEMPTS_ATTR = PendingMfaChallenges.ATTEMPTS_ATTR;
     private static final String[] STR_AUTH = {"999998", "Test", "Provider", "", "doctor", "0"};
+    /** MockHttpServletRequest's default remote address; not a local address unless configured. */
+    private static final String LOOPBACK_ADDRESS = "127.0.0.1";
+    /** A documentation-range (TEST-NET-3) address for the sign-in lockout tests. */
+    private static final String WAN_ADDRESS = "203.0.113.9";
 
     private static String fixturePassword(String label) {
         return String.join("", "Unit", label, "2026", "!");
@@ -182,10 +187,23 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        clearSignInLockouts();
+    }
+
+    /**
+     * Wrong MFA codes count in the shared {@link LoginList}, which outlives a test: remove what
+     * these tests can put there, so one test's failures never lock another test out.
+     */
+    private static void clearSignInLockouts() {
+        LoginList lockList = LoginList.getLoginListInstance();
+        lockList.remove(LOOPBACK_ADDRESS);
+        lockList.remove(WAN_ADDRESS);
+        new LoginCheckLogin().unlock(USERNAME);
     }
 
     @AfterEach
     void tearDown() throws Exception {
+        clearSignInLockouts();
         if (request != null) {
             try {
                 if (request.getSession(false) != null) {
@@ -229,6 +247,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         Provider provider = activeProvider();
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         CarlosProperties.getInstance().setProperty("mandatory_password_reset", "true");
         when(securityManager.encodePassword(password)).thenReturn(ENCODED_OLD_PASSWORD);
@@ -253,6 +272,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
+            // The provider that the audit log names when this reset is refused.
+            assertThat(LoginCredentialCache.getInstance().peek((String) request.getSession(false)
+                    .getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).getProviderNo()).isEqualTo("999998");
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
         } finally {
             if (originalMandatoryReset == null) {
@@ -271,6 +293,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         Provider provider = activeProvider();
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         CarlosProperties.getInstance().setProperty("mandatory_password_reset", "true");
         when(securityManager.encodePassword(password)).thenThrow(new IllegalStateException("encoder unavailable"));
@@ -293,7 +316,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-            assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorResetStaging"));
+            assertThat(decodedRedirect()).contains("errorCode=login.errorResetStaging");
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
         } finally {
@@ -316,7 +339,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorUnableToProcess"));
+        assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
         verify(securityManager, never()).matchesPassword(anyString(), anyString());
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
         logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN,
@@ -332,8 +355,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(decodedRedirect()).contains(Login2Action.message(request,
-                "provider.providerchangepassword.errorSessionExpired"));
+        assertThat(decodedRedirect()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
         assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
     }
@@ -351,8 +373,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR)).isNotNull();
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
-        logActionMock.verify(() -> LogAction.addLog(USERNAME, "login", "forced_password_reset_failed",
-                "old_password_mismatch"));
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "old_password_mismatch"));
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
         LoginCredentialCache.getInstance().invalidate(token);
     }
@@ -376,8 +398,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
-        logActionMock.verify(() -> LogAction.addLog(USERNAME, "login", "forced_password_reset_failed",
-                "old_password_mismatch_limit"));
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "old_password_mismatch_limit"));
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
     }
 
@@ -396,8 +418,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(Login2Action.message(request,
                         "provider.providerchangepassword.errorConfirmPasswordMismatch"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
-        logActionMock.verify(() -> LogAction.addLog(USERNAME, "login", "forced_password_reset_failed",
-                "confirm_password_mismatch"));
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "confirm_password_mismatch"));
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
         LoginCredentialCache.getInstance().invalidate(token);
     }
@@ -417,9 +439,53 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(Login2Action.message(request,
                         "provider.providerchangepassword.errorNewPasswordSameAsOld"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
-        logActionMock.verify(() -> LogAction.addLog(USERNAME, "login", "forced_password_reset_failed",
-                "new_password_same_as_old"));
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "new_password_same_as_old"));
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
+        LoginCredentialCache.getInstance().invalidate(token);
+    }
+
+    @Test
+    @DisplayName("should keep credential token and save nothing when the clinic's history rule forbids the new password")
+    void shouldKeepCredentialToken_whenNewPasswordWasUsedBefore() throws Exception {
+        String token = cacheCredentials();
+        when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
+        when(securityManager.checkPasswordAgainstPrevious(VALID_PASSWORD, "999998")).thenReturn(true);
+        Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
+        assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
+                .isEqualTo(Login2Action.message(request,
+                        "provider.providerchangepassword.errorNewPasswordUsedBefore"));
+        assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "new_password_used_before"));
+        verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+        LoginCredentialCache.getInstance().invalidate(token);
+    }
+
+    @Test
+    @DisplayName("should keep credential token and save nothing when the password history cannot be read")
+    void shouldKeepCredentialToken_whenPasswordHistoryCannotBeRead() throws Exception {
+        String token = cacheCredentials();
+        when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
+        when(securityManager.checkPasswordAgainstPrevious(VALID_PASSWORD, "999998"))
+                .thenThrow(new RuntimeException("FAKE-history-failure"));
+        Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
+        assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
+                .isEqualTo(Login2Action.message(request, "login.errorResetPersistence"));
+        assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "password_history_unavailable"));
+        verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
         LoginCredentialCache.getInstance().invalidate(token);
     }
 
@@ -438,8 +504,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 .asString()
                 .contains(Login2Action.message(request, "password.policy.violation.msgPasswordStrengthError"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
-        logActionMock.verify(() -> LogAction.addLog(USERNAME, "login", "forced_password_reset_failed",
-                "password_policy_min_groups"));
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "password_policy_min_groups"));
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
         LoginCredentialCache.getInstance().invalidate(token);
     }
@@ -459,8 +525,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 .asString()
                 .contains(Login2Action.message(request, "password.policy.violation.msgPasswordLengthError"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
-        logActionMock.verify(() -> LogAction.addLog(USERNAME, "login", "forced_password_reset_failed",
-                "password_policy_min_length"));
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "password_policy_min_length"));
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
         LoginCredentialCache.getInstance().invalidate(token);
     }
@@ -546,7 +612,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-            assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorResetPersistence"));
+            assertThat(decodedRedirect()).contains("errorCode=login.errorResetPersistence");
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             assertThat(capture.events()).anySatisfy(event -> {
@@ -554,8 +620,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 assertThat(event.getMessage().getFormattedMessage())
                         .contains("Forced password reset failed before password persistence completed");
             });
-            logActionMock.verify(() -> LogAction.addLog(USERNAME, "login",
-                    "forced_password_reset_failed", "persistence_failure"));
+            logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                    USERNAME, request.getRemoteAddr(), null, "persistence_failure"));
         }
     }
 
@@ -594,6 +660,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         security.setUsingMfa(true);
         Provider provider = activeProvider();
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
         when(providerDao.getProvider("999998")).thenReturn(provider);
@@ -638,6 +705,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         security.setForcePasswordReset(Boolean.FALSE);
         security.setUsingMfa(true);
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
         when(providerDao.getProvider("999998")).thenReturn(activeProvider());
@@ -677,6 +745,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         security.setForcePasswordReset(Boolean.FALSE);
         security.setUsingMfa(true);
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
         when(providerDao.getProvider("999998")).thenReturn(activeProvider());
@@ -725,6 +794,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         MockHttpSession originalSession = (MockHttpSession) request.getSession();
         originalSession.setAttribute("user", "already-authenticated");
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
         when(providerDao.getProvider("999998")).thenReturn(activeProvider());
@@ -796,6 +866,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         MockHttpSession originalSession = (MockHttpSession) request.getSession();
         originalSession.setAttribute("user", "already-authenticated");
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
         when(providerDao.getProvider("999998")).thenReturn(activeProvider());
@@ -831,6 +902,52 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(request.getSession().getAttribute("mfaSecret")).isNull();
             assertThat(request.getSession().getAttribute("pendingMfaLoginCheck")).isNull();
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
+        }
+    }
+
+    @Test
+    @DisplayName("should start the MFA challenge on a new session when the sign-in arrives without one")
+    void shouldStartMfaChallengeOnNewSession_whenSignInArrivesWithoutOne() throws Exception {
+        String password = VALID_PASSWORD;
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        security.setUsingMfa(true);
+        // A direct POST with no cookie: there is no session to rotate or to carry state from.
+        request.getSession().invalidate();
+        assertThat(request.getSession(false)).isNull();
+
+        request.setRequestURI("/carlos/login");
+        request.setParameter("forcedpasswordchange", "false");
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+        when(providerDao.getProvider("999998")).thenReturn(activeProvider());
+        when(mfaManager.isMfaRegistrationRequired(security.getId())).thenReturn(false);
+
+        try (MockedStatic<MfaManager> mfaManagerStatic = mockStatic(MfaManager.class);
+             MockedConstruction<LoginCheckLogin> loginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.auth(USERNAME, password, "2026", request.getRemoteAddr()))
+                            .thenReturn(new String[]{"999998", "Test", "Provider", "", "doctor", "0"});
+                    when(mock.getSecurity()).thenReturn(security);
+                    when(mock.isBlock(anyString(), anyString())).thenReturn(false);
+                })) {
+            mfaManagerStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(password);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("mfaHandler");
+            assertThat(loginChecks.constructed()).hasSize(1);
+            assertThat(request.getSession(false)).isNotNull();
+            assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR))
+                    .isEqualTo(Boolean.TRUE);
+            assertThat(request.getSession(false).getAttribute(PENDING_MFA_PROVIDER_NO_ATTR)).isEqualTo("999998");
+            Object challengeToken = request.getSession(false).getAttribute(PENDING_MFA_TOKEN_ATTR);
+            assertThat(challengeToken).isInstanceOf(String.class);
+            pendingMfaTokens.add((String) challengeToken);
+            assertThat(MobileBrowser.pending(request.getSession(false))).isEmpty();
         }
     }
 
@@ -1025,6 +1142,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
+        var mobileAttempt = new MobileBrowser.Attempt("a".repeat(43), Long.MAX_VALUE);
+        MobileBrowser.restore(request.getSession(), List.of(mobileAttempt));
+        request.setParameter("mobileRequest", mobileAttempt.id());
         String token = currentPendingMfaToken();
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
@@ -1040,6 +1160,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             String result = action.execute();
 
             assertThat(result).isEqualTo("mfaHandler");
+            assertThat(MobileBrowser.pending(request.getSession(false))).containsExactly(mobileAttempt);
             assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR))
                     .isEqualTo(Boolean.TRUE);
             assertThat(request.getSession(false).getAttribute(PENDING_MFA_ATTEMPTS_ATTR)).isEqualTo(1);
@@ -1052,9 +1173,16 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should clear pending MFA session when invalid code attempts are exhausted")
     void shouldClearPendingMfaSession_whenInvalidCodeAttemptsAreExhausted() throws Exception {
+        // A lockout-exempt (local) address: the sign-in lockout never applies there, so this pins
+        // the per-challenge limit, which is all that stops code guessing from such an address.
+        String originalLocalIp = CarlosProperties.getInstance().getProperty("login_local_ip");
+        CarlosProperties.getInstance().setProperty("login_local_ip", LOOPBACK_ADDRESS);
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
+        var mobileAttempt = new MobileBrowser.Attempt("a".repeat(43), Long.MAX_VALUE);
+        MobileBrowser.restore(request.getSession(), List.of(mobileAttempt));
+        request.setParameter("mobileRequest", mobileAttempt.id());
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
@@ -1068,9 +1196,320 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("error");
             assertPendingMfaCleared();
+            assertThat(MobileBrowser.pending(request.getSession(false))).isEmpty();
             logActionMock.verify(() -> LogAction.addLog("999998", "login", "mfa_locked", "mfa",
                     request.getRemoteAddr()));
+            assertThat(LoginList.getLoginListInstance().get(LOOPBACK_ADDRESS)).isNull();
+        } finally {
+            restoreProperty("login_local_ip", originalLocalIp);
         }
+    }
+
+    @Test
+    @DisplayName("should lock out the address when wrong MFA codes reach the sign-in failure limit")
+    void shouldLockOutAddress_whenWrongMfaCodesReachSignInFailureLimit() throws Exception {
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
+            // login_max_failed_times is 3: the same three failures that lock out wrong passwords.
+            for (int attempt = 0; attempt < 3; attempt++) {
+                Login2Action action = newAction(null, null, null);
+                submitMfaCode(action, "123456");
+
+                assertThat(action.execute()).isEqualTo("mfaHandler");
+            }
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME))
+                .as("three wrong codes lock the address as three wrong passwords do")
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("should refuse even a correct MFA code when the address is locked out")
+    void shouldRefuseCorrectMfaCode_whenAddressIsLockedOut() throws Exception {
+        request.setRemoteAddr(WAN_ADDRESS);
+        LoginCheckLogin passwordFailures = new LoginCheckLogin();
+        for (int failure = 0; failure < 3; failure++) {
+            passwordFailures.updateLoginList(WAN_ADDRESS, USERNAME);
+        }
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> totp = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("error");
+            assertThat(request.getAttribute("errormsg")).isEqualTo(
+                    Login2Action.message(request, "login.errorAccountLocked"));
+            assertThat(totp.constructed()).as("the code is never checked while locked out").isEmpty();
+            assertPendingMfaCleared();
+            assertThat(request.getSession(false).getAttribute("user")).isNull();
+            logActionMock.verify(() -> LogAction.addLog("999998", "login", "mfa_locked", "login_lockout",
+                    WAN_ADDRESS));
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a correct MFA code when the account at this address is locked out by user name")
+    void shouldRefuseCorrectMfaCode_whenAccountLockIsKeyedByUserName() throws Exception {
+        // login_lock=true keys the lockout by (user name, address), with the name case-folded. Password
+        // failures typed under another case of the name must lock the second-factor step too.
+        String originalLoginLock = CarlosProperties.getInstance().getProperty("login_lock");
+        CarlosProperties.getInstance().setProperty("login_lock", "true");
+        try {
+            request.setRemoteAddr(WAN_ADDRESS);
+            LoginCheckLogin passwordFailures = new LoginCheckLogin();
+            for (int failure = 0; failure < 3; failure++) {
+                passwordFailures.updateLoginList(WAN_ADDRESS, "CarlosDoc");
+            }
+            assertThat(LoginList.getLoginListInstance().get(WAN_ADDRESS))
+                    .as("in account mode nothing is kept under the bare address")
+                    .isNull();
+            Security security = forcedResetSecurity();
+            security.setForcePasswordReset(Boolean.FALSE);
+            stagePendingMfa(security);
+            when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+            try (MockedConstruction<TotpGenerator> totp = mockTotpReturning("123456")) {
+                Login2Action action = newAction(null, null, null);
+                submitMfaCode(action, "123456");
+
+                String result = action.execute();
+
+                assertThat(result).isEqualTo("error");
+                assertThat(request.getAttribute("errormsg")).isEqualTo(
+                        Login2Action.message(request, "login.errorAccountLocked"));
+                assertThat(totp.constructed()).as("the code is never checked while locked out").isEmpty();
+                assertPendingMfaCleared();
+                assertThat(request.getSession(false).getAttribute("user")).isNull();
+            }
+        } finally {
+            if (originalLoginLock == null) {
+                CarlosProperties.getInstance().remove("login_lock");
+            } else {
+                CarlosProperties.getInstance().setProperty("login_lock", originalLoginLock);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should ask for the MFA code again, keeping the challenge, when the attempt slot is refused as busy")
+    void shouldKeepMfaChallenge_whenAttemptSlotIsRefusedAsBusy() throws Exception {
+        // Busy is not locked: nothing was counted and the code was not checked, so the challenge
+        // stays and the user may submit a code again in a moment.
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        Object pendingToken = request.getSession(false).getAttribute(PENDING_MFA_TOKEN_ATTR);
+        assertThat(pendingToken).as("the challenge is staged before the submission").isNotNull();
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.isBlockAndReserve(anyString(), anyString())).thenReturn(true);
+                    when(mock.wasRefusedAsBusy()).thenReturn(true);
+                });
+             MockedConstruction<TotpGenerator> totp = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("mfaHandler");
+            assertThat(request.getAttribute("mfaValidateCodeErr")).isEqualTo(
+                    Login2Action.message(request, "login.errorSignInBusy"));
+            assertThat(totp.constructed()).as("the code is not checked while the slot is busy").isEmpty();
+            assertThat(request.getSession(false).getAttribute(PENDING_MFA_TOKEN_ATTR))
+                    .as("the challenge stays for another try")
+                    .isEqualTo(pendingToken);
+            assertThat(request.getSession(false).getAttribute("user")).isNull();
+            assertThat(mockedLoginChecks.constructed()).as("the step asked for a slot").isNotEmpty();
+            for (LoginCheckLogin check : mockedLoginChecks.constructed()) {
+                verify(check, never()).updateLoginList(anyString(), anyString());
+            }
+            logActionMock.verify(() -> LogAction.addLog(anyString(), eq("login"), eq("mfa_locked"),
+                    anyString(), anyString()), never());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BLOCKED", "INVALID"})
+    @DisplayName("should count a matching MFA code toward the address lockout only when its step was already used")
+    void shouldCountMatchingMfaCode_onlyWhenItsStepWasAlreadyUsed(String outcome) throws Exception {
+        // The account keeps its own count of wrong codes (recordMfaAttempt). A code that matches
+        // but is refused there as BLOCKED (the account changed, or is at its own limit) is not a
+        // wrong guess: the reserved address slot is freed, not counted. A code that matches a
+        // step the account already used comes back INVALID and is counted like a wrong code.
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        SecurityDao.MfaAttempt attempt = SecurityDao.MfaAttempt.valueOf(outcome);
+        when(securityDao.recordMfaAttempt(org.mockito.ArgumentMatchers.eq(security),
+                org.mockito.ArgumentMatchers.notNull(Long.class))).thenReturn(attempt);
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class);
+             MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            verify(securityDao).recordMfaAttempt(org.mockito.ArgumentMatchers.eq(security),
+                    org.mockito.ArgumentMatchers.notNull(Long.class));
+            assertThat(request.getSession(false) == null
+                    ? null : request.getSession(false).getAttribute("user")).isNull();
+            assertThat(mockedLoginChecks.constructed()).as("the step asked for a slot").hasSize(1);
+            LoginCheckLogin check = mockedLoginChecks.constructed().getFirst();
+            verify(check).isBlockAndReserve(WAN_ADDRESS, security.getUserName());
+            if (attempt == SecurityDao.MfaAttempt.BLOCKED) {
+                assertThat(result).isEqualTo("error");
+                assertPendingMfaCleared();
+                verify(check, never()).updateLoginList(anyString(), anyString());
+            } else {
+                assertThat(result).isEqualTo("mfaHandler");
+                verify(check).updateLoginList(WAN_ADDRESS, security.getUserName());
+            }
+            verify(check).releaseReservedAttempt();
+        }
+    }
+
+    @Test
+    @DisplayName("should count a replayed MFA step toward the address lockout when it reaches the account's own limit")
+    void shouldCountReplayedMfaStep_whenThatAttemptReachesTheAccountLimit() throws Exception {
+        // recordMfaAttempt answers BLOCKED, not INVALID, for the failure that reaches the account's
+        // limit. A code whose time step the account already used is still a wrong guess: the
+        // address slot is counted, and the challenge ends as for any BLOCKED answer.
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        org.springframework.test.util.ReflectionTestUtils.setField(security, "lastUsedTotpStep", Long.MAX_VALUE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        when(securityDao.recordMfaAttempt(org.mockito.ArgumentMatchers.eq(security),
+                org.mockito.ArgumentMatchers.notNull(Long.class))).thenReturn(SecurityDao.MfaAttempt.BLOCKED);
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class);
+             MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("error");
+            assertPendingMfaCleared();
+            assertThat(mockedLoginChecks.constructed()).as("the step asked for a slot").hasSize(1);
+            LoginCheckLogin check = mockedLoginChecks.constructed().getFirst();
+            verify(check).isBlockAndReserve(WAN_ADDRESS, security.getUserName());
+            verify(check).updateLoginList(WAN_ADDRESS, security.getUserName());
+            verify(check).releaseReservedAttempt();
+        }
+    }
+
+    @ParameterizedTest(name = "login_lock={0}")
+    @NullSource
+    @ValueSource(strings = "true")
+    @DisplayName("should keep counting wrong MFA codes across a new password sign-in")
+    void shouldKeepCountingWrongMfaCodes_whenPasswordSignInStartsNewChallenge(String loginLock) throws Exception {
+        // Unset, the lockout count is kept by address; with login_lock=true, by (user name, address).
+        // A password sign-in must leave either one as it was.
+        String originalLoginLock = CarlosProperties.getInstance().getProperty("login_lock");
+        restoreProperty("login_lock", loginLock);
+        try {
+            keepCountingWrongMfaCodesAcrossPasswordSignIn();
+        } finally {
+            restoreProperty("login_lock", originalLoginLock);
+        }
+    }
+
+    private void keepCountingWrongMfaCodesAcrossPasswordSignIn() throws Exception {
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        String originalMfaProp = CarlosProperties.getInstance().getProperty("mfa.enabled");
+        CarlosProperties.getInstance().setProperty("mfa.enabled", "true");
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                Login2Action action = newAction(null, null, null);
+                submitMfaCode(action, "123456");
+                assertThat(action.execute()).isEqualTo("mfaHandler");
+            }
+            assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME)).isFalse();
+
+            // A fresh password sign-in, through the real password step: the lockout list
+            // (LoginCheckLogin) is the real one, only the credential check itself is answered. It
+            // starts a new challenge, whose own counter starts at 0; the lockout count must not.
+            stubSuccessfulProviderLogin();
+            when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(security));
+            try (MockedConstruction<LoginCheckLoginBean> credentials = mockConstruction(
+                    LoginCheckLoginBean.class,
+                    (mock, context) -> when(mock.authenticate()).thenReturn(STR_AUTH))) {
+                request.setRequestURI("/carlos/login");
+                request.removeParameter("forcedpasswordchange");
+                Login2Action passwordAction = newAction(null, null, null);
+                passwordAction.setUsername(USERNAME);
+                passwordAction.setPassword(VALID_PASSWORD);
+                passwordAction.setPin("");
+                assertThat(passwordAction.execute()).isEqualTo("mfaHandler");
+                assertThat(credentials.constructed()).as("the password step ran").hasSize(1);
+            }
+            assertThat(currentPendingMfaToken()).as("a new challenge").isNotNull();
+            assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME)).isFalse();
+
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+            assertThat(action.execute()).isEqualTo("mfaHandler");
+        } finally {
+            restoreProperty("mfa.enabled", originalMfaProp);
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME))
+                .as("the third wrong code locks, although it was the first of the new challenge")
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("should not count a correct MFA code toward the sign-in lockout")
+    void shouldNotCountCorrectMfaCode_towardSignInLockout() throws Exception {
+        request.setRemoteAddr(WAN_ADDRESS);
+        LoginCheckLogin passwordFailures = new LoginCheckLogin();
+        for (int failure = 0; failure < 2; failure++) {
+            passwordFailures.updateLoginList(WAN_ADDRESS, USERNAME);
+        }
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
+        }
+
+        LoginInfoBean entry = (LoginInfoBean) LoginList.getLoginListInstance().get(WAN_ADDRESS);
+        assertThat(entry).isNotNull();
+        assertThat(entry.getTimes()).as("still the two password failures").isEqualTo(2);
+        assertThat(entry.getPending()).as("the code check's slot is released").isZero();
+        assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME)).isFalse();
     }
 
     @Test
@@ -1129,6 +1568,26 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldResumeOnlyTheInitiatingMobileConsent_whenStaffMfaSucceeds() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        var first = new MobileBrowser.Attempt("a".repeat(43), Long.MAX_VALUE);
+        var other = new MobileBrowser.Attempt("b".repeat(43), Long.MAX_VALUE);
+        MobileBrowser.restore(request.getSession(), List.of(first, other));
+        request.setParameter("mobileRequest", first.id());
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/oauth2/consent?request=" + first.id());
+            assertThat(MobileBrowser.pending(request.getSession(false))).containsExactly(first, other);
+        }
+    }
+
+    @Test
     void shouldWriteJsonForOAuthConsentAfterSuccessfulMfa() throws Exception {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
@@ -1173,7 +1632,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-            assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorUnableToProcess"));
+            assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
             assertThat(totp.constructed()).isEmpty();
             assertThat(request.getSession(false).getAttribute("user")).isNull();
             assertThat(PendingMfaChallengeCache.getInstance().peek(token)).isNotNull();
@@ -1239,6 +1698,11 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index?login=failed");
         assertThat(decodedRedirect()).doesNotContain(Login2Action.message(request, "login.errorAccountExpired"));
+        assertThat(decodedRedirect()).doesNotContain("login.errorAccountExpired");
+        // The credential check wrote this attempt's row itself; the action must not add a second one.
+        logActionMock.verify(() -> LogAction.addLogSynchronous("", "failed", LogConst.CON_LOGIN, USERNAME,
+                request.getRemoteAddr()));
+        logActionMock.verifyNoMoreInteractions();
     }
 
     @Test
@@ -1264,7 +1728,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorAccountExpired"));
+        assertThat(decodedRedirect()).contains("errorCode=login.errorAccountExpired");
         verify(securityManager, never()).validatePassword(any(), same(account));
         verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
     }
@@ -1298,7 +1762,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-            assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorUnableToProcess"));
+            assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
             assertThat(login.constructed()).hasSize(1);
             verifyNoInteractions(login.constructed().getFirst());
             verify(securityDao, never()).findByUserName(anyString());
@@ -1787,6 +2251,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should pass a blank PIN on to the credential check when the submitted PIN has seven digits")
     void shouldPassBlankPinToCredentialCheck_whenSubmittedPinHasSevenDigits() throws Exception {
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         String password = VALID_PASSWORD;
         Security security = forcedResetSecurity();
@@ -2032,6 +2497,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         Provider provider = activeProvider();
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         CarlosProperties.getInstance().remove("mandatory_password_reset");
         when(securityManager.encodePassword(password)).thenReturn(ENCODED_OLD_PASSWORD);
@@ -2074,6 +2540,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         Provider provider = activeProvider();
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         CarlosProperties.getInstance().setProperty("mandatory_password_reset", "1");
         when(securityManager.encodePassword(password)).thenReturn(ENCODED_OLD_PASSWORD);
@@ -2116,6 +2583,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         Provider provider = activeProvider();
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         CarlosProperties.getInstance().setProperty("mandatory_password_reset", "ture");
         when(securityManager.encodePassword(password)).thenReturn(ENCODED_OLD_PASSWORD);
@@ -2164,6 +2632,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         Provider provider = activeProvider();
 
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         CarlosProperties.getInstance().setProperty("mandatory_password_reset", "false");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
@@ -2255,6 +2724,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should write localized invalid credentials JSON when AJAX login fails")
     void shouldWriteLocalizedInvalidCredentialsJson_whenAjaxLoginFails() throws Exception {
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         request.setParameter("ajaxResponse", "true");
         String password = VALID_PASSWORD;
@@ -2282,8 +2752,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should count failed login when authentication provider throws")
-    void shouldCountFailedLogin_whenAuthenticationProviderThrows() throws Exception {
+    @DisplayName("should count and audit a failed login when the authentication provider throws")
+    void shouldCountAndAuditFailedLogin_whenAuthenticationProviderThrows() throws Exception {
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         String password = VALID_PASSWORD;
 
@@ -2303,6 +2774,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             verify(mockedLoginChecks.constructed().get(0)).updateLoginList(request.getRemoteAddr(), USERNAME);
+            // The same columns as every other failed sign-in, with a reason that is not a wrong password.
+            logActionMock.verify(() -> LogAction.addLog("", "failed", LogConst.CON_LOGIN, USERNAME,
+                    request.getRemoteAddr(), null, "auth_provider_error"));
+            logActionMock.verifyNoMoreInteractions();
         }
     }
 
@@ -2311,6 +2786,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {true, false})
     @DisplayName("should ask a sign-in refused while others are checked to try again, and tell a locked one it is locked")
     void shouldReportBusyOrLocked_whenTheAttemptSlotIsRefused(boolean busy) throws Exception {
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
 
         try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
@@ -2327,8 +2803,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-            String shown = Login2Action.message(request, busy ? "login.errorSignInBusy" : "login.errorAccountLocked");
-            String notShown = Login2Action.message(request, busy ? "login.errorAccountLocked" : "login.errorSignInBusy");
+            String shown = busy ? "errorCode=login.errorSignInBusy" : "errorCode=login.errorAccountLocked";
+            String notShown = busy ? "errorCode=login.errorAccountLocked" : "errorCode=login.errorSignInBusy";
             assertThat(decodedRedirect()).contains(shown).doesNotContain(notShown);
             LoginCheckLogin check = mockedLoginChecks.constructed().get(0);
             verify(check, never()).auth(anyString(), anyString(), anyString(), anyString());
@@ -2339,6 +2815,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should allow empty next page on login route")
     void shouldAllowEmptyNextPage_onLoginRoute() throws Exception {
+        request.setRequestURI("/carlos/login");
         request.setParameter("forcedpasswordchange", "false");
         request.addParameter("nextPage", "");
         String password = VALID_PASSWORD;
@@ -2445,7 +2922,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-            assertThat(decodedRedirect()).contains("Password updated. Please log in again.");
+            assertThat(decodedRedirect()).contains("errorCode=login.passwordUpdatedLoginAgain");
             assertThat(cleanupFailingSession.isInvalid()).isTrue();
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
             assertThat(request.getSession(false)).isNull();
@@ -2458,8 +2935,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                         .contains("session cleanup failed with java.lang.IllegalStateException")
                         .contains("ending current login flow");
             });
-            logActionMock.verify(() -> LogAction.addLog(USERNAME, "login",
-                    "forced_password_reset_completed", "cleanup_failure_relogin"));
+            logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_completed",
+                    USERNAME, request.getRemoteAddr(), null, "cleanup_failure_relogin"));
         }
     }
 
@@ -2560,7 +3037,29 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(ActionSupport.NONE);
             verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
             verify(mockedLogin.constructed().getFirst()).releaseReservedAttempt();
+            logActionMock.verify(() -> LogAction.addLog("999998", "login", "failed", USERNAME,
+                    request.getRemoteAddr(), null, "inactive"));
         }
+    }
+
+    @Test
+    @DisplayName("should keep a long login name out of the ten-character provider column of the audit log")
+    void shouldAuditLoginNameAsContentId_whenFacilityChoiceIsPostedToLogin() throws Exception {
+        String longLoginName = "FAKElongloginname0123456789abc";
+        request.setRequestURI("/carlos/login");
+        request.removeParameter("forcedpasswordchange");
+        request.addParameter("nextPage", "/provider/providercontrol");
+        Login2Action action = newAction(null, null, null);
+        action.setUsername(longLoginName);
+        action.setPassword(VALID_PASSWORD);
+        action.setPin("");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).contains("/loginfailed");
+        logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN, longLoginName,
+                request.getRemoteAddr(), null, "facility_selection_on_login_rejected"));
     }
 
     @Test
@@ -2668,7 +3167,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             action.execute();
 
             verify(accountAccessRevocationService).resetPasswordAndRevoke(eq(12345), anyString(), eq("encoded-new-password"));
-            assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorResetPersistence"));
+            assertThat(decodedRedirect()).contains("errorCode=login.errorResetPersistence");
         }
     }
 
@@ -3039,6 +3538,224 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should reject a standard login payload posted to the forced password reset submit route")
+    void shouldRejectStandardLoginPayload_whenPostedToForcedResetRoute() throws Exception {
+        request.setRequestURI("/carlos/forcepasswordresetSubmit");
+        request.removeParameter("forcedpasswordchange");
+        try (MockedConstruction<LoginCheckLogin> login = mockConstruction(LoginCheckLogin.class)) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).contains("/loginfailed");
+            assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
+            assertThat(login.constructed()).hasSize(1);
+            verifyNoInteractions(login.constructed().getFirst());
+            logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN,
+                    "reset_route_without_payload", request.getRemoteAddr()));
+        }
+    }
+
+    @Test
+    @DisplayName("should keep credential token and retry when new forced-reset password exceeds 72 UTF-8 bytes")
+    void shouldKeepCredentialToken_whenNewPasswordExceeds72Utf8Bytes() throws Exception {
+        String token = cacheCredentials();
+        when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
+        // 3 ASCII bytes + 35 two-byte UTF-8 chars = 73 UTF-8 bytes (38 Java chars).
+        String overlongPassword = "A1!" + "\u00e9".repeat(35);
+
+        Login2Action action = newAction(OLD_PASSWORD, overlongPassword, overlongPassword);
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).endsWith("/forcepasswordreset");
+        assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
+        assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
+                .isEqualTo(Login2Action.message(request, "provider.providerchangepassword.errorPasswordTooLong"));
+        verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "new_password_too_long"));
+    }
+
+    @Test
+    @DisplayName("should keep credential token and retry when new forced-reset password was previously used")
+    void shouldKeepCredentialToken_whenNewPasswordWasPreviouslyUsed() throws Exception {
+        String token = cacheCredentials();
+        Security security = forcedResetSecurity();
+        when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(security));
+        when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
+        when(securityManager.checkPasswordAgainstPrevious(VALID_PASSWORD, "999998")).thenReturn(true);
+
+        Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).endsWith("/forcepasswordreset");
+        assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
+        assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
+                .isEqualTo(Login2Action.message(request, "provider.providerchangepassword.errorNewPasswordUsedBefore"));
+        verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+        logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
+                USERNAME, request.getRemoteAddr(), null, "new_password_used_before"));
+    }
+
+    @Test
+    @DisplayName("should resolve only allowlisted symbolic loginfailed error codes")
+    void shouldResolveAllowlistedErrorCodes_andRejectArbitraryQueryText() {
+        assertThat(Login2Action.loginFailedRedirectUrl(request, null))
+                .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
+        assertThat(Login2Action.loginFailedRedirectUrl(request, "Call 555-PHISH"))
+                .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
+        assertThat(Login2Action.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
+                .isEqualTo("/carlos/loginfailed?errorCode=login.errorAccountLocked");
+
+        assertThat(Login2Action.resolveLoginFailedErrorCode(request, null)).isNull();
+        assertThat(Login2Action.resolveLoginFailedErrorCode(request, "Call 555-PHISH")).isNull();
+        assertThat(Login2Action.resolveLoginFailedErrorCode(request, "login.errorAccountLocked"))
+                .isEqualTo(Login2Action.message(request, "login.errorAccountLocked"));
+    }
+
+    @Test
+    @DisplayName("should reject non-empty nextPage on CSRF-exempt login route and emit symbolic errorCode")
+    void shouldRejectNonEmptyNextPage_onLoginRoute() throws Exception {
+        request.setRequestURI("/carlos/login");
+        request.setParameter("forcedpasswordchange", "false");
+        request.setParameter("nextPage", "select_facility");
+
+        Login2Action action = newAction(null, null, null);
+        action.setUsername(USERNAME);
+        action.setPassword(VALID_PASSWORD);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(decodedRedirect()).contains("errorCode=login.errorUnableToProcess");
+    }
+
+    @Test
+    @DisplayName("should return localized JSON error for AJAX locked and provider-exception login failures")
+    void shouldReturnLocalizedJsonError_forAjaxLockedAndAuthException() throws Exception {
+        request.setRequestURI("/carlos/login");
+        request.setParameter("forcedpasswordchange", "false");
+        request.setParameter("ajaxResponse", "true");
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, ctx) -> {
+                    when(mock.isBlockAndReserve(anyString(), anyString())).thenReturn(true);
+                    when(mock.wasRefusedAsBusy()).thenReturn(false);
+                })) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            assertThat(action.execute()).isNull();
+            assertThat(response.getContentAsString()).contains(Login2Action.message(request, "login.errorAccountLocked"));
+        }
+
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, ctx) -> when(mock.auth(anyString(), anyString(), any(), anyString()))
+                        .thenThrow(new IllegalStateException("auth boom")))) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            assertThat(action.execute()).isNull();
+            assertThat(response.getContentAsString()).contains(Login2Action.message(request, "login.errorUnableToProcess"));
+        }
+    }
+
+    @Test
+    @DisplayName("should redirect with missing security record errorCode and fail closed on failed PIN upgrade")
+    void shouldHandleMissingSecurityRecordAndFailedPinUpgrade_duringLogin() throws Exception {
+        request.setRequestURI("/carlos/login");
+        request.setParameter("forcedpasswordchange", "false");
+        stubSuccessfulProviderLogin();
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.emptyList());
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, ctx) -> when(mock.auth(anyString(), anyString(), any(), anyString())).thenReturn(STR_AUTH))) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("2026");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(decodedRedirect()).contains("errorCode=login.errorSecurityRecordMissing");
+        }
+
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        Security sec = forcedResetSecurity();
+        sec.setForcePasswordReset(Boolean.FALSE);
+        when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(sec));
+        when(securityManager.upgradeVerifiedPin(sec, "2026")).thenReturn(false);
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, ctx) -> {
+                    when(mock.auth(anyString(), anyString(), any(), anyString())).thenReturn(STR_AUTH);
+                    when(mock.isPinHashUpgradeNeeded()).thenReturn(true);
+                })) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("2026");
+
+            assertThat(action.execute()).isEqualTo("error");
+            assertThat(request.getAttribute("errormsg")).isEqualTo(Login2Action.message(request, "login.errorUnableToProcess"));
+        }
+    }
+
+    @Test
+    @DisplayName("should return AJAX JSON on successful provider login and reject empty or consumed MFA challenges")
+    void shouldHandleAjaxSuccessAndMfaEdgeRedirects_correctly() throws Exception {
+        Security sec = forcedResetSecurity();
+        sec.setForcePasswordReset(Boolean.FALSE);
+        request.setRequestURI("/carlos/login");
+        request.setParameter("forcedpasswordchange", "false");
+        request.setParameter("ajaxResponse", "true");
+        stubSuccessfulProviderLogin();
+        when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(sec));
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, ctx) -> when(mock.auth(anyString(), anyString(), any(), anyString())).thenReturn(STR_AUTH))) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("2026");
+            assertThat(action.execute()).isNull();
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+        }
+
+        // Empty registration secret on MFA submit redirects with session expired errorCode.
+        request.removeParameter("ajaxResponse");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        stagePendingMfa(sec, STR_AUTH, "");
+        Login2Action emptySecretAction = newAction(null, null, null);
+        submitMfaCode(emptySecretAction, "123456");
+        assertThat(emptySecretAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(decodedRedirect()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
+
+        // Concurrent consume between peek and consume returns null terminalChallenge -> session expired redirect.
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        stagePendingMfa(sec, STR_AUTH, "JBSWY3DPEHPK3PXP");
+        String token = currentPendingMfaToken();
+        when(securityDao.recordMfaAttempt(eq(sec), any())).thenAnswer(inv -> {
+            PendingMfaChallengeCache.getInstance().invalidate(token);
+            return SecurityDao.MfaAttempt.ACCEPTED;
+        });
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action consumedAction = newAction(null, null, null);
+            submitMfaCode(consumedAction, "123456");
+            assertThat(consumedAction.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(decodedRedirect()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
+        }
+    }
+
     /** Posts the code where the MFA form posts it: the only route that accepts one. */
     private void submitMfaCode(Login2Action action, String code) {
         request.setRequestURI("/carlos/mfa/loginMfa");
@@ -3129,7 +3846,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     /** Stages a forced reset for an account that logged in with {@code pin}. */
     private String cacheCredentials(String pin) {
         String token = LoginCredentialCache.getInstance().store(
-                new LoginCredentialCache.LoginCredentials(USERNAME, ENCODED_OLD_PASSWORD, pin, null, 12345,
+                new LoginCredentialCache.LoginCredentials(USERNAME, ENCODED_OLD_PASSWORD, pin, null, 12345, "999998",
                         io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(forcedResetSecurity())));
         request.getSession().setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
         return token;

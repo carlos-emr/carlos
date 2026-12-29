@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -433,6 +433,11 @@ public class Fax2Action extends ActionSupport {
                 request.setAttribute(ACTION_ERRORS_ATTRIBUTE, new ArrayList<>(getActionErrors()));
             }
             throw e;
+        }
+
+        String noteRefusal = Boolean.parseBoolean(coverpage) ? FaxCoverForm.noteRefusal(request, comments) : null;
+        if (noteRefusal != null) {
+            return correctFaxCover(loggedInInfo, entries, noteRefusal);
         }
 
         TransactionType transactionType = TransactionType.valueOf(getTransactionType().toUpperCase(java.util.Locale.ROOT));

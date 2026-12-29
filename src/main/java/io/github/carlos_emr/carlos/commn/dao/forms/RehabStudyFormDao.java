@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -52,6 +52,19 @@ public class RehabStudyFormDao {
         // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep
         var rows = entityManager.createQuery(query).getResultList();
         return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    /** Latest allocated ID for a patient's questionnaire, or zero before the first append. */
+    @Transactional(readOnly = true)
+    public int latestId(Class<? extends RehabStudyAssessment> type, int patient) {
+        var builder = entityManager.getCriteriaBuilder();
+        var query = builder.createQuery(Integer.class);
+        var form = query.from(type);
+        query.select(builder.max(form.<Integer>get("id"))).where(builder.equal(form.get("demographicNo"), patient));
+        // Typed JPA CriteriaQuery with a patient parameter and a host-registered entity class.
+        // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep
+        Integer latest = entityManager.createQuery(query).getSingleResult();
+        return latest == null ? 0 : latest;
     }
 
     /**

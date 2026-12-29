@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -52,7 +53,7 @@
  *   LAB_UPLOAD_DOCUMENT_STORE  the server's DOCUMENT_DIR, mounted or local.
  *   LAB_UPLOAD_JOURNAL_UNIT    optional: the systemd unit whose journal holds the server log
  *                              (`carlos-emr` on a package install). With it, or LAB_UPLOAD_SERVER_LOG,
- *                              the failure step also asserts the log names the database's own error
+ *                              the failure step also asserts the log names the database's refusal
  *                              at ERROR and shows no Hibernate HHH000099 (#4436). See lib/server-log.js.
  *   LAB_UPLOAD_SERVER_LOG      optional: a console log file, such as the devcontainer's catalina.out.
  */
@@ -251,7 +252,7 @@ async function workflow(session) {
       expectCopies(0, 'after the failed upload');
       proof.update({rollbackRows: 0, decryptedCopiesAfterFailure: 0});
       // After the rollback, which matters more, so a log failure cannot mask it. #4436: the rejected
-      // insert must surface as the database's own error, not as Hibernate's HHH000099.
+      // insert must surface as the database's refusal, named by type, not as Hibernate's HHH000099.
       await verifyStorageFailureLog({ reader: serverLog, mark: logMark,
         databaseMessage: 'Synthetic signed upload failure probe', assert: h.assert });
     } finally {

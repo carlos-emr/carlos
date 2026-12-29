@@ -1,3 +1,9 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2001-2002 Department of Family Medicine, McMaster University
+ * SPDX-FileCopyrightText: 2024 Colcamex Resources Inc.
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.commn.model.enumerator;
 
 /**

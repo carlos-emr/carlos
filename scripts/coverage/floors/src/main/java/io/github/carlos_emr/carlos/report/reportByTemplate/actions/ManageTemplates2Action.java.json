@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ManageTemplates2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 87.5,
-    "instructions": 87.65432098765432,
-    "branches": 75.0,
-    "sourceBlob": "1e33dd79a9ed42f0be45a1c2b94b8db83eb28f99"
+    "executableLines": 51,
+    "lines": 92.16,
+    "instructions": 93.31,
+    "branches": 82.5,
+    "sourceBlob": "d5792ca95242c990863c73174484ab33a7d7684c"
   },
-  "evidenceSha256": "76e0bf8415f293c98b806ea6c14db045d73b0efed76c277898b9c45a65c1e819"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

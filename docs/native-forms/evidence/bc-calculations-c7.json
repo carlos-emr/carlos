@@ -1,0 +1,62 @@
+[
+  {
+    "id": 23,
+    "verified": [
+      "d_EDDByLMP",
+      "t_GAByUS",
+      "t_ethnicity",
+      "t_initialExamBMI",
+      "t_initialExamHT",
+      "t_initialExamWT"
+    ],
+    "flags": 44
+  },
+  {
+    "id": 24,
+    "verified": [
+      "d_EDDByLMP",
+      "d_confirmedEDD",
+      "t_GAByUS",
+      "t_ethnicity",
+      "t_initialExamBMI",
+      "t_initialExamHT",
+      "t_initialExamWT",
+      "t_prenatalVisitGA1",
+      "t_prenatalVisitWt1"
+    ],
+    "flags": 44
+  },
+  {
+    "id": 25,
+    "verified": [
+      "d_EDDByLMP",
+      "d_confirmedEDD",
+      "t_GAByUS",
+      "t_ethnicity",
+      "t_initialExamBMI",
+      "t_initialExamHT",
+      "t_initialExamWT",
+      "t_prenatalVisitGA1",
+      "t_prenatalVisitGA42",
+      "t_prenatalVisitWt1"
+    ],
+    "flags": 44
+  },
+  {
+    "id": 26,
+    "verified": [
+      "d_EDDByLMP",
+      "d_confirmedEDD",
+      "t_GAByUS",
+      "t_ageAtEDD",
+      "t_ethnicity",
+      "t_initialExamBMI",
+      "t_initialExamHT",
+      "t_initialExamWT",
+      "t_prenatalVisitGA1",
+      "t_prenatalVisitGA42",
+      "t_prenatalVisitWt1"
+    ],
+    "flags": 44
+  }
+]

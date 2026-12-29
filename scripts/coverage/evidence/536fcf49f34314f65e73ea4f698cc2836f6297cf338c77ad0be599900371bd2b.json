@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "555475d36846c401a51ba82bc50325de35ca525d",
+  "comparisonSha256": "f3a26fe8ea2b1327090babaedffa17ecaf50eb2c37b32816f1ea77406939e025",
+  "baselineCommit": "30f1ee239cd1d824cf7b93ce740484b2e74ddfaa",
+  "baselineSourceTree": "555475d36846c401a51ba82bc50325de35ca525d",
+  "baselineReportSha256": "ba7dfaeef8e7f0723ecc6126cb71219d9b83683c81965780458fb709b97e2b99",
+  "baselineLane": "Local JaCoCo run at 30f1ee239c (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS single-letter version parsing, FHIR conversion, HL7, polling pages, search, lab copies and ingestion followed by mvn jacoco:report. Focused run for #7555 across 8 test classes. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 476,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirAndHl7ParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7ConverterUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPolledPageParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPublishedHl7ReplyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisHl7SearchUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest"
+  ],
+  "baselineTestReportsSha256": "2c7980a8614a6f006d932682a9ac74a4e636e2830c3f0f5b3c20ab65dfc23110",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHealthCardIdentifiers.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f0b97327157c358bb0463fac345d7dbc0d6b8691"
+    }
+  }
+}

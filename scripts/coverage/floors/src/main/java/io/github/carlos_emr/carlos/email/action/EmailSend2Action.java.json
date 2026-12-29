@@ -3,22 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/action/EmailSend2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.48484848484848,
-    "instructions": 98.13084112149532,
-    "branches": 77.27272727272727,
-    "missedLines": [
-      523
-    ],
-    "missedBranchLines": [
-      520,
-      521,
-      522,
-      537,
-      540,
-      542
-    ],
-    "executableLines": 66,
-    "sourceBlob": "adeda8649e8c07aa9ca8667a2bb2bea753a50bc5"
+    "executableLines": 93,
+    "lines": 98.9247311827957,
+    "instructions": 98.6046511627907,
+    "branches": 82.41,
+    "sourceBlob": "ba0f56d8f9cbf68c8f37fc2c77156be7f2c39097"
   },
-  "evidenceSha256": "493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

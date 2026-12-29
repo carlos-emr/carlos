@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CdsImportEvent.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 40.0,
+    "instructions": 44.29,
+    "branches": 100.0,
+    "sourceBlob": "1ad5c6a8fd09d3a1e4929fec76442b63ba1886ac"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

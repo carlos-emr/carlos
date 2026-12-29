@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -151,9 +151,6 @@
     <c:when test="${bpmhUnreadableHistory}">
         <p class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.review.unreadableHistory"/></p>
     </c:when>
-    <c:when test="${bpmhHistoryUnavailable}">
-        <p class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.history.busy"/></p>
-    </c:when>
     <c:otherwise>
     <!--  HEADING  -->
     <!-- FORM BEGIN -->
@@ -167,9 +164,6 @@
         <input type="hidden" name="form.reviewToken" value="${carlos:forHtmlAttribute(bpmh.reviewToken)}"/>
         <c:if test="${bpmhHistoryTooLarge}">
             <div class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.history.tooLarge"/></div>
-        </c:if>
-        <c:if test="${bpmhHistoryBusy}">
-            <div class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.history.busy"/></div>
         </c:if>
         <c:if test="${bpmhSavedDraftChanged}">
             <div class="alert alert-warning" role="alert"><fmt:message key="colcamex.formBPMH.review.savedDraftChanged"/></div>

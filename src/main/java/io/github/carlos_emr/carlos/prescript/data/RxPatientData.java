@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -35,7 +35,10 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
@@ -113,9 +116,51 @@ public class RxPatientData {
         return age;
     }
 
+    /**
+     * Select the rows for both prescribing profiles in saved position order.
+     * The Current query excludes non-current imports, including suspended courses.
+     * Inactive and the grouped views need history, with archived rows reserved for All.
+     * Each editor can sort or group its own copy without changing the source list.
+     */
+    public static List<Drug> getMedicationProfile(LoggedInInfo loggedInInfo, int demographicNo,
+                                                  boolean showAll, String status, String term, String location) {
+        var manager = SpringUtils.getBean(CaseManagementManager.class);
+        boolean inactive = "inactive".equals(status);
+        boolean active = "active".equals(status);
+        boolean grouped = "true".equals(term) || "acute".equals(term)
+                || "internal".equals(location) || "external".equals(location);
+        java.util.function.IntFunction<List<Drug>> lookup = chart -> showAll || inactive || grouped
+                ? manager.getPrescriptions(loggedInInfo, chart, true)
+                : manager.getCurrentPrescriptions(chart);
+        var rows = RxMedicationReview.complete(loggedInInfo, demographicNo, lookup.apply(demographicNo), lookup);
+        rows.removeIf(drug -> (!showAll && drug.isArchived())
+                || (inactive && UniqueMedicationList.isActive(drug))
+                || (active && !UniqueMedicationList.isActive(drug))
+                || ("true".equals(term) && !drug.isLongTerm())
+                || ("acute".equals(term) && drug.isLongTerm())
+                || ("internal".equals(location) && hasOutsideProvider(drug))
+                || ("external".equals(location) && !hasOutsideProvider(drug)));
+        return rows;
+    }
+
+    /** Each linked chart has its own order. A swap needs two distinct positions in the open chart. */
+    public static boolean canSwapPositions(int demographicNo, Drug current, Drug neighbor) {
+        Integer owner = demographicNo;
+        return current != null && neighbor != null
+                && owner.equals(current.getDemographicId()) && owner.equals(neighbor.getDemographicId())
+                && current.getPosition() != null && neighbor.getPosition() != null
+                && !current.getPosition().equals(neighbor.getPosition());
+    }
+
+    /** Imported prescribers can have just a name or just an identifier. */
+    public static boolean hasOutsideProvider(Drug drug) {
+        return StringUtils.isNotBlank(drug.getOutsideProviderName())
+                || StringUtils.isNotBlank(drug.getOutsideProviderOhip());
+    }
+
     public static class Patient {
         private Demographic demographic = null;
-        private static AllergyDao allergyDao = (AllergyDao) SpringUtils.getBean(AllergyDao.class);
+        private final AllergyDao allergyDao = SpringUtils.getBean(AllergyDao.class);
         private PartialDateDao partialDateDao = (PartialDateDao) SpringUtils.getBean(PartialDateDao.class);
 
         public Patient(Demographic demographic) {
@@ -324,6 +369,10 @@ public class RxPatientData {
 
         public RxPrescriptionData.Prescription[] getPrescribedDrugScripts() {
             return new RxPrescriptionData().getPrescriptionScriptsByPatient(this.getDemographicNo());
+        }
+
+        public RxPrescriptionData.Prescription[] getPrescribedDrugScripts(LoggedInInfo caller) {
+            return new RxPrescriptionData().getPrescriptionScriptsByPatient(caller, getDemographicNo());
         }
 
         @Override

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/waitinglist/bean/WLPatientWaitingListBeanHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 60.0,
+    "instructions": 43.06,
+    "branches": 50.0,
+    "sourceBlob": "569e70ca6a08f1afba781923b8203482bdc37271"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1108d3b94f79e64d97c713a81e46898b16c73f2d",
+  "comparisonSha256": "e8937c0a329999ccc4f21f663426a3a720c822b55c93e10e3de9ee90cc1fb468",
+  "baselineCommit": "edad2cd0a31612f083ff32313db358276f4bfb50",
+  "baselineSourceTree": "1108d3b94f79e64d97c713a81e46898b16c73f2d",
+  "baselineReportSha256": "93c99b8350be97e037531b74a609c39e22b6fd16ddb1988bc9dc3192cdf1c491",
+  "baselineLane": "PR #7562 licensing, OpenJDK 25, JaCoCo 0.8.16, 71 passing CDS and administration tests with MariaDB 11.8.8 and H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceSchemaValidator.java": {
+      "executableLines": 143,
+      "lines": 86.01398601398601,
+      "instructions": 90.02100840336135,
+      "branches": 67.96875,
+      "sourceBlob": "bb4e372b466ebcbfd6763b4de83bbf9fa7e0c442"
+    }
+  }
+}

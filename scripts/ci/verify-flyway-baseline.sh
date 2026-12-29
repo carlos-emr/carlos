@@ -16,19 +16,20 @@
 # was started with the CARLOS my.cnf (innodb_page_size=32K).
 #
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# This software is published under the GPL GNU General Public License.
+# This software is published under the GNU Affero General Public License.
 # This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
+# modify it under the terms of the GNU Affero General Public License
+# as published by the Free Software Foundation; either version 3
 # of the License, or (at your option) any later version.
 #
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
+# GNU Affero General Public License for more details.
 #
-# You should have received a copy of the GNU General Public License
+# You should have received a copy of the GNU Affero General Public License
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 #
@@ -146,6 +147,16 @@ if [ "${PROV}" = "on" ]; then
     exit 1
   fi
 fi
+# measurementType.validation has no foreign key: a rule id the seed never created is taken later by
+# whatever rule the application adds first, which then refuses every reading of that type.
+DANGLING_RULES="SELECT GROUP_CONCAT(t.type ORDER BY t.type) FROM measurementType t LEFT JOIN validations v ON v.id=t.validation WHERE v.id IS NULL"
+UNBOUND_TYPES=$($MYSQL -N carlos_${PROV} -e "${DANGLING_RULES}")
+if [ "${UNBOUND_TYPES}" != "NULL" ]; then
+  echo "::error::measurement types name a validation rule that does not exist after migrate for ${PROV}: ${UNBOUND_TYPES}"
+  exit 1
+fi
+# The same migration on installs that already gave the ids away, on disposable schemas of this server.
+MYSQL_HOST=127.0.0.1 MYSQL_USER=root python3 ../../scripts/test-measurement-validation-migration.py
 PHCP_GROUPS=$($MYSQL -N carlos_${PROV} -e "SELECT COUNT(*) FROM dxphcpgroup")
 if [ "${PHCP_GROUPS:-0}" -lt 1 ]; then
   echo "::error::PHCP diagnosis grouping reference data missing after migrate for ${PROV}"
@@ -265,7 +276,8 @@ if [ "${PROV}" = "bc" ]; then
   fi
 
   BC_NOTE_STRUCTURED=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='carlos_bc' AND table_name='formBCNewBorn2008' AND ((data_type='tinyint' AND LOWER(column_name) REGEXP '^problemlistseenotes(pg2|pg3)?$') OR (data_type='date' AND LOWER(column_name) REGEXP '^section13note[1-3]date(resolved)?(pg2|pg3)?$'))")
-  BC_STRUCTURED_FIELDS=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='carlos_bc' AND table_name='formBCNewBorn2008' AND ((column_name='demographic_no' AND data_type='int') OR (column_name IN ('MothersName','Section9Date','SIGNATURE') AND data_type='varchar' AND character_maximum_length=70) OR (column_name='pg1_formDate' AND data_type='varchar' AND character_maximum_length=12))")
+  # V1.0.59.112 gives the short texts of this form the lengths of OSCAR 19.
+  BC_STRUCTURED_FIELDS=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='carlos_bc' AND table_name='formBCNewBorn2008' AND ((column_name='demographic_no' AND data_type='int') OR (column_name IN ('MothersName','Section9Date','SIGNATURE','pg1_formDate') AND data_type='mediumtext' AND is_nullable='YES'))")
   if [ "${BC_NOTE_STRUCTURED}" != "21" ] || [ "${BC_STRUCTURED_FIELDS}" != "5" ]; then
     echo "::error::formBCNewBorn2008 structured field types changed unexpectedly (note exceptions=${BC_NOTE_STRUCTURED}/21, representatives=${BC_STRUCTURED_FIELDS}/5)"
     exit 1
@@ -305,7 +317,8 @@ $MYSQL -e "CREATE DATABASE ${ADOPT_DB};"
 $MYSQL "${ADOPT_DB}" -e "CREATE TABLE dxphcpgroup (dxcode int NOT NULL, level1 varchar(100) NOT NULL, level2 varchar(100) NOT NULL, PRIMARY KEY (dxcode)) ENGINE=MyISAM DEFAULT CHARSET=latin1; INSERT INTO dxphcpgroup (dxcode, level1, level2) VALUES (2, 'Clinic padded sentinel', 'Custom padded grouping'), (250, 'Clinic PHCP sentinel', 'Custom diabetes grouping'), (320, 'Clinic collision sentinel', 'Custom collision grouping');"
 
 # Real BC installs can already have this live legacy form even though the consolidated
-# V1.0.1 fixture does not. Verify V1.0.6's IF NOT EXISTS contract preserves it verbatim.
+# V1.0.1 fixture does not. Verify that V1.0.6's IF NOT EXISTS leaves its columns and data alone,
+# and that V1.0.59.112 widens its short text as in every other installation.
 if [ "${PROV}" = "bc" ]; then
   $MYSQL "${ADOPT_DB}" -e "CREATE TABLE formBCNewBorn2008 (ID int NOT NULL AUTO_INCREMENT, demographic_no int NOT NULL DEFAULT 0, Section16Text varchar(255) DEFAULT NULL, PRIMARY KEY (ID)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4; INSERT INTO formBCNewBorn2008 (demographic_no, Section16Text) VALUES (-2008, 'legacy-sentinel');"
 fi
@@ -339,6 +352,12 @@ if [ "${PROV}" = "on" ]; then
   fi
 fi
 
+ADOPT_UNBOUND_TYPES=$($MYSQL -N "${ADOPT_DB}" -e "${DANGLING_RULES}")
+if [ "${ADOPT_UNBOUND_TYPES}" != "NULL" ]; then
+  echo "::error::measurement types name a validation rule that does not exist after adopted migrate for ${PROV}: ${ADOPT_UNBOUND_TYPES}"
+  exit 1
+fi
+
 ADOPT_TABLES=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${ADOPT_DB}' AND table_name<>'flyway_schema_history'")
 if [ "${ADOPT_TABLES}" -lt 300 ]; then
   echo "::error::Only ${ADOPT_TABLES} tables after adopted migrate for ${PROV}"
@@ -361,10 +380,11 @@ if [ "${PROV}" = "bc" ]; then
     echo "::error::adopted BC PHCP lookup did not preserve the legacy 0320/320 collision mapping"
     exit 1
   fi
-  ADOPT_BC_TYPE=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='${ADOPT_DB}' AND table_name='formBCNewBorn2008' AND column_name='Section16Text' AND data_type='varchar' AND character_maximum_length=255")
+  ADOPT_BC_TYPE=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='${ADOPT_DB}' AND table_name='formBCNewBorn2008' AND column_name='Section16Text' AND data_type='mediumtext' AND is_nullable='YES'")
+  ADOPT_BC_COLUMNS=$($MYSQL -N -e "SELECT GROUP_CONCAT(column_name ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${ADOPT_DB}' AND table_name='formBCNewBorn2008'")
   ADOPT_BC_SENTINEL=$($MYSQL -N "${ADOPT_DB}" -e "SELECT COUNT(*) FROM formBCNewBorn2008 WHERE demographic_no=-2008 AND Section16Text='legacy-sentinel'")
-  if [ "${ADOPT_BC_TYPE}" != "1" ] || [ "${ADOPT_BC_SENTINEL}" != "1" ]; then
-    echo "::error::BC adopted formBCNewBorn2008 was altered or its sentinel data was lost"
+  if [ "${ADOPT_BC_TYPE}" != "1" ] || [ "${ADOPT_BC_COLUMNS}" != "ID,demographic_no,Section16Text" ] || [ "${ADOPT_BC_SENTINEL}" != "1" ]; then
+    echo "::error::BC adopted formBCNewBorn2008 has other columns (${ADOPT_BC_COLUMNS}), a text that was not widened, or lost its sentinel data"
     exit 1
   fi
   # An adopted install gets the same lists: bc/V1.0.6 creates the tables, V1.0.59.70 fills them.

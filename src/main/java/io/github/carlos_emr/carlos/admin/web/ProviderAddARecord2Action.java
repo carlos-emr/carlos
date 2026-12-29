@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -30,6 +30,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -43,6 +44,9 @@ import org.apache.struts2.ServletActionContext;
  * Under multisite with {@code _site_access_privacy}, enforces through
  * {@link UserAdminTargetValidator} that all submitted site assignments belong to the
  * acting administrator's assigned active sites.</p>
+ *
+ * <p>A form that carries a submission token adds one provider however often it is sent
+ * ({@link ProviderAddSubmission}).</p>
  *
  * @since 2026-04-05
  */
@@ -108,6 +112,33 @@ public class ProviderAddARecord2Action extends ActionSupport {
         }
 
         String refusal = ProviderRecordPhoneForm.check(request, true).refusal(request, response);
-        return refusal == null ? SUCCESS : refusal;
+        if (refusal != null) {
+            return refusal;
+        }
+
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.PROVIDER_ADD, null,
+                FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case ABSENT -> {
+                return SUCCESS;
+            }
+            case PROCEED -> {
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    ProviderAddSubmission.render(request, response, claim);
+                }
+                return NONE;
+            }
+            case ALREADY_SAVED -> {
+                // Going back to the saved form and entering another provider is not a repeat;
+                // confirming it would report a provider as added who was not.
+                return attempt.result().equals(ProviderAddSubmission.digest(request))
+                        ? ProviderAddSubmission.SAVED_RESULT
+                        : FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.STALE);
+            }
+            default -> {
+                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            }
+        }
     }
 }

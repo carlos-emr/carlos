@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.admin.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
@@ -43,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -449,13 +449,9 @@ class ProviderLoginCreationServiceUnitTest {
             when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(admin, "_site_access_privacy", "r", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilegeOrThrow(admin, "_site_access_privacy", "r", null)).thenReturn(true);
-            Site siteOne = new Site();
-            siteOne.setSiteId(1);
-            Site siteTwo = new Site();
-            siteTwo.setSiteId(2);
-            when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(siteOne));
-            when(siteDao.getActiveSitesByProviderNo("700001")).thenReturn(List.of(siteOne));
-            when(siteDao.getActiveSitesByProviderNo("700009")).thenReturn(List.of(siteTwo));
+            when(siteDao.findActiveSiteIdsByProviderNo("999998")).thenReturn(Set.of(1));
+            when(siteDao.findActiveSiteIdsByProviderNo("700001")).thenReturn(Set.of(1));
+            when(siteDao.findActiveSiteIdsByProviderNo("700009")).thenReturn(Set.of(2));
             List<Provider> shared = List.of(provider("700001", "1"));
             when(providerSiteDao.findActiveProvidersBySharedSites("999998")).thenReturn(shared);
             Provider elsewhere = provider("700009", "1");

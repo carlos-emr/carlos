@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e814ddc1ccb1f617bec66d5da356d7084905e89b",
+  "comparisonSha256": "1b77a02d6f8d3e25c115d27e1a4ce89540aec62e81249f88643f06b76fef9327",
+  "baselineCommit": "70906dd1eea9dce69e76755087799d26326f5264",
+  "baselineSourceTree": "e814ddc1ccb1f617bec66d5da356d7084905e89b",
+  "baselineReportSha256": "1332160f95c41ee498faf2eded4290df8a0eae9009dfd6a3fc059f47d5302664",
+  "baselineLane": "focused JaCoCo measurement (Ubuntu 26.04 OpenJDK 25, commit 70906dd1e, 309 tests, 0 failures; exact unrounded percentages via check-coverage-floors.py percentage())",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleClinicMessageLoader.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "663d9f619296b8ee5f6fc6bf057aa89cb6a2be50"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceSettingsLoader.java": {
+      "executableLines": 93,
+      "lines": 96.7741935483871,
+      "instructions": 97.58064516129032,
+      "branches": 89.74358974358974,
+      "sourceBlob": "9ba0ac3c2adead2cf03779d1a2fa1ae67c9b1725"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 119,
+      "lines": 95.7983193277311,
+      "instructions": 99.16824196597354,
+      "branches": 95.08196721311475,
+      "sourceBlob": "5b28e7cff8e1bb241a49bad1f4865faaead398e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java": {
+      "executableLines": 34,
+      "lines": 91.17647058823529,
+      "instructions": 92.02898550724638,
+      "branches": 91.66666666666667,
+      "sourceBlob": "0f0bf7f1e1847054a9eb30b19ced43a3ad9e8b4c"
+    }
+  }
+}

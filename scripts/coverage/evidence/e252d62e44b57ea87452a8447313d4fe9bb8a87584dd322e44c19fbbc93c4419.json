@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4e9225d40b15284e298fd8366d5e4cb78d020594",
+  "comparisonSha256": "5b10c2c662ced49d92825f44de6365b340f4c3e530727f4c6d11650d84783d0c",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "ac7b198272ac3545373992de4d5dac20f4ebf6a9",
+  "baselineSourceTree": "4e9225d40b15284e298fd8366d5e4cb78d020594",
+  "baselineReportSha256": "6ec09a37a3a30c26ca34fbae5609fb6c7adef00b9af304a637b150f8142ab82f",
+  "baselineLane": "Focused local JaCoCo run for the MCEDT resource ID pattern change on release/2026.08. OpenJDK 25.0.3, Maven 3.9.11, Surefire 3.5.6 and JaCoCo 0.8.16. After test-compile, ran jacoco:prepare-agent surefire:test jacoco:report with two forks, fresh report and execution data paths and the listed test classes. The selection covers the entire integration/mcedt test package including mailbox and three Struts mapping tests. Measured changed lines against the reviewed base using check-coverage-floors.py measure(). The only missed line in ActionUtils is the class declaration at line 48 (implicit constructor). This focused run covers the changed source only for floor import. Full release qualification is separate.",
+  "baselineTestCounts": {
+    "tests": 143,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "d1a30525e93cdcea12831d59630be88d916443f95527dbc07177a268b1917b2d",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of Surefire TEST-*.xml reports sorted by filename, one '<sha256>  <file name>' line each with LF terminators",
+  "baselineTestRunCommit": "ac7b198272ac3545373992de4d5dac20f4ebf6a9",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.app.StrutsGlobalConfigUnitTest",
+    "io.github.carlos_emr.carlos.app.StrutsModuleRefusalMappingUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.DelegateFactoryUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtBaseHrefUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtSecurityTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.MessageResourcesMcedtBundleUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.ResourceRefreshUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.Update2ActionUploadUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Action2UtilsOutboxUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.ActionUtilsOutboxTimestampUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadMailboxSessionUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.InfoMailboxPagingUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/ActionUtils.java": {
+      "lines": 80.0,
+      "instructions": 88.0,
+      "branches": 100.0,
+      "sourceBlob": "d00582ebf3c54006a9152953b982140c6c586a6f"
+    }
+  }
+}

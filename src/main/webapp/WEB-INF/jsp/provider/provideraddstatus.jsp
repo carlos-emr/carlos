@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -158,7 +158,7 @@
       // The audit row of the change carries this login's client address and names the patient.
       io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)
     );
-  } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+  } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
     sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_FORBIDDEN);
     return;
   } catch (AppointmentStatusTransitionException e) {
@@ -189,6 +189,9 @@
     + "&viewall=" + strViewAll
     + "&x=" + SafeEncode.forUriComponent(request.getParameter("x"))
     + "&y=" + SafeEncode.forUriComponent(request.getParameter("y"));
+  if ("legacy".equals(request.getParameter("scheduleView"))) {
+    displaypage += "&scheduleView=legacy";
+  }
   if (request.getParameter("viewWeek") != null) {
     displaypage += "&weekView=true&provider_no="
       + SafeEncode.forUriComponent(appointmentProviderNo);

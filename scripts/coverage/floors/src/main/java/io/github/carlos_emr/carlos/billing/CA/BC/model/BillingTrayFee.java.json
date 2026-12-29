@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/BillingTrayFee.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 73.33,
+    "instructions": 75.76,
+    "branches": 100.0,
+    "sourceBlob": "0a6ccb502eff6860e5ec662ab1661cf1ff1deffe"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

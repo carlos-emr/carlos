@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ReportByExamples.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 84.62,
+    "instructions": 87.1,
+    "branches": 100.0,
+    "sourceBlob": "cffa261d822f2ce7f818df859903a52f651215a2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

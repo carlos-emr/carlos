@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/HScheduleDate.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "8cd741e8be87413de9510eef9bc132dfed18206f"
+    "sourceBlob": "d6a3905531773757a93edc8543f984ad188dde66"
   },
-  "evidenceSha256": "7012f022a57c60188d0e844d045642c2a04f34417e5a3f202f104cc96c70c954"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

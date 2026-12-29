@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decisionSupport/model/conditionValue/DSValue.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 95,
+    "lines": 63.16,
+    "instructions": 55.38,
+    "branches": 40.62,
+    "sourceBlob": "79a8952835b4eaa8ef6ec8b34fa3be89c73a8e8f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

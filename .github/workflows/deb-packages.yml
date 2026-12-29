@@ -66,7 +66,7 @@ jobs:
   build-debs:
     name: Build and attach .deb packages
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90  # Maven may wait out a Central 429 (scripts/release-maven/mvn)
     # Pin the shell: container run steps otherwise default to /bin/sh, which
     # differs from the runner's bash and broke earlier iterations. bash ships
     # in the ubuntu:26.04 image, so set it once for the whole job.
@@ -299,7 +299,13 @@ jobs:
           # the pinned revision via debian/fetch-drugref.sh. dpkg-buildpackage
           # runs the whole debhelper pipeline including our install-time
           # staging checks.
-          dpkg-buildpackage -us -uc -b
+          # debian/rules runs a bare mvn: put the release wrapper first, which waits out
+          # a Central 429 and then uses the mirror only with the pinned SHA-512 list
+          # (docs/maven-trusted-checksums.md). Maven needs no GitHub token.
+          export PATH="$GITHUB_WORKSPACE/scripts/release-maven:$PATH"
+          test "$(command -v mvn)" = "$GITHUB_WORKSPACE/scripts/release-maven/mvn"
+          env -u GH_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+            dpkg-buildpackage -us -uc -b
           # The candidate supplied to qualification must survive Debian's final
           # stamp unchanged. A mismatched identity cannot silently become a new WAR.
           cmp "$CARLOS_WAR" debian/build/carlos.war

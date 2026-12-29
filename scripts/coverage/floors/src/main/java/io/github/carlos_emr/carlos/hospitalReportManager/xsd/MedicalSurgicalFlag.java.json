@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/MedicalSurgicalFlag.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 77.78,
+    "instructions": 86.67,
+    "branches": 100.0,
+    "sourceBlob": "24063962a87df278d1bebcc43a01698c11516e1b"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

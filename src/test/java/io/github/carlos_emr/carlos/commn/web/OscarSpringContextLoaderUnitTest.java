@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -31,8 +32,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.ResourceLock;
-import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -88,40 +87,25 @@ class OscarSpringContextLoaderUnitTest {
     }
 
     @Test
-    @ResourceLock(Resources.SYSTEM_PROPERTIES)
-    @DisplayName("should configure the CXF logger before the Spring context refresh")
-    void shouldConfigureCxfLogger_beforeSpringRefresh() {
-        String property = "org.apache.cxf.Logger";
-        String previous = System.getProperty(property);
+    @DisplayName("should load the application and REST contexts before refreshing Spring")
+    void shouldConfigureCoreContexts_beforeSpringRefresh() {
         var context = new MockServletContext();
         context.addInitParameter(ContextLoader.CONTEXT_CLASS_PARAM, RefreshProbeContext.class.getName());
-        try {
-            System.setProperty(property, "org.apache.cxf.commons.logging.Log4j2Logger");
-            var loader = new OscarSpringContextLoader();
-
-            assertThatThrownBy(() -> loader.createWebApplicationContext(context))
-                    .isInstanceOf(RefreshReached.class)
-                    .hasMessage("org.apache.cxf.common.logging.Slf4jLogger");
-        } finally {
-            if (previous == null) {
-                System.clearProperty(property);
-            } else {
-                System.setProperty(property, previous);
-            }
-        }
+        assertThatThrownBy(() -> new OscarSpringContextLoader().createWebApplicationContext(context))
+                .isInstanceOf(RefreshReached.class)
+                .hasMessageStartingWith(MAIN + "," + REST);
     }
 
     static class RefreshProbeContext extends XmlWebApplicationContext {
         @Override
         public void refresh() {
-            throw new RefreshReached(System.getProperty("org.apache.cxf.Logger"));
+            throw new RefreshReached(String.join(",", getConfigLocations()));
         }
     }
 
     private static class RefreshReached extends RuntimeException {
-        RefreshReached(String loggerClass) {
-            super(loggerClass);
+        RefreshReached(String locations) {
+            super(locations);
         }
     }
-
 }

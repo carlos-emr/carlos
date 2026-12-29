@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -67,6 +67,18 @@ public abstract class CaseManagementNoteDaoBaseIntegrationTest extends CarlosTes
     @PersistenceContext(unitName = "entityManagerFactory")
     protected EntityManager entityManager;
 
+    /** Hibernate binds these required text columns explicitly, so database defaults do not apply. */
+    protected static CaseManagementNote newNoteFixture() {
+        CaseManagementNote note = new CaseManagementNote();
+        note.setHistory("");
+        note.setSigning_provider_no("");
+        // The mapped formulas compare these text fields to numeric IDs.
+        note.setProgram_no("0");
+        note.setReporter_caisi_role("0");
+        note.setReporter_program_team("");
+        return note;
+    }
+
     /**
      * Creates a CaseManagementNote with the specified demographic and note content.
      *
@@ -75,7 +87,7 @@ public abstract class CaseManagementNoteDaoBaseIntegrationTest extends CarlosTes
      * @return the created and persisted note
      */
     protected CaseManagementNote createNote(String demographicNo, String noteContent) {
-        CaseManagementNote note = new CaseManagementNote();
+        CaseManagementNote note = newNoteFixture();
         note.setDemographic_no(demographicNo);
         note.setNote(noteContent);
         note.setProviderNo("999998");
@@ -98,7 +110,7 @@ public abstract class CaseManagementNoteDaoBaseIntegrationTest extends CarlosTes
      * @return the created and persisted note
      */
     protected CaseManagementNote createNote(String demographicNo, String noteContent, Date observationDate) {
-        CaseManagementNote note = new CaseManagementNote();
+        CaseManagementNote note = newNoteFixture();
         note.setDemographic_no(demographicNo);
         note.setNote(noteContent);
         note.setProviderNo("999998");
@@ -120,7 +132,7 @@ public abstract class CaseManagementNoteDaoBaseIntegrationTest extends CarlosTes
      * @return the created and persisted note
      */
     protected CaseManagementNote createNoteWithProgram(Integer programNo, Date observationDate) {
-        CaseManagementNote note = new CaseManagementNote();
+        CaseManagementNote note = newNoteFixture();
         note.setDemographic_no("1001");
         note.setNote("Test note for program " + programNo);
         note.setProviderNo("999998");
@@ -143,7 +155,7 @@ public abstract class CaseManagementNoteDaoBaseIntegrationTest extends CarlosTes
      * @return the created and persisted note
      */
     protected CaseManagementNote createNoteWithSignedStatus(String demographicNo, boolean signed) {
-        CaseManagementNote note = new CaseManagementNote();
+        CaseManagementNote note = newNoteFixture();
         note.setDemographic_no(demographicNo);
         note.setNote("Note with signed=" + signed);
         note.setProviderNo("999998");
@@ -177,7 +189,7 @@ public abstract class CaseManagementNoteDaoBaseIntegrationTest extends CarlosTes
      * @return the created and persisted note
      */
     protected CaseManagementNote createNoteWithProvider(String demographicNo, String providerNo) {
-        CaseManagementNote note = new CaseManagementNote();
+        CaseManagementNote note = newNoteFixture();
         note.setDemographic_no(demographicNo);
         note.setNote("Note by provider " + providerNo);
         note.setProviderNo(providerNo);
@@ -235,6 +247,7 @@ public abstract class CaseManagementNoteDaoBaseIntegrationTest extends CarlosTes
         CaseManagementIssue cmi = new CaseManagementIssue();
         cmi.setDemographic_no(Integer.valueOf(demoNo));
         cmi.setIssue_id(issue.getId());
+        cmi.setType("");
         cmi.setAcute(false);
         cmi.setCertain(true);
         cmi.setMajor(false);

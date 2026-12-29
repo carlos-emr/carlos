@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dashboard/model/MetricData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 75.0,
+    "instructions": 81.82,
+    "branches": 100.0,
+    "sourceBlob": "ac58ff679ed30cc18fb827b635634acef3f98cba"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -59,6 +60,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
@@ -147,22 +149,18 @@ public final class RxRePrescribe2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        RxPrescriptionData.Prescription p = null;
         // The reprint is audited by the script and its medication row ids; the drug names and
         // instructions it prints are clinical text and are not copied into the audit log.
         StringBuilder auditStr = new StringBuilder("drugIds=");
         for (int idx = 0; idx < list.size(); ++idx) {
-            p = list.get(idx);
+            Prescription p = list.get(idx);
             // Preserve every persisted line, including the same drug with different instructions.
             beanRX.getStashList().add(p);
             beanRX.setStashIndex(beanRX.getStashSize() - 1);
             auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
         }
 
-        // save print date/time to prescription table
-        if (p != null) {
-            p.Print(loggedInInfo);
-        }
+        String auditAction = recordPrintOrView(list, loggedInInfo);
 
         String comment = rxData.getScriptComment(script_no);
 
@@ -173,9 +171,20 @@ public final class RxRePrescribe2Action extends ActionSupport {
         request.setAttribute("rePrint", "true");
         request.setAttribute("comment", comment);
 
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.REPRINT, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
+        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), auditAction, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
 
         return "reprint";
+    }
+
+    /** A voided CARLOS Rx script can only be viewed. Its original print history must stay intact. */
+    private String recordPrintOrView(List<Prescription> lines, LoggedInInfo caller) {
+        if (CarlosRxFilter.isWorkspace(request) && lines.stream().anyMatch(Prescription::isVoidedOrSuperseded)) {
+            return LogConst.READ;
+        }
+        if (!lines.getLast().Print(caller)) {
+            throw new IllegalStateException("Could not record prescription reprint");
+        }
+        return LogConst.REPRINT;
     }
 
     /**
@@ -228,22 +237,17 @@ public final class RxRePrescribe2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        RxPrescriptionData.Prescription p = null;
         // The reprint is audited by the script and its medication row ids; the drug names and
         // instructions it prints are clinical text and are not copied into the audit log.
         StringBuilder auditStr = new StringBuilder("drugIds=");
         for (int idx = 0; idx < list.size(); ++idx) {
-            p = list.get(idx);
+            Prescription p = list.get(idx);
             // Preserve every persisted line, including the same drug with different instructions.
             beanRX.getStashList().add(p);
             beanRX.setStashIndex(beanRX.getStashSize() - 1);
             auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
         }
-        // p("auditStr "+auditStr.toString());
-        // save print date/time
-        if (p != null) {
-            p.Print(loggedInInfo);
-        }
+        String auditAction = recordPrintOrView(list, loggedInInfo);
 
         String comment = rxData.getScriptComment(script_no);
         // The reprinted script, its comment and the "reprinting" state are kept per patient: the
@@ -252,7 +256,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
         // database for the resolved patient only.
         RxReprintWorkspace.Entry stored = RxReprintWorkspace.store(request.getSession(), beanRX, comment);
         RxReprintWorkspace.pinForRequest(request, stored);
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.REPRINT, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
+        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), auditAction, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
 
         return null;
     }
@@ -302,6 +306,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
             for (int drugId : requestedIds) {
                 Prescription oldRx = selection.get(drugId);
                 if (isOwnedByBeanPatient(oldRx, beanRX)) {
+                    if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
                     oldRx.requireSafeImportedRenewal();
                     reviewedSources.add(oldRx);
                 } else {
@@ -330,8 +335,9 @@ public final class RxRePrescribe2Action extends ActionSupport {
                 : caseManagementManager.getCurrentPrescriptions(demoNo);
         List<Integer> listLongTermMed = new ArrayList<>();
         for (Drug prescriptDrug : prescriptDrugs) {
-            if (prescriptDrug.isLongTerm() && !prescriptDrug.isArchived()
-                    && (prescriptDrug.getCdsCurrentness() == null || prescriptDrug.isCurrent())) {
+            // The display list includes linked charts. Their medications must be renewed there.
+            if (demoNo.equals(prescriptDrug.getDemographicId())
+                    && prescriptDrug.isLongTerm() && UniqueMedicationList.isActive(prescriptDrug)) {
                 listLongTermMed.add(prescriptDrug.getId());
             }
         }
@@ -354,6 +360,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
         // create copy of Prescription
         RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
         RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
+        rx.setSpecial(RxUtil.trimSpecial(rx));
         stageReRxCopy(loggedInInfo, beanRX, rx, drugId, null);
         request.setAttribute("BoxNoFillFirstLoad", "true");
         return rx.getAuditString() + "\n";
@@ -580,6 +587,7 @@ public String saveDigitalSignature() throws IOException {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
+            if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), oldRx); // set writtendate, rxdate,enddate=null.
             Long rand = RxStashIds.nextUnique(bean, RxStashIds.DEFAULT_BOUND);
@@ -650,6 +658,7 @@ public String saveDigitalSignature() throws IOException {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
+            if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder();
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx); // set writtendate, rxdate,enddate=null.
 
@@ -671,7 +680,7 @@ public String saveDigitalSignature() throws IOException {
             auditStr.append(rx.getAuditString() + "\n");
 
             // RxUtil.printStashContent(beanRX);
-            request.setAttribute("listRxDrugs", listReRx);
+            RxWriteScript2Action.setRenderedCards(request, beanRX, listReRx);
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(review);
         } catch (Exception e) {
@@ -741,21 +750,18 @@ public String saveDigitalSignature() throws IOException {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                     return NONE;
                 }
+                if (source.isVoidedOrSuperseded()) return refuseVoidedOrder();
                 source.requireSafeImportedRenewal();
-                reviewedLongTermSources.add(source);
+                // Recheck the loaded source in case its status changed after the initial listing.
+                if (source.isLongTerm() && source.isCurrent()) reviewedLongTermSources.add(source);
             }
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(review);
         }
         List<RxPrescriptionData.Prescription> listLongTerm = new ArrayList<Prescription>();
-        for (int i = 0; i < reviewedLongTermSources.size(); i++) {
+        for (Prescription oldRx : reviewedLongTermSources) {
             Long rand = RxStashIds.nextUnique(beanRX, RxStashIds.DEFAULT_BOUND);
-
-            // loop this
-            int drugId = listLongTermMed.get(i);
-
-            // get original drug
-            RxPrescriptionData.Prescription oldRx = reviewedLongTermSources.get(i);
+            int drugId = oldRx.getDrugId();
 
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
@@ -773,7 +779,7 @@ public String saveDigitalSignature() throws IOException {
 
         }
         // RxUtil.printStashContent(beanRX);
-        request.setAttribute("listRxDrugs", listLongTerm);
+        RxWriteScript2Action.setRenderedCards(request, beanRX, listLongTerm);
 
         return "repcbLongTerm";
     }
@@ -851,6 +857,7 @@ public String saveDigitalSignature() throws IOException {
             for (int drugId : requestedIds) {
                 Prescription source = selection.get(drugId);
                 if (isOwnedByBeanPatient(source, bean)) {
+                    if (source.isVoidedOrSuperseded()) return refuseVoidedOrder();
                     source.requireSafeImportedRenewal();
                     sources.add(source);
                 } else {
@@ -880,7 +887,7 @@ public String saveDigitalSignature() throws IOException {
         }
         // Counts only: drug ids and prescriptions correlate to the patient's chart.
         logger.debug("represcribeMultiple: {} requested, {} staged", reRxDrugList.size(), staged);
-        request.setAttribute("listRxDrugs", listReRxDrug);
+        RxWriteScript2Action.setRenderedCards(request, bean, listReRxDrug);
         return "represcribe";
     }
 
@@ -945,6 +952,13 @@ public String saveDigitalSignature() throws IOException {
         response.setHeader("Allow", "POST");
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return true;
+    }
+
+    /** Keep corrected orders in the history, without copying them into a new prescription. */
+    private String refuseVoidedOrder() throws IOException {
+        response.setHeader("X-Carlos-Rx-Review", "voided-order");
+        response.sendError(HttpServletResponse.SC_CONFLICT, "A voided or superseded order cannot be renewed.");
+        return NONE;
     }
 
     /**

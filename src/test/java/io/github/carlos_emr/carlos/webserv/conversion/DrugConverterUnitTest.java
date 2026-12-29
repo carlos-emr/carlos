@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -92,7 +92,7 @@ class DrugConverterUnitTest {
         drug.setDispenseIntervalNumber("x".repeat(101));
         assertThatThrownBy(() -> converter.getAsDomainObject(info, drug)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
         var favorites = new FavoriteConverterImpl(mock(FavoriteDao.class));
-        assertThatThrownBy(() -> favorites.getAsDomainObject(info, null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        assertThatThrownBy(() -> favorites.getAsDomainObject(info, null)).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         for (String owner : java.util.List.of("A001B2", "001234", "123456")) {
             var candidate = new io.github.carlos_emr.carlos.commn.model.Favorite();
             candidate.setProviderNo(owner);

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/MammogramReport.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 217,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4cd34759600e91c3085acb51bb03d47857f2c97e"
+    "sourceBlob": "e64019e4a896bf06a56068e456f0024a6144a8b1"
   },
-  "evidenceSha256": "a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

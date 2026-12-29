@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -360,22 +361,67 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("filter")
+    @DisplayName("should list an account's received faxes by its line and its sent faxes by its user")
+    void shouldListReceivedAndSentFaxes_byAccount() {
+        for (String[] account : new String[][] {{"770077", FAX_LINE}, {"880088", "4165550122"}, {"990099", null}}) {
+            var config = new FaxConfig();
+            config.setFaxUser(account[0]);
+            config.setFaxNumber(account[1]);
+            config.setActive(true);
+            config.setProviderType(FaxConfig.ProviderType.SRFAX);
+            faxConfigDao.persist(config);
+        }
+        var received = persistFaxJob(FaxJob.STATUS.RECEIVED, FAX_LINE, 91L, FaxJob.Direction.IN);
+        var receivedLongForm = persistFaxJob(FaxJob.STATUS.ERROR, "1" + FAX_LINE, 92L, FaxJob.Direction.IN);
+        var sent = persistFaxJob(FaxJob.STATUS.SENT, FAX_LINE, 93L, FaxJob.Direction.OUT);
+        sent.setUser("770077");
+        // The line belonged to another account when this one was sent.
+        var sentByFormerOwner = persistFaxJob(FaxJob.STATUS.SENT, FAX_LINE, 94L, FaxJob.Direction.OUT);
+        sentByFormerOwner.setUser("660066");
+        var legacySent = persistFaxJob(FaxJob.STATUS.SENT, null, 95L, null);
+        legacySent.setUser("770077");
+        var otherReceived = persistFaxJob(FaxJob.STATUS.RECEIVED, "4165550122", 96L, FaxJob.Direction.IN);
+        var sentWithoutLine = persistFaxJob(FaxJob.STATUS.SENT, null, 97L, FaxJob.Direction.OUT);
+        sentWithoutLine.setUser("990099");
+        faxJobDao.flush();
+
+        assertThat(faxesOf("770077", null)).containsExactlyInAnyOrder(
+                received.getId(), receivedLongForm.getId(), sent.getId(), legacySent.getId());
+        assertThat(faxesOf("880088", null)).containsExactly(otherReceived.getId());
+        assertThat(faxesOf("990099", null)).containsExactly(sentWithoutLine.getId());
+        assertThat(faxesOf("770077", "RECEIVED")).containsExactly(received.getId());
+        assertThat(faxesOf("unknown", null)).isEmpty();
+    }
+
+    private List<Integer> faxesOf(String account, String status) {
+        return faxJobDao.getFaxStatusByDateDemographicProviderStatusTeam(null, null, status, account, null, null)
+                .stream().map(FaxJob::getId).toList();
+    }
+
+    @Test
     @Tag("query")
     @DisplayName("should omit formatted legacy blocked lines from status sweeps and allow local cancellation")
     void shouldBlockAndCancelFormattedLegacyLines_inStatusSweepAndLocalCancellation() {
+        // Flyway allows ten characters in fax_config and eleven on a job. Oversized legacy
+        // spellings are truncated on refresh there. Exercise those on the wider generated schema.
+        boolean releasedSchema = "flyway".equals(System.getenv("CARLOS_TEST_MARIADB_SCHEMA"));
         FaxConfig retired = new FaxConfig();
-        retired.setFaxNumber("(416) 555-0190");
+        retired.setFaxNumber(releasedSchema ? "4165550190" : "(416) 555-0190");
         retired.setActive(true);
         retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
         faxConfigDao.persist(retired);
 
-        FaxJob formattedInProgress = persistFaxJob(FaxJob.STATUS.SENT, "416-555-0190", 901L, FaxJob.Direction.OUT);
-        FaxJob waitingFormatted = persistFaxJob(FaxJob.STATUS.WAITING, "1-416-555-0190", null, FaxJob.Direction.OUT);
+        FaxJob formattedInProgress = persistFaxJob(FaxJob.STATUS.SENT,
+                releasedSchema ? "416555-0190" : "416-555-0190", 901L, FaxJob.Direction.OUT);
+        String waitingLine = releasedSchema ? "416-5550190" : "1-416-555-0190";
+        FaxJob waitingFormatted = persistFaxJob(FaxJob.STATUS.WAITING, waitingLine, null, FaxJob.Direction.OUT);
 
         assertThat(faxJobDao.getInprogressFaxesByJobId())
                 .extracting(FaxJob::getId)
                 .doesNotContain(formattedInProgress.getId());
         assertThat(faxJobDao.cancelBlockedWaitingJob(waitingFormatted.getId())).isTrue();
         assertThat(waitingFormatted.getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
+        assertThat(waitingFormatted.getFax_line()).isEqualTo(waitingLine);
     }
 }

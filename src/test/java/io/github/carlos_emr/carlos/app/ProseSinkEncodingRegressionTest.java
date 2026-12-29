@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
@@ -63,11 +64,11 @@ class ProseSinkEncodingRegressionTest extends CarlosUnitTestBase {
                         "<%=t.getMessage()%>", "<%=SafeEncode.forHtmlContent(t.getMessage())%>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/tickler/ticklerDemoMain.jsp",
                         "<%=tc.getMessage()%>", "<%=SafeEncode.forHtmlContent(tc.getMessage())%>"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getCustomName()%>", "<%= SafeEncode.forHtmlContent(drug.getCustomName())%>"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getSpecial()%>", "<%= SafeEncode.forHtmlContent(drug.getSpecial())%>"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getSpecialInstruction()%>",
                         "<%= SafeEncode.forHtmlContent(drug.getSpecialInstruction())%>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/SelectReason.jsp",

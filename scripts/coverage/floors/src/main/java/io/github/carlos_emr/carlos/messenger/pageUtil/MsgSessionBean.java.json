@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgSessionBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 74,
+    "lines": 59.46,
+    "instructions": 65.4,
+    "branches": 50.0,
+    "sourceBlob": "7efcb352658ab80d94d3557bf2f4c6b2a7c399ff"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

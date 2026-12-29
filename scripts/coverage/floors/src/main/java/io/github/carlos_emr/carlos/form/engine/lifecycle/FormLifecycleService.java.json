@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/FormLifecycleService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 121,
+    "lines": 95.86776859504133,
+    "instructions": 95.75471698113208,
+    "branches": 91.89189189189189,
+    "sourceBlob": "d9f790a9c5117bf5af1126848b398c0e863e282d"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

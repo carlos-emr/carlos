@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderDataDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 148,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d608bd65e8796ca3409137b3b310850e7a1c9013"
+    "sourceBlob": "e5234c7b14424338d3ae9281efaa33d7a493ccde"
   },
-  "evidenceSha256": "12dc438db69e508dfc8936c283ee18b4f23ea1ec5d5a1304c42ae1bc835627ee"
+  "evidenceSha256": "766a21e5018fa1b534c68cfef61a448f90d7918fd0c246899a14f479629457b1"
 }

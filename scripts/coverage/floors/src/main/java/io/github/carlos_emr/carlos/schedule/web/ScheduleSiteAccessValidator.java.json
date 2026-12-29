@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleSiteAccessValidator.java",
   "kind": "floor",
   "floor": {
-    "lines": 89.09,
-    "sourceBlob": "8f7f93eaa352b2e63b5517c2dbc39b250d6dace7",
-    "instructions": 87.98,
-    "branches": 67.57
+    "executableLines": 54,
+    "lines": 92.59,
+    "instructions": 91.3,
+    "branches": 72.97,
+    "sourceBlob": "a86f87b9b5982330494bae8b4b630b26faef9db9"
   },
-  "evidenceSha256": "13389354adb54b6569f8ce2f65ea6b42bc8723b0b2f86766fb5789116e845a76"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

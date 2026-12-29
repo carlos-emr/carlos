@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "614413bfa11119a87c085a5d41a2e16db86fe429",
+  "comparisonSha256": "d6bb192c6d8755e8729a5a6110a882c9523e6f506ce29f46baf77617b496ac77",
+  "baselineCommit": "021ee7fb8f81ffb7e3e89d206a7add6ea568cb95",
+  "baselineSourceTree": "614413bfa11119a87c085a5d41a2e16db86fe429",
+  "baselineReportSha256": "afda65a1252e2d4d56773bce87101eabe5b67256881d74daee3e9b7c62bf81d9",
+  "baselineLane": "Focused local JaCoCo run at 021ee7fb8f81 (JDK 25): CarlosMonitoringFilterIntegrationTest and CarlosMonitoringFilterUnitTest, 28 cases, 0 failures, 0 skips; changed lines against the comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosMonitoringFilter.java": {
+      "executableLines": 72,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7b702458b523e72d268007e65548ab3b10100401"
+    }
+  }
+}

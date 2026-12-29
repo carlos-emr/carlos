@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * <p>This software is published under the GPL GNU General Public License. This program is free
- * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * <p>This software is published under the GNU Affero General Public License. This program is free
+ * software; you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * <p>You should have received a copy of the GNU General Public License along with this program; if
+ * <p>You should have received a copy of the GNU Affero General Public License along with this program; if
  * not, write to the Free Software Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
  *
@@ -22,7 +23,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportExcept
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -132,8 +133,8 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
     }
 
     private Properties jdbcProperties;
-    private OscarTrackingBasicDataSource nodeOne;
-    private OscarTrackingBasicDataSource nodeTwo;
+    private CarlosDataSource nodeOne;
+    private CarlosDataSource nodeTwo;
     private CdsImportMaintenanceService first;
     private CdsImportMaintenanceService second;
     private ExecutorService worker;
@@ -597,7 +598,7 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
         nodeOne.setConnectionProperties(
                 "sessionVariables=sql_mode='';jdbcCompliantTruncation=false");
         nodeOne.setMaxTotal(1);
-        nodeOne.setMaxIdle(1);
+        nodeOne.setMinIdle(1);
         String unicode = "\uD83D\uDE00".repeat(39);
         try (var owner = own(first)) {
             assertThat(nodeOne.getNumActive()).isZero(); // Dedicated owner is outside the pool.
@@ -933,10 +934,15 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
     @Test
     void shouldMatchActualProviderDaoThroughMaintenanceGuard_withLatin1AndUtf8Metadata()
             throws Exception {
-        for (String charset : List.of("latin1", "utf8mb4")) verifyGuardedProviderDirectory(charset);
+        // The migrations give the name columns utf8mb4_uca1400_ai_ci, which only newer servers
+        // also give a converted value.
+        for (String collation :
+                List.of("latin1_general_ci", "utf8mb4_general_ci", "utf8mb4_uca1400_ai_ci"))
+            verifyGuardedProviderDirectory(collation);
     }
 
-    private void verifyGuardedProviderDirectory(String charset) throws Exception {
+    private void verifyGuardedProviderDirectory(String collation) throws Exception {
+        String charset = collation.substring(0, collation.indexOf('_'));
         assertThat(charset).isIn("latin1", "utf8mb4");
         String schema =
                 "cds_provider_guard_" + java.util.UUID.randomUUID().toString().replace("-", "");
@@ -952,8 +958,7 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
                                 + " CHARACTER SET "
                                 + charset
                                 + " COLLATE "
-                                + charset
-                                + "_general_ci");
+                                + collation);
                 created = true;
                 for (String table :
                         List.of(
@@ -974,13 +979,13 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
                                 + ".provider MODIFY first_name VARCHAR(30) CHARACTER SET "
                                 + charset
                                 + " COLLATE "
-                                + charset
-                                + "_general_ci NOT NULL DEFAULT '', MODIFY last_name VARCHAR(30)"
+                                + collation
+                                + " NOT NULL DEFAULT '', MODIFY last_name VARCHAR(30)"
                                 + " CHARACTER SET "
                                 + charset
                                 + " COLLATE "
-                                + charset
-                                + "_general_ci NOT NULL DEFAULT ''");
+                                + collation
+                                + " NOT NULL DEFAULT ''");
                 ddl.executeUpdate(
                         "INSERT INTO "
                                 + schema
@@ -1257,7 +1262,7 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
         }
     }
 
-    private static void configureLossyConnection(OscarTrackingBasicDataSource source) {
+    private static void configureLossyConnection(CarlosDataSource source) {
         // The driver itself always uses UTF-8, but a three-byte server session still
         // cannot store supplementary Unicode. Keep the CDS utf8mb4 gate covered.
         source.setConnectionProperties(
@@ -1265,8 +1270,8 @@ class CdsImportMaintenanceMariaDbIntegrationTest {
         source.setConnectionInitSqls(java.util.List.of("SET NAMES utf8mb3"));
     }
 
-    private static OscarTrackingBasicDataSource dataSource(Properties jdbc) {
-        var source = new OscarTrackingBasicDataSource();
+    private static CarlosDataSource dataSource(Properties jdbc) {
+        var source = new CarlosDataSource();
         source.setDriverClassName("org.mariadb.jdbc.Driver");
         String configured = jdbc.getProperty("jdbcUrl");
         source.setUrl(configured);

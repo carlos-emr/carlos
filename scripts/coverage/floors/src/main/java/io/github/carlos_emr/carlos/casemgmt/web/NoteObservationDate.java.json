@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteObservationDate.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.31,
+    "sourceBlob": "07ee8cbaf34ce6dbcf6d9d2347a7b61c8742d0d4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

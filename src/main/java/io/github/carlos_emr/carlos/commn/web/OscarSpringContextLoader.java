@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -62,7 +62,7 @@ public final class OscarSpringContextLoader extends ContextLoaderListener {
      * <p>{@code REST} ({@code applicationContextREST.xml}) publishes the OAuth 1.0a handshake at
      * {@code /ws/oauth} and the OAuth-guarded data API at {@code /ws/services}. It used to load only
      * when an operator listed {@code REST} in {@code ModuleNames}. No shipped configuration does, so
-     * both CXF servers were never created and answered 404 (issue #3446). Loading it always is safe
+     * both Jersey applications were never created and answered 404 (issue #3446). Loading it always is safe
      * because both surfaces fail closed. A handshake needs a client an administrator registered, and
      * every {@code /ws/services} call must carry a valid signed OAuth access token.
      */
@@ -70,8 +70,6 @@ public final class OscarSpringContextLoader extends ContextLoaderListener {
 
     @Override
     protected WebApplicationContext createWebApplicationContext(ServletContext servletContext) {
-        // Spring loads the REST context here, which can initialize CXF logging during refresh.
-        System.setProperty("org.apache.cxf.Logger", "org.apache.cxf.common.logging.Slf4jLogger");
         String contextClassName = servletContext.getInitParameter(CONTEXT_CLASS_PARAM);
         log.info("Creating Spring context");
         Class<?> contextClass;

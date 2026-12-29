@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHl7v251ResponseParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.93852908891328,
+    "instructions": 95.96928982725528,
+    "branches": 79.69348659003832,
+    "sourceBlob": "542850a027e882f692fdee258517524c49d37175"
+  },
+  "evidenceSha256": "53bc8bef23c7e760f3e49b784a8548b2b81b8800bcd8fe66fbbed51c41992026"
+}

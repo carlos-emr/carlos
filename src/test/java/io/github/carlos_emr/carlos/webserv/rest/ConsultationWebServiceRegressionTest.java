@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -61,8 +61,9 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DocumentTo1;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -171,6 +172,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         // binds to the int overload of hasPrivilege.
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_con"), org.mockito.ArgumentMatchers.anyString(), anyInt())).thenReturn(true);
         lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        lenient().when(consultationManager.getProfessionalSpecialist(7))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist());
         // REST saves verify the owning patient exists before any conversion or write.
         lenient().when(demographicDao.findForUpdate(DEMOGRAPHIC_NO))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
@@ -189,8 +192,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
         assertThatThrownBy(() -> service.getRequestAttachments(77, 999, true))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOf(RestHttpException.class)
+                .satisfies(e -> assertThat(((RestHttpException) e).getStatus()).isEqualTo(403));
         verify(attachmentOwnershipService, never()).retainAttachable(any(), any(), any(), any());
     }
 
@@ -203,8 +206,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", DEMOGRAPHIC_NO.intValue())).thenReturn(false);
 
         assertThatThrownBy(() -> service.getResponseAttachments(88, 999, true))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOf(RestHttpException.class)
+                .satisfies(e -> assertThat(((RestHttpException) e).getStatus()).isEqualTo(403));
         verify(attachmentOwnershipService, never()).retainAttachable(any(), any(), any(), any());
     }
 
@@ -217,8 +220,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
         assertThatThrownBy(() -> service.getRequest(77, 999, false))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOf(RestHttpException.class)
+                .satisfies(e -> assertThat(((RestHttpException) e).getStatus()).isEqualTo(403));
     }
 
     /**
@@ -241,9 +244,9 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         data.setUrgency("1");
         data.setStatus("1");
 
-        Response response = service.updateConsultation(data);
+        ResponseEntity<?> response = service.updateConsultation(data);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         assertThat(existing.getDemographicId()).isEqualTo(555);
         verify(consultationManager, never()).saveConsultationRequest(any(), any());
         verify(consultationManager, never()).saveConsultRequestDoc(any(), any());
@@ -269,8 +272,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         data.setAttachments(new ArrayList<>(List.of(existingAttachment(ConsultationAttachmentTo1.TYPE_DOC, 10))));
 
         assertThatThrownBy(() -> service.saveResponse(data))
-                .isInstanceOfSatisfying(WebApplicationException.class,
-                        e -> assertThat(e.getResponse().getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode()));
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value()));
 
         assertThat(existing.getDemographicNo()).isEqualTo(555);
         verify(consultationManager, never()).saveConsultationResponse(any(), any());
@@ -285,8 +288,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         data.setId(790);
 
         assertThatThrownBy(() -> service.saveResponse(data))
-                .isInstanceOfSatisfying(WebApplicationException.class,
-                        e -> assertThat(e.getResponse().getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode()));
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value()));
 
         verify(consultationManager, never()).saveConsultationResponse(any(), any());
         verify(consultationManager, never()).saveConsultResponseDoc(any(), any());
@@ -304,9 +307,9 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         data.setUrgency("1");
         data.setStatus("1");
 
-        Response response = service.updateConsultation(data);
+        ResponseEntity<?> response = service.updateConsultation(data);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         verify(consultationManager, never()).saveConsultationRequest(any(), any());
         verify(consultationManager, never()).saveConsultRequestDoc(any(), any());
     }
@@ -448,8 +451,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
     @DisplayName("should answer 404 when listing attachments of an unknown consultation")
     void shouldReturnNotFound_whenListingAttachmentsOfUnknownConsultation() {
         assertThatThrownBy(() -> service.getRequestAttachments(458, DEMOGRAPHIC_NO, true))
-                .isInstanceOfSatisfying(WebApplicationException.class,
-                        e -> assertThat(e.getResponse().getStatus()).isEqualTo(Response.Status.NOT_FOUND.getStatusCode()));
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value()));
     }
 
     private static EDoc edoc(String docId) {
@@ -639,7 +642,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         var transaction = responseTransaction();
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveResponse(responseSubmission(patient)))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
 
         assertThat(stored.getDemographicNo()).isEqualTo(DEMOGRAPHIC_NO);
         assertThat(stored.getPlan()).isEqualTo("original plan");
@@ -665,7 +668,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         }
         var transaction = responseTransaction();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveResponse("missingPayload".equals(condition) ? null : submitted))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         assertThat(stored.getPlan()).isEqualTo("original plan");
         org.mockito.Mockito.verify(consultationManager, org.mockito.Mockito.never()).saveConsultationResponse(any(), any());
         org.mockito.Mockito.verify(consultationManager, org.mockito.Mockito.never()).saveConsultResponseDoc(any(), any());
@@ -733,7 +736,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         when(consultationManager.getRequest(loggedInInfo, 456)).thenReturn(missing ? null : stored);
         var transaction = responseTransaction();
 
-        assertThat(service.updateConsultation(submitted).getStatus()).isEqualTo(400);
+        assertThat(service.updateConsultation(submitted).getStatusCode().value()).isEqualTo(400);
 
         assertThat(stored.getDemographicId()).isEqualTo(DEMOGRAPHIC_NO);
         assertThat(stored.getReasonForReferral()).isEqualTo("original reason");
@@ -763,7 +766,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         if (!omitted) when(consultationManager.getConsultRequestDocs(loggedInInfo, 456)).thenReturn(List.of(existing));
         var transaction = responseTransaction();
 
-        assertThat(service.updateConsultation(submitted).getStatus()).isEqualTo(200);
+        assertThat(service.updateConsultation(submitted).getStatusCode().value()).isEqualTo(200);
 
         var order = org.mockito.Mockito.inOrder(transaction, demographicDao, consultationManager, requestDao);
         order.verify(transaction).getTransaction(any());
@@ -937,14 +940,14 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
             when(consultationManager.getConsultResponseDocs(loggedInInfo, 456)).thenReturn(List.of(
                     new io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc(456, 77, "D", PROVIDER_NO)));
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveResponse(response))
-                    .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                    .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         } else {
             var request = requestSubmission();
             request.setAttachments(List.of());
             when(consultationManager.getRequest(loggedInInfo, 456)).thenReturn(storedRequest());
             when(consultationManager.getConsultRequestDocs(loggedInInfo, 456)).thenReturn(List.of(
                     new io.github.carlos_emr.carlos.commn.model.ConsultDocs(456, 77, "D", PROVIDER_NO)));
-            assertThat(service.updateConsultation(request).getStatus()).isEqualTo(403);
+            assertThat(service.updateConsultation(request).getStatusCode().value()).isEqualTo(403);
         }
         org.mockito.Mockito.verify(transaction).rollback(any());
         org.mockito.Mockito.verify(transaction, org.mockito.Mockito.never()).commit(any());
@@ -972,7 +975,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         var transaction = responseTransaction();
 
         assertThatThrownBy(() -> service.saveResponse(submitted))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
 
         verify(demographicDao).findForUpdate(4046);
         verify(consultationManager, never()).saveConsultationResponse(any(), any());
@@ -1000,7 +1003,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         var transaction = responseTransaction();
 
         assertThatThrownBy(() -> service.saveResponse(submitted))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
 
         assertThat(stored.getPlan()).isEqualTo("original plan");
         verify(demographicDao, never()).findForUpdate(any());
@@ -1018,9 +1021,9 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", create ? "w" : "u", DEMOGRAPHIC_NO.intValue())).thenReturn(false);
         var transaction = responseTransaction();
 
-        Response response = create ? service.createConsultation(submitted) : service.updateConsultation(submitted);
+        ResponseEntity<?> response = create ? service.createConsultation(submitted) : service.updateConsultation(submitted);
 
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
         verify(demographicDao, never()).findForUpdate(any());
         verify(consultationManager, never()).getRequest(any(), any());
         verify(consultationManager, never()).saveConsultationRequest(any(), any());
@@ -1037,14 +1040,66 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         if (create) submitted.setId(null);
         responseTransaction();
 
-        Response response = create ? service.createConsultation(submitted) : service.updateConsultation(submitted);
+        ResponseEntity<?> response = create ? service.createConsultation(submitted) : service.updateConsultation(submitted);
 
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
         verify(demographicDao).findForUpdate(4046);
         // DemographicManager.getDemographic would add a _demographic read check that fails as HTTP 500.
         org.mockito.Mockito.verifyNoInteractions(demographicManager);
         verify(consultationManager, never()).saveConsultationRequest(any(), any());
         verify(consultationManager, never()).saveConsultRequestDoc(any(), any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,", "true,8", "false,", "false,8"})
+    @DisplayName("should refuse a referring doctor without a number, or with an unknown one, before anything is stored")
+    void shouldRejectResponseSave_whenReferringDoctorIsUnknown(boolean newResponse, Integer doctor) {
+        var stored = storedResponse();
+        var submitted = responseSubmission(DEMOGRAPHIC_NO);
+        submitted.getReferringDoctor().setId(doctor);
+        if (newResponse) {
+            submitted.setId(null);
+        } else {
+            when(consultationManager.getResponse(loggedInInfo, 456)).thenReturn(stored);
+        }
+        var transaction = responseTransaction();
+
+        assertThatThrownBy(() -> service.saveResponse(submitted))
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
+
+        assertThat(stored.getPlan()).isEqualTo("original plan");
+        verify(consultationManager, never()).saveConsultationResponse(any(), any());
+        verify(consultationManager, never()).saveConsultResponseDoc(any(), any());
+        verify(transaction).rollback(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({",", "8,", "7,7"})
+    @DisplayName("should return a stored response with its referring doctor, or without one when there is none")
+    void shouldReturnTheResponse_withOrWithoutAReferringDoctor(Integer storedDoctor, Integer returnedDoctor) {
+        var stored = storedResponse();
+        stored.setDemographicNo(DEMOGRAPHIC_NO);
+        stored.setReferringDocId(storedDoctor);
+        when(consultationManager.getResponse(loggedInInfo, 456)).thenReturn(stored);
+        // As the entity manager does for a missing number.
+        lenient().when(consultationManager.getProfessionalSpecialist(null)).thenThrow(new IllegalArgumentException("id to load is required"));
+        lenient().when(consultationManager.getProfessionalSpecialist(7))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist(7));
+        ConsultationWebService reading = org.mockito.Mockito.spy(service);
+        org.mockito.Mockito.doReturn(List.of()).when(reading).getResponseAttachments(456, DEMOGRAPHIC_NO, true);
+        when(demographicManager.getDemographicWithExt(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(new Demographic());
+        for (String lookup : List.of("providerDao", "faxConfigDao", "userPropertyDAO")) {
+            ReflectionTestUtils.setField(reading, lookup, org.mockito.Mockito.mock(
+                    org.springframework.util.ReflectionUtils.findField(ConsultationWebService.class, lookup).getType()));
+        }
+        var clinics = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class);
+        when(clinics.getClinic()).thenReturn(new io.github.carlos_emr.carlos.commn.model.Clinic());
+        ReflectionTestUtils.setField(reading, "clinicDAO", clinics);
+
+        ConsultationResponseTo1 response = reading.getResponse(456, null);
+
+        assertThat(response.getPlan()).isEqualTo("original plan");
+        assertThat(response.getReferringDoctor() == null ? null : response.getReferringDoctor().getId()).isEqualTo(returnedDoctor);
     }
 
     @Test
@@ -1080,8 +1135,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
                 () -> service.getRequestAttachments(null, DEMOGRAPHIC_NO, true),
                 () -> service.getResponseAttachments(null, DEMOGRAPHIC_NO, true))) {
             assertThatThrownBy(read::execute)
-                    .isInstanceOfSatisfying(WebApplicationException.class,
-                            e -> assertThat(e.getResponse().getStatus()).isEqualTo(400));
+                    .isInstanceOfSatisfying(RestHttpException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(400));
         }
         org.mockito.Mockito.verifyNoInteractions(consultationManager, attachmentOwnershipService);
     }
@@ -1110,8 +1165,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
     @Test
     void shouldConsumeTheBatch_whenOceanToolbarFetchesWithGet() throws Exception {
         var fetched = service.getEReferAttachments(123, null, null);
-        assertThat(fetched.getStatus()).isEqualTo(200);
-        assertThat(fetched.getHeaderString("Cache-Control")).isEqualTo("private, no-store");
+        assertThat(fetched.getStatusCode().value()).isEqualTo(200);
+        assertThat(fetched.getHeaders().getFirst("Cache-Control")).isEqualTo("private, no-store");
         verify(consultationManager).consumeEReferAttachments(loggedInInfo, 123);
         verify(consultationManager, never()).getEReferAttachments(any(), any(), any(), any());
     }
@@ -1121,18 +1176,18 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
         when(consultationManager.consumeEReferAttachments(loggedInInfo, 123))
                 .thenThrow(new IllegalStateException("Synthetic internal detail"));
         var failure = service.consumeEReferAttachments(123);
-        assertThat(failure.getStatus()).isEqualTo(500);
-        assertThat(failure.getEntity()).isEqualTo("Unable to generate referral attachments");
-        assertThat(service.getEReferAttachments(123, null, null).getStatus()).isEqualTo(500);
+        assertThat(failure.getStatusCode().value()).isEqualTo(500);
+        assertThat(failure.getBody()).isEqualTo("Unable to generate referral attachments");
+        assertThat(service.getEReferAttachments(123, null, null).getStatusCode().value()).isEqualTo(500);
     }
 
     @Test
     void shouldRefuseWithoutConsuming_whenPatientNumberIsMissingOrDenied() throws Exception {
-        assertThat(service.getEReferAttachments(null, null, null).getStatus()).isEqualTo(400);
-        assertThat(service.consumeEReferAttachments(0).getStatus()).isEqualTo(400);
+        assertThat(service.getEReferAttachments(null, null, null).getStatusCode().value()).isEqualTo(400);
+        assertThat(service.consumeEReferAttachments(0).getStatusCode().value()).isEqualTo(400);
         verify(consultationManager, never()).consumeEReferAttachments(any(), any());
         when(consultationManager.consumeEReferAttachments(loggedInInfo, 123))
                 .thenThrow(new SecurityException("missing required sec object (_con)"));
-        assertThat(service.getEReferAttachments(123, null, null).getStatus()).isEqualTo(403);
+        assertThat(service.getEReferAttachments(123, null, null).getStatusCode().value()).isEqualTo(403);
     }
 }

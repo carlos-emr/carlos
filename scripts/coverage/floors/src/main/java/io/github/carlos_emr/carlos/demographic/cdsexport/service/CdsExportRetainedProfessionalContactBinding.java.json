@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedProfessionalContactBinding.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 97.37,
+    "instructions": 94.04432132963989,
+    "branches": 69.49152542372882,
+    "sourceBlob": "0227460e9488c3c898e33276e521371d4c4a1f47"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -184,9 +184,9 @@ class DemographicMergeServiceUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.managers.DemographicMergeConflictException())
                 .when(mockDemographicManager).unmergeDemographics(any(), eq(1), anyList());
         assertThatThrownBy(() -> service.unmergeDemographic(1, 2))
-                .isInstanceOf(jakarta.ws.rs.ClientErrorException.class)
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestConflictException.class)
                 .satisfies(error -> org.assertj.core.api.Assertions.assertThat(
-                        ((jakarta.ws.rs.ClientErrorException) error).getResponse().getStatus()).isEqualTo(409));
+                        ((io.github.carlos_emr.carlos.webserv.rest.util.RestConflictException) error).getStatus()).isEqualTo(409));
     }
 
 }

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -34,7 +35,7 @@ import static org.mockito.Mockito.when;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -167,7 +168,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
     }
 
     private JsonNode get(String path) {
-        Response response = request().path(path).get();
+        RestTestResponse response = request().path(path).get();
         assertThat(response.getStatus()).as("GET %s", path).isEqualTo(200);
         return responseJson(response);
     }
@@ -185,7 +186,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
         assertWholeRecord(content.get(0), SELF);
         assertWholeRecord(content.get(1), OTHER);
         // The deprecated transfer list answers XML only.
-        try (Response response = request().path("/providerService/providers").replaceHeader("Accept", "application/xml").get()) {
+        try (RestTestResponse response = request().path("/providerService/providers").replaceHeader("Accept", "application/xml").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             String xml = response.readEntity(String.class);
             for (String providerNo : List.of(SELF, OTHER)) {
@@ -258,7 +259,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
         when(mockProviderManager.search(any(LoggedInInfo.class), any(), anyBoolean(), anyInt(), anyInt()))
                 .thenReturn(List.of(provider(OTHER)));
 
-        Response response = request().path("/providerService/providers/search").type("application/json")
+        RestTestResponse response = request().path("/providerService/providers/search").type("application/json")
                 .post("{\"active\": true}");
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -267,7 +268,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldRefuseTheProviderNumberSuggestion_forNonAdministrator() {
-        Response response = request().path("/providerService/suggestProviderNo").get();
+        RestTestResponse response = request().path("/providerService/suggestProviderNo").get();
 
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(mockProviderManager);
@@ -275,7 +276,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldRefuseTheTeamList_withoutTheAppointmentRight() {
-        Response response = request().path("/providerService/getActiveTeams").get();
+        RestTestResponse response = request().path("/providerService/getActiveTeams").get();
 
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(mockProviderManager);

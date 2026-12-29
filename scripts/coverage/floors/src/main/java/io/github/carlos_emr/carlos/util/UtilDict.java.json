@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/UtilDict.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 75.0,
+    "instructions": 80.34,
+    "branches": 60.0,
+    "sourceBlob": "571be6d968600523d11e153cac214481ea85c385"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

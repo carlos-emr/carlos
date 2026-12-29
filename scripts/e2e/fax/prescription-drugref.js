@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Prescription DrugRef lookup test: proves the DrugRef2 drug-reference
 // integration that the prescription module depends on is live and answering
 // real queries — the lookup a provider does before writing (and faxing) a

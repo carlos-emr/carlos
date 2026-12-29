@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.billing.CA.BC.model;
 
 import java.math.BigDecimal;
@@ -117,6 +117,18 @@ public final class TeleplanAmount {
     public static String dollars(String value) {
         BigDecimal amount = known(value);
         return amount == null ? UNPARSED_LABEL + value : "$" + amount.toPlainString();
+    }
+
+    /**
+     * Text of an amount or percent cell on a page whose columns carry no currency sign.
+     *
+     * @param value String stored Teleplan field with two implied decimals
+     * @return String {@code -12.34}, or the label and the field's source text when it is not an amount.
+     *         The source text comes from the remittance file, so the page must HTML-encode the result.
+     */
+    public static String plain(String value) {
+        BigDecimal amount = known(value);
+        return amount == null ? UNPARSED_LABEL + value : amount.toPlainString();
     }
 
     /**

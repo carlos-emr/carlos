@@ -1,0 +1,31 @@
+{
+  "resourceType": "Bundle",
+  "id": "FAKE-BUNDLE-CANCELLED-001",
+  "type": "searchset",
+  "total": 1,
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:fake-obs-cancel",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fake-obs-cancel",
+        "status": "cancelled",
+        "code": { "coding": [{ "system": "http://loinc.org", "code": "718-7", "display": "Hemoglobin" }] },
+        "valueString": "Specimen hemolyzed — cancelled"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-dr-cancel",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "fake-dr-cancel",
+        "identifier": [{ "value": "FAKE-PGN-CHAIN-001" }],
+        "status": "cancelled",
+        "code": { "coding": [{ "code": "TR10050-2", "display": "Complete Blood Count" }] },
+        "effectiveDateTime": "2026-12-18T08:00:00Z",
+        "issued": "2026-12-18T12:00:00Z",
+        "result": [{ "reference": "Observation/fake-obs-cancel" }]
+      }
+    }
+  ]
+}

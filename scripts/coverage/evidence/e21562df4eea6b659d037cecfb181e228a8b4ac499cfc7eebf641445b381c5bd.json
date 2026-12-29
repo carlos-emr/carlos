@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6454d5e20efac135cc13c946ccadfb326d96348b",
+  "comparisonSha256": "ab18661be8360bb7a8c2470b8b6d9d0d59ae194f7ae297aaf0c583f8c033c1af",
+  "baselineCommit": "cc6eabf73767ad36e7be8bf3479498fee8a49059",
+  "baselineSourceTree": "6454d5e20efac135cc13c946ccadfb326d96348b",
+  "baselineReportSha256": "d4bb4c475282b7b01fefe2c308a003a4ae52a3451a44ad82e0ce8af31aa45249",
+  "baselineLane": "Focused SMART, FHIR R4, eReferral, launch, ONE ID, revocation, Struts and schema contracts (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 547,
+      "lines": 48.446069469835464,
+      "instructions": 55.95836324479541,
+      "branches": 40.943396226415096,
+      "sourceBlob": "c3114277036e91db60479f6bfb665483fa746879"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/analytics/CwmAnalyticsContributorService.java": {
+      "executableLines": 68,
+      "lines": 75.0,
+      "instructions": 82.40963855421687,
+      "branches": 53.125,
+      "sourceBlob": "4be074304bc9c45dd38a05c3bb8b579122e8ab24"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralConfigDao.java": {
+      "executableLines": 14,
+      "lines": 21.428571428571427,
+      "instructions": 22.80701754385965,
+      "branches": 0.0,
+      "sourceBlob": "da531a12a7f93d0f2ee726cf0dd2b3d789ac84ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/dao/EReferralCredentialVaultDao.java": {
+      "executableLines": 10,
+      "lines": 40.0,
+      "instructions": 28.94736842105263,
+      "branches": 33.333333333333336,
+      "sourceBlob": "ac21c156b289bcf3a38749ed2cd456053179c8c7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4RestResourceMapper.java": {
+      "executableLines": 109,
+      "lines": 56.88073394495413,
+      "instructions": 60.72727272727273,
+      "branches": 31.95876288659794,
+      "sourceBlob": "bfadb718499f98787d5a7c12102d6412b4942781"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/model/EReferralConfig.java": {
+      "executableLines": 49,
+      "lines": 79.59183673469387,
+      "instructions": 73.38709677419355,
+      "branches": 100.0,
+      "sourceBlob": "8cfed3fba97dbe215756fdce3056f01b41846263"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/model/EReferralCredentialVaultEntry.java": {
+      "executableLines": 30,
+      "lines": 16.666666666666668,
+      "instructions": 25.31645569620253,
+      "branches": 100.0,
+      "sourceBlob": "38405371525b0b4d4a449a52c88083c5a9275c63"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/retry/EReferralOutboundRetryDeliveryHandler.java": {
+      "executableLines": 87,
+      "lines": 70.11494252873563,
+      "instructions": 70.60301507537689,
+      "branches": 48.717948717948715,
+      "sourceBlob": "a098eafb978794e671ddc5df4db802be5fa58517"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/retry/EReferralRetryWorkerService.java": {
+      "executableLines": 120,
+      "lines": 80.0,
+      "instructions": 79.96357012750455,
+      "branches": 48.275862068965516,
+      "sourceBlob": "120dad761a0ab4e0bf1541327ddd73f25d87ea0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralDirectMessagingService.java": {
+      "executableLines": 578,
+      "lines": 74.74048442906575,
+      "instructions": 72.70840539605673,
+      "branches": 44.89311163895487,
+      "sourceBlob": "9017189683f34cad44c8643c95ec229bbf39a4a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralOutboundTransport.java": {
+      "executableLines": 202,
+      "lines": 19.801980198019802,
+      "instructions": 19.62962962962963,
+      "branches": 14.788732394366198,
+      "sourceBlob": "81410080c586bd2da13eee85120de544dac94d14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ConvertEConsultToReferral2Action.java": {
+      "executableLines": 88,
+      "lines": 20.454545454545453,
+      "instructions": 21.951219512195124,
+      "branches": 6.521739130434782,
+      "sourceBlob": "092b52989e7cc66172b7bf217c37369aa86f96f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/FhirProcessMessageDispatcher.java": {
+      "executableLines": 56,
+      "lines": 76.78571428571429,
+      "instructions": 78.99159663865547,
+      "branches": 59.375,
+      "sourceBlob": "99608b7ca66eeb87fe8d6da9489bfae148959c64"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ReconcileEReferralCorrection2Action.java": {
+      "executableLines": 88,
+      "lines": 20.454545454545453,
+      "instructions": 21.951219512195124,
+      "branches": 6.521739130434782,
+      "sourceBlob": "d0a2eb63e596cec27d14b4d2de870bbd8930120f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/SaveEReferralSettings2Action.java": {
+      "executableLines": 120,
+      "lines": 40.0,
+      "instructions": 39.91228070175438,
+      "branches": 36.0,
+      "sourceBlob": "f6ef699f72c0d7e2b00534bc374e04abf1f36406"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/SendEReferralMessage2Action.java": {
+      "executableLines": 107,
+      "lines": 84.11214953271028,
+      "instructions": 84.93150684931507,
+      "branches": 51.61290322580645,
+      "sourceBlob": "5e7436de3e6cd3a89a1b9d8ce532ef9b86c0616c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ViewEReferralSettings2Action.java": {
+      "executableLines": 32,
+      "lines": 40.625,
+      "instructions": 41.46341463414634,
+      "branches": 33.333333333333336,
+      "sourceBlob": "b98671bb503c60b37fbe9d3edabd0c4d12bdfb61"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/CanadianIdentifierSystems.java": {
+      "executableLines": 24,
+      "lines": 54.166666666666664,
+      "instructions": 80.4054054054054,
+      "branches": 46.42857142857143,
+      "sourceBlob": "d5bd0300067d0e00835664796ad50e07829b8ad4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/ClinicalResourceMapper.java": {
+      "executableLines": 98,
+      "lines": 71.42857142857143,
+      "instructions": 66.38830897703549,
+      "branches": 40.0,
+      "sourceBlob": "158700281029b71766359507ea6bf119a5b3baa1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4ResourcePolicy.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 80.0,
+      "sourceBlob": "cdb8b6de2638144d09eb17f1895d637efaf96eeb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestEndpointDispatcher.java": {
+      "executableLines": 52,
+      "lines": 94.23076923076923,
+      "instructions": 95.59322033898304,
+      "branches": 62.5,
+      "sourceBlob": "9045b03a17162df124f94ecc125a9931659629ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/r4/FhirR4RestService.java": {
+      "executableLines": 543,
+      "lines": 53.03867403314917,
+      "instructions": 50.52241321199865,
+      "branches": 31.690140845070424,
+      "sourceBlob": "eeb206252ad9a5ff47c9d607164713043f494583"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/launch/service/ContextualLaunchService.java": {
+      "executableLines": 288,
+      "lines": 75.0,
+      "instructions": 74.42396313364056,
+      "branches": 46.22641509433962,
+      "sourceBlob": "315a0b30562f72f18de99e9e3649843dbe21d135"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/config/SmartFeatureAvailability.java": {
+      "executableLines": 9,
+      "lines": 66.66666666666667,
+      "instructions": 72.22222222222223,
+      "branches": 50.0,
+      "sourceBlob": "bf92fb9b6f79f3803145ec86821bc4ab417459b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartAuditLogDao.java": {
+      "executableLines": 6,
+      "lines": 33.333333333333336,
+      "instructions": 21.05263157894737,
+      "branches": 100.0,
+      "sourceBlob": "fff27db09ad3420a7c989f0f405a80d6975dcfbc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartPlatformConfigDao.java": {
+      "executableLines": 14,
+      "lines": 35.714285714285715,
+      "instructions": 40.35087719298246,
+      "branches": 0.0,
+      "sourceBlob": "fe71247ccad5014b26598c5dfc8506b4e26b9953"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartAuditLog.java": {
+      "executableLines": 35,
+      "lines": 74.28571428571429,
+      "instructions": 72.22222222222223,
+      "branches": 100.0,
+      "sourceBlob": "8e2e59c80cdb11d0a64f2b3b8d8b18293d20dd08"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartPlatformConfig.java": {
+      "executableLines": 27,
+      "lines": 85.18518518518519,
+      "instructions": 77.94117647058823,
+      "branches": 100.0,
+      "sourceBlob": "b6ddee498b64e9b68df8d5e8aceb8d4bea8b268b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/protocol/SmartDiscoveryDocumentBuilder.java": {
+      "executableLines": 61,
+      "lines": 98.36065573770492,
+      "instructions": 96.3172804532578,
+      "branches": 60.0,
+      "sourceBlob": "6a9f8611ee5c6b8dfb760d8c2b3f60a8d8708486"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 101,
+      "lines": 32.67326732673267,
+      "instructions": 32.06412825651302,
+      "branches": 18.91891891891892,
+      "sourceBlob": "97127b7c886c4af21fe8c532aa430738b85148c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuditService.java": {
+      "executableLines": 30,
+      "lines": 86.66666666666667,
+      "instructions": 81.93548387096774,
+      "branches": 50.0,
+      "sourceBlob": "7e9e7352fb287f1f24db55f249eb2726ad583994"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuthorizationService.java": {
+      "executableLines": 478,
+      "lines": 73.64016736401673,
+      "instructions": 68.32646948708349,
+      "branches": 55.0,
+      "sourceBlob": "d9ecaddc963d6d6841eec4237542271a5851007c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartDirectOneIdVerifier.java": {
+      "executableLines": 14,
+      "lines": 64.28571428571429,
+      "instructions": 60.869565217391305,
+      "branches": 8.333333333333334,
+      "sourceBlob": "970a12d4f8cabc8a7faeb44f73a65afe1aecb7a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartEhrLaunchService.java": {
+      "executableLines": 51,
+      "lines": 88.23529411764706,
+      "instructions": 75.30364372469636,
+      "branches": 58.333333333333336,
+      "sourceBlob": "637d8bfd1ecdd25ec9fc677783942326513757a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartExpiryService.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4712bc3a58b7d8d1e0c6a095ddafb605809e0100"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartGrantRevocationCollaborator.java": {
+      "executableLines": 39,
+      "lines": 89.74358974358974,
+      "instructions": 92.78350515463917,
+      "branches": 52.94117647058823,
+      "sourceBlob": "d5fb69e8be7e03aed21c9d0025a00ddfc6fb9145"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/CreateSmartLaunch2Action.java": {
+      "executableLines": 33,
+      "lines": 87.87878787878788,
+      "instructions": 90.15151515151516,
+      "branches": 62.5,
+      "sourceBlob": "a6cc4d8c79678979fec37a58e84ec481877cc598"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirR4EndpointDispatcher.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "95901cfcd98ffcb02af3cfd9cf85700eab41921e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartAuthorizeFilter.java": {
+      "executableLines": 150,
+      "lines": 36.666666666666664,
+      "instructions": 33.42776203966006,
+      "branches": 20.754716981132077,
+      "sourceBlob": "51deb343e621b1afe67ee34691b0bb873d6741d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartProtocolFilter.java": {
+      "executableLines": 275,
+      "lines": 60.36363636363637,
+      "instructions": 55.44,
+      "branches": 44.270833333333336,
+      "sourceBlob": "6f8ead80e3f4aa4d97f766e8516d9ff8c2c37116"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RevokeSmartGrants2Action.java": {
+      "executableLines": 28,
+      "lines": 42.857142857142854,
+      "instructions": 41.904761904761905,
+      "branches": 16.666666666666668,
+      "sourceBlob": "8a8d65f30fb8e7e060832667bfcc3037524472eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RotateSmartSigningKey2Action.java": {
+      "executableLines": 27,
+      "lines": 48.148148148148145,
+      "instructions": 50.0,
+      "branches": 25.0,
+      "sourceBlob": "5aee2aa1621e959c6e4179c33df241c90b87fd23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SaveSmartClient2Action.java": {
+      "executableLines": 45,
+      "lines": 26.666666666666668,
+      "instructions": 28.387096774193548,
+      "branches": 16.666666666666668,
+      "sourceBlob": "3d3b4f5922a1323f114d7124ae78a4644fc219f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/SaveSmartConfig2Action.java": {
+      "executableLines": 32,
+      "lines": 37.5,
+      "instructions": 42.30769230769231,
+      "branches": 25.0,
+      "sourceBlob": "9da425dfd089c396c29f4b9883ab9b838165a271"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/ViewSmartClients2Action.java": {
+      "executableLines": 24,
+      "lines": 66.66666666666667,
+      "instructions": 75.0,
+      "branches": 50.0,
+      "sourceBlob": "6820b818df046d0167885fb69bc0c8978a874e3b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 274,
+      "lines": 94.16058394160584,
+      "instructions": 96.97098976109216,
+      "branches": 81.44329896907216,
+      "sourceBlob": "f15227abe8d0c9eb34eba112954aa4014c592e0a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "executableLines": 265,
+      "lines": 90.56603773584905,
+      "instructions": 86.9047619047619,
+      "branches": 61.27450980392157,
+      "sourceBlob": "b42c4df27e08e8195f36ebd6ec8a2b3f0be383e5"
+    }
+  }
+}

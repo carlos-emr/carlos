@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ServiceOAuthNonce.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 86.36,
+    "instructions": 86.54,
+    "branches": 100.0,
+    "sourceBlob": "d8af3a06821ae5103caf8c45811864ee392e747c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

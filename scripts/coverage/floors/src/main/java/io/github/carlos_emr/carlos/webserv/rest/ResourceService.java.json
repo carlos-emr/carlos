@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ResourceService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 4.545454545454546,
+    "instructions": 2.479338842975207,
+    "branches": 0.0,
+    "sourceBlob": "c7d2740d418cb803aceefef789f5224db18bcd49"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/DeclaredOperations.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.85714285714286,
+    "instructions": 97.64150943396227,
+    "branches": 100.0,
+    "missedLines": [
+      57,
+      62,
+      121,
+      122,
+      126,
+      131,
+      161
+    ],
+    "missedBranchLines": [],
+    "executableLines": 30,
+    "sourceBlob": "9bf46c40480be8d3f4437dad9276d71fe87128f9"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

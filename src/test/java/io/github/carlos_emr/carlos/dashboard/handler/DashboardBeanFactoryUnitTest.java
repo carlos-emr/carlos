@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -29,12 +29,9 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.Date;
 
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +39,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.core.io.ClassPathResource;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
@@ -82,15 +80,10 @@ class DashboardBeanFactoryUnitTest {
                 .thenReturn(Mockito.mock(DashboardManager.class));
         springUtilsMock.when(() -> SpringUtils.getBean(DemographicExtDao.class))
                 .thenReturn(Mockito.mock(DemographicExtDao.class));
-        URL url = Thread.currentThread().getContextClassLoader()
-                .getResource("indicatorXMLTemplates/diabetes_hba1c_test.xml");
-        byte[] byteArray;
-        try (InputStream is = url.openStream()) {
-            byteArray = IOUtils.toByteArray(is);
-        }
+        var fixture = new ClassPathResource("dashboard/synthetic-template.xml");
 
         // Create the handler and extract an IndicatorTemplate entity
-        IndicatorTemplateHandler indicatorTemplateHandler = new IndicatorTemplateHandler(byteArray);
+        IndicatorTemplateHandler indicatorTemplateHandler = new IndicatorTemplateHandler(fixture.getContentAsByteArray());
         IndicatorTemplate indicatorTemplate = indicatorTemplateHandler.getIndicatorTemplateEntity();
 
         // Build a list of IndicatorTemplates
@@ -100,8 +93,8 @@ class DashboardBeanFactoryUnitTest {
 
         dashboard = new Dashboard();
         dashboard.setActive(true);
-        dashboard.setCreator("colcamex");
-        dashboard.setDescription("colcamex test case");
+        dashboard.setCreator("cataloguer");
+        dashboard.setDescription("Board game inventory");
         dashboard.setEdited(new Date(System.currentTimeMillis()));
         dashboard.setId(100);
         dashboard.setLocked(false);

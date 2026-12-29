@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -48,8 +48,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * {@code SpringUtils.getBean()}. The mocked SpringUtils ensures class loading succeeds
  * in the test environment.</p>
  *
- * <p>When CarlosProperties is not configured (test env), the static fields
- * {@code confidentialityStatement} and {@code promoText} will be null, exercising
+ * <p>When CarlosProperties is not configured (test env), the confidentiality statement
+ * and the static field {@code promoText} will be null, exercising
  * the null-check branches in {@link PdfWriterFactory#newInstance}.</p>
  *
  * @since 2026-03-04

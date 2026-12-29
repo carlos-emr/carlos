@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/Obec2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 52,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "97ee3ded29f6a8cacd615d1bd83c677a0f13dbed"
+    "sourceBlob": "ed481fbd91ae8559dffb7f7577f3123d8adbbae9"
   },
-  "evidenceSha256": "12dc438db69e508dfc8936c283ee18b4f23ea1ec5d5a1304c42ae1bc835627ee"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

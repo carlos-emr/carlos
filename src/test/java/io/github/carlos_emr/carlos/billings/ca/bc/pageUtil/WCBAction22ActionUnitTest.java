@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -51,9 +53,12 @@ import org.springframework.web.context.WebApplicationContext;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
  * {@link WCBAction22Action}, the BC WCB form's save ({@code billing/CA/BC/formwcb}): it writes a
@@ -69,12 +74,14 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servlet;
     private BillingmasterDAO billingmasterDao;
+    private OriginalFormTable originals;
 
     @BeforeEach
     void wire() {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        originals = createAndRegisterMock(OriginalFormTable.class);
 
         // The save also finds the DAO through the web context, where it holds two beans of the type
         // until #4864 Part 1 resolves it through SpringUtils; either way this DAO answers.
@@ -121,6 +128,23 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(billingmasterDao);
     }
 
+    /** The second report would be the one that goes to billing. */
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "saveAndClose", "saveandbill"})
+    void shouldNeitherSaveNorBill_whenTheReportsBelongToAnInstalledForm(String button) throws Exception {
+        request.setMethod("POST");
+        request.setParameter(button, "FAKE");
+        doThrow(new StaleFormRevisionException()).when(originals).requireWritable("wcb");
+
+        assertThat(postedForm().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
+        assertThat(request.getAttribute("WCBFormId")).isNull();
+        assertThat(request.getAttribute("billingcodes")).isNull();
+        verifyNoInteractions(billingmasterDao);
+    }
+
     @Test
     @DisplayName("should save the form's POST as a new wcb row")
     void shouldSaveTheForm_forPost() throws Exception {
@@ -134,5 +158,50 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getW_lname()).isEqualTo("FAKE-PW-saved");
         assertThat(saved.getValue().getProvider_no()).isEqualTo("97001");
         assertThat(response.getStatus()).isNotEqualTo(405);
+    }
+
+    @Test
+    @DisplayName("should store a report typed on several lines as the one line WorkSafeBC receives")
+    void shouldStoreASpaceForEachLineBreak_inTheReportTexts() throws Exception {
+        request.setMethod("POST");
+        WCBAction22Action action = postedForm();
+        action.setW_clinicinfo("FAKE fracture seen.\r\nNo numbness.");
+        action.setW_problem("FAKE none.\r\nOld strain.");
+        action.setW_capreason("No lifting.\r\nNo bending.");
+        action.setW_diagnosis("FAKE sprain\r\nleft wrist");
+        action.setW_ftreatment("FAKE\r\nclinic");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
+        verify(billingmasterDao).save(saved.capture());
+        assertThat(saved.getValue().getW_clinicinfo()).isEqualTo("FAKE fracture seen. No numbness.");
+        assertThat(saved.getValue().getW_problem()).isEqualTo("FAKE none. Old strain.");
+        assertThat(saved.getValue().getW_capreason()).isEqualTo("No lifting. No bending.");
+        assertThat(saved.getValue().getW_diagnosis()).isEqualTo("FAKE sprain left wrist");
+        assertThat(saved.getValue().getW_ftreatment()).isEqualTo("FAKE clinic");
+    }
+
+    /** Each text goes into one line of the claim, which sent "??" in the place of a line break. OSCAR 19 stores a blank as well. */
+    @Test
+    @DisplayName("should store one blank in the place of each line break")
+    void shouldStoreOneBlank_forEachLineBreak() throws Exception {
+        request.setMethod("POST");
+        WCBAction22Action action = postedForm();
+        action.setW_ftreatment("FAKE a\r\nb");
+        action.setW_problem("FAKE first line\r\nsecond line");
+        action.setW_diagnosis("FAKE c\nd");
+        action.setW_clinicinfo("FAKE one\r\n\r\ntwo");
+        action.setW_capreason("FAKE lifting\r\nbending");
+
+        action.execute();
+
+        ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
+        verify(billingmasterDao).save(saved.capture());
+        assertThat(saved.getValue().getW_ftreatment()).isEqualTo("FAKE a b");
+        assertThat(saved.getValue().getW_problem()).isEqualTo("FAKE first line second line");
+        assertThat(saved.getValue().getW_diagnosis()).isEqualTo("FAKE c d");
+        assertThat(saved.getValue().getW_clinicinfo()).isEqualTo("FAKE one  two");
+        assertThat(saved.getValue().getW_capreason()).isEqualTo("FAKE lifting bending");
     }
 }

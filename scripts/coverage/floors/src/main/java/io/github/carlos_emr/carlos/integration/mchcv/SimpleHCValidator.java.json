@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/SimpleHCValidator.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 2,
-    "sourceBlob": "b24227c158370ae15fd025400ef808b345038075"
+    "sourceBlob": "200b8528b12d0d99cd6dae100356d9b80b3dbb4e"
   },
-  "evidenceSha256": "d477cd5c77ee5f53eeda08ab744a985cdb8e42c114b419b33b5c37af5fd746f5"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

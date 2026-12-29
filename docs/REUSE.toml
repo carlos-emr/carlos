@@ -1,0 +1,297 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+version = 1
+
+# Documentation written since February 2026: pages, screenshots and result tables.
+# Code, JSON, older documents and third-party material are excluded. A new page can
+# carry its own notice instead of being added here. See copyright-header-carlos.md.
+# oauth-o19-compatibility.md is left out on purpose, so do not add a pattern that matches it: CARLOS
+# has no agreement of its author to CC BY 4.0. See legal/relicensing/outside-authors-2026-12-24.md.
+[[annotations]]
+path = [
+  "account-access-revocation.md",
+  "administration-shell-framing.md",
+  "allergy-api-identity-decision.md",
+  "annotated-*.md",
+  "appointment-api-write-modes.md",
+  "architecture/**",
+  "archive/caisi-*.md",
+  "archive/legacy-tests/README.md",
+  "audit/httpclient-4-to-5-migration.md",
+  "billing-ontario-module.md",
+  "billing/oma-uninsured-fees-2026.md",
+  "billing/README.md",
+  "booking-offer-deployment.md",
+  "build-identity.md",
+  "carlos-ajax.md",
+  "cds-*.md",
+  "chart-note-locks.md",
+  "chartspace/*.md",
+  "clinical-*.md",
+  "commons-logging-routing.md",
+  "container-provided-apis.md",
+  "copyright-header-carlos.md",
+  "csrf-protection-architecture.md",
+  "dao-usage-audit-2026-02-19.md",
+  "database-*.md",
+  "day-schedule-name-loading.md",
+  "delegated-administration-boundaries.md",
+  "demographic-*.md",
+  "dependency-*.md",
+  "dhdr-integration.md",
+  "document-api-content-policy.md",
+  "drools-decision-support-system.md",
+  "drugref-service.md",
+  "echart-*.md",
+  "eform-*.md",
+  "excelleris-pull.md",
+  "fax-*.md",
+  "form-*.md",
+  "hapi-hl7v2-xml-hardening.md",
+  "health-tracker.md",
+  "hrm-mutation-deployment.md",
+  "html-pdf-rendering.md",
+  "I*.md",
+  "i18n-coverage-baseline-report.md",
+  "images/**",
+  "install-deb.md",
+  "jakarta-dependency-audit-2026-03.md",
+  "jasperreports-openpdf3.md",
+  "jaxb-provider-compatibility.md",
+  "jdk-equivalents-audit.md",
+  "jdom2-maintenance.md",
+  "maintable-conversion-scan.md",
+  "mariadb-connector-migration.md",
+  "master-record.md",
+  "maven-trusted-checksums.md",
+  "mcedt-account-deployment.md",
+  "migration-*.md",
+  "migration/ebs-without-jasypt.md",
+  "mobile-oauth.md",
+  "modern-chart-cutover.md",
+  "native-forms/**/*.md",
+  "o19-*.md",
+  "oauth-configuration-contracts.md",
+  "oneid-identity-profile.md",
+  "opencode-workflow.md",
+  "oscar*.md",
+  "patient-*.md",
+  "pdf-*.md",
+  "phone-numbers.md",
+  "plans/**",
+  "prescription-api-failure-recovery.md",
+  "production-integration-overrides.md",
+  "prototype-to-vanilla-js-migration-plan.md",
+  "provider-*.md",
+  "query-by-example-least-privilege.md",
+  "release-*.md",
+  "report-query-boundaries.md",
+  "response-filter-lifecycle.md",
+  "rest-*.md",
+  "rich-text-letter-eform.md",
+  "rx-*.md",
+  "rx/**",
+  "security-object-diagnostics.md",
+  "security/*.md",
+  "server-side-url-fetch-policy.md",
+  "session-management-and-logout-broadcast.md",
+  "shared-outcomes-dashboard.md",
+  "soap-*.md",
+  "specs/SplitDocument2Action_java.md",
+  "spreadsheet-exports.md",
+  "spring-method-security-poc.md",
+  "startup-encryption-key.md",
+  "static-analysis-workflows.md",
+  "stored-times-of-day.md",
+  "struts-web-endpoints.md",
+  "superpowers/**/*.md",
+  "test/endpoint-*.md",
+  "test/hibernate-mariadb-regressions.md",
+  "test/pr89-modern-test-coverage-gap-analysis.md",
+  "test/report-template-budgets.md",
+  "testing/*.md",
+  "tickler-attachments.md",
+  "ui-tests/**/*.csv",
+  "ui-tests/alpha*.md",
+  "ui-tests/app-findings-log.md",
+  "ui-tests/beta*.md",
+  "ui-tests/billing-pairs-7277.md",
+  "ui-tests/carlos-ctl-split-validation.md",
+  "ui-tests/clinical-workflow-browser-checks.md",
+  "ui-tests/coverage-*.md",
+  "ui-tests/deb-install-validation.md",
+  "ui-tests/defect-tracking-2026-10-18.md",
+  "ui-tests/echart-*.md",
+  "ui-tests/eform-pdf-render-smoke-test.md",
+  "ui-tests/family-month-7277.md",
+  "ui-tests/harness-coverage-5456.md",
+  "ui-tests/incoming-*.md",
+  "ui-tests/intent-7277.md",
+  "ui-tests/issue-*.md",
+  "ui-tests/issue-3043/**",
+  "ui-tests/issue-4615/**",
+  "ui-tests/issue-7277/**",
+  "ui-tests/local-test-consolidation-6100.md",
+  "ui-tests/oauth-*.md",
+  "ui-tests/ontario-7277.md",
+  "ui-tests/pharmacy-list-filters-validation.md",
+  "ui-tests/playwright-*.md",
+  "ui-tests/pr*.md",
+  "ui-tests/release-*.md",
+  "ui-tests/release-2026.08-browser-results.csv",
+  "ui-tests/rx-workflow-coverage-2026-10-18.md",
+  "ui-tests/scratchpad-workflow-validation.md",
+  "ui-tests/test-only-release-issues.md",
+  "ui-tests/ui-path-coverage-2026-10-18.md",
+  "ui-tests/workflow-expansion-rounds-2026-10-18.md",
+  "unused-*.md",
+  "upgrade-2026.08-java-api.md",
+  "waf-standards-alignment.md",
+  "wiki-api-coverage-plan.md",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# These quote other licence notices in their text, which the tool would take for their own.
+[[annotations]]
+path = [
+  "copyright-header-carlos.md",
+  "I18N-STANDARDS.md",
+  "oscar-to-carlos-bootstrap-conversion.md",
+  "oscar19-to-carlos-migration-plan.md",
+  "superpowers/handoff/2026-12-10-phone-number-normalization/reports/task-B2-report.md",
+  "superpowers/handoff/2026-12-10-phone-number-normalization/reports/task-B8-report.md",
+  "superpowers/handoff/2026-12-10-phone-number-normalization/reports/task-B9-report.md",
+  "superpowers/plans/2026-12-10-ontario-billing-inherited-defect-fixes.md",
+  "superpowers/plans/2026-12-20-release-2026.08-gpl3-header-relicense.md",
+  "ui-tests/playwright-ci-proposal.md",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# The clean-room evidence is sealed: its files are hashed and signed, so the licence is
+# recorded here and never written into them. This entry replaces the GPL-2.0-or-later
+# statement in oneid-6440/README.md. Not listed: the DigiCert, GitHub and Sigstore public
+# keys in oneid-6440/seals/trust-roots/, which belong to those organizations.
+[[annotations]]
+path = [
+  "security/cleanroom/oneid-6440/*",
+  "security/cleanroom/oneid-6440/seals/*",
+  "security/cleanroom/oneid-6440/seals/trust-roots/allowed-commit-signers*",
+  "security/cleanroom/oneid-6440/seals/trust-roots/cleanroom-run-*",
+  "security/cleanroom/oneid-6440/sessions/**",
+  "security/cleanroom/release-*/**",
+  "security/cleanroom/track*/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# CARLOS test metadata used by the release verification scripts and CI.
+[[annotations]]
+path = [
+  "cds-spec-crosswalk.json",
+  "testing/release-2026.08-ci-browser-fixtures.json",
+  "testing/release-2026.08-lifecycle-baselines.json",
+  "testing/release-2026.08-node-cases.json",
+  "testing/release-2026.08-verification.json",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The CARLOS CDS mapping and new review use AGPL-3.0-or-later. The existing
+# review notes, including Ben Heerema's #6139 notes, retain CC-BY-4.0.
+# https://github.com/carlos-emr/carlos/blob/f0a011ddae2/docs/cds-spec-review.json
+[[annotations]]
+path = "cds-spec-review.json"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
+
+# Review and release records in JSON, which cannot hold a comment.
+[[annotations]]
+path = [
+  "cds-export-spec-review.json",
+  "native-forms/browser-results.json",
+  "native-forms/evidence/*.json",
+  "native-forms/storage/results.json",
+  "testing/issue-5721-native-xml-cases.json",
+  "testing/issue-5721-native-xml-dispositions.json",
+  "testing/release-2026.08-current-head-findings.json",
+  "testing/release-2026.08-known-outcomes.json",
+  "testing/release-2026.08-main-release-api-extended-findings.json",
+  "testing/release-2026.08-main-release-api-findings.json",
+  "testing/release-2026.08-main-release-browser-findings.json",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# CARLOS form profiles, authored examples and review tools.
+[[annotations]]
+path = [
+  "native-forms/examples/*.json",
+  "native-forms/fhir/*.json",
+  "native-forms/review/*.sql",
+  "native-forms/storage/*.py",
+  "native-forms/storage/optional-invoice.sql",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The Schedule Workspace's screenshots cannot carry a notice. Its plan carries one, and quotes others
+# in its text. This entry comes after the first one, which matches both, so it is the one that counts.
+[[annotations]]
+path = [
+  "images/schedule-workspace/**",
+  "superpowers/plans/2026-12-21-schedule-workspace-fullcalendar.md",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Standalone CARLOS 2026 HTML layout examples, ChartSpace UI mockup (chartspace-mockup.html pins
+# chartspace-mockup.js by SHA-384 integrity hash, so neither file's bytes are modified), and
+# phone-number normalization prototype code/requirements. README.md in that prototype directory stays
+# covered by the CC-BY-4.0 superpowers/**/*.md entry above.
+[[annotations]]
+path = [
+  "CARLOS_bootstrap_layout_Example.html",
+  "chartspace/chartspace-mockup.html",
+  "chartspace/chartspace-mockup.js",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/*.py",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/browser/**",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/requirements.txt",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# API documentation artifacts in binary/JSON formats written for Magenta Health in 2025.
+[[annotations]]
+path = "postman-soap-collection.json"
+SPDX-FileCopyrightText = "2025 Magenta Health"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+  "api-request-response-matrix.xlsx",
+  "postman-rest-collection.json",
+]
+SPDX-FileCopyrightText = [
+  "2025 Magenta Health",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Pre-fork January 2026 UI test screenshots that cannot carry inline comment headers.
+[[annotations]]
+path = [
+  "ui-tests/test-1/screenshots/test-1-01-login-page.png",
+  "ui-tests/test-1/screenshots/test-1-02-provider-dashboard.png",
+  "ui-tests/test-1/screenshots/test-1-03-patient-search.png",
+  "ui-tests/test-1/screenshots/test-1-04-search-results-patient1.png",
+  "ui-tests/test-1/screenshots/test-1-05-demographic-patient1.png",
+  "ui-tests/test-1/screenshots/test-1-06-search-results-patient2.png",
+  "ui-tests/test-1/screenshots/test-1-07-demographic-patient2.png",
+]
+SPDX-FileCopyrightText = "2026 Magenta Health"
+SPDX-License-Identifier = "GPL-3.0-or-later"

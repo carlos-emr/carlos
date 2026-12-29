@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -568,6 +568,27 @@ public class OscarAppointmentDaoFindIntegrationTest extends CarlosTestBase {
             // Then
             assertThat(result).extracting(Appointment::getId).contains(active.getId());
             assertThat(result).noneMatch(a -> "C".equals(a.getStatus()) || "N".equals(a.getStatus()));
+        }
+
+        @Test
+        @DisplayName("should return the visit of the day before that runs past midnight into the day")
+        void shouldReturnTheVisitOfTheNightBefore_whenItRunsPastMidnight() {
+            Date evening = java.sql.Time.valueOf("18:00:00");
+            Date night = java.sql.Time.valueOf("01:00:00");
+            Appointment overnight = createAndPersistWithTimes(yesterday, PROVIDER_NO, 123, "A", evening, night);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 124, "A", time0900, time1000);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 125, "C", evening, night);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 126, "N", evening, night);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO, 127, "D", evening, night);
+            createAndPersistWithTimes(yesterday, PROVIDER_NO_2, 128, "A", evening, night);
+            Appointment own = createAndPersist(today, PROVIDER_NO, 129, "A");
+            entityManager.clear();
+
+            assertThat(oscarAppointmentDao.getByProviderAndDay(yesterday, PROVIDER_NO)).extracting(Appointment::getId)
+                    .contains(overnight.getId()).doesNotContain(own.getId());
+            assertThat(oscarAppointmentDao.getByProviderAndDay(today, PROVIDER_NO)).extracting(Appointment::getId)
+                    .containsExactlyInAnyOrder(overnight.getId(), own.getId());
+            assertThat(oscarAppointmentDao.getByProviderAndDay(tomorrow, PROVIDER_NO)).isEmpty();
         }
 
         @Test

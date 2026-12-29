@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/MessengerGroupManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 233,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 12,
-    "sourceBlob": "580f36a2a49b2dc5be18f02565ec52eb4ca42f6a"
+    "sourceBlob": "06cfbddaff6e4a9502f8f2799fb70b32b6dd3139"
   },
-  "evidenceSha256": "20a5d489364afa1ece85548c5681c746907fa0e0313d0569500684ec8e18de40"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

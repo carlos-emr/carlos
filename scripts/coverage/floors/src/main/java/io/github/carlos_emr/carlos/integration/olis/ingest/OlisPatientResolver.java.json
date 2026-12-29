@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisPatientResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5f6af0f3d7a13955c9c18d9049e337742d622499"
+  },
+  "evidenceSha256": "97121b90173f51248d8efc80b905aee5d8643b65d43620e49bd220271c723319"
+}

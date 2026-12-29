@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DeletePatientLetters2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 37,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "8d1bead99ced4dbfe8701d0cab892c6d8c180ce7"
+    "sourceBlob": "e82333ac5c47ee4a652b202c19a2c806885476de"
   },
-  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

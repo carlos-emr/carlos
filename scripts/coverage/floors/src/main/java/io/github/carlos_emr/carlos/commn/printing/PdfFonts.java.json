@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/printing/PdfFonts.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 91,
+    "lines": 100.0,
+    "instructions": 98.64864864864865,
+    "branches": 91.66666666666667,
+    "sourceBlob": "984126c83d37afae137653275c9946b0e4cd3011"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

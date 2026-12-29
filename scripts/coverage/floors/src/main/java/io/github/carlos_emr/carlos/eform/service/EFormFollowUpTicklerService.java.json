@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/service/EFormFollowUpTicklerService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.10144927536231,
+    "instructions": 96.06060606060606,
+    "branches": 85.41666666666667,
+    "sourceBlob": "4ebc57f404a2698d278a18a2d383066c8cba0afb"
+  },
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
+}

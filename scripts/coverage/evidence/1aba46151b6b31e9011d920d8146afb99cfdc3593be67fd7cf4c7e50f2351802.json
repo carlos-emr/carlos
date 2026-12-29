@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b1006d3304b6213f8f944dabeaedf73dd0a7ede1",
+  "comparisonSha256": "516156abf9536fe74bb32598de1657bd20ed87a8a4123d84442e393c1b12cf30",
+  "baselineCommit": "1a248d52d59c10d112ca929974834f88231286b6",
+  "baselineSourceTree": "b1006d3304b6213f8f944dabeaedf73dd0a7ede1",
+  "baselineReportSha256": "f07243e1cc10ac66e7408c65b1d555aa3f75d00344683c8ff6d6a0ac434de2ac",
+  "baselineLane": "Focused local JaCoCo run at 1a248d52d59c (JDK 25, H2): EmailLogDaoIntegrationTest and EmailLogDaoImplUnitTest, 16 cases, 0 failures, 0 skips; changed lines against the comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EmailLogDaoImpl.java": {
+      "executableLines": 35,
+      "lines": 94.28571428571429,
+      "instructions": 94.66666666666667,
+      "branches": 79.16666666666667,
+      "sourceBlob": "1fa5ba2e6cd5d6918d43d8c8333e30a3977aea24"
+    }
+  }
+}

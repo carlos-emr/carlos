@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRetainedAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 226,
+    "lines": 88.5,
+    "instructions": 92.99,
+    "branches": 76.87,
+    "sourceBlob": "9b238115439ca275651e1e621d1ef0cebf79731b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

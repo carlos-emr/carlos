@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -99,5 +100,42 @@ class PreventionDataTypeCheckUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> PreventionData.requirePreventionType(100, "RH"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("should refuse a deleted record even when its type matches")
+    void shouldRefuse_whenRecordIsDeleted() {
+        Prevention deleted = recordOfType("RH");
+        deleted.setDeleted(true);
+        when(preventionDao.find(100)).thenReturn(deleted);
+
+        assertThatThrownBy(() -> PreventionData.requirePreventionType(100, "RH"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("should return stored type and demographic id only for active records")
+    void shouldReturnStoredTypeAndDemographicId_whenRecordIsActive() {
+        Prevention active = recordOfType("RH");
+        active.setDemographicId(42);
+        when(preventionDao.find(100)).thenReturn(active);
+
+        assertThat(PreventionData.storedPreventionType(100)).isEqualTo("RH");
+        assertThat(PreventionData.storedPreventionDemographicId(100)).isEqualTo(42);
+    }
+
+    @Test
+    @DisplayName("should return null for stored type and demographic id when record is missing or deleted")
+    void shouldReturnNullForStoredMetadata_whenRecordIsMissingOrDeleted() {
+        Prevention deleted = recordOfType("RH");
+        deleted.setDemographicId(42);
+        deleted.setDeleted(true);
+        when(preventionDao.find(100)).thenReturn(deleted);
+        when(preventionDao.find(101)).thenReturn(null);
+
+        assertThat(PreventionData.storedPreventionType(100)).isNull();
+        assertThat(PreventionData.storedPreventionDemographicId(100)).isNull();
+        assertThat(PreventionData.storedPreventionType(101)).isNull();
+        assertThat(PreventionData.storedPreventionDemographicId(101)).isNull();
     }
 }

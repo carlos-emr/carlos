@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -63,46 +63,24 @@
 
     DemographicData dData = new DemographicData();
 
-    Demographic demographic = dData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
+    LoggedInInfo caller = LoggedInInfo.getLoggedInInfoFromSession(request);
+    Demographic demographic = dData.getDemographic(caller, demographicNo);
 
 
-    RxPrescriptionData prescriptData = new RxPrescriptionData();
-    RxPrescriptionData.Prescription[] arr = {};
-    arr = prescriptData.getUniquePrescriptionsByPatient(Integer.parseInt(demographicNo));
-
-    StringBuffer sb = new StringBuffer();
-    Hashtable h = new Hashtable();
-    String drugForGraph = "";
-    // The Med List form posts selectionSubmitted. An unticked checkbox sends nothing, so without
-    // it "every box cleared" was indistinguishable from the first visit and graphed (and ticked)
-    // every product again (#5004). Only the first visit defaults to all non-custom products.
+    // Only the first visit defaults to all products. Clearing every checkbox sends no drug values (#5004).
     boolean selectionSubmitted = "true".equals(request.getParameter("selectionSubmitted"));
+    String[] requested = null;
     if (selectionSubmitted || request.getParameterValues("drug") != null) {
-        String[] drugs = request.getParameterValues("drug");
-        if (drugs == null) {
-            drugs = new String[0];
-        }
-        for (String d : drugs) {
-            sb.append("&drug=" + SafeEncode.forUriComponent(d));
-            h.put(d, "drug");
-        }
-    } else {
-        for (int idx = 0; idx < arr.length; ++idx) {
-            RxPrescriptionData.Prescription drug = arr[idx];
-            if (!drug.isCustom()) {
-                sb.append("&drug=" + SafeEncode.forUriComponent(drug.getRegionalIdentifier()));
-                h.put(drug.getRegionalIdentifier(), "drug");
-            }
-        }
+        requested = request.getParameterValues("drug");
+        if (requested == null) requested = new String[0];
     }
-    drugForGraph = sb.toString();
-
-
+    MedicationTimeline timeline = MedicationTimeline.load(caller, Integer.parseInt(demographicNo), requested);
+    Map<String, List<MedicationTimeline.Course>> products = timeline.products();
+    Set<String> selected = timeline.selected();
 %>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.MedicationTimeline" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
@@ -154,83 +132,37 @@
             </table>
 
 
-            <fmt:message key="clinical.graph.alt" var="graphAlt"/>
-            <img id="measurementGraph" alt="${carlos:forHtmlAttribute(graphAlt)}" src="<%= request.getContextPath() %>/encounter/GraphMeasurements?method=ChartMeds&demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/><%=drugForGraph%>"/>
-            <p id="graphUnavailable" hidden role="alert"><fmt:message key="clinical.graph.unavailable"/>
-                <button type="button" onclick="window.location.reload()"><fmt:message key="clinical.graph.retry"/></button>
-            </p>
+            <%@ include file="/WEB-INF/jspf/rx-timeline-omissions.jspf" %>
+            <%@ include file="/WEB-INF/jspf/rx-timeline-graphs.jspf" %>
             <script data-carlos-graph-recovery>
                 (function () {
                     const image = document.getElementById('measurementGraph');
                     const warning = document.getElementById('graphUnavailable');
                     if (!image || !warning) throw new Error('Graph recovery markup is missing');
-                    image.addEventListener('error', function () { warning.hidden = false; });
-                    // A cached failure may finish before the listener is attached.
-                    if (image.complete && image.naturalWidth === 0) warning.hidden = false;
+                    for (let panel = image; panel; panel = panel.nextElementSibling) {
+                        panel.addEventListener('error', function () { warning.hidden = false; });
+                        // A cached failure may finish before the listener is attached.
+                        if (panel.complete && panel.naturalWidth === 0) warning.hidden = false;
+                    }
                 }());
             </script>
 
 
             <fieldset>
-                <legend>Med List</legend>
-                <form action="<%= request.getContextPath() %>/rx/ViewChartDrugProfile">
+                <legend><fmt:message key="oscarrx.chartdrugprofile.medlist"/></legend>
+                <form method="post" action="<%= request.getContextPath() %>/rx/ViewChartDrugProfile">
                     <input type="hidden" name="labType" value="<carlos:encode value='<%= labType %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="testName" value="<carlos:encode value='<%= testName %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="identifier" value="<carlos:encode value='<%= identifier %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="selectionSubmitted" value="true"/>
-                    <input type="submit" value="Add Meds to Graph"/>
-                    <ul>
-                        <%
-
-
-                            if (arr != null) {
-                                MiscUtils.getLogger().debug("ARR " + arr.length);
-                            }
-
-                            long now = System.currentTimeMillis();
-                            long month = 1000L * 60L * 60L * 24L * 30L;
-                            for (int idx = 0; idx < arr.length; ++idx) {
-                                RxPrescriptionData.Prescription drug = arr[idx];
-                                if (drug.isArchived()) {
-                                    continue;
-                                }
-
-                                if (drug.isCustom()) {
-                                    continue;
-                                }
-                                String styleColor = "";
-                                if (drug.isCurrent() && (drug.getEndDate().getTime() - now <= month)) {
-                                    styleColor = "style=\"color:orange;font-weight:bold;\"";
-                                } else if (drug.isCurrent()) {
-                                    styleColor = "style=\"color:red;\"";
-                                }
-                        %>
-                        <li><input type="checkbox"  <%=getChecked(h, drug.getRegionalIdentifier())%> name="drug"
-                                   value="<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= drug.getFullOutLine().replaceAll(";", " ") %>' context="html"/>
-                        </li>
-                        <%
-                            }
-                        %>
-                    </ul>
-                    <input type="submit" value="Add Meds to Graph"/>
+                    <input type="submit" value="<fmt:message key="oscarrx.chartdrugprofile.btnaddmedtograph"/>"/>
+                    <%@ include file="/WEB-INF/jspf/rx-timeline-products.jspf" %>
+                    <input type="submit" value="<fmt:message key="oscarrx.chartdrugprofile.btnaddmedtograph"/>"/>
                 </form>
             </fieldset>
         </td>
     </tr>
 </table>
-<h5>Note: This tool does not chart custom drugs</h5>
 </body>
 </html>
-
-<%!
-    String getChecked(Hashtable h, String reg) {
-        if (reg == null || reg.isEmpty()) {
-            return "";
-        }
-        if (h != null && h.containsKey(reg)) {
-            return "checked";
-        }
-        return "";
-    }
-%>

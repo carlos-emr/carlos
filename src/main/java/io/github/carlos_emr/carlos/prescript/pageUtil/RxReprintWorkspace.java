@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -21,10 +21,13 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
 import java.io.Serializable;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,6 +72,13 @@ public final class RxReprintWorkspace {
     }
 
     private RxReprintWorkspace() {
+    }
+
+    /** Name on the reprint annotation, independent of the original prescription's signature. */
+    public static String reprintedBy(LoggedInInfo caller) {
+        var actor = caller.getLoggedInProvider();
+        return actor == null ? "" : (Objects.toString(actor.getFirstName(), "") + " "
+                + Objects.toString(actor.getLastName(), "")).trim();
     }
 
     /**

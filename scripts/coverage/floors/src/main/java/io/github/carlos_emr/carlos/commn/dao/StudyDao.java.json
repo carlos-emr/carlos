@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/StudyDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 40.0,
+    "instructions": 36.231884057971016,
+    "branches": 50.0,
+    "sourceBlob": "2053f58cb8989e26c08374dd8c03a23c72da811d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

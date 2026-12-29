@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -48,9 +48,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PrescriptionTransfer;
 
 /**
- * SOAP-level endpoint tests for {@link PrescriptionWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link PrescriptionWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for prescription operations:
+ * <p>These tests verify the full Metro JAX-WS pipeline for prescription operations:
  * SOAP envelope marshalling/unmarshalling and response serialization of
  * {@link PrescriptionTransfer} arrays.</p>
  *

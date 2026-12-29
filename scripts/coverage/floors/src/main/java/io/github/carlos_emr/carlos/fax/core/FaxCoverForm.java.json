@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxCoverForm.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 18,
     "lines": 100.0,
-    "instructions": 89.10891089108911,
-    "branches": 55.55555555555556,
-    "sourceBlob": "7e4b890d26038a4a9fd5442153bf24f57568ef7b"
+    "instructions": 97.36842105263158,
+    "branches": 75.0,
+    "sourceBlob": "edee06e59c534f741da06401e293a5af088153fe"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -560,12 +560,14 @@ public class DSDemographicAccess {
 
             List<FlowSheetCustomization> custList = flowSheetCustomizationDao.getFlowSheetCustomizations(flowsheetId, providerNo, Integer.parseInt(demographicNo));
 
-            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheetId, custList);
+            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(
+                    flowsheetId, providerNo, Integer.valueOf(demographicNo), custList);
 
             MeasurementInfo mi = new MeasurementInfo(demographicNo);
             List<String> measurementLs = mFlowsheet.getMeasurementList();
 
             mi.getMeasurements(measurementLs);
+            mi.getPreventions(loggedInInfo, mFlowsheet);
             try {
                 mFlowsheet.getMessages(mi);
             } catch (Exception e) {

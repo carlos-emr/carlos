@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecObjectNameDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 20.0,
+    "instructions": 14.29,
+    "branches": 100.0,
+    "sourceBlob": "8777d6a51734bd08816b743837a19a912f977533"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,9 +1,10 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  */
 package io.github.carlos_emr.carlos.web.admin;
@@ -33,7 +34,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -115,6 +119,22 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verifyNoInteractions(preferenceDao);
         add.invoke(null, "999998", "Link", "https://example.invalid/");
         verify(preferenceDao).merge(preference);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldStoreAQuickLinkWholeOrNotAtAll_byItsColumnLimits() throws Exception {
+        var add = beanClass.getMethod("addQuickLink", String.class, String.class, String.class);
+        String longest = "https://example.invalid/" + "a".repeat(231);
+        for (String[] link : new String[][] {{"n".repeat(65), longest}, {"n".repeat(64), longest + "a"}}) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> add.invoke(null, "999998", link[0], link[1]))
+                    .hasCauseInstanceOf(IllegalArgumentException.class);
+        }
+        org.mockito.Mockito.verifyNoInteractions(preferenceDao);
+
+        add.invoke(null, "999998", "n".repeat(64), longest);
+
+        assertThat(preference.getAppointmentScreenQuickLinks()).singleElement()
+                .satisfies(link -> assertThat(link.getUrl()).hasSize(255).isEqualTo(longest));
     }
 
     @AfterEach
@@ -212,6 +232,66 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
         assertThat(preference.isPrintQrCodeOnPrescriptions()).isFalse();
         assertThat(preference.getAppointmentScreenForms()).containsExactly("BCAR2020");
         assertThat(preference.getAppointmentScreenEForms()).isEmpty();
+        verify(preferenceDao).merge(preference);
+    }
+
+    /**
+     * The full form shows the stored diagnostic code and group, so an emptied box asks to forget them. They become
+     * NULL, not blank: the day sheet falls back to its default schedule only for a group that is not there.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void shouldForgetDxCodeAndGroup_whenFullFormPostsThemEmpty(String emptied) throws Exception {
+        preference.setDefaultDxCode("250");
+        preference.setMyGroupNo("Group A");
+        request.setParameter(io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter("dxCode", emptied);
+        request.setParameter("mygroup_no", emptied);
+
+        savePreferences();
+
+        assertThat(preference.getDefaultDxCode()).isNull();
+        assertThat(preference.getMyGroupNo()).isNull();
+        verify(preferenceDao).merge(preference);
+    }
+
+    /** A post that is not the full form, or a form without the two boxes, does not ask to forget anything. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepDxCodeAndGroup_whenNotEmptiedOnTheFullForm(boolean fullForm) throws Exception {
+        preference.setDefaultDxCode("250");
+        preference.setMyGroupNo("Group A");
+        if (fullForm) {
+            request.setParameter(
+                    io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        } else {
+            request.setParameter("dxCode", "");
+            request.setParameter("mygroup_no", "");
+        }
+
+        savePreferences();
+
+        assertThat(preference.getDefaultDxCode()).isEqualTo("250");
+        assertThat(preference.getMyGroupNo()).isEqualTo("Group A");
+    }
+
+    /** Codes of the BC table: 05320 cut to the four characters that the column holds is another disease. */
+    @org.junit.jupiter.api.Test
+    void shouldRefuseDxCode_whenTheColumnCannotHoldIt() throws Exception {
+        preference.setDefaultDxCode("250");
+        request.addHeader("Accept-Language", "en");
+        request.setParameter("dxCode", "05320");
+
+        assertThatThrownBy(this::savePreferences).cause().isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("The default diagnostic code can have at most 4 characters");
+
+        assertThat(preference.getDefaultDxCode()).isEqualTo("250");
+        verify(preferenceDao, never()).merge(any());
+
+        request.setParameter("dxCode", " 0532 ");
+        savePreferences();
+
+        assertThat(preference.getDefaultDxCode()).isEqualTo("0532");
         verify(preferenceDao).merge(preference);
     }
 

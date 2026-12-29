@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -239,6 +239,7 @@ class RxAuditRowContentUnitTest {
         when(second.getDrugId()).thenReturn(502);
         when(first.getAuditString()).thenReturn(DRUG_TEXT);
         when(second.getAuditString()).thenReturn(DRUG_TEXT);
+        when(second.Print(any(LoggedInInfo.class))).thenReturn(true);
         RxRePrescribe2Action action = new RxRePrescribe2Action();
         action.setDrugList("9");
 
@@ -261,6 +262,7 @@ class RxAuditRowContentUnitTest {
         RxPrescriptionData.Prescription only = mock(RxPrescriptionData.Prescription.class);
         when(only.getDrugId()).thenReturn(501);
         when(only.getAuditString()).thenReturn(DRUG_TEXT);
+        when(only.Print(any(LoggedInInfo.class))).thenReturn(true);
         request.setParameter("scriptNo", "9");
 
         try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
@@ -271,6 +273,20 @@ class RxAuditRowContentUnitTest {
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.REPRINT, LogConst.CON_PRESCRIPTION, "9",
                 "192.0.2.7", PATIENT, "drugIds=501"));
         assertNoClinicalTextIsAudited();
+    }
+
+    @Test
+    void shouldNotAuditAReprint_whenThePrescriptionDisappearsBeforeRecordingIt() {
+        var line = mock(RxPrescriptionData.Prescription.class);
+        when(line.Print(any(LoggedInInfo.class))).thenReturn(false);
+        request.setParameter("scriptNo", "9");
+        try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO)).thenReturn(List.of(line)))) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new RxRePrescribe2Action().reprint2())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Could not record prescription reprint");
+        }
+        logActionMock.verifyNoInteractions();
     }
 
     @Test

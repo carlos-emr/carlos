@@ -1,13 +1,13 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const readRxCardPage = require('./lib/read-rx-card-page');
 const path = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
+const jsp = readRxCardPage(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
 const start = jsp.indexOf('let drugSearchSequence = 0;');
 const end = jsp.indexOf('delay: 400,', start);
 assert.ok(start >= 0 && end > start);

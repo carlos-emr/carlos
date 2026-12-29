@@ -1,0 +1,7 @@
+# batch=batch-8b1-r22
+# batchCommit=c41edd9683b6de3814fa1b7ef8f736e30df6a7ce
+# cleanBaseManifestSha256=d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd
+# cleanBaseSha=ba1e98959a7a7ff63904721d2eadc57b475400af
+19c43d1d3c5117fcd8f8f2d891201a0b315f020087bb8ca4511213969119840e  src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java
+1bf69be700e3e5e8e7ca3a4f9aef7d1783f5d632fd79af0bf65d7b3f14f85298  src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java
+a7e761c48bb3d0887b8cd323a0d7f03dcec1ea14b3967a07c7a4d22ef9b845c9  src/test/java/io/github/carlos_emr/carlos/casemgmt/web/Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest.java

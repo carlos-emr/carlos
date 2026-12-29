@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportAdmissionDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 50.0,
+    "instructions": 55.88235294117647,
+    "branches": 100.0,
+    "sourceBlob": "09bc73ddf5cfbb3df68a7147def8b9cff41ec7f3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,10 +1,12 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -41,6 +43,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.JoinType;
@@ -97,28 +101,42 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
     public Tickler lockForAttachmentSync(Integer ticklerNo) {
         // SELECT ... FOR UPDATE on the parent row: a second attachment sync for the same
         // tickler blocks here until the first commits, then reads its rows.
-        return entityManager.find(Tickler.class, ticklerNo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        return lockCurrentTickler(ticklerNo);
+    }
+
+    /** Locks the row and reads it as committed now, or returns {@code null} when there is none. */
+    private Tickler lockCurrentTickler(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        Tickler tickler = entityManager.find(Tickler.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (tickler == null) {
+            return null;
+        }
+        try {
+            entityManager.refresh(tickler, LockModeType.PESSIMISTIC_WRITE);
+        } catch (EntityNotFoundException deletedBeforeLock) {
+            return null;
+        }
+        return tickler;
     }
 
     @Override
     public Tickler findForUpdate(Integer id) {
-        if (id == null) {
-            return null;
-        }
-        Tickler tickler = entityManager.find(Tickler.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        Tickler tickler = lockCurrentTickler(id);
         if (tickler == null) {
             return null;
         }
-        // find() only locks an instance this persistence context had already loaded. Read the row
-        // again under the lock so MariaDB REPEATABLE READ also returns the committed state.
-        entityManager.refresh(tickler, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         // Load what an edit reads on this instance, so the caller needs no later detail query. It
         // must not run find(Integer) on a locked tickler: that query join-fetches the program, and
         // for a tickler stored with program_id 0 (added outside a program; the id names no row)
         // Hibernate then tries to fill the program reference this load created from the all-NULL
-        // joined row and fails with a PropertyAccessException.
-        Hibernate.initialize(tickler.getComments());
-        Hibernate.initialize(tickler.getUpdates());
+        // joined row and fails with a PropertyAccessException. Locking reads, so that the comments and
+        // the history are the committed ones too, like the row.
+        entityManager.createQuery("select t from Tickler t left join fetch t.comments where t.id = :id", Tickler.class)
+                .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResult();
+        entityManager.createQuery("select t from Tickler t left join fetch t.updates where t.id = :id", Tickler.class)
+                .setParameter("id", id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResult();
         return tickler;
     }
 
@@ -321,6 +339,35 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         List<Tickler> results = query.getResultList();
 
         return results;
+    }
+
+    /** Patient numbers bound per IN list, so one statement's parameter count stays bounded. */
+    public static final int DEMOGRAPHIC_BATCH_SIZE = 500;
+
+    @Override
+    public Map<Integer, List<Tickler>> findActiveByDemographicNosAndDate(java.util.Collection<Integer> demographicNos,
+                                                                       Date serviceDate) {
+        if (serviceDate == null) {
+            throw new IllegalArgumentException("A service date is required");
+        }
+        Map<Integer, List<Tickler>> found = new HashMap<>();
+        if (demographicNos == null || demographicNos.isEmpty()) {
+            return found;
+        }
+        List<Integer> ids = new ArrayList<>(demographicNos.stream()
+                .filter(java.util.Objects::nonNull).filter(id -> id > 0).distinct().sorted().toList());
+        for (int offset = 0; offset < ids.size(); offset += DEMOGRAPHIC_BATCH_SIZE) {
+            // Same filter as search_tickler, for many patients at once; the id breaks service-date ties.
+            TypedQuery<Tickler> query = entityManager.createQuery("SELECT t FROM Tickler t WHERE t.demographicNo IN (:ids)"
+                    + " AND t.status = 'A' AND t.serviceDate <= :serviceDate"
+                    + " ORDER BY t.demographicNo, t.serviceDate DESC, t.id DESC", Tickler.class);
+            query.setParameter("ids", ids.subList(offset, Math.min(ids.size(), offset + DEMOGRAPHIC_BATCH_SIZE)));
+            query.setParameter("serviceDate", serviceDate);
+            for (Tickler tickler : query.getResultList()) {
+                found.computeIfAbsent(tickler.getDemographicNo(), id -> new ArrayList<>()).add(tickler);
+            }
+        }
+        return found;
     }
 
     /**

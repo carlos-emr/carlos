@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FAKE clinic flowsheet --><flowsheet xmlns="flowsheets.oscarehr.org" name="FAKE1" display_name="FAKE one" zeta="1" alpha="2">
+  <item measurement_type="A1C" display_name="A1C &gt;= 7" value_name="A1C" graphable="yes"><rules /></item>
+  <item value_name="BP" measurement_type="BP" display_name="BP"><ruleset><rule indicationColor="HIGH"><condition type="getDataAsDouble" value="&gt;7" /><condition type="isMale" /></rule></ruleset></item>
+</flowsheet>

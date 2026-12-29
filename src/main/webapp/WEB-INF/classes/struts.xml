@@ -2,11 +2,11 @@
 <!DOCTYPE struts PUBLIC "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN" "https://struts.apache.org/dtds/struts-6.5.dtd">
 <!--
   Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-
+  SPDX-License-Identifier: GPL-3.0-or-later
   This software is published under the GPL GNU General Public License.
   This program is free software; you can redistribute it and/or
   modify it under the terms of the GNU General Public License
-  as published by the Free Software Foundation; either version 2
+  as published by the Free Software Foundation; either version 3
   of the License, or (at your option) any later version.
 
   This program is distributed in the hope that it will be useful,
@@ -37,6 +37,10 @@
     <constant name="struts.actionConfig.fallbackToEmptyNamespace" value="true" />
     <constant name="struts.serve.static" value="true" />
     <constant name="struts.serve.static.browserCache" value="true" />
+    <constant name="struts.freemarker.templatesCache" value="true" />
+    <!-- FreeMarker template update check interval in seconds -->
+    <constant name="struts.freemarker.templatesCache.updateDelay" value="60" />
+    <constant name="struts.ognl.expressionCacheMaxSize" value="10000" />
     <constant name="struts.allowlist.enable" value="true" />
     <constant name="struts.allowlist.packageNames" value="io.github.carlos_emr.carlos" />
     <!-- Exclude pattern structure:
@@ -64,7 +68,7 @@
             servlet; their extension is otherwise interpreted as an action name.
          5. Leave /loginResource/* (the login page's clinic and support logos) to its servlet,
             LoginResourceAction. Struts otherwise tries the request as an action first. -->
-    <constant name="struts.action.excludePattern" value="^(?!(/[^/]+)?/(eform/efmformrtl_templates|library/eforms/signatureControl)\.jsp$).*\.(css|js|json|png|jpg|jpeg|bmp|gif|svg|ico|map|woff|woff2|ttf|eot|html|htm|jsp|jspf)$|^(/[^/]+)?/WEB-INF/.*|^/ws/.*|^/servlet/.*|^(/[^/]+)?/(patientlistbyappt|form/createpdf|form/createcustomedpdf|eform/createpdf|imageRenderingServlet|contentRenderingServlet(?:/.*)?|EFormSignatureViewForPdfGenerationServlet|EFormImageViewForPdfGenerationServlet|EFormApCacheForPdfGenerationServlet|EFormViewForPdfGenerationServlet|eformViewForPdfGenerationServlet)$|^(/[^/]+)?/billing/CA/ON/(ES|OU)\.xsl$|^/csrfguard$|^(/[^/]+)?/loginResource/.*" />
+    <constant name="struts.action.excludePattern" value="^(?!(/[^/]+)?/(eform/efmformrtl_templates|library/eforms/signatureControl)\.jsp$).*\.(css|js|json|png|jpg|jpeg|bmp|gif|svg|ico|map|woff|woff2|ttf|eot|html|htm|jsp|jspf)$|^(/[^/]+)?/WEB-INF/.*|^/ws/.*|^/servlet/.*|^(/[^/]+)?/(patientlistbyappt|form/createpdf|form/createcustomedpdf|carlosrx/createcustomedpdf|eform/createpdf|imageRenderingServlet|contentRenderingServlet(?:/.*)?|EFormSignatureViewForPdfGenerationServlet|EFormImageViewForPdfGenerationServlet|EFormApCacheForPdfGenerationServlet|EFormViewForPdfGenerationServlet)$|^(/[^/]+)?/billing/CA/ON/(ES|OU)\.xsl$|^/csrfguard$|^(/[^/]+)?/loginResource/.*" />
     <constant name="struts.custom.i18n.resources" value="oscarResources,MessageResources_mcedt"/>
     <constant name="struts.multipart.maxSize" value="52428800" />
     <!-- Use stream-based multipart parser (reads from getInputStream()) instead of the default
@@ -185,6 +189,7 @@
     <include file="struts-login.xml"/>
     <include file="struts-messenger.xml"/>
     <include file="struts-prescription.xml"/>
+    <include file="struts-carlosrx.xml"/>
     <include file="struts-programs.xml"/>
     <include file="struts-provider.xml"/>
     <include file="struts-report.xml"/>

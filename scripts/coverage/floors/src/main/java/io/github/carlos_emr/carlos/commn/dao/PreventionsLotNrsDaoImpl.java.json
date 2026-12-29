@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionsLotNrsDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 100.0,
+    "instructions": 89.77,
+    "branches": 50.0,
+    "sourceBlob": "45732b700c71975fcdf850cbb78726c4c6ed129d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

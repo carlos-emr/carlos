@@ -95,7 +95,8 @@ Each of these produced a confidently wrong answer at least once.
   once bare so the form opens off a local disk, once through `${oscar_image_path}` so it resolves
   when served. The bare reference is *expected* to 404 over HTTP, and the marker copies often sit in
   comments purely so the ZIP exporter's scan finds the filenames. Rewriting them would be rewriting
-  a placeholder the form intentionally replaces.
+  a placeholder the form intentionally replaces. The gate excuses such a failure only while the page
+  does not show it: a visible picture that ends on the address that failed counts as missing content.
 - **Re-run before believing a failure.** Several "incompatibilities" were races. Two forms from the
   same vendor landed on opposite sides of the gate in one run and swapped in the next. If a verdict
   is not reproducible over 3–5 runs, it is a race, and the race is the bug.

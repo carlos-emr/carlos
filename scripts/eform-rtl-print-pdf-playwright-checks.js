@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -487,7 +488,7 @@ legacyHarness.runLegacyCheck('eform-rtl-print-pdf',async({cancellation})=>{
         cancellation?.throwIfCancelled();
         step(`${templateName} stays editable with its composed fields filled`, ready && expanded.ok && expanded.designMode === 'on' && expanded.filled, JSON.stringify({...expanded, ready}));
         step(`${templateName} shows no false autofill warning`, await page.locator('#carlos-apcache-lookup-failure').count() === 0, '');
-        const composites = ['letterhead', '_ClosingSalutation', '_age', 'gender', 'ageGender'];
+        const composites = ['letterhead', '_ClosingSalutation', '_ProviderNameWithCredential', '_age', 'gender', 'ageGender'];
         // A configured default may already have warmed every field in this template.
         step(`${templateName} requests no composite names from the server`, !lookupKeys.some(key => composites.includes(key)), lookupKeys.join(', '));
         // Wait for the letter's images. Polling from the parent page does not

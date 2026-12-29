@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageState.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.3076923076923,
+    "executableLines": 13,
+    "lines": 92.31,
     "instructions": 93.33333333333333,
     "branches": 75.0,
-    "sourceBlob": "84f9c0de35956d6f19709810e7e9a8ed6dffc642"
+    "sourceBlob": "4c77a28a398002f0ea2d1209fcaf61dbb5a23713"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

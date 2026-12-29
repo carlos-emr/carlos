@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -120,47 +120,6 @@ public class DrugLookUpManager implements DrugLookUp {
 
         } catch (Exception e) {
             logger.error("Drug lookup full search failed", RestErrorDiagnostics.redacted(e));
-            return null;
-        }
-
-        return drugs;
-
-    }
-
-    @Override
-    public List<DrugSearchTo1> searchByElement(String s) {
-        RxDrugRef dr = new RxDrugRef();
-
-        List<DrugSearchTo1> drugs = new ArrayList<DrugSearchTo1>();
-
-        try {
-
-            // has structure: {isInactive=BOOLEAN, name=STRING, category=INT, id=INT},
-
-
-            // This isn't the best approach to managing results from the RxDrugRef
-            // we should have a hashtable type.
-            // Would require refactor to the RxDrugRef class.
-            Vector<Hashtable> v = (Vector<Hashtable>) dr.list_brands_from_element(s);
-
-            DrugSearchTo1 temp;
-
-            for (Hashtable h : v) {
-
-                temp = new DrugSearchTo1();
-                temp.setName((String) h.get("name"));
-                if (h.containsKey("isInactive")) {
-                    temp.setActive(!((Boolean) h.get("isInactive")));
-                }
-                temp.setId((Integer) h.get("id"));
-                temp.setCategory((Integer) h.get("category"));
-
-                drugs.add(temp);
-
-            }
-
-        } catch (Exception e) {
-            logger.error("Drug lookup by element failed", RestErrorDiagnostics.redacted(e));
             return null;
         }
 

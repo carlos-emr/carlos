@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -89,6 +89,7 @@
         </select></td>
     </tr>
 
+    <c:if test="${not empty roles}">
     <tr>
         <td bgcolor="#EEEEFF">Role:</td>
         <td bgcolor="#EEEEFF"><select name="searchRoleId" id="searchRoleId">
@@ -100,6 +101,7 @@
             </c:forEach>
         </select></td>
     </tr>
+    </c:if>
 
     <tr>
         <td bgcolor="#EEEEFF" colspan="2"><input type="submit" name="submit" value="Submit" onclick="this.form.method.value='search'"/></td>

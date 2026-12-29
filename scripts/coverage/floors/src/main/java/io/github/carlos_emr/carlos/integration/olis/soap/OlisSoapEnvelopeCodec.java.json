@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEnvelopeCodec.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.15068493150685,
+    "instructions": 90.56603773584905,
+    "branches": 64.51612903225806,
+    "executableLines": 146,
+    "sourceBlob": "071916779e34ba6e507da902c6df7026ce86fce2"
+  },
+  "evidenceSha256": "2debd640937d55f6bf602ec7d5dcbf10f9efd222cbcd9350e7d7046f06456110"
+}

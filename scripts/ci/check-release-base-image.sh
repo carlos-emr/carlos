@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Keep the release builder's JDK base aligned with the development Dockerfile.
 # Run from the repository root. Licensed under the repository's LICENSE.
 set -euo pipefail

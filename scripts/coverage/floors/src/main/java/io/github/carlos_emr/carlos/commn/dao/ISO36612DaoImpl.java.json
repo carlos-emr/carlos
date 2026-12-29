@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ISO36612DaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 8.11,
+    "instructions": 7.76,
+    "branches": 0.0,
+    "sourceBlob": "3d7c7069e518d5ffccd8a83640d1a5d5737c99cd"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

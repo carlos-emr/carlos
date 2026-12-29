@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
-import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -487,8 +486,8 @@ public final class BcTeleplanAccessValidator {
         if (siteDao == null) {
             return Set.of();
         }
-        List<Site> callerSites = activeSites(siteDao.getActiveSitesByProviderNo(callerProviderNo));
-        if (callerSites.isEmpty()) {
+        Set<String> members = siteDao.findProviderNosSharingActiveSite(callerProviderNo);
+        if (members.isEmpty()) {
             return Set.of();
         }
         Set<String> filtered = new HashSet<>();
@@ -497,46 +496,11 @@ public final class BcTeleplanAccessValidator {
                 continue;
             }
             String trimmed = candidate.trim();
-            if (trimmed.equals(callerProviderNo)) {
-                filtered.add(trimmed);
-                continue;
-            }
-            List<Site> candidateSites = activeSites(siteDao.getActiveSitesByProviderNo(trimmed));
-            if (sharesActiveSite(callerSites, candidateSites)) {
+            if (trimmed.equals(callerProviderNo) || members.contains(trimmed)) {
                 filtered.add(trimmed);
             }
         }
         return filtered;
-    }
-
-    private static List<Site> activeSites(List<Site> sites) {
-        if (sites == null || sites.isEmpty()) {
-            return List.of();
-        }
-        return sites.stream()
-                .filter(site -> site != null && site.getStatus() != 0)
-                .toList();
-    }
-
-    private static boolean sharesActiveSite(List<Site> callerSites, List<Site> candidateSites) {
-        if (callerSites.isEmpty() || candidateSites.isEmpty()) {
-            return false;
-        }
-        for (Site candidateSite : candidateSites) {
-            for (Site callerSite : callerSites) {
-                if (sameSite(callerSite, candidateSite)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean sameSite(Site left, Site right) {
-        if (left.getSiteId() != null && right.getSiteId() != null) {
-            return left.getSiteId().equals(right.getSiteId());
-        }
-        return left.getName() != null && left.getName().equals(right.getName());
     }
 
     private static Set<String> resolveOhipNumbers(ProviderDataDao providerDataDao, ProviderDao providerDao,

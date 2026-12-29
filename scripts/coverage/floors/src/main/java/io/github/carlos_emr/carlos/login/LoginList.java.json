@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/LoginList.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 2,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6f695986b95eb79d57c454c4252a57e0bb44f3ce"
+    "sourceBlob": "90e7d4792a6a8c43d0f27a8ca8ee2946e0c27d95"
   },
-  "evidenceSha256": "f755970f411b0ac096c337a665b6d94d61c6576249f5517c7857006ea54a71f7"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

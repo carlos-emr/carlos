@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/model/OneIdSecurityAudit.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 62.16,
+    "instructions": 53.93,
+    "branches": 100.0,
+    "sourceBlob": "a47b0b2b13637d130d6776a4984bfdda073b5775"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

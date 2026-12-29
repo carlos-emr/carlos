@@ -1,0 +1,35 @@
+{
+  "resourceType": "Bundle",
+  "id": "FAKE-BUNDLE-PAGE-2",
+  "type": "searchset",
+  "total": 2,
+  "link": [
+    { "relation": "self", "url": "https://fake-olis.example.invalid/DiagnosticReport?page=2" }
+  ],
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:fake-obs-page2",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fake-obs-page2",
+        "status": "amended",
+        "code": { "coding": [{ "system": "http://loinc.org", "code": "718-7", "display": "Hemoglobin" }] },
+        "valueQuantity": { "value": 134.0, "unit": "g/L" },
+        "referenceRange": [{ "text": "120 - 160 g/L" }]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-dr-page2",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "fake-dr-page2",
+        "identifier": [{ "value": "FAKE-PGN-CHAIN-001" }],
+        "status": "amended",
+        "code": { "coding": [{ "code": "TR10050-2", "display": "Complete Blood Count" }] },
+        "effectiveDateTime": "2026-12-18T08:00:00Z",
+        "issued": "2026-12-18T10:30:00Z",
+        "result": [{ "reference": "Observation/fake-obs-page2" }]
+      }
+    }
+  ]
+}

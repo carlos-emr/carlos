@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAppointmentNativeMetadata.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 72,
+    "lines": 96.875,
+    "instructions": 94.6236559139785,
+    "branches": 71.42857142857143,
+    "sourceBlob": "6c628d6d3b709bf5a1ebcc5bb5aa2a91c00b0972"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

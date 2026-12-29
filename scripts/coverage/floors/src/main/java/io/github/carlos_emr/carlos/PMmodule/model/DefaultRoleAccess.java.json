@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/model/DefaultRoleAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 31.43,
+    "instructions": 19.33,
+    "branches": 0.0,
+    "sourceBlob": "d4fe4706123d0fe9b8f73ad0451d5a30ddb4e9b8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

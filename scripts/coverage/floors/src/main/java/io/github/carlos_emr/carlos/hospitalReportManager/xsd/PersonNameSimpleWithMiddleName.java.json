@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PersonNameSimpleWithMiddleName.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 40.0,
+    "instructions": 50.0,
+    "branches": 100.0,
+    "sourceBlob": "2a006d8b5d156792eb216e45db79fc237a6b42d5"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

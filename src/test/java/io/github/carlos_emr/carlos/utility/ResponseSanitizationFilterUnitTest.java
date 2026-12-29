@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -296,12 +296,18 @@ class ResponseSanitizationFilterUnitTest {
         }
 
         @ParameterizedTest
-        @DisplayName("should return true for XML/JAXB/StAX/Woodstox/Jackson diagnostic markers")
+        @DisplayName("should return true for XML/JAXB/StAX/Jackson diagnostic markers")
         @ValueSource(strings = {
                 "JAXBException occurred : unexpected element",
                 "jakarta.xml.bind.UnmarshalException: unexpected element",
                 "javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,5]",
                 "com.ctc.wstx.exc.WstxParsingException: Unexpected EOF in prolog",
+                "com.fasterxml.aalto.WFCException: Unexpected character",
+                "ParseError at [row,col]:[1,5]",
+                "JAXP00010002: attribute limit",
+                "JAXP00010005: XML name limit",
+                "JAXP00010006: element depth limit",
+                "JAXP00010008: DOCTYPE is disallowed",
                 "com.fasterxml.jackson.core.JsonParseException: Unexpected character"
         })
         void shouldReturnTrue_forXmlAndJsonParserDiagnosticMarkers(String body) {
@@ -1111,7 +1117,7 @@ class ResponseSanitizationFilterUnitTest {
             String body = response.getContentAsString();
             assertThat(body).contains("replacement é 漢 🙂").doesNotContain("STALE");
             if (html && newWriter) {
-                assertThat(body).containsOnlyOnce("src=\"/carlos/share/javascript/logoutBroadcast.js\"");
+                assertThat(body).containsOnlyOnce("src=\"/carlos/share/javascript/logoutBroadcast.js?v=");
                 assertThat(body.split("src=\"/carlos/csrfguard\"", -1)).hasSize(includeCsrf ? 2 : 1);
             } else {
                 assertThat(body).isEqualTo(replacement);
@@ -1316,6 +1322,23 @@ class ResponseSanitizationFilterUnitTest {
     @Nested
     @DisplayName("forward and replay resilience")
     class ForwardAndReplayResilience {
+
+        @Test
+        void shouldReplaySafeUtf8Text_whenAForwardCommittedTheWriter() throws Exception {
+            var request = new MockHttpServletRequest("GET", "/carlos/page.jsp");
+            var response = new MockHttpServletResponse();
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setOutputStreamAccessAllowed(false);
+            String body = "<p>Résultats</p>";
+
+            filter.doFilter(request, response, (req, res) -> {
+                res.setContentType("text/html");
+                res.getWriter().write(body);
+                response.setCommitted(true);
+            });
+
+            assertThat(response.getContentAsString()).isEqualTo(body);
+        }
 
         @Test
         @DisplayName("should append captured writer body when the response was committed before replay")

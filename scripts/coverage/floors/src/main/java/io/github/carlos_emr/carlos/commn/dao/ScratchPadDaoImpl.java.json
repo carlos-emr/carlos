@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScratchPadDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.11320754716981,
-    "instructions": 99.24528301886792,
-    "branches": 84.375,
-    "sourceBlob": "ea0df9f2607ddfcfb5145cb725d8ab1c9a208dfd"
+    "executableLines": 76,
+    "lines": 98.68,
+    "instructions": 99.47,
+    "branches": 87.5,
+    "sourceBlob": "c5d7354171544bf3f8dfcfba25c0af079885e67c"
   },
-  "evidenceSha256": "6b2b91317b197e2f50c7cdd0291113a36eb76c3d73e50ac342b215ab72bf2dea"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

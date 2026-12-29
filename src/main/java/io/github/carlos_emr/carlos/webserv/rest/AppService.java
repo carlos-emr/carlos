@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,20 +30,17 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.util.List;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AppDefinitionTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * REST access to the clinic's registered third-party app definitions.
@@ -53,8 +50,7 @@ import org.springframework.beans.factory.annotation.Autowired;
  * {@code AppManager.getAppDefinition} enforces for reading a single definition. Denied callers get
  * HTTP 403 before the app registry is queried.</p>
  */
-@Path("/app")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/app", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class AppService extends AbstractServiceImpl {
 
     /** Security object guarding the app-definition registry, shared with {@code AppManager}. */
@@ -73,15 +69,13 @@ public class AppService extends AbstractServiceImpl {
      * Lists every registered app definition, flagged with whether the caller has authenticated to it.
      *
      * @return the app definitions visible to an authorized caller
-     * @throws ForbiddenException if the caller lacks {@code _appDefinition} read
+     * @throws RestForbiddenException if the caller lacks {@code _appDefinition} read
      */
-    @GET
-    @Path("/getApps/")
-    @Produces("application/json")
+    @GetMapping(value = "/getApps", produces = MediaType.APPLICATION_JSON_VALUE)
     public List<AppDefinitionTo1> getApps() {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SECURITY_OBJECT, SecurityInfoManager.READ, null)) {
-            throw new ForbiddenException("missing required sec object (" + SECURITY_OBJECT + ")");
+            throw new RestForbiddenException("missing required sec object (" + SECURITY_OBJECT + ")");
         }
         return appManager.getAppDefinitions(loggedInInfo);
     }

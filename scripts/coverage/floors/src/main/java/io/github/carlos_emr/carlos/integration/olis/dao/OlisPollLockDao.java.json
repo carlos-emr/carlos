@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPollLockDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 89.0909090909091,
+    "instructions": 91.63498098859316,
+    "branches": 61.42857142857143,
+    "sourceBlob": "347e38bb7170a7dffbc678f5f5ecf26f1f7c66dd"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

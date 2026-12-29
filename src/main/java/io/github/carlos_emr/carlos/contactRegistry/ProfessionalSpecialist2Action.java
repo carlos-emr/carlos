@@ -1,6 +1,7 @@
 package io.github.carlos_emr.carlos.contactRegistry;
 
 import org.apache.struts2.ActionSupport;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -29,9 +30,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * integrations. The action integrates with Spring-managed business services through SpringUtils and maintains
  * healthcare context through LoggedInInfo session tracking.</p>
  *
- * <p><strong>Security Note:</strong> This action does not currently implement SecurityInfoManager privilege
- * checks. All methods require valid session context via LoggedInInfo but do not enforce role-based access
- * control for specialist registry access.</p>
+ * <p><strong>Rights:</strong> {@link #get()} serves the consultation request form and needs {@code _con} read;
+ * {@link #search()} returns whole directory records and needs {@code _admin} read.</p>
  *
  * @since 2026-01-24
  * @see io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist
@@ -84,35 +84,20 @@ public class ProfessionalSpecialist2Action extends ActionSupport {
     }
 
     /**
-     * Retrieves a single professional specialist record by ID and returns it as JSON.
+     * Writes what the consultation request form shows about the chosen specialist, as JSON:
+     * {@code firstName}, {@code lastName}, {@code streetAddress}, {@code annotation} (the referral
+     * instructions) and {@code eformId} (the linked eForm). A field without a value is {@code null}.
      *
-     * <p>This method fetches a specific professional specialist from the contact registry using
-     * the specialist's unique identifier provided via the "id" request parameter. The specialist
-     * record is serialized to JSON format and written directly to the HTTP response stream.</p>
-     *
-     * <p>The method extracts the logged-in user's healthcare context to ensure proper audit
-     * logging and facility-scoped data access. If the specialist ID is not provided or the
-     * specialist record is not found, the method returns without writing to the response stream.</p>
-     *
-     * <p><strong>Request Parameters:</strong></p>
-     * <ul>
-     *   <li>id (String) - The unique identifier of the professional specialist to retrieve.
-     *       Must be a valid integer value. If null or empty, no response is generated.</li>
-     * </ul>
-     *
-     * <p><strong>Response Format:</strong></p>
-     * <ul>
-     *   <li>Content-Type: application/json</li>
-     *   <li>Body: JSON representation of ProfessionalSpecialist entity with all fields</li>
-     *   <li>Returns nothing if specialist not found or ID invalid</li>
-     * </ul>
+     * <p>The rest of the directory record, such as private telephone numbers, is left out: the reader
+     * needs only {@code _con} read, not administrator rights. Nothing is written without an {@code id}
+     * parameter or for an unknown specialist.</p>
      *
      * @throws NumberFormatException if the id parameter cannot be parsed as an integer
      */
     public void get() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null)) {
+            throw new SecurityException("missing required sec object (_con)");
         }
         String specialistId = request.getParameter("id");
         ProfessionalSpecialist professionalSpecialist = null;
@@ -122,8 +107,13 @@ public class ProfessionalSpecialist2Action extends ActionSupport {
         }
 
         if (professionalSpecialist != null) {
-            ObjectNode professionalSpecialistJSON = JsonUtil.pojoToJson(professionalSpecialist);
-            JSONUtil.jsonResponse(response, professionalSpecialistJSON.toString());
+            ObjectNode details = JsonNodeFactory.instance.objectNode();
+            details.put("firstName", professionalSpecialist.getFirstName());
+            details.put("lastName", professionalSpecialist.getLastName());
+            details.put("streetAddress", professionalSpecialist.getStreetAddress());
+            details.put("annotation", professionalSpecialist.getAnnotation());
+            details.put("eformId", professionalSpecialist.getEformId());
+            JSONUtil.jsonResponse(response, details.toString());
         }
     }
 

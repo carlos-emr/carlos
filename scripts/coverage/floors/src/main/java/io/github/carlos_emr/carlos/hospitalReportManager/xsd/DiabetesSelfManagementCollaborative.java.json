@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DiabetesSelfManagementCollaborative.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 10.0,
+    "instructions": 12.5,
+    "branches": 100.0,
+    "sourceBlob": "cbc66bde0f1bdd4978fa8bd1c47b54110d5a5129"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

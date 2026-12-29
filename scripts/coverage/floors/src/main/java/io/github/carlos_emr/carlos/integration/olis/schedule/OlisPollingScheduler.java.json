@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/schedule/OlisPollingScheduler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 57,
+    "lines": 63.1578947368421,
+    "instructions": 69.1358024691358,
+    "branches": 46.875,
+    "sourceBlob": "e71b95b47976aab4d7c6546c39fe61f6231ea108"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

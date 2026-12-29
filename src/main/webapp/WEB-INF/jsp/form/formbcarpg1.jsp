@@ -1,3 +1,30 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 
@@ -67,6 +94,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <title><fmt:message key="form.bcar.titlePage1"/></title>
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/form/<%=bView?"bcArStyleView.css" : "bcArStyle.css"%>">
@@ -758,7 +786,7 @@
                             </td>
                             <td width="33%"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup'); return false;">PRIMARY
+                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">PRIMARY
                                 CARE GIVER</a><br>
                                 <input type="text" name="pg1_priCare" style="width: 100%" size="30"
                                        maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_priCare", "")) %>"
@@ -877,7 +905,7 @@
                                        @oscar.formDB/></td>
                             <td><span class="small9"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid'); return false;">PHYSICIAN
+                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">PHYSICIAN
 					/ MIDWIFE NAME</a></span><br>
                                 <input type="text" name="c_phyMid" style="width: 100%" size="30"
                                        maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phyMid", "")) %>"
@@ -1000,7 +1028,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType1" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType1", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1049,7 +1077,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType2" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType2", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1098,7 +1126,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType3" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType3", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1145,7 +1173,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType4" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType4", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1192,7 +1220,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType5" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType5", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -2021,8 +2049,8 @@
                                     dbType="tinyint(1)"/>yes <input type="checkbox" name="pg1_disBfN"
                                     <%= props.getProperty("pg1_disBfN", "") %> @oscar.formDB
                                                                     dbType="tinyint(1)"/>no</font></td>
-                            <td><input type="checkbox" name="pg1_disVbac"
-                                    <%= props.getProperty("pg1_disVbac", "") %> @oscar.formDB
+                            <td><input type="checkbox" name="pg1_disVBAC"
+                                    <%= props.getProperty("pg1_disVBAC", "") %> @oscar.formDB
                                        dbType="tinyint(1)"/></td>
                             <td><span class="small8"><fmt:message key="form.bcar.vbac"/></font></td>
                             <td><input type="checkbox" name="pg1_disBabyCare"

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -25,6 +26,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -69,6 +74,9 @@ class ScheduleNavigationAssetRegressionTest {
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "tickler", "ticklerMain.jsp");
     private static final Path MAIN_MENU_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "mainMenu.jsp");
+    /** The menu's behaviour, linked from mainMenu.jsp so the menu runs under script-src 'self' (#7452). */
+    private static final Path MAIN_MENU_SCRIPT =
+            Path.of("src", "main", "webapp", "share", "javascript", "mainMenu.js");
     private static final Path REPORT_INDEX_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "report", "reportindex.jsp");
     private static final Path APPOINTMENT_PROVIDER_DAY_JSP =
@@ -132,8 +140,8 @@ class ScheduleNavigationAssetRegressionTest {
     @Test
     @DisplayName("should compose menu preference opener hook")
     void shouldComposePreferenceHook_whenMenuIncluded() throws IOException {
-        String mainMenu = Files.readString(MAIN_MENU_JSP, StandardCharsets.UTF_8);
-        String normalizedMainMenu = normalizeWhitespace(mainMenu);
+        String mainMenuScript = Files.readString(MAIN_MENU_SCRIPT, StandardCharsets.UTF_8);
+        String normalizedMainMenu = normalizeWhitespace(mainMenuScript);
 
         assertThat(normalizedMainMenu)
                 .contains("var existingApplyScheduleNavigationPreference ="
@@ -164,6 +172,7 @@ class ScheduleNavigationAssetRegressionTest {
         String ticklerMain = Files.readString(TICKLER_MAIN_JSP, StandardCharsets.UTF_8);
         String normalizedTicklerMain = normalizeWhitespace(ticklerMain);
         String mainMenu = Files.readString(MAIN_MENU_JSP, StandardCharsets.UTF_8);
+        String mainMenuScript = Files.readString(MAIN_MENU_SCRIPT, StandardCharsets.UTF_8);
         String reportIndex = Files.readString(REPORT_INDEX_JSP, StandardCharsets.UTF_8);
         String appointmentProviderDay = Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8);
         String scheduleScript = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
@@ -262,21 +271,31 @@ class ScheduleNavigationAssetRegressionTest {
                 .contains("scheduleTabActive")
                 .contains("messengerTabActive")
                 .contains("requestPathMatches(request, \"/provider/providercontrol\",")
-                .contains("\"/provider/appointmentprovideradmin\", \"/provider/appointmentprovideradminday\")")
+                .contains("\"/provider/appointmentprovideradmin\", \"/provider/appointmentprovideradminday\",")
+                .contains("\"/schedule/workspace\");")
                 .contains("class=\"<%= scheduleTabActive ? \"nav-active\" : \"\" %>\"")
                 .contains("class=\"<%= inboxTabActive ? \"nav-active\" : \"\" %>\"")
                 .contains("HREF=\"<%= scheduleNavActive ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&scheduleNav=1\" : \"#\" %>\" id=\"inboxLink\"")
-                .contains("HREF=\"<%= scheduleNavActive ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1&scheduleNav=1\" : \"javascript:void(0)\" %>\"")
+                .contains("HREF=\"<%= scheduleNavActive ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1&scheduleNav=1\" : \"#\" %>\"")
                 .contains("class=\"<%= messengerTabActive ? \"nav-active\" : \"\" %>\"")
-                .contains("var inboxUrl = contextPath + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
-                .contains("return openScheduleMenuSection('\" + inboxUrl + \"', function(u){ popupInboxManager(u, 800); }, event);")
-                .contains("!window.popup.scheduleMenuFallback")
-                .contains("fallbackMenuPopup.scheduleMenuFallback = true;")
-                .contains("window.popup = fallbackMenuPopup;")
+                .contains("String inboxUrl = request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
+                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(inboxUrl)%>\" data-menu-section")
+                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(unclaimedLabUrl)%>\" data-menu-section")
+                .contains("/share/javascript/mainMenu.js?v=${carlos:forUriComponent(carlos:assetVersion())}\" integrity=\"sha384-")
+                .doesNotContainPattern("(?i)\\son[a-z]+\\s*=")
+                .doesNotContain("<script>")
                 .doesNotContain("navRequestPath")
                 .doesNotContain("(String) request.getAttribute")
                 .doesNotContain("resourceTabActive")
                 .doesNotContain("encounter.Index.clinicalResources");
+        assertThat(mainMenuScript)
+                .contains("var contextPath = document.getElementById(\"contextPath\").value;")
+                .contains("case 'inbox':")
+                .contains("return window.popupInboxManager(url, size.height);")
+                .contains("openScheduleMenuSection(url, function(u) { openMainMenuEntry(entry, u); }, event);")
+                .contains("!window.popup.scheduleMenuFallback")
+                .contains("fallbackMenuPopup.scheduleMenuFallback = true;")
+                .contains("window.popup = fallbackMenuPopup;");
         assertThat(appointmentProviderDay)
                 .contains("scheduleNavActiveClass = NavPath.requestPathMatches(request,")
                 .contains("/provider/appointmentprovideradminday")
@@ -381,6 +400,137 @@ class ScheduleNavigationAssetRegressionTest {
                 .isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("should expose provider colour link in Display preferences gated on _pref write")
+    void shouldExposeProviderColourLink_gatedOnPrefWritePrivilege() throws IOException {
+        String providerPreference = Files.readString(PROVIDER_PREFERENCE_JSP, StandardCharsets.UTF_8);
+        String normalized = normalizeWhitespace(providerPreference);
+
+        assertThat(normalized)
+                .contains("pageContext.setAttribute(\"canEditProviderColour\", "
+                        + "scheduleRights.hasPrivilege(loggedInInfo, \"_pref\", \"w\", null));");
+
+        int displayIdx = providerPreference.indexOf("id=\"secDisplay\"");
+        int nextSectionIdx = providerPreference.indexOf("id=\"secEchart\"", displayIdx);
+        int colourGateIdx = providerPreference.indexOf("<c:if test=\"${canEditProviderColour}\">");
+        int colourGateCloseIdx = providerPreference.indexOf("</c:if>", colourGateIdx);
+        int colourLinkIdx = providerPreference.indexOf("href=\"${pageContext.request.contextPath}/setProviderColour\"");
+        assertThat(displayIdx).isGreaterThan(0);
+        assertThat(nextSectionIdx).isGreaterThan(displayIdx);
+        assertThat(colourGateIdx).isGreaterThan(displayIdx);
+        assertThat(colourLinkIdx).isGreaterThan(colourGateIdx);
+        assertThat(colourGateCloseIdx).isGreaterThan(colourLinkIdx).isLessThan(nextSectionIdx);
+        assertThat(providerPreference.substring(colourGateIdx, colourGateCloseIdx))
+                .contains("target=\"_blank\" rel=\"noopener noreferrer\"")
+                .contains("<i class=\"fas fa-palette\" aria-hidden=\"true\"></i> <fmt:message key=\"provider.setColour.title\"/>");
+
+        String colourPicker = Files.readString(
+                PROVIDER_PREFERENCE_JSP.resolveSibling("providerColourPicker.jsp"), StandardCharsets.UTF_8);
+        assertThat(colourPicker).doesNotContain("validate()");
+    }
+
+    @Test
+    @DisplayName("the legacy sheet strictly parses view and authorizes week or zoom before selecting a date and a saved provider")
+    void shouldResolveLegacyProvider_beforeAdjustingWeekAndApplyingSavedView() throws IOException {
+        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+
+        assertThat(day).containsSubsequence(
+                "int view = \"1\".equals(request.getParameter(\"view\")) ? 1 : 0;",
+                "boolean isLegacyRequested = ScheduleViewRoute.legacyRequested(request);",
+                "if (isWeekView || view != 0)",
+                "authorizedTarget = resolver.resolveLegacyZoom(loggedInInfo1, mygroupno, selectedSite, bMultisites,"
+                        + " isMobileOptimized, request.getParameter(\"curProvider\"), isWeekView ? provNum : null)",
+                "if (isWeekView || authorizedTarget == null) { view = 0;",
+                "if (authorizedTarget == null) { isWeekView = false;",
+                "ScheduleResourceResolver.ScheduleResource legacyZoom = isLegacyRequested ? authorizedTarget : null;",
+                "cal.add(Calendar.DATE,",
+                "boolean isSingleProviderSaved = mygroupno != null && providerBean.get(mygroupno) != null;",
+                "if (legacyZoom != null && !isWeekView) { numProvider = 1;",
+                "curProvider_no = new String[]{legacyZoom.providerNo()};",
+                "curProviderName = new String[]{legacyZoom.name()};",
+                "else if (isSingleProviderSaved)",
+                "curProvider_no = new String[]{authorizedTarget.providerNo()};",
+                "curProviderName = new String[]{authorizedTarget.name()};",
+                "if (isWeekView && authorizedTarget != null && (isLegacyRequested || !isSingleProviderSaved)"
+                        + " && !Arrays.asList(curProvider_no).contains(authorizedTarget.providerNo()))",
+                "curProvider_no[numProvider] = authorizedTarget.providerNo();",
+                "curProviderName[numProvider] = authorizedTarget.name();",
+                "numProvider++;");
+    }
+
+    @Test
+    @DisplayName("a single-provider week keeps its name length and details even with five or more providers in the picker")
+    void shouldKeepSingleProviderFormatting_whenWeekPickerListsALargeGroup() throws IOException {
+        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+
+        assertThat(day).containsSubsequence(
+                "len = lenLimitedS = lenLimitedL = NameLength;",
+                "if (!isWeekView && NameLength <= 0) {",
+                "int visibleProviderCount = showAll ? numProvider : numAvailProvider;",
+                "if (visibleProviderCount >= 5) { lenLimitedL = 2;",
+                "int navView = view;",
+                "String viewString =",
+                "if (isWeekView) { view = 1;",
+                "len = bFirstTimeRs&&!bFirstFirstR?lenLimitedS:lenLimitedL;");
+    }
+
+    @Test
+    @DisplayName("a zoomed Quick Search opens the slot provider's schedule and booking popup together")
+    void shouldZoomToSlotProvider_whenQuickSearchFindsAnotherProvidersSlot() throws IOException {
+        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+
+        assertThat(day).containsSubsequence(
+                "sessionStorage.setItem('carlosPendingAppt'",
+                "providerNo: slot.providerNo,",
+                "var navUrl =",
+                "encodeURIComponent(scheduleView)",
+                "encodeURIComponent(slot.providerNo)",
+                "if (scheduleView === '1') {",
+                "navUrl += '&curProvider=' + encodeURIComponent(slot.providerNo) + '&scheduleView=legacy';",
+                "window.location.href = navUrl;",
+                "buildApptUrl(ctx2, pending.demographicNo, pending.providerNo,");
+    }
+
+    @Test
+    @DisplayName("legacy zoom and week navigation keep the explicit route, safe URI encoding, review(), and Alt+C")
+    void shouldPreserveResolvedLegacyView_whenChangingDatesOrUpdatingStatus() throws IOException {
+        String day = normalizeWhitespace(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8));
+        assertThat(day).containsSubsequence(
+                "function legacyViewSuffix()",
+                "function goWeekView(s)",
+                "+ legacyViewSuffix();",
+                "function goZoomView(s, n)",
+                "+ legacyViewSuffix();",
+                "function review(key)",
+                "var targetUrl = new URL(self.location.href);",
+                "targetUrl.searchParams.set(\"viewall\", key);",
+                "int navView = view;",
+                "SafeEncode.forUriComponent(resolvedCurProvider).replace(\"~\", \"%7E\")",
+                "SafeEncode.forUriComponent(resolvedCurProviderName).replace(\"~\", \"%7E\")",
+                "String viewString = view == 0 ? \"&view=0\" : \"&view=1\" + curProviderString + curProviderNameString;",
+                "if (legacyZoom != null) {",
+                "viewString += \"&scheduleView=legacy\";",
+                "id=\"scheduleView\" value=\"<carlos:encode value='<%= String.valueOf(navView) %>' context=\"htmlAttribute\"/>\"",
+                "(day-7):(day-1)%><%=viewString%>",
+                "String calendarView = legacyZoom == null ? \"&view=0\" : viewString;",
+                "URLEncoder.encode(calendarView + \"&displaymode=day&dboperation=searchappointmentday&viewall=\" + encodedCalendarViewAll",
+                "(day+7):(day+1)%><%=viewString%>",
+                "<%=viewString.substring(1)%>",
+                "case <fmt:message key=\"global.calendarShortcut\"/> : popupOscarRx(425, 430, '<carlos:encode value='<%= calendarUrl %>' context=\"javaScript\"/>');");
+
+        String script = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
+        assertThat(script).containsSubsequence(
+                "decodeURIComponent(val.replace(/\\+/g, ' '))",
+                "qsParm['scheduleView'] === 'legacy' && (qsParm['view'] === '1' || qsParm['weekView'] === 'true')",
+                "destination += '&scheduleView=legacy';",
+                "decodeURIComponent(kv.slice(1).join('=').replace(/\\+/g, ' '))");
+
+        assertThat(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP.resolveSibling("provideraddstatus.jsp"),
+                StandardCharsets.UTF_8))
+                .containsSubsequence("\"legacy\".equals(request.getParameter(\"scheduleView\"))",
+                        "displaypage += \"&scheduleView=legacy\";");
+    }
+
     private static int countOccurrences(String haystack, String needle) {
         int count = 0;
         int index = haystack.indexOf(needle);
@@ -389,5 +539,28 @@ class ScheduleNavigationAssetRegressionTest {
             index = haystack.indexOf(needle, index + needle.length());
         }
         return count;
+    }
+
+    /** OTNhub opens for one patient only, so a menu that knows no patient cannot link to it. */
+    @Test
+    @DisplayName("should offer eConsult only where a patient is known")
+    void shouldLinkToEconsult_onlyWithAPatient() throws IOException {
+        Pattern withoutPatient = Pattern.compile("/econsult(?!/resume\\b|\\?demographicNo=|[\\w-])");
+        List<Path> pages;
+        try (Stream<Path> files = Files.walk(Path.of("src", "main", "webapp"))) {
+            pages = files.filter(file -> file.toString().matches(".*\\.(jspf?|js|html?)")).toList();
+        }
+        List<Path> linkingWithoutPatient = new ArrayList<>();
+        for (Path page : pages) {
+            String text = Files.readString(page, StandardCharsets.UTF_8).replaceAll("(?s)<%--.*?--%>", "");
+            if (withoutPatient.matcher(text).find()) {
+                linkingWithoutPatient.add(page);
+            }
+        }
+        // The page on the way to eConsult and its script add the patient number of the open launch in code
+        // (EConsultLaunchPageJspIntegrationTest, scripts/econsult-resume.test.js).
+        assertThat(linkingWithoutPatient).containsExactlyInAnyOrder(
+                Path.of("src", "main", "webapp", "WEB-INF", "jsp", "launch", "econsultResume.jsp"),
+                Path.of("src", "main", "webapp", "share", "javascript", "econsult-resume.js"));
     }
 }

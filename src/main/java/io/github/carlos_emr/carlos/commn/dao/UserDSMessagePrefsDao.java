@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -39,8 +39,6 @@ import io.github.carlos_emr.carlos.commn.model.UserDSMessagePrefs;
 public interface UserDSMessagePrefsDao extends AbstractDao<UserDSMessagePrefs> {
     void saveProp(UserDSMessagePrefs prop);
 
-    void updateProp(UserDSMessagePrefs prop);
-
     UserDSMessagePrefs getMessagePrefsOnType(String prov, String name);
 
     Hashtable<String, Long> getHashofMessages(String providerNo, String name);
@@ -48,6 +46,4 @@ public interface UserDSMessagePrefsDao extends AbstractDao<UserDSMessagePrefs> {
     List<UserDSMessagePrefs> findMessages(String providerNo, String resourceType, String resourceId, boolean archived);
 
     UserDSMessagePrefs getDsMessage(String providerNo, String resourceType, String resourceId, boolean archived);
-
-    List<UserDSMessagePrefs> findAllByResourceId(String resourceId);
 }

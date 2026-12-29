@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/lifecycle/FormContext.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 110,
+    "lines": 92.72727272727273,
+    "instructions": 89.33463796477496,
+    "branches": 76.78571428571429,
+    "sourceBlob": "a0c51ca3e2e5d36c03b13d4072a083cad8d0eeac"
+  },
+  "evidenceSha256": "05633396ad3181dab90f6b9468f24059b3d7e4a8535a85e2906c3dfce438c455"
+}

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a9efdd37711276acb1124638fc2fe351d7b62109",
+  "comparisonSha256": "f934524e6d7bd33a5c77da61434e4d0a10bc44717e494d178968fe9fdcb8e24f",
+  "baselineCommit": "12c3ed716debc6b1d28841100404995ee4746b3f",
+  "baselineSourceTree": "a9efdd37711276acb1124638fc2fe351d7b62109",
+  "baselineReportSha256": "a0af1936c795c7adfeaa7057934b380eb0585838664137389ebde92df9738d9d",
+  "baselineLane": "Java 25, focused REST, OAuth, lab, OLIS, SMART and release regressions on H2 (5025 + 21 passed, 0 failures, 0 errors, 11 MariaDB-only entries skipped). The shared JaCoCo execution data includes all three additional lab and OLIS suites for the licence-only LabType.java source update in #7609. MariaDB 11.8.8 passed all 68 selected tests, including both database-only suites.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/LabType.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b094021d625385b744f82e6a65114e159f419b7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 272,
+      "lines": 79.04411764705883,
+      "instructions": 88.83528600964851,
+      "branches": 84.61538461538461,
+      "sourceBlob": "a130d1727fd05666a1dd6998706be409987be1be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "executableLines": 179,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6f9df3e72a7a27252baf9a8c1dae2c099fd5c362"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestApplication.java": {
+      "executableLines": 250,
+      "lines": 100.0,
+      "instructions": 99.90950226244344,
+      "branches": 96.21212121212122,
+      "sourceBlob": "66ee97605ae819bc8d150751ac8fbb418cccbb75"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestScalarArgumentResolver.java": {
+      "executableLines": 54,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5e4f3e286a39d093afe0bb082c2aa76e173eafe2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestHandlerExceptionResolver.java": {
+      "executableLines": 248,
+      "lines": 93.14516129032258,
+      "instructions": 92.19858156028369,
+      "branches": 83.17757009345794,
+      "sourceBlob": "3a9248793481d5d14e0a2d56a859e7c1f2b99c47"
+    }
+  }
+}

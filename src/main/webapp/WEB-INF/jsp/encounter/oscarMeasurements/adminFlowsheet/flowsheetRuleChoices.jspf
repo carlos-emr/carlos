@@ -1,0 +1,22 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors
+    SPDX-License-Identifier: AGPL-3.0-or-later
+--%>
+<%--
+  The options of a rule list on Update Flowsheet: the names in ${ruleChoices}, with ${ruleChoice} selected.
+
+  A stored name that is not in the list stays an option of its own. Without one the browser would send the
+  first option, and Update would turn the rule into another kind of rule without a word.
+
+  @since 2026-12-25
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<c:set var="ruleChoiceListed" value="${empty ruleChoice}"/>
+<c:forTokens items="${ruleChoices}" delims="," var="choice">
+    <c:if test="${choice eq ruleChoice}"><c:set var="ruleChoiceListed" value="${true}"/></c:if>
+    <option value="${carlos:forHtmlAttribute(choice)}"${choice eq ruleChoice ? ' selected' : ''}><fmt:message key="flowsheet.rule.${choice eq '-1' ? 'notSet' : choice}"/></option>
+</c:forTokens>
+<c:if test="${not ruleChoiceListed}"><option value="${carlos:forHtmlAttribute(ruleChoice)}" selected>${carlos:forHtmlContent(ruleChoice)}</option></c:if>

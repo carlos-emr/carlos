@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -28,6 +28,7 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -997,7 +998,9 @@ public class RxDrugData {
         List<Allergy> found = new ArrayList<>();
         for (int i = 0; i < allergies.length; i++) {
             if (warned[i]) found.add(allergies[i]);
-            else if (notChecked[i] && missing != null) missing.add(allergies[i]);
+            else if (notChecked[i] && missing != null && AllergyAlerts.needsDrugReview(allergies[i])) {
+                missing.add(allergies[i]);
+            }
         }
         return found.toArray(new Allergy[0]);
     }
@@ -1063,36 +1066,20 @@ public class RxDrugData {
     }
 
 
-    public class Interaction implements Comparable {
-        public int compareTo(Object obj) {
-            int retval = 0;
-            int compVal = 0;
-            int thisVal = 0;
-            Interaction t = (Interaction) obj;
-            String sig = t.significance;
-            try {
-                compVal = Integer.parseInt(sig);
-            } catch (Exception e1) {
-                retval = -1;
-            }
-            try {
-                thisVal = Integer.parseInt(significance);
-            } catch (Exception e2) {
-                retval = 1;
-            }
+    public class Interaction implements Comparable<Interaction> {
+        /** Show major, moderate and minor interactions first. All ungraded warnings tie for last. */
+        @Override
+        public int compareTo(Interaction other) {
+            return Integer.compare(other.significanceRank(), significanceRank());
+        }
 
-            if (retval == 0) {
-                if (thisVal < compVal) {
-                    retval = 1;
-                } else if (thisVal > compVal) {
-                    retval = -1;
-                }
-
-            }
-            // If this < obj, return a negative value
-            // If this = obj, return 0
-            // If this > obj, return a positive value
-            return retval;
+        private int significanceRank() {
+            return switch (significance) {
+                case "3" -> 3;
+                case "2" -> 2;
+                case "1" -> 1;
+                case null, default -> 0;
+            };
         }
 
         public String significance = null;

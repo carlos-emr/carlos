@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -36,7 +36,6 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.action.UploadedFilesAware;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.apache.cxf.helpers.FileUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
@@ -126,7 +125,7 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
         } else {
             File sent = PathValidationUtils.resolveConfiguredDirectory(sentDir, "ONEDT_SENT");
             if (!sent.exists())
-                FileUtils.mkDir(sent);
+                Files.createDirectories(sent.toPath());
 
             try {
                 if (files != null && files.size() > 0) {
@@ -289,7 +288,7 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
                 CarlosProperties props = CarlosProperties.getInstance();
                 File sent = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_SENT", ""), "ONEDT_SENT");
                 if (!sent.exists())
-                    FileUtils.mkDir(sent);
+                    Files.createDirectories(sent.toPath());
                 for (ResponseResult edtResponse : result.getResponse()) {
                     if (edtResponse.getResult().getCode().equals("IEDTS0001")) {
                         ids.add(edtResponse.getResourceID());

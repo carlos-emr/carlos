@@ -14,7 +14,7 @@ sigmoidoscopy within 5 years or a colonoscopy within the past 10 years. - patien
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>10-04-2016</version>
+		<version>12-25-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -67,6 +67,7 @@ sigmoidoscopy within 5 years or a colonoscopy within the past 10 years. - patien
 				ON ( d.demographic_no = dxr.demographic_no) 
 			
 				-- Look for colonoscopy results from the last 120 months
+				-- (refused 0 = done in the clinic, 3 = completed externally)
 				LEFT JOIN ( 
 					SELECT p.demographic_no, p.id, pe.val
 					FROM preventions p	
@@ -74,13 +75,14 @@ sigmoidoscopy within 5 years or a colonoscopy within the past 10 years. - patien
 					ON (pe.prevention_id = p.id AND pe.keyval LIKE "result")
 					WHERE p.prevention_type = ${colonoscopy}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					AND DATE(p.prevention_date) > ${lowerLimit.date120}
 					GROUP BY p.demographic_no HAVING COUNT(p.demographic_no) > -1
 				) COLO
 				ON (d.demographic_no = COLO.demographic_no )
 			
 				-- Look for FOBT req from the last 24 months
+				-- (refused 0 = done in the clinic, 3 = completed externally)
 				LEFT JOIN ( 
 					SELECT p.demographic_no, p.id, pe.val
 					FROM preventions p	
@@ -88,7 +90,7 @@ sigmoidoscopy within 5 years or a colonoscopy within the past 10 years. - patien
 					ON (pe.prevention_id = p.id AND pe.keyval LIKE "result")
 					WHERE p.prevention_type = ${preventionfobt}
 					AND p.deleted = 0
-					AND p.refused = 0
+					AND p.refused IN (0, 3)
 					AND DATE(p.prevention_date) > ${lowerLimit.date24}
 					GROUP BY p.demographic_no HAVING COUNT(p.demographic_no) > -1
 				) FOBT
@@ -126,7 +128,7 @@ sigmoidoscopy within 5 years or a colonoscopy within the past 10 years. - patien
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>10-04-2016</version>
+		<version>12-25-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="pstatus" name="Patient Status" value="'%AC%'" />

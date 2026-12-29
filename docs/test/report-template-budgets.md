@@ -176,11 +176,11 @@ The two timeout cases deliberately use a one-second JDBC deadline to keep the
 probe short and assert interruption within four seconds. The streaming case sends
 a large first row immediately, asserts that `executeQuery` returned within half a
 second, then blocks on later rows until the deadline aborts the socket. All cases
-use a one-slot DBCP pool and verify that a healthy connection can be borrowed after
+use a one-slot `CarlosDataSource` pool and verify that a healthy connection can be borrowed after
 report cleanup, with no active connection left behind.
 
-Revalidated with OpenJDK 25.0.3, Connector/J 9.6.0, MariaDB 11.8.9 and a one-slot
-DBCP pool, with `-Xmx128m`:
+The historical measurements below used OpenJDK 25.0.3, Connector/J 9.6.0,
+MariaDB 11.8.9, a one-slot DBCP pool and `-Xmx128m`.
 
 | Dataset | Duration | Sum of heap-pool peaks | Outcome |
 | --- | ---: | ---: | --- |

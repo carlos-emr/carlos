@@ -1,15 +1,18 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 (function (config) {
     "use strict";
 
+    const manageFaxesSearchFailed = config.searchFailed;
     const manageFaxesExtensionNotice = config.extensionNotice;
     const manageFaxesResendPrompt = config.resendPrompt;
     const manageFaxesResendFailed = config.resendFailed;
+    const manageFaxesResendUnconfirmed = config.resendUnconfirmed;
     const manageFaxesFaxNumbersInvalid = config.faxNumbersInvalid;
     const manageFaxesCancelConfirm = config.cancelConfirm;
     const manageFaxesLocalCancelConfirm = config.localCancelConfirm;
     const manageFaxesCancelFailed = config.cancelFailed;
     const manageFaxesCompleteConfirm = config.completeConfirm;
+    const manageFaxesCompleteUnconfirmed = config.completeUnconfirmed;
     const manageFaxesResentLabel = config.resentLabel;
     const manageFaxesErrorLabel = config.errorLabel;
     const manageFaxesResentStatusLabel = config.resentStatusLabel;
@@ -34,6 +37,10 @@
 
         var searchDemoUrl = config.contextPath + "/demographic/SearchDemographic";
 
+        // The search is limited to the patient the box names. A changed box names nobody until a
+        // patient is picked from the list again.
+        const forgetPatient = () => $("#demographic_no").val("");
+        $("#autocompletedemo").on("input", forgetPatient);
         $("#autocompletedemo").autocomplete({
             source: function (req, res) {
                 $.ajax({
@@ -47,6 +54,7 @@
             minLength: 2,
 
             focus: function (event, ui) {
+                forgetPatient();
                 $("#autocompletedemo").val(ui.item.label);
                 return false;
             },
@@ -69,6 +77,10 @@
 
             post.done(function (resultdata) {
                 $("#results").empty().append($.parseHTML(resultdata));
+            }).fail(function () {
+                // Rows of an earlier search would be read as the answer to this one.
+                $("#results").empty().append(
+                    $("<div />").addClass("alert alert-danger").attr("role", "alert").text(manageFaxesSearchFailed));
             }).always(function () {
                 HideSpin(true);
             });
@@ -76,6 +88,13 @@
             return false;
         });
     });
+
+    // The server may have done the work although its answer was lost. The buttons stay off until the
+    // reloaded list, or the notice that it failed to load, replaces them.
+    function reportUnconfirmed(message) {
+        alert(message);
+        $("#reportForm").trigger("submit");
+    }
 
     function getPageCount(id, callback) {
         var url = config.contextPath + "/admin/ManageFaxes?method=getPageCount&jobId=" + id;
@@ -99,12 +118,18 @@
             // run loop for number of pages in PDF
             for (var i = 0; i < pageCount; i++) {
                 var imageItem = $("<li />");
+                var loadingBadge = $("<span />")
+                    .addClass("spinner-border spinner-border-sm text-secondary")
+                    .attr({role: "status", "aria-label": "Loading fax page"})
+                    .css("display", "inline-block");
                 var image = $("<img />")
                     .attr("src", url + "&pageNumber=" + (i + 1))
-                    .css("background-image", "url('" + config.contextPath + "/images/loader.gif')")
-                    .css("background-position", "50% 50%")
-                    .css("background-repeat", "no-repeat");
+                    .css("background-color", "#f8f9fa")
+                    .on("load error", function () {
+                        $(this).siblings(".spinner-border").remove();
+                    });
 
+                loadingBadge.appendTo(imageItem);
                 image.appendTo(imageItem);
                 imageItem.appendTo(imageContainer);
             }
@@ -168,6 +193,9 @@
                         alert(data.message || manageFaxesResendFailed);
                         if (data.messageKey) resend(id, faxNumber, status, answer);
                     }
+                },
+                error: function () {
+                    reportUnconfirmed(manageFaxesResendUnconfirmed);
                 }
             });
             break;
@@ -211,8 +239,7 @@
                 }
             },
             error: function () {
-                $(".btn-link").prop("disabled", false);
-                alert(manageFaxesCancelFailed);
+                reportUnconfirmed(manageFaxesCancelFailed);
             }
         });
 
@@ -257,6 +284,9 @@
                 $(".btn-link").prop("disabled", false);
                 $("#complete_" + id).remove();
                 $('#' + status).text(manageFaxesResolvedStatusLabel);
+            },
+            error: function () {
+                reportUnconfirmed(manageFaxesCompleteUnconfirmed);
             }
         });
     }

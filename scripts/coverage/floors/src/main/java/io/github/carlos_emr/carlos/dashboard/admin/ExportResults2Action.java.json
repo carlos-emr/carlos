@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/ExportResults2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 57,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "44bb0be58f258aab130d49befee9c2dd4fa4d96a"
+    "sourceBlob": "8e2b265847d49a3fa3da4358ca211d343fba605d"
   },
-  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

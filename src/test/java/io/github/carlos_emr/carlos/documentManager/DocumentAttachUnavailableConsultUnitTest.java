@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -65,6 +66,7 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
     private DocumentAttach attach;
     private ConsultationRequestDao parents;
     private EFormDataDao forms;
+    private DocumentDao documents;
 
     @BeforeEach
     void setUp() {
@@ -75,8 +77,9 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         info = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(info), anyString(), eq("r"), eq("1"))).thenReturn(true);
         forms = createAndRegisterMock(EFormDataDao.class);
+        documents = mock(DocumentDao.class);
         registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security,
-                mock(DocumentDao.class), forms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
+                documents, forms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
         var transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         var parent = new ConsultationRequest();
@@ -124,6 +127,61 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         lenient().when(docs.findByRequestIdDocType(42, type.getType())).thenReturn(List.of(row));
         when(docs.findByRequestIdDocTypeForUpdate(42, type.getType())).thenReturn(List.of(row));
         return row;
+    }
+
+    /** Record 7 is stored and its record is gone: a deleted document, or an eForm that no longer exists. */
+    private ConsultDocs storedWithoutRecord(DocumentType type) {
+        document(7, 1, 'D');
+        when(createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class).findForUpdate(1))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+        return stored(type);
+    }
+
+    private void document(int id, int patient, char status) {
+        var document = new io.github.carlos_emr.carlos.commn.model.Document();
+        document.setStatus(status);
+        var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", patient, id));
+        when(documents.findCtlDocsAndDocsByDocNo(id)).thenReturn(java.util.Collections.singletonList(new Object[]{document, link}));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DocumentType.class, names = {"DOC", "EFORM"})
+    void shouldKeepAMissingRecordAndSaveTheRest_whenTheFormPostsItAgain(DocumentType type) {
+        storedWithoutRecord(type);
+        document(8, 1, 'A');
+        var eform = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        eform.setDemographicId(1);
+        eform.setCurrent(true);
+        when(forms.lockForAttachmentSync(8)).thenReturn(eform);
+
+        attach.verifyConsultAttachments(new String[]{"7", "8"}, type, 42);
+        attach.attachToConsult(new String[]{"7", "8"}, type, "999998", 42);
+
+        verify(docs, never()).merge(any());
+        verify(docs).persist(argThat((ConsultDocs added) -> added.getDocumentNo() == 8));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DocumentType.class, names = {"DOC", "EFORM"})
+    void shouldDetachAMissingRecord_whenStaffRemoveIt(DocumentType type) {
+        var row = storedWithoutRecord(type);
+        when(docs.findByRequestIdDocNoDocType(42, 7, type.getType())).thenReturn(List.of(row));
+        attach.verifyConsultAttachments(new String[0], type, 42);
+        attach.attachToConsult(new String[0], type, "999998", 42);
+        assertThat(row.getDeleted()).isEqualTo("Y");
+    }
+
+    /** Neither a deleted document nor another patient's can be attached or kept by naming it. */
+    @Test
+    void shouldRefuseRecordsThatAreNotThisPatients_whenTheFormPostsThem() {
+        stored(DocumentType.DOC);
+        document(7, 2, 'D');
+        assertThatThrownBy(() -> attach.verifyConsultAttachments(new String[]{"7"}, DocumentType.DOC, 42))
+                .isInstanceOf(IllegalArgumentException.class);
+        document(8, 1, 'D');
+        assertThatThrownBy(() -> attach.verifyConsultAttachments(new String[]{"8"}, DocumentType.DOC, 42))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest

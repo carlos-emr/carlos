@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/model/QuickLink.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 75.0,
+    "instructions": 73.08,
+    "branches": 100.0,
+    "sourceBlob": "cd4119d98823450e6f011d9228f259782c985c14"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

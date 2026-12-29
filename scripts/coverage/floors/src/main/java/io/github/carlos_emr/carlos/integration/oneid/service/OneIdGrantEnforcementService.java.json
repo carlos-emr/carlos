@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdGrantEnforcementService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 363,
+    "lines": 86.38,
+    "instructions": 88.23,
+    "branches": 68.85714285714286,
+    "sourceBlob": "0fc162bca1ad0364a4988f4d207c3399f46aa798"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

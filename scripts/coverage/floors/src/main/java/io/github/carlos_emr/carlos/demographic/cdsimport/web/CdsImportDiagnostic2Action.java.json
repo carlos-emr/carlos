@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsImportDiagnostic2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 85.0,
+    "instructions": 86.03,
+    "branches": 77.78,
+    "sourceBlob": "cf65d80895e11655d69ce907e5d232f6645e7fe2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

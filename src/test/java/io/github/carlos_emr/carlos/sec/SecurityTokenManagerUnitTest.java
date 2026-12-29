@@ -1,7 +1,8 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  */
 package io.github.carlos_emr.carlos.sec;
 
@@ -100,6 +101,31 @@ class SecurityTokenManagerUnitTest {
         assertThat(first)
                 .isInstanceOf(ConfiguredTokenManager.class)
                 .isSameAs(second);
+    }
+
+    @Test
+    @DisplayName("should cache unconfigured null state without re-evaluating subsequent property mutations")
+    void shouldCacheUnconfiguredNullState_whenTokenManagerIsBlank() {
+        CarlosProperties.getInstance().remove("sec.token.manager");
+        assertThat(SecurityTokenManager.getInstance()).isNull();
+
+        // After caching the unconfigured state, changing the property without resetForTesting
+        // does not re-enter initialization on hot requests.
+        CarlosProperties.getInstance().setProperty("sec.token.manager",
+                ConfiguredTokenManager.class.getName());
+        assertThat(SecurityTokenManager.getInstance()).isNull();
+    }
+
+    @Test
+    @DisplayName("should not cache initialization failure when configuration is later repaired")
+    void shouldRetryInitialization_whenPreviousConfigurationThrew() {
+        CarlosProperties.getInstance().setProperty("sec.token.manager", "java.lang.String");
+        assertThatThrownBy(SecurityTokenManager::getInstance)
+                .isInstanceOf(IllegalStateException.class);
+
+        CarlosProperties.getInstance().setProperty("sec.token.manager",
+                ConfiguredTokenManager.class.getName());
+        assertThat(SecurityTokenManager.getInstance()).isInstanceOf(ConfiguredTokenManager.class);
     }
 
     public static final class ConfiguredTokenManager extends SecurityTokenManager {

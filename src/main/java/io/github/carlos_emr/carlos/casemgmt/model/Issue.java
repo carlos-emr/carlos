@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 @jakarta.persistence.Entity
 @jakarta.persistence.Table(name = "issue")
 @jakarta.persistence.Access(jakarta.persistence.AccessType.PROPERTY)
+@org.hibernate.annotations.BatchSize(size = 50)
 public class Issue extends BaseObject {
     public static String CUSTOM_ISSUE = "userDefined";
     public static String SYSTEM = "system";
@@ -192,5 +193,28 @@ public class Issue extends BaseObject {
     @Override
     protected Object equalityId() {
         return getId();
+    }
+
+    /**
+     * Returns a detached copy of {@code source} with an independent {@code update_date} and its
+     * own {@code DateFormat} instance, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Issue entity to copy, may be {@code null}
+     * @return Issue detached copy, or {@code null}
+     */
+    public static Issue copyOf(Issue source) {
+        if (source == null) {
+            return null;
+        }
+        Issue copy = new Issue();
+        copy.id = source.id;
+        copy.code = source.code;
+        copy.description = source.description;
+        copy.role = source.role;
+        copy.update_date = source.update_date == null ? null : new Date(source.update_date.getTime());
+        copy.priority = source.priority;
+        copy.type = source.type;
+        copy.sortOrderId = source.sortOrderId;
+        return copy;
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Legacy calculator bookmarks reach the maintained, guarded calculators
  * (issue #3665, findings-log 130).
@@ -14,9 +14,8 @@
  * -- and proves it lands on the maintained route with the legacy sex/age
  * prefill intact, and that the page it lands on refuses a blank age.
  *
- * The Framingham/UKPDS calculator is static by design; its direct address is
- * checked here for the chart prefill (the in-chart path is covered by
- * clinical-calculators-playwright-checks.js).
+ * A signed-in clinician must receive HTTP 403 for both retired Framingham/UKPDS
+ * bookmarks and their shared script URL.
  *
  * READ-ONLY: calculators persist nothing and "paste to the chart" is never used.
  */

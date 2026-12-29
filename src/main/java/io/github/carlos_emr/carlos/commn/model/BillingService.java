@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -280,6 +280,35 @@ public class BillingService extends AbstractModel<Integer> implements Serializab
 
     public void setSliFlag(Boolean sliFlag) {
         this.sliFlag = sliFlag;
+    }
+
+    /**
+     * Returns a detached copy of {@code source} with independent {@link Date} fields, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source BillingService entity to copy, may be {@code null}
+     * @return BillingService detached copy, or {@code null}
+     */
+    public static BillingService copyOf(BillingService source) {
+        if (source == null) {
+            return null;
+        }
+        BillingService copy = new BillingService();
+        copy.billingserviceNo = source.billingserviceNo;
+        copy.serviceCompositecode = source.serviceCompositecode;
+        copy.serviceCode = source.serviceCode;
+        copy.description = source.description;
+        copy.value = source.value;
+        copy.percentage = source.percentage;
+        copy.billingserviceDate = source.billingserviceDate == null ? null : new Date(source.billingserviceDate.getTime());
+        copy.specialty = source.specialty;
+        copy.region = source.region;
+        copy.anaesthesia = source.anaesthesia;
+        copy.terminationDate = source.terminationDate == null ? null : new Date(source.terminationDate.getTime());
+        copy.displayStyle = source.displayStyle;
+        copy.gstFlag = source.gstFlag;
+        copy.sliFlag = source.sliFlag;
+        return copy;
     }
 
 }

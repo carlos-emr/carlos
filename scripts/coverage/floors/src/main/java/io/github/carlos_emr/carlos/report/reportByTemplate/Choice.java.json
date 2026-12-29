@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/Choice.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 66.67,
+    "instructions": 54.72,
+    "branches": 100.0,
+    "sourceBlob": "380759fcb4654454fff274367ef45fe32f656238"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

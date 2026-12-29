@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabReportInformationDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 33.33,
+    "instructions": 21.05,
+    "branches": 100.0,
+    "sourceBlob": "7ee42b44f4f75c4df25084fd6648d0b4b90a7a21"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,9 +30,14 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
+import java.time.YearMonth;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,9 +76,11 @@ public final class RxAddAllergy2Action extends ActionSupport {
      * An amendment ({@code allergyToArchive}) of an allergy that is no longer active returns
      * HTTP 409 and {@link #NONE} without writing anything (issue #4410).
      * An {@code atc} parameter that is not an ATC class code returns HTTP 400 and {@link #NONE};
-     * a valid one is stored for an ATC class allergen (type 8, issue #4576). The exact identity an
-     * old Penicillin or Sulfa shortcut posted (its fixed DrugRef id, type 10 and its description) is
-     * saved as that shortcut's ATC class allergen instead.
+     * a valid one is stored for an ATC class allergen (type 8, issue #4576). A start date that is not
+     * a real {@code yyyy}, {@code yyyy-mm} or {@code yyyy-mm-dd}, and a new age of onset that is not a
+     * whole number, also return HTTP 400; {@code X-Allergy-Invalid-Field} names the refused field.
+     * The exact identity an old Penicillin or Sulfa shortcut posted (its fixed DrugRef id, type 10 and its
+     * description) is saved as that shortcut's ATC class allergen instead.
      * Valid add and amendment requests return {@link #SUCCESS}.
      */
     public String execute() throws IOException, ServletException {
@@ -102,6 +109,8 @@ public final class RxAddAllergy2Action extends ActionSupport {
             return NONE;
         }
 
+        // Resolve the redirect context before claiming the save or changing the chart.
+        chartContext = ChartProgramContext.token(request);
         String id = request.getParameter("ID");
 
             if (id == null || "null".equals(id)) {
@@ -112,7 +121,7 @@ public final class RxAddAllergy2Action extends ActionSupport {
         String type = request.getParameter("type");
         String description = request.getParameter("reactionDescription");
 
-        String startDate = java.util.Objects.toString(request.getParameter("startDate"), "");
+        String startDate = StringUtils.trimToEmpty(request.getParameter("startDate"));
         String ageOfOnset = request.getParameter("ageOfOnset");
         String severityOfReaction = request.getParameter("severityOfReaction");
         String onSetOfReaction = request.getParameter("onSetOfReaction");
@@ -149,6 +158,16 @@ public final class RxAddAllergy2Action extends ActionSupport {
         if (atc != null && AllergyAtcClass.classCode(atc) == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
+        }
+
+        // The dates are read leniently below, which would file another real date (or none) under
+        // the one that was typed.
+        if (!isStartDate(startDate)) {
+            return refuseField("startDate");
+        }
+        // An imported allergy can hold other text; an amendment that leaves it alone keeps it.
+        if (!isAgeOfOnset(ageOfOnset) && (original == null || !ageOfOnset.equals(original.getAgeOfOnset()))) {
+            return refuseField("ageOfOnset");
         }
 
         // Retry safety (#3488): the dialogue keeps its entries after a failed save and resubmits
@@ -200,7 +219,14 @@ public final class RxAddAllergy2Action extends ActionSupport {
                                String severityOfReaction, String onSetOfReaction, String lifeStage,
                                Integer archiveId, Allergy original, String nonDrug, String saveToken) throws IOException {
         Allergy allergy = new Allergy();
-        int typeCode = Integer.parseInt(type);
+        int typeCode;
+        try {
+            typeCode = Integer.parseInt(type);
+        } catch (NumberFormatException invalidType) {
+            // An old amendment dialog can submit the literal "null" for an untyped record.
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         // An ATC class allergen is filed under its class code and no DrugRef id (#4576). The old
         // Penicillin and Sulfa shortcuts posted a fixed DrugRef id that names another product in
         // current DrugRef data; that exact identity, sent by a page loaded before the fix or by the
@@ -213,9 +239,9 @@ public final class RxAddAllergy2Action extends ActionSupport {
         } else if (typeCode == AllergyAtcClass.TYPE_CODE && atc != null) {
             allergy.setAtc(AllergyAtcClass.classCode(atc));
         }
-            allergy.setDrugrefId(id);
-        // regionalIdentifier is exported as a DIN (CDS export, REST), so it is set only from a resolved
-        // brand lookup below; the DrugRef search id stays in drugrefId and is never passed off as a DIN.
+        allergy.setDrugrefId(id);
+        // A DrugRef search id is not a DIN. Only retain codes from the original
+        // type-zero record or use resolved brand identifiers below.
         allergy.setDescription(name);
         allergy.setTypeCode(typeCode);
         allergy.setReaction(description);
@@ -234,21 +260,33 @@ public final class RxAddAllergy2Action extends ActionSupport {
         allergy.setOnsetOfReaction(onSetOfReaction);
         allergy.setLifeStage(lifeStage);
 
-        if (nonDrug != null && "on".equals(nonDrug)) {
-            allergy.setNonDrug(true);
-
-        } else if (nonDrug != null && "off".equals(nonDrug)) {
-            allergy.setNonDrug(false);
-        }
-
-
-            if (nonDrug != null && "on".equals(nonDrug)) {
-            	allergy.setNonDrug(true);
-
-            } else if (nonDrug != null && "off".equals(nonDrug)) {
-            	allergy.setNonDrug(false);
+        boolean sameAllergen = original != null && Integer.valueOf(typeCode).equals(original.getTypeCode())
+                && java.util.Objects.equals(name, original.getDescription())
+                && (typeCode == 0 || java.util.Objects.equals(StringUtils.trimToNull(id),
+                        StringUtils.trimToNull(original.getDrugrefId())))
+                && (typeCode != AllergyAtcClass.TYPE_CODE || atc == null
+                        || java.util.Objects.equals(allergy.getAtc(), original.getAtc()));
+        if (sameAllergen) {
+            // CDS distinguishes allergy from adverse reaction separately from the symptom description.
+            allergy.setReactionType(original.getReactionType());
+            // CDS also stores broad ATC groups (e.g. J01) omitted by the class shortcut form.
+            if (typeCode == AllergyAtcClass.TYPE_CODE && atc == null) {
+                allergy.setAtc(StringUtils.trimToNull(original.getAtc()));
             }
-
+        }
+        boolean sameFreeTextAllergen = sameAllergen && typeCode == 0;
+        if (sameFreeTextAllergen) {
+            // CDS can identify an allergen without a DrugRef catalogue entry.
+            allergy.setRegionalIdentifier(StringUtils.trimToNull(original.getRegionalIdentifier()));
+            allergy.setAtc(StringUtils.trimToNull(original.getAtc()));
+        }
+        if ("on".equals(nonDrug) || "off".equals(nonDrug)) {
+            allergy.setNonDrug("on".equals(nonDrug));
+        } else if (sameAllergen && (typeCode == 0 || typeCode == AllergyAtcClass.TYPE_CODE)) {
+            // Imported records can have an unknown classification that the form omits.
+            // A different allergen can replace an NKDA row and must not inherit its classification.
+            allergy.setNonDrug(original.isNonDrug());
+        }
 
         // DrugRef's getDrug resolves only a brand-product search id (category 13) to a DIN and ATC
         // code. The ids of ingredient (14), generic (11/12) and class (8/10) results are not drug
@@ -276,11 +314,14 @@ public final class RxAddAllergy2Action extends ActionSupport {
         demographicNo = patient.getDemographicNo();
         allergy.setArchived(false);
 
-        if (archiveId == null) {
+        boolean saved = CarlosRxAllergyWrite.apply(LoggedInInfo.getLoggedInInfoFromSession(request),
+                patient, allergy, archiveId, () -> {
+            if (archiveId != null) return patient.amendActiveAllergy(RxUtil.Today(), allergy, archiveId);
             patient.addAllergy(RxUtil.Today(), allergy);
-        } else if (!patient.amendActiveAllergy(RxUtil.Today(), allergy, archiveId)) {
-            // The check above passed, but another session archived the original before this
-            // request could: the conditional archive is the arbiter, and nothing was written.
+            return true;
+        });
+        if (!saved) {
+            // The active list now conflicts with the form, or its original was already archived.
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -316,7 +357,13 @@ public final class RxAddAllergy2Action extends ActionSupport {
         return demographicNo;
     }
 
+    /** @return the originating chart window's validated token, or null for a standalone visit */
+    public String getChartContext() {
+        return chartContext;
+    }
+
     private int demographicNo;
+    private String chartContext;
 
     /** DrugRef search category of a branded product, the only allergen type with a drug-code id. */
     private static final String BRAND_TYPE = String.valueOf(AllergyDrugIdentifierResolver.BRAND_TYPE_CODE);
@@ -355,6 +402,38 @@ public final class RxAddAllergy2Action extends ActionSupport {
             return false;
         }
         return Integer.parseInt(formValue.trim()) == demographicNo;
+    }
+
+    /**
+     * Refuses the save because of one entry. The dialogue reads the header to name the entry in the
+     * user's language; the saveToken is not claimed, so the corrected form can be sent again.
+     */
+    private String refuseField(String field) throws IOException {
+        response.setHeader("X-Allergy-Invalid-Field", field);
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return NONE;
+    }
+
+    /** Whether the start date is empty or a real year, year and month, or day of the calendar. */
+    private static boolean isStartDate(String value) {
+        if (value.isEmpty()) {
+            return true;
+        }
+        Matcher parts = START_DATE.matcher(value);
+        if (!parts.matches()) {
+            return false;
+        }
+        int year = Integer.parseInt(parts.group(1));
+        int month = parts.group(2) == null ? 1 : Integer.parseInt(parts.group(2));
+        int day = parts.group(3) == null ? 1 : Integer.parseInt(parts.group(3));
+        return year > 0 && month >= 1 && month <= 12 && YearMonth.of(year, month).isValidDay(day);
+    }
+
+    private static final Pattern START_DATE = Pattern.compile("(\\d{4})(?:-(\\d{1,2})(?:-(\\d{1,2}))?)?");
+
+    /** Whether the age of onset is empty or the whole number of at most three digits the form asks for. */
+    private static boolean isAgeOfOnset(String value) {
+        return StringUtils.isBlank(value) || value.trim().matches("\\d{1,3}");
     }
 
     private int getCharOccur(String str, char ch) {

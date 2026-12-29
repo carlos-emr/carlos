@@ -1,3 +1,24 @@
+<%--
+
+    Copyright (c) 2006-. OSCARservice, OpenSoft System. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -38,8 +59,7 @@
     if (tableName == null) tableName = vecTableName.size() >= 1 ? (String) vecTableName.get(0) : "";
 
     // Writes are handled exclusively in POST-only ReportFormConfig2Action (#6628).
-    String submitGo = bundle.getString("report.reportFormConfig.button.go");
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitGo)) {
+    if ("Go".equals(request.getParameter("submit"))) {
         String candidateTable = request.getParameter("selTable") != null ? request.getParameter("selTable") : "";
         tableName = tableObj.isAllowedTable(candidateTable) ? candidateTable : "";
     }
@@ -124,7 +144,7 @@
                     <option value="<carlos:encode value='<%= formTable %>' context="htmlAttribute"/>"><carlos:encode value='<%= formName %>' context="html"/>
                     </option>
                     <% } %>
-                    </select> <input type="submit" name="submit" value="<fmt:message key='report.reportFormConfig.button.go'/>"/></td>
+                    </select> <button type="submit" name="submit" value="Go"><fmt:message key="report.reportFormConfig.button.go"/></button></td>
             </tr>
             <% } %>
             <tr bgcolor="<%="#EEEEFF"%>">
@@ -155,9 +175,9 @@
                         <tr>
                             <td colspan="2"><fmt:message key="report.reportFormConfig.label.fields"/> | <fmt:message key="report.reportFormConfig.label.selected"/> <br>
                                 <br>
-                                ==<input type="submit" name="submit" value="<fmt:message key='global.btnAdd'/>"/>=&gt;&gt; <br>
+                                ==<button type="submit" name="submit" value="Add"><fmt:message key="global.btnAdd"/></button>=&gt;&gt; <br>
                                 <br>
-                                &lt;&lt;=<input type="submit" name="submit" value="<fmt:message key='global.btnDelete'/>"/>==
+                                &lt;&lt;=<button type="submit" name="submit" value="Delete"><fmt:message key="global.btnDelete"/></button>==
                         </tr>
                     </table>
                 </td>

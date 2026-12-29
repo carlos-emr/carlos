@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -37,7 +38,6 @@ import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -130,8 +130,12 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
                 "SELECT * FROM casemgmt_note WHERE note_id=:id").setParameter("id", note.getId()).getSingleResult());
     }
 
-    @Test
-    void shouldExpandTheActualVisibleGroupNote_withoutChangingItsOwnerOrApplyingAnUnrelatedProgramFilter() throws Exception {
+    /** The note editor stores reporter role 0 while programs are off; older notes carry the number of a real role. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "0"})
+    void shouldExpandTheActualVisibleGroupNote_withoutChangingItsOwnerOrApplyingAnUnrelatedProgramFilter(
+            String reporterRole) throws Exception {
+        note.setReporter_caisi_role(reporterRole);
         List<Object> before = storedRow();
         ArrayList<NoteDisplay> visible = new ArrayList<>();
         try (var displays = mockConstruction(NoteDisplayLocal.class)) {

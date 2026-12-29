@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -75,6 +75,12 @@ public interface MeasurementTypeDao extends AbstractDao<MeasurementType>, CdsExp
 
     /** Hold a shared lock until a timestamped REST write commits or rolls back. */
     void lockForMeasurementEntry(Integer typeId);
+
+    /**
+     * Waits until no other transaction holds this lock, and keeps it until the end of the caller's transaction. Whoever adds a
+     * type that is missing takes it first and then looks again, because the table itself does not refuse a second equal type.
+     */
+    void lockForAddition();
 
     /** Existence-only bounded admission check; never loads an unbounded duplicate type list. */
     boolean hasCdsImportType(String type, String expectedInstruction);

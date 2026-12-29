@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -29,35 +29,24 @@
 
 package io.github.carlos_emr.carlos.prescript.util;
 
-import java.io.BufferedInputStream;
-import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Hashtable;
-import java.util.Iterator;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.filter.ElementFilter;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.commn.dao.ResourceStorageDao;
-import io.github.carlos_emr.carlos.commn.model.ResourceStorage;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
-import io.github.carlos_emr.CarlosProperties;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
 
 /**
- * Parses xml file, creating DosingRecomendation Objects storing them in a hashtable with the ATC code as the key
+ * Parses the ODB formulary XML, caching the limited use notes by DIN. The formulary comes from the same
+ * source as the drug prices: see {@link DrugPriceLookup#resolveOdbInputStream}.
  *
  * @author jay
  */
@@ -66,7 +55,9 @@ public class LimitedUseLookup {
     private static Logger log = MiscUtils.getLogger();
 
     static Hashtable<String, ArrayList<LimitedUseCode>> luLookup = new Hashtable<String, ArrayList<LimitedUseCode>>();
-    static boolean loaded = false;
+    /** Volatile: a reader that sees it set, without taking the lock, also sees the filled {@link #luLookup}. */
+    static volatile boolean loaded = false;
+    private static final Object LOAD_LOCK = new Object();
 
     /**
      * Creates a new instance of RenalDosingFactory
@@ -82,7 +73,7 @@ public class LimitedUseLookup {
         return luLookup.get(din);
     }
 
-    static public LimitedUseCode makeLUNote(Element e) {
+    static public LimitedUseCode makeLUNote(XmlElement e) {
         LimitedUseCode lu = new LimitedUseCode();
         lu.setSeq(getVal(e, "seq"));
         lu.setUseId(getVal(e, "reasonForUseId"));
@@ -91,7 +82,7 @@ public class LimitedUseLookup {
         return lu;
     }
 
-    static public String getVal(Element e, String name) {
+    static public String getVal(XmlElement e, String name) {
         if (e.getAttribute(name) != null) {
             return e.getAttribute(name).getValue();
         }
@@ -99,78 +90,54 @@ public class LimitedUseLookup {
     }
 
     static public void reLoadLookupInformation() {
-        loaded = false;
-        loadLULookupInformation();
+        synchronized (LOAD_LOCK) {
+            loaded = false;
+            luLookup.clear();
+            loadLULookupInformation();
+        }
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
     static private void loadLULookupInformation() {
-        log.debug("current LU lookup size " + luLookup.size());
-        if (!loaded) {
-            LimitedUseLookup rdf = new LimitedUseLookup();
-            InputStream is = null;
-            ResourceStorageDao resourceStorageDao = SpringUtils.getBean(ResourceStorageDao.class);
-            try {
-
-                String fileName = CarlosProperties.getInstance().getProperty("odb_formulary_file");
-                if (fileName != null && !fileName.isEmpty()) {
-                    is = new BufferedInputStream(new FileInputStream(PathValidationUtils.resolveTrustedPath(new File(fileName))));
-                    log.info("loading odb file from property");
-
-                } else {
-                    ResourceStorage resourceStorage = resourceStorageDao.findActive(ResourceStorage.LU_CODES);
-                    if (resourceStorage != null) {
-                        is = new ByteArrayInputStream(resourceStorage.getFileContents());
-                        log.info("loading odb file from resource storage id" + resourceStorage.getId());
-                    } else {
-                        String dosing = "oscar/oscarRx/data_extract_20250730.xml";
-                        log.info("loading odb file from internal resource " + dosing);
-                        is = rdf.getClass().getClassLoader().getResourceAsStream(dosing);
-                    }
+        if (loaded) {
+            return;
+        }
+        synchronized (LOAD_LOCK) {
+            if (loaded) {
+                return;
+            }
+            try (InputStream is = DrugPriceLookup.resolveOdbInputStream(SpringUtils.getBean(ResourceStorageDao.class))) {
+                if (is == null) {
+                    log.error("Limited use formulary resource could not be resolved; limited use codes are unavailable");
+                    return;
+                }
+                XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+                XmlDocument doc = parser.parse(is);
+                XmlElement formulary = doc.getRootElement().getChild("formulary");
+                if (formulary == null) {
+                    log.error("Limited use XML is missing <formulary>; limited use codes are unavailable");
+                    return;
                 }
 
-                SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-                Document doc = parser.build(is);
-                Element root = doc.getRootElement();
-                Element formulary = root.getChild("formulary");
-                @SuppressWarnings("unchecked")
-                Iterator<Element> items = formulary.getDescendants(new ElementFilter("pcgGroup"));
-
-                while (items.hasNext()) {
-                    Element pcgGroup = items.next();
-                    @SuppressWarnings("unchecked")
-                    List<Element> lccNoteList = pcgGroup.getChildren("lccNote");
-
-                    if (lccNoteList.size() > 0) {
-                        ArrayList<LimitedUseCode> luList = new ArrayList<LimitedUseCode>();
-                        for (Element lccNo : lccNoteList) {
-                            luList.add(makeLUNote(lccNo));
-                        }
-
-                        @SuppressWarnings("unchecked")
-                        Iterator<Element> drugs = pcgGroup.getDescendants(new ElementFilter("drug"));
-                        while (drugs.hasNext()) {
-                            Element drug = drugs.next();
-                            String din = drug.getAttribute("id").getValue();
-                            luLookup.put(din, luList);
+                for (XmlElement pcgGroup : formulary.getDescendants("pcgGroup")) {
+                    List<XmlElement> lccNoteList = pcgGroup.getChildren("lccNote");
+                    if (lccNoteList.isEmpty()) {
+                        continue;
+                    }
+                    ArrayList<LimitedUseCode> luList = new ArrayList<LimitedUseCode>();
+                    for (XmlElement lccNo : lccNoteList) {
+                        luList.add(makeLUNote(lccNo));
+                    }
+                    for (XmlElement drug : pcgGroup.getDescendants("drug")) {
+                        if (drug.getAttribute("id") != null) {
+                            luLookup.put(drug.getAttribute("id").getValue(), luList);
                         }
                     }
                 }
 
                 loaded = true;
             } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
-            } finally {
-                if (is != null) {
-                    try {
-                        is.close();
-                    } catch (IOException e) {
-                        MiscUtils.getLogger().error("Error", e);
-                    }
-                }
+                log.error("Limited use codes could not be loaded", e);
             }
         }
-
     }
 }

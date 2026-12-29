@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDxAction.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 48,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 50.0,
-    "sourceBlob": "0e7f300cc60e9a57ff543eb5ca535b115b8af9d0"
+    "branches": 57.14,
+    "sourceBlob": "897e516d21494d1b4b3bc0df982ee6faff14c8c9"
   },
-  "evidenceSha256": "183ccf1a44c9eaeb7974adae699271000b38df3f1cef30159826221ce045a437"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

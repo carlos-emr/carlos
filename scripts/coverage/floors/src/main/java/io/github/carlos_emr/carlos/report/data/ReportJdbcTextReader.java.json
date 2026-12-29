@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportJdbcTextReader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 4,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7670a7203985143fe52544784b19c86398a5a279"
+    "sourceBlob": "73676ea0249884024792d60148fe9b35447e597f"
   },
-  "evidenceSha256": "f5081399605fc9a73819bf80ea3b4e9050026a6696ddca157fd7c3d8ead89fb8"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

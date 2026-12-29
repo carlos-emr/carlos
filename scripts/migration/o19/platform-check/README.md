@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Platform checks — Ubuntu 26.04
 
 `carlos-emr` ships against **Ubuntu 26.04** (python3 3.14, dash 0.5.12,

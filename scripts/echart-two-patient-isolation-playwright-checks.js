@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Modifications by CARLOS Contributors, 2026.
 /*
  * Two patients' charts open in one login must stay isolated from each other.
@@ -491,7 +491,7 @@ async function run(s) {
   const vtCatalog = vascularTrackerCatalogFixture(sql);
   // Register before patient children, so definitions are released after their readings.
   s.cleanup(() => vtCatalog.cleanup());
-  // The first generic Add Form item can itself be VT, before the named VT scenarios.
+  // The patient isolation reads open Vascular Tracker before the write scenarios.
   vtCatalog.begin();
   prepareVascularTrackerFixture(s);
   // Two first names no page text or script contains, so a page that prints one names its patient.
@@ -683,11 +683,12 @@ async function run(s) {
     await chart.locator('#menuTitle1 a').dispatchEvent('mouseover');
   }
 
-  /** Open the first Add Form item of a chart window's Forms module. */
-  async function openFirstForm(chart, label) {
+  /** Use the registered fixture. The first menu item may require an optional form package. */
+  async function openVascularTracker(chart, label) {
     await showFormMenu(chart);
-    const item = chart.locator(FORM_MENU_ITEMS).first();
+    const item = chart.locator(FORM_MENU_ITEMS).filter({hasText: /^\s*Vascular Tracker\s*$/});
     await item.waitFor({ state: 'visible', timeout: TIMEOUT });
+    h.assert(await item.count() === 1, 'The Forms menu must offer exactly one Vascular Tracker');
     return s.popup(chart, item, label);
   }
 
@@ -764,7 +765,7 @@ async function run(s) {
     const owners = await formLinkOwners(chartA);
     h.assert(owners.length > 0 && owners.every(owner => owner === String(A)),
       'A\'s Forms module, opened alone, does not carry A\'s demographic number on every Add Form link');
-    const form = await openFirstForm(chartA, 'a-form-alone');
+    const form = await openVascularTracker(chartA, 'a-form-alone');
     const owner = await formOwner(form);
     h.assert(owner.demographicNo === String(A), `A form opened from A's chart, alone, is for ${ownerLabel(owner.demographicNo)}`);
     h.assert(owner.namesA && !owner.namesB, 'A form opened from A\'s chart, alone, does not print A\'s name alone');
@@ -851,7 +852,7 @@ async function run(s) {
       await activateOther(d.otherChart);
       const otherBefore = snapshot(d.other);
       const problems = [];
-      const before = await openFirstForm(d.chart, `${d.label}-form-before-reload`);
+      const before = await openVascularTracker(d.chart, `${d.label}-form-before-reload`);
       const initialOwner = await formOwner(before);
       h.assert(initialOwner.demographicNo === d.patient && initialOwner[d.label === 'A' ? 'namesA' : 'namesB']
         && !initialOwner[d.label === 'A' ? 'namesB' : 'namesA'], 'The initial form belongs to the wrong patient');
@@ -862,7 +863,7 @@ async function run(s) {
         problems.push('reloaded Forms module lost its explicit patient on an Add Form link');
       }
       await activateOther(d.otherChart);
-      const form = await openFirstForm(d.chart, `${d.label}-form-after-reload`);
+      const form = await openVascularTracker(d.chart, `${d.label}-form-after-reload`);
       const owner = await formOwner(form);
       if (owner.demographicNo !== d.patient) problems.push(`the form is for ${ownerLabel(owner.demographicNo)}`);
       if (!owner[d.label === 'A' ? 'namesA' : 'namesB'] || owner[d.label === 'A' ? 'namesB' : 'namesA']) {
@@ -1022,11 +1023,7 @@ async function run(s) {
     });
 
     await isolatedWrite(d, 'Vascular Tracker setup and Update', async () => {
-      await showFormMenu(d.chart);
-      const item = d.chart.locator(FORM_MENU_ITEMS).filter({hasText: /^\s*Vascular Tracker\s*$/});
-      await item.waitFor({state: 'visible', timeout: TIMEOUT});
-      h.assert(await item.count() === 1, 'The Forms menu must offer exactly one Vascular Tracker');
-      const formPage = await s.popup(d.chart, item, `${d.label}-vascular-tracker`);
+      const formPage = await openVascularTracker(d.chart, `${d.label}-vascular-tracker`);
       const setupAddress = new URL(formPage.url());
       h.assert(setupAddress.pathname.endsWith('/form/SetupForm')
         && setupAddress.searchParams.get('formName') === 'VTForm'

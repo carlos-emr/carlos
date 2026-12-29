@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewOnThirdPartyBillingAddressSearch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 89,
+    "lines": 11.24,
+    "instructions": 10.2,
+    "branches": 1.67,
+    "sourceBlob": "2e55980358b389e047d83ac2b969599f8e9b6248"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

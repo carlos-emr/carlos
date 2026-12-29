@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -513,6 +513,12 @@ public class ProviderManager2 {
         if (settings == null || !io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.valid(
                 settings.getAppointmentScreenQuickLinks())) {
             throw new IllegalArgumentException("Invalid appointment quick link");
+        }
+        if (!ProviderExt.signatureFits(settings.getSignature())) {
+            throw new IllegalArgumentException("The signature is too long");
+        }
+        if (!ProviderPreference.defaultDxCodeFits(settings.getDefaultDxCode())) {
+            throw new IllegalArgumentException("The default diagnostic code is too long");
         }
         String warningPeriod = io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod
                 .normalized(settings.getConsultationTimePeriodWarning());

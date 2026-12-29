@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/PageInk.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.8970588235294,
+    "branches": 94.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      95,
+      108,
+      144
+    ],
+    "executableLines": 66,
+    "sourceBlob": "7adb8bea686738c3918624d98c130d4e74e3a630"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -48,15 +48,6 @@ public class ScheduleTemplateDaoImpl extends AbstractDaoImpl<ScheduleTemplate> i
     }
 
     @Override
-    public List<ScheduleTemplate> findBySummary(String summary) {
-        Query query = entityManager.createQuery("SELECT e FROM ScheduleTemplate e WHERE e.summary=?1");
-        query.setParameter(1, summary);
-
-        List<ScheduleTemplate> results = query.getResultList();
-        return results;
-    }
-
-    @Override
     public List<Object[]> findSchedules(Date date_from, Date date_to, String provider_no) {
         String sql = "SELECT st, sd FROM ScheduleTemplate st, ScheduleDate sd WHERE st.id.name = sd.hour AND sd.date >= ?1 AND sd.date <= ?2 AND sd.providerNo = ?3 AND sd.status = 'A' AND (st.id.providerNo = sd.providerNo OR st.id.providerNo = 'Public') ORDER BY sd.date";
         Query query = entityManager.createQuery(sql);
@@ -92,16 +83,6 @@ public class ScheduleTemplateDaoImpl extends AbstractDaoImpl<ScheduleTemplate> i
 
         List<ScheduleTemplate> results = query.getResultList();
         return results;
-    }
-
-    @Override
-    @NativeSql({"scheduletemplate", "scheduledate"})
-    public List<Object> findTimeCodeByProviderNo(String providerNo, Date date) {
-        String sql = "select timecode from scheduletemplate, (select hour from (select provider_no, hour, status from scheduledate where sdate = ?1) as df where status = 'A' and provider_no= ?2) as hf where scheduletemplate.name=hf.hour and (scheduletemplate.provider_no= ?2 or scheduletemplate.provider_no='Public')";
-        Query query = entityManager.createNativeQuery(sql, modelClass);
-        query.setParameter(1, date);
-        query.setParameter(2, providerNo);
-        return query.getResultList();
     }
 
     @Override

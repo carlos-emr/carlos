@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -121,7 +121,7 @@ class RxPrescriptionDataNullRepeatUnitTest extends CarlosUnitTestBase {
         result.setCustomName("Synthetic drug");
         result.setQuantity("30");
 
-        RxUtil.setSpecialQuantityRepeat(result);
+        RxUtil.setSpecialQuantityRepeat(result, "30");
 
         assertThat(result.getRepeat()).isEqualTo(expected);
         assertThat(result.getQuantity()).isEqualTo(expectedQuantity);
@@ -158,7 +158,7 @@ class RxPrescriptionDataNullRepeatUnitTest extends CarlosUnitTestBase {
         result.setCustomName("Synthetic drug");
         result.setQuantity("30");
 
-        RxUtil.setSpecialQuantityRepeat(result);
+        RxUtil.setSpecialQuantityRepeat(result, "30");
 
         assertThat(result.getQuantity()).isEqualTo(expectedQuantity);
         assertThat(result.getUnitName()).isEqualTo(expectedUnitName);
@@ -179,7 +179,7 @@ class RxPrescriptionDataNullRepeatUnitTest extends CarlosUnitTestBase {
         result.setCustomName("AMOXICILLIN 250MG/5ML");
         result.setQuantity("30");
 
-        RxUtil.setSpecialQuantityRepeat(result);
+        RxUtil.setSpecialQuantityRepeat(result, "30");
         RxUtil.findDuration(result);
 
         assertThat(result.getSpecial()).isEqualTo("Take 2.5 mL PO BID");

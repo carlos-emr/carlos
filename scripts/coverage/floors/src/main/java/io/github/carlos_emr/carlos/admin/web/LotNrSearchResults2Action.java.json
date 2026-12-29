@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/LotNrSearchResults2Action.java",
   "kind": "floor",
   "floor": {
-    "sourceBlob": "dd4950fe5d4a9dd3f7db70f1f50d68f972f1cf1f",
+    "executableLines": 10,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "5a12a0e8e028cc73a723fb548c83ecb1503f6ff9"
   },
-  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

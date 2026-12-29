@@ -1,0 +1,4423 @@
+{
+  "data": "isolated synthetic charts only",
+  "carlosSource": "d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c",
+  "oscarSource": "19.5036",
+  "releaseBase": "7a7e485658c",
+  "opening": "Chromium 1280 x 960, device scale 1, full page",
+  "notes": [
+    "Missing values mean unavailable evidence. A successful HTTP status alone does not qualify an operation.",
+    "Selected-field trials compare a single field per original workflow. Null POST status can mean an unrecorded browser response.",
+    "SQL supplemental rows test migration only. No application save is inferred from those fixtures.",
+    "Pixel counts cover initial screens, excluding subsequent edited states. Rourke 2009 used a separate application with nonclinical pilot storage.",
+    "The current qualification digest may supersede a tested release. Preserve old manifests and earlier releases when repeating the test."
+  ],
+  "workflows": [
+    {
+      "name": "ADFv2",
+      "workflow": "adfv2",
+      "province": "ON",
+      "table": "formAdfV2",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "actProblem",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "actProblem",
+        "postStatus": null,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 68,
+        "nulls": 2,
+        "empty": 56,
+        "source_sha256": "c3e6d8d895930c6ea672fc49d321fa2c7b7bef891e679bc59deb9da5aeb1e122",
+        "target_sha256": "c3e6d8d895930c6ea672fc49d321fa2c7b7bef891e679bc59deb9da5aeb1e122",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 62,
+        "updatedControlsChecked": 62,
+        "ledgerVerified": true,
+        "nullsPreserved": 2,
+        "originalPreserved": true
+      },
+      "qualificationDigest": "aa0b30ba50c944feb152a7174eb22dcf90fe93eac2f3e5b122243fb9d22bde51",
+      "screens": [
+        {
+          "view": "adfv2",
+          "carlos": {
+            "width": 1280,
+            "height": 1422,
+            "sha256": "71710180712349a0221955ef35864aa95bb404e863b5abd4f0cb8dae69781386"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1422,
+            "sha256": "2d6e53430fce2a29b64288967f2dff662ae8bddf0f94f95d439d8b94abf4aed6"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1422,
+            "sha256": "71710180712349a0221955ef35864aa95bb404e863b5abd4f0cb8dae69781386"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 5229,
+          "importedCarlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "ALPHA",
+      "workflow": "alpha",
+      "province": "ON",
+      "table": "formAlpha",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "socialSupport",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "socialSupport",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 48,
+        "nulls": 0,
+        "empty": 19,
+        "source_sha256": "494e469801569f5e41706285be710ba31f09b366dc5c1cefe695e1427ea3957c",
+        "target_sha256": "494e469801569f5e41706285be710ba31f09b366dc5c1cefe695e1427ea3957c",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 42,
+        "updatedControlsChecked": 42,
+        "ledgerVerified": true,
+        "nullsPreserved": 0,
+        "originalPreserved": true
+      },
+      "qualificationDigest": "b2997b674982ded1b2ca00d8f27a5196db2e58516a03ddeb385aa1d5c6f62585",
+      "screens": [
+        {
+          "view": "alpha",
+          "carlos": {
+            "width": 1280,
+            "height": 1445,
+            "sha256": "e80fb33c021931383763211725b9120512075da58d1b9f3a9da5aa7c53ee97d9"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1445,
+            "sha256": "e80fb33c021931383763211725b9120512075da58d1b9f3a9da5aa7c53ee97d9"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1445,
+            "sha256": "e80fb33c021931383763211725b9120512075da58d1b9f3a9da5aa7c53ee97d9"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0,
+          "importedCarlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Annual",
+      "workflow": "annual",
+      "province": "ON",
+      "table": "formAnnual",
+      "originalCARLOS": {
+        "views": 2,
+        "field": "currentConcerns",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 2,
+        "field": "currentConcerns",
+        "postStatus": 500,
+        "outcome": "failed",
+        "observation": "GUI failed, supplemental SQL row reopened"
+      },
+      "import": {
+        "source": "SQL supplemental",
+        "rows": 1,
+        "cells": 119,
+        "nulls": 112,
+        "empty": 0,
+        "source_sha256": "a5cf714633b177b8b75ff2e07376fd1ea198592ca867e35f48da141372b4e98a",
+        "target_sha256": "a5cf714633b177b8b75ff2e07376fd1ea198592ca867e35f48da141372b4e98a",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "bindings": 184,
+        "aliases": 88,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "openingBuild": "efc93d84"
+      },
+      "qualificationDigest": "07e97243575d9afdbb6d7cb3d34e0ce458d0aa7704d22d09dac5365e20b7758e",
+      "screens": [
+        {
+          "view": "annual",
+          "carlos": {
+            "width": 1280,
+            "height": 1870,
+            "sha256": "7d5c6d82531fdf01f5c87e2809c7f1c7705575ea400e7a24902857d746286c67"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1870,
+            "sha256": "7d5c6d82531fdf01f5c87e2809c7f1c7705575ea400e7a24902857d746286c67"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1870,
+            "sha256": "7d5c6d82531fdf01f5c87e2809c7f1c7705575ea400e7a24902857d746286c67"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "annual--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 1876,
+            "sha256": "c8b674d60e1820a1bb06d5329a69549df0c50e41d266935d790edbcd4fbe6f89"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1876,
+            "sha256": "c8b674d60e1820a1bb06d5329a69549df0c50e41d266935d790edbcd4fbe6f89"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1876,
+            "sha256": "c8b674d60e1820a1bb06d5329a69549df0c50e41d266935d790edbcd4fbe6f89"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Annual V2",
+      "workflow": "annual-v2",
+      "province": "ON",
+      "table": "formAnnualV2",
+      "originalCARLOS": {
+        "views": 2,
+        "field": "other",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 2,
+        "field": "other",
+        "postStatus": 500,
+        "outcome": "failed",
+        "observation": "GUI failed, supplemental SQL row reopened"
+      },
+      "import": {
+        "source": "SQL supplemental",
+        "rows": 1,
+        "cells": 198,
+        "nulls": 191,
+        "empty": 0,
+        "source_sha256": "9d856564b338729042fd45c16da65ce59e812035ea0e5cf03505244690872090",
+        "target_sha256": "9d856564b338729042fd45c16da65ce59e812035ea0e5cf03505244690872090",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "bindings": 367,
+        "aliases": 174,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "openingBuild": "efc93d84"
+      },
+      "qualificationDigest": "377656fa53f792f789d52c6a6e0834bb17780547be41a37083b166b10778711d",
+      "screens": [
+        {
+          "view": "annual-v2",
+          "carlos": {
+            "width": 1280,
+            "height": 2661,
+            "sha256": "7158fcc40a1818e5d67bb1f91b7523425cd14d768a6fc370679de162b83fdb18"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 2661,
+            "sha256": "771c87b71ad4d0ce8a7ad751b6c2127c9c014ec50d80b0577f53441156d09290"
+          },
+          "render": {
+            "width": 1280,
+            "height": 2661,
+            "sha256": "7158fcc40a1818e5d67bb1f91b7523425cd14d768a6fc370679de162b83fdb18"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 40471
+        },
+        {
+          "view": "annual-v2--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 2671,
+            "sha256": "933479529164fe23cb637e699ef0510aa0c8f9615331b3ddee6c84448ef131d0"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 2671,
+            "sha256": "1e6efb423905c33edfca9dfcebb01b80d96193ee07ec4a5b60dc581f0f4ed245"
+          },
+          "render": {
+            "width": 1280,
+            "height": 2671,
+            "sha256": "933479529164fe23cb637e699ef0510aa0c8f9615331b3ddee6c84448ef131d0"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 26498
+        }
+      ]
+    },
+    {
+      "name": "BC-AR",
+      "workflow": "bc-ar",
+      "province": "BC",
+      "table": "formBCAR",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "pg1_summary",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "c_hospital",
+        "postStatus": 500,
+        "outcome": "table absent",
+        "observation": "GUI failed, source table absent"
+      },
+      "releaseTest": {
+        "status": "synthetic BC history",
+        "updatedControlsChecked": 844,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 8,
+        "recheckedCells": 6255,
+        "reportResponses": 8,
+        "recheckedCreates": 2,
+        "reportBuild": "78e55746",
+        "openingBuild": "f5beb36b"
+      },
+      "qualificationDigest": "b6905c9a13a9c5f75991ad0b0056d8e50e3ce525e2ef3fb3ef4508a2343466d2",
+      "screens": [
+        {
+          "view": "bc-ar",
+          "carlos": {
+            "width": 1280,
+            "height": 1793,
+            "sha256": "1f39a1e1b92a840a175bd0643877088ded5851356a41ea4a3c6a45e35ba940fb"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1793,
+            "sha256": "83422227b8c4e9ef5e96d73bf9ced74fa6a37f4883e940dff4373595025368b8"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1793,
+            "sha256": "1f39a1e1b92a840a175bd0643877088ded5851356a41ea4a3c6a45e35ba940fb"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 1317
+        },
+        {
+          "view": "bc-ar--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 1559,
+            "sha256": "38587404a68b9bf829cb6582b983e3bcf06978ae603f99c39baa9292cdbf5512"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1559,
+            "sha256": "1ba9d468dc04e501b1538f91b6679709ac522608646202aab48ac318fd6eb14d"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1559,
+            "sha256": "38587404a68b9bf829cb6582b983e3bcf06978ae603f99c39baa9292cdbf5512"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 636
+        },
+        {
+          "view": "bc-ar--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 1559,
+            "sha256": "48df407b9fa3fcab9e5b2ac26b37f4238c08e14e60fba0fb797070e80b86049e"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1559,
+            "sha256": "d55aa1fe35f5a3ad496d5ca87473b6a849315e708b393216affdbb3df31f06db"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1559,
+            "sha256": "48df407b9fa3fcab9e5b2ac26b37f4238c08e14e60fba0fb797070e80b86049e"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 636
+        }
+      ]
+    },
+    {
+      "name": "BC-AR 2007",
+      "workflow": "bc-ar-2007",
+      "province": "BC",
+      "table": "formBCAR2007",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "pg1_summary",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "c_hospital",
+        "postStatus": 500,
+        "outcome": "table absent",
+        "observation": "GUI failed, source table absent"
+      },
+      "releaseTest": {
+        "status": "synthetic BC history",
+        "updatedControlsChecked": 930,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 8,
+        "recheckedCells": 7335,
+        "reportResponses": 22,
+        "recheckedCreates": 2,
+        "reportBuild": "78e55746",
+        "openingBuild": "f5beb36b"
+      },
+      "qualificationDigest": "1f234cc362cd1dd535eb4448737216cf643354fc7c421595a3e0bcfa090c7210",
+      "screens": [
+        {
+          "view": "bc-ar-2007",
+          "carlos": {
+            "width": 1280,
+            "height": 1716,
+            "sha256": "de5238dc04858b82ef3c92a1a937ed4b8fe9becfdb23ff81a3d4c922a4385f36"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1684,
+            "sha256": "3254da2fe139f455eadbe58aa3e902191a8c63404cb022ac7ff730a77cace289"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1716,
+            "sha256": "de5238dc04858b82ef3c92a1a937ed4b8fe9becfdb23ff81a3d4c922a4385f36"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "bc-ar-2007--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 2413,
+            "sha256": "582016df8a1caca859ed80d914e6942f5f8e06d584a743ffee6f23964d6e6999"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 2387,
+            "sha256": "fbd64f986911d4945c481d98725d51a571044ae6ca9b89ff0a540db05a77e16c"
+          },
+          "render": {
+            "width": 1280,
+            "height": 2413,
+            "sha256": "582016df8a1caca859ed80d914e6942f5f8e06d584a743ffee6f23964d6e6999"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "bc-ar-2007--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 1282,
+            "sha256": "ab7fcb9b8718bdb9e9d10f184e3a75d164723bd20c02f0dea9e0c192b19a5d29"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1257,
+            "sha256": "c44706668aa75e6bd461d40b250a9e900c25cd5f897f2c7dd67f70807dc4e2b3"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1282,
+            "sha256": "ab7fcb9b8718bdb9e9d10f184e3a75d164723bd20c02f0dea9e0c192b19a5d29"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        }
+      ]
+    },
+    {
+      "name": "BC-AR 2012",
+      "workflow": "bc-ar-2012",
+      "province": "BC",
+      "table": "formBCAR2012",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "pg1_summary",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "c_hospital",
+        "postStatus": 500,
+        "outcome": "table absent",
+        "observation": "GUI failed, source table absent"
+      },
+      "releaseTest": {
+        "status": "synthetic BC history",
+        "updatedControlsChecked": 959,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 8,
+        "recheckedCells": 7560,
+        "reportResponses": 22,
+        "recheckedCreates": 2,
+        "reportBuild": "78e55746",
+        "openingBuild": "f5beb36b"
+      },
+      "qualificationDigest": "14675698fd60d6d64eea135a5574f36a7fc238021ae7f3eb4f4da95bc8e06446",
+      "screens": [
+        {
+          "view": "bc-ar-2012",
+          "carlos": {
+            "width": 1280,
+            "height": 1716,
+            "sha256": "732ebdcef24f1805e3a97d2816ca9ab7d43babbe83b880105a8ba76f766acfd0"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1671,
+            "sha256": "f57b75f728b34750c831e742d0ca7e2e29fb2d361af6042b8b7025d6c3f0ce31"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1716,
+            "sha256": "732ebdcef24f1805e3a97d2816ca9ab7d43babbe83b880105a8ba76f766acfd0"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "bc-ar-2012--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 2463,
+            "sha256": "a42cb381ea4ca4e0c5993d9e327f1c73ab10846595c244dd06b18095612bacbd"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 2429,
+            "sha256": "afa5b771e42c8751b269809c810a2efc0c0d5dbd8ba41428850a1d87ac275a1a"
+          },
+          "render": {
+            "width": 1280,
+            "height": 2463,
+            "sha256": "a42cb381ea4ca4e0c5993d9e327f1c73ab10846595c244dd06b18095612bacbd"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "bc-ar-2012--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 1294,
+            "sha256": "5032b81f8767f84e4c9318dc328a9a6bb4c4f92fa1d31b8f81a5ff936b683be2"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1266,
+            "sha256": "0ab21c01e0eb613da4bab5e094a7cdb8c228d87ddfa2dee2418333cc5915da71"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1294,
+            "sha256": "a8583cb3b1a281bf35e31e65de733df2ed79eec94ee1102b39ca0fe11bb8b37f"
+          },
+          "evidence": "application",
+          "carlosPixels": 648,
+          "oscarPixels": null,
+          "correction": "Restore the three missing ultrasound calendar controls."
+        }
+      ]
+    },
+    {
+      "name": "BC Birth Sum 2008",
+      "workflow": "bc-birth-sum-2008",
+      "province": "BC",
+      "table": "formBCBirthSumMo2008",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "comLabBirth",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "comLabBirth",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 218,
+        "nulls": 0,
+        "empty": 74,
+        "source_sha256": "96e48e1dfd8daf4367d08f88c6714c15243ecf0ea375e6d0be5d8905609d841d",
+        "target_sha256": "96e48e1dfd8daf4367d08f88c6714c15243ecf0ea375e6d0be5d8905609d841d",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 213,
+        "updatedControlsChecked": 213,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "elapsedRules": 6,
+        "elapsedOutputs": 9,
+        "providerSelected": true,
+        "unchangedChartFields": 8
+      },
+      "qualificationDigest": "2e473a12c81feb9a9f9d76ffda77233b2b75247b447e04d938a44e3db44dfab4",
+      "screens": [
+        {
+          "view": "bc-birth-sum-2008",
+          "carlos": {
+            "width": 1280,
+            "height": 1463,
+            "sha256": "7c0cb8589acfe9c4da6201ab39935a74d6583c7f5d2254769811545ab84e3f43"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1463,
+            "sha256": "5242be82d0178e64c83e72b8e7c28298f5533538a078daf7bb0c8e1aeb2af13d"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1463,
+            "sha256": "7c0cb8589acfe9c4da6201ab39935a74d6583c7f5d2254769811545ab84e3f43"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 111152,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "importedCarlosPixels": 0,
+          "importedOscarPixels": 111975
+        }
+      ]
+    },
+    {
+      "name": "BC-INR",
+      "workflow": "bc-inr",
+      "province": "BC",
+      "table": "formBCINR",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "indication",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "c_phone1",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 168,
+        "nulls": 47,
+        "empty": 87,
+        "source_sha256": "4d4ca4b255274a3bf4affced64f72212ac2bac23a732e3632b86cf4549a2b2b4",
+        "target_sha256": "4d4ca4b255274a3bf4affced64f72212ac2bac23a732e3632b86cf4549a2b2b4",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 157,
+        "updatedControlsChecked": 157,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "nullsPreserved": 43,
+        "edits": 15
+      },
+      "qualificationDigest": "651bc536f02c932aa111fdc33c2b1e18028728af9782faafa1c5e620f0425cad",
+      "screens": [
+        {
+          "view": "bc-inr",
+          "carlos": {
+            "width": 1280,
+            "height": 1018,
+            "sha256": "72f03756d784dcce460eb3d5fc3a59d653f89a4b3036a01354f691f6fbfedeb4"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1018,
+            "sha256": "72f03756d784dcce460eb3d5fc3a59d653f89a4b3036a01354f691f6fbfedeb4"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1018,
+            "sha256": "72f03756d784dcce460eb3d5fc3a59d653f89a4b3036a01354f691f6fbfedeb4"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 0,
+          "importedOscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "BC-LabourBirth",
+      "workflow": "bc-labourbirth",
+      "province": "BC",
+      "table": "formBCBirthSumMo",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "comLabBirth",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "comLabBirth",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 210,
+        "nulls": 0,
+        "empty": 74,
+        "source_sha256": "eb1d2e8ce34554aed51709a2931296ea17a2538211fe0a1dbc00afb4099b7459",
+        "target_sha256": "eb1d2e8ce34554aed51709a2931296ea17a2538211fe0a1dbc00afb4099b7459",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 205,
+        "updatedControlsChecked": 205,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "elapsedRules": 6,
+        "elapsedOutputs": 9,
+        "providerSelected": true,
+        "unchangedChartFields": 8
+      },
+      "qualificationDigest": "9051c1b74517375889b9ce4573a024b9472c19899c7f22ff59bfc45ce37d7fb5",
+      "screens": [
+        {
+          "view": "bc-labourbirth",
+          "carlos": {
+            "width": 1280,
+            "height": 1393,
+            "sha256": "35cab4201ec7017e6d9de44d0a4188a334e0ef0d0a7ff937a158a302d5b6d0fb"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1389,
+            "sha256": "54d922030cfcbc24d0b03f221c9bf59a395d5bfeb8ab1698a5cfdf10da32891e"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1393,
+            "sha256": "35cab4201ec7017e6d9de44d0a4188a334e0ef0d0a7ff937a158a302d5b6d0fb"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 298419,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "importedCarlosPixels": 0,
+          "importedOscarPixels": 299351
+        }
+      ]
+    },
+    {
+      "name": "BC-NewBorn",
+      "workflow": "bc-newborn",
+      "province": "BC",
+      "table": "formBCNewBorn",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "c_riskFactor",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "c_newBornSurname",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 353,
+        "nulls": 101,
+        "empty": 75,
+        "source_sha256": "9d3ea2b4095492c7dd2a0aa5434215a84b2afa93c6c701f7a110e9fe82301506",
+        "target_sha256": "9d3ea2b4095492c7dd2a0aa5434215a84b2afa93c6c701f7a110e9fe82301506",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 456,
+        "updatedControlsChecked": 456,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "editedAnswersByPage": [
+          4,
+          3,
+          3
+        ],
+        "aliases": 109,
+        "pages": 3
+      },
+      "qualificationDigest": "8f0fdd9e778052d128e2852d77fa5eb602933ce73e05cac384e28a529ae521c5",
+      "screens": [
+        {
+          "view": "bc-newborn",
+          "carlos": {
+            "width": 1280,
+            "height": 1351,
+            "sha256": "42277fce13ad634fbca12aefdfb1f9dcfb1d71ca7739798bd1b820656ada8b12"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1351,
+            "sha256": "ce7a5e0479cd76ab004dcee553986e9d09a38ca532c23ac8ee8bb481f3334ef4"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1351,
+            "sha256": "76f882cb5546a602cb446513191d24540dabde6df85822dd7ec6a071aa030eee"
+          },
+          "evidence": "application",
+          "carlosPixels": 3353,
+          "oscarPixels": 2090,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": false
+        },
+        {
+          "view": "bc-newborn--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 1089,
+            "sha256": "e36eda92e2473e3e6e95a4e3ae848142f1ccd4f222a0d5fcb923f4f23b040292"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1089,
+            "sha256": "2d35fd62405f86183ad92133b82db7c7eca60cb7323144f85035f383271f4739"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1089,
+            "sha256": "ace02a2c970f244838f779184b507f4ff3c2fd303431da8c1d32421320c43655"
+          },
+          "evidence": "application",
+          "carlosPixels": 6321,
+          "oscarPixels": 3740,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": true,
+          "pdfWarningFixedAndRetested": true
+        },
+        {
+          "view": "bc-newborn--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 1089,
+            "sha256": "d48ed492b15b8edd0af174393d7960a0e72c1d20706304f3279313c7382ba7f1"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1089,
+            "sha256": "ec7ed99dc1e107fd6f525cc6f7b8def64b305e89ea83eda92969d93a717477a5"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1089,
+            "sha256": "4e36f3235ed02a07d9d33007231d0110fc10b1f90409615d1857de68e3b744de"
+          },
+          "evidence": "application",
+          "carlosPixels": 6125,
+          "oscarPixels": 2552,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": true,
+          "pdfWarningFixedAndRetested": true
+        }
+      ]
+    },
+    {
+      "name": "BC-NewBorn 2008",
+      "workflow": "bc-newborn-2008",
+      "province": "BC",
+      "table": "formBCNewBorn2008",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "FathersName",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "SurNewBorn",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 649,
+        "nulls": 203,
+        "empty": 90,
+        "source_sha256": "6fcfefb257392f31d95850cc68e8bc013ae6deeae1034d2f3efd33b2f9094adb",
+        "target_sha256": "6fcfefb257392f31d95850cc68e8bc013ae6deeae1034d2f3efd33b2f9094adb",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 516,
+        "updatedControlsChecked": 516,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "editedAnswersByPage": [
+          3,
+          3,
+          3
+        ],
+        "aliases": 20,
+        "pages": 3
+      },
+      "qualificationDigest": "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55",
+      "screens": [
+        {
+          "view": "bc-newborn-2008",
+          "carlos": {
+            "width": 1280,
+            "height": 1555,
+            "sha256": "6b774d30f1c30c51128e1e0ab5e451fab232ccc59b8f2568ccccd9c5f64608e2"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1555,
+            "sha256": "1b1370b9cf6f4831df859ec0eae3e8b6b93458faf32a97e36a45b4815b04083e"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1555,
+            "sha256": "fb53643a0f94797a37e01eb9d4e140e13ba3cc3d8d24dbcb66de830ef9ab0348"
+          },
+          "evidence": "application",
+          "carlosPixels": 2617,
+          "oscarPixels": 203667,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": false
+        },
+        {
+          "view": "bc-newborn-2008--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 1215,
+            "sha256": "51cdd8a4f92f16e94d6b2afa8ff5ceb26d148c975cb7c4876fae528ca800916f"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1201,
+            "sha256": "99c1bcc8d0e9ba2ad7d34390520dc2b765eab305f566690a31272352b53a1239"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1215,
+            "sha256": "c4475c2c7547439f7cce7f049094213b2f3c42dce981229fef420957428a8098"
+          },
+          "evidence": "application",
+          "carlosPixels": 2153,
+          "oscarPixels": 250529,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": false
+        },
+        {
+          "view": "bc-newborn-2008--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 1213,
+            "sha256": "593b71207a6c1c6c3dbe267a69e8ed97fcdb8c27f6ba5221de0b57bc9a3a077d"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1201,
+            "sha256": "d35142e2a2028dfbe126edb6477133f869dc734ca48feab4a6d62d04973d118c"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1213,
+            "sha256": "fe7dc921235c173fe57d7ccdb8bdd8429d32c98e235ed0639e518d6e64a2d61e"
+          },
+          "evidence": "application",
+          "carlosPixels": 1404,
+          "oscarPixels": 252874,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": false
+        }
+      ]
+    },
+    {
+      "name": "BC-WCB",
+      "workflow": "bc-wcb",
+      "province": "BC",
+      "table": "wcb",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "w_problem",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "w_clinicinfo",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 54,
+        "nulls": 4,
+        "empty": 23,
+        "source_sha256": "a7a68f7bca4548cc1ee950f24ad49faf64272b3a5be85fb06bd623f225a73b7b",
+        "target_sha256": "a7a68f7bca4548cc1ee950f24ad49faf64272b3a5be85fb06bd623f225a73b7b",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "updatedControlsChecked": 59,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "operations": [
+          "save",
+          "saveAndClose",
+          "saveandbill"
+        ],
+        "claimAnswersReused": 11,
+        "verifiedLookups": 5,
+        "printedNoteLines": 50,
+        "simulatedBillingOpener": true,
+        "billingLinesCreated": 0,
+        "openingBuild": "78e55746"
+      },
+      "qualificationDigest": "c04fdacdc5b98ae3275baf4b43ca1072d5221985fea9d0e7700df6dd2db92afe",
+      "screens": [
+        {
+          "view": "bc-wcb",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "275a0e8d63012ce92b3aec5e936e6f5f5afbd33bd66ca22096db4b3942a9d9d4"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "259aec7e26fd29d49457f5bddc1f965c2687396afbe642fb06d68709eb62aaa1"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "275a0e8d63012ce92b3aec5e936e6f5f5afbd33bd66ca22096db4b3942a9d9d4"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 813,
+          "carlosViewportPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "BPMH",
+      "workflow": "bpmh",
+      "province": "BC",
+      "table": "formBPMH",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "form.note",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "note",
+        "postStatus": 302,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 11,
+        "nulls": 1,
+        "empty": 3,
+        "source_sha256": "88dc3f5a4f29ecb7d24435d43729832b52aabacf1fec3962975388282fd54c07",
+        "target_sha256": "88dc3f5a4f29ecb7d24435d43729832b52aabacf1fec3962975388282fd54c07",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "historical read and new saves",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 2,
+        "staleAllergyDraft": 409,
+        "installedPdfs": 3,
+        "printedPages": 5,
+        "trialChecks": 43,
+        "openingBuild": "f5beb36b"
+      },
+      "qualificationDigest": "a2f0e38c586f109c1a77243f97ade6b961e8bc381b2cf73429f3fc176a244af3",
+      "screens": [
+        {
+          "view": "bpmh",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e057c68b8cbd0c2d9c8b2308ca2be271a6737d27c773c64ee2aa0242035da1fd"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 980,
+            "sha256": "2a1c9148ec54dbf0dbf90542eda7b21870e3ac89cb6a9efff27ba144f2cb2416"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e057c68b8cbd0c2d9c8b2308ca2be271a6737d27c773c64ee2aa0242035da1fd"
+          },
+          "evidence": "application",
+          "carlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Caregiver",
+      "workflow": "caregiver",
+      "province": "ON",
+      "table": "formCaregiver",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "dobYear",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "dobYear",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 53,
+        "nulls": 0,
+        "empty": 3,
+        "sha256": "c3837b5be1f59846ffa7bf98b34181850193688b749b2086bb972fac82a839fd",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 47,
+        "updatedControlsChecked": 47,
+        "ledgerVerified": true,
+        "newRows": 1,
+        "postStatus": 302,
+        "testedManifest": "4160d2c4d2ab883bbd8bca645a6ae71cb498d364c79ea6160a01b38968c716ac"
+      },
+      "qualificationDigest": "fa46a462f6c6d259e19234b9f3c8620eff4538a119b88273aa85c76b3a3db484",
+      "screens": [
+        {
+          "view": "caregiver",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "1d6a012d172409b8df9d8506dea60f9f59be20602e1861cdb6ea48052d335352"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "1d6a012d172409b8df9d8506dea60f9f59be20602e1861cdb6ea48052d335352"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "1d6a012d172409b8df9d8506dea60f9f59be20602e1861cdb6ea48052d335352"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "caregiver--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "c40ec7356f67ba8a2db59f4c4eed81a3f49910aec487bd87e5f41faf9d8ef5fd"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "c40ec7356f67ba8a2db59f4c4eed81a3f49910aec487bd87e5f41faf9d8ef5fd"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "c40ec7356f67ba8a2db59f4c4eed81a3f49910aec487bd87e5f41faf9d8ef5fd"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "caregiver--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "39132a0c45d307b3212da496cd642f7031869e15ec0a71404b16d0a74b64e9c2"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "39132a0c45d307b3212da496cd642f7031869e15ec0a71404b16d0a74b64e9c2"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "39132a0c45d307b3212da496cd642f7031869e15ec0a71404b16d0a74b64e9c2"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Chart Checklist",
+      "workflow": "chart-checklist",
+      "province": "BC",
+      "table": "formBCClientChartChecklist",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "cCon0",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "cCon0",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 333,
+        "nulls": 109,
+        "empty": 213,
+        "source_sha256": "ff3f8b2ef38482513123290c0c49b6d82f5be66ec51ab083f3f1328a4bb4c95f",
+        "target_sha256": "ff3f8b2ef38482513123290c0c49b6d82f5be66ec51ab083f3f1328a4bb4c95f",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 325,
+        "updatedControlsChecked": 325,
+        "ledgerVerified": true,
+        "nullsPreserved": 109,
+        "originalPreserved": true
+      },
+      "qualificationDigest": "87fb337a136b59542c871cf7f7b594c3d5780b533a3d6ceb86cf4b7208e1b3fc",
+      "screens": [
+        {
+          "view": "chart-checklist",
+          "carlos": {
+            "width": 1280,
+            "height": 3323,
+            "sha256": "e0440b3236a742e91ce2ba9235eac66ed6d3f8ac5c13a4c2d0a4f8e4d2bb909d"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 3323,
+            "sha256": "8a6bcaa187f8f27ad357ac881437a7d6d1bb117ce65ce780e0b8f955710e7ab5"
+          },
+          "render": {
+            "width": 1280,
+            "height": 3323,
+            "sha256": "e0440b3236a742e91ce2ba9235eac66ed6d3f8ac5c13a4c2d0a4f8e4d2bb909d"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 1231,
+          "carlosViewportPixels": 1,
+          "importedOscarPixels": 0,
+          "calendarTriggers": 107,
+          "printPages": 3
+        }
+      ]
+    },
+    {
+      "name": "CHF",
+      "workflow": "chf",
+      "province": "ON",
+      "table": "formchf",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "SHFDx",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "SHFDx",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 189,
+        "nulls": 13,
+        "empty": 58,
+        "source_sha256": "588c6c923654288926e9e3c8d43b78b32cd2e988cfc3cecd2e63ef5db4a4c08e",
+        "target_sha256": "588c6c923654288926e9e3c8d43b78b32cd2e988cfc3cecd2e63ef5db4a4c08e",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "updatedControlsChecked": 181,
+        "originalPreserved": true,
+        "ledgerVerified": true,
+        "newRows": 3,
+        "edits": [
+          5,
+          84,
+          84
+        ],
+        "installedPdfs": 5,
+        "calendars": 8,
+        "correctedCreatinineUnits": true,
+        "manualDoseConflict": true,
+        "tipsRetested": true,
+        "openingBuild": "cb20767d"
+      },
+      "qualificationDigest": "1ddf3ebb6d000636096dba4920376317ad549088fc380c4dd0dc138a756913ce",
+      "screens": [
+        {
+          "view": "chf",
+          "carlos": {
+            "width": 1280,
+            "height": 1551,
+            "sha256": "1d08a64e43d387f675ddb6c77db968aff2da8715e5e58843e3c99fd9ae8ee7c7"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1551,
+            "sha256": "1d08a64e43d387f675ddb6c77db968aff2da8715e5e58843e3c99fd9ae8ee7c7"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1551,
+            "sha256": "60fbd12344295074a9a373a1e499fc95d0ba1ee7d71cddfd42dc050a573356de"
+          },
+          "evidence": "application",
+          "carlosPixels": 927,
+          "oscarPixels": 927,
+          "correction": "Three creatinine labels show micromoles per litre."
+        }
+      ]
+    },
+    {
+      "name": "Cost Questionnaire",
+      "workflow": "cost-questionnaire",
+      "province": "ON",
+      "table": "formCostQuestionnaire",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "familyPhyVisits",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "familyPhyVisits",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 65,
+        "nulls": 0,
+        "empty": 6,
+        "sha256": "6f7e712bf66f4acc615ebfed327d6f53e3564a251432a8813cc4e69ef724ff9c",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 59,
+        "updatedControlsChecked": 59,
+        "ledgerVerified": true,
+        "newRows": 1,
+        "postStatus": 302,
+        "testedManifest": "30d8476de686a136f76beaee2700ca8caec5af89ad024927f52abfccc171d3ce"
+      },
+      "qualificationDigest": "47f4b1652904e4d2c8a644dd6cccbf124259da9091521f040e561f57c37d34fd",
+      "screens": [
+        {
+          "view": "cost-questionnaire",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "93911a0ff9eb590fa3c944363dd78c9bc21f23fd6e57ab813e431c0e38a24457"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "b9379ad2421f23fdafd4cf074a82c370093799c08d15baff8cd07d1fa436a070"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "93911a0ff9eb590fa3c944363dd78c9bc21f23fd6e57ab813e431c0e38a24457"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 9110
+        },
+        {
+          "view": "cost-questionnaire--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "fa207b61fbf18bd525220f5d058348f629fe271dd4e063a27e4280481d4537e9"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "2a283d27d2d65edb267596e03c94feb2e3d7d0eec53406a0be145abd42965d9c"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "fa207b61fbf18bd525220f5d058348f629fe271dd4e063a27e4280481d4537e9"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 69096
+        },
+        {
+          "view": "cost-questionnaire--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "88440f82be585097a759b8a2e81d1d7ed8e15f3702ba2c44fc734133024cc4c0"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "358bb5c58d2fd7af845b51f7db1bd9a2cf071fcfd8661e538a2cd9b306d9aba3"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "88440f82be585097a759b8a2e81d1d7ed8e15f3702ba2c44fc734133024cc4c0"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 5376
+        }
+      ]
+    },
+    {
+      "name": "Counseling",
+      "workflow": "counseling",
+      "province": "ON",
+      "table": "formCounseling",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "comments",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "comments",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 26,
+        "nulls": 8,
+        "empty": 2,
+        "source_sha256": "14f95592b5981b10b96051f0ab4453b474c2e8c2d1cf011d038437b9ccfd74ea",
+        "target_sha256": "14f95592b5981b10b96051f0ab4453b474c2e8c2d1cf011d038437b9ccfd74ea",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 24,
+        "updatedControlsChecked": 8,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "pdfPages": 1
+      },
+      "qualificationDigest": "1877c483a3d25b377ce51b1bb97b3175213858ec2f68c965055292910be63dd5",
+      "screens": [
+        {
+          "view": "counseling",
+          "carlos": {
+            "width": 1280,
+            "height": 1176,
+            "sha256": "b25f47a23434105da5b968316d4721feb406ff3b65f21f0083e1f65f6b9066a0"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1176,
+            "sha256": "fde615731a058f3bba52d71568135aa7a748d4f98df0e5d0c11adb626022d962"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1176,
+            "sha256": "b25f47a23434105da5b968316d4721feb406ff3b65f21f0083e1f65f6b9066a0"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 9256
+        }
+      ]
+    },
+    {
+      "name": "FDI Disability",
+      "workflow": "fdi-disability",
+      "province": "ON",
+      "table": "formLateLifeFDIDisability",
+      "originalCARLOS": {
+        "views": 6,
+        "field": "D1VeryOften",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 6,
+        "field": "D1VeryOften",
+        "postStatus": 200,
+        "outcome": "lost checks",
+        "observation": "GUI saved, missing selections on reopen"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 2,
+        "cells": 332,
+        "nulls": 0,
+        "empty": 0,
+        "sha256": "beda4aa8290700f7d37121a9a2ea3eb5814e42a21c832a1d590a9ee828a6d8a7",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 320,
+        "updatedControlsChecked": 160,
+        "ledgerVerified": true,
+        "newRows": 1,
+        "postStatus": 302,
+        "testedManifest": "420caea64686881d267f1d9639d487eb23c79eed41d0fbaa7c5b26bf0bafc0d7"
+      },
+      "qualificationDigest": "ce22889367dcefa351b4d95cfb31cb1422e7092b15cc85bbc999c292e1868759",
+      "screens": [
+        {
+          "view": "fdi-disability",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ac79973b50cf847464238974ffb8364ca7dfee444fe7d9313674bdd1fca11100"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ac79973b50cf847464238974ffb8364ca7dfee444fe7d9313674bdd1fca11100"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ac79973b50cf847464238974ffb8364ca7dfee444fe7d9313674bdd1fca11100"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "fdi-disability--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "57977e3de755979c9f28cd2d71ad519cf027095d269be93bf92e7667b1a9b897"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "be8ee7d34f748eddbed257aefdfb30e852120240121eaf56c52638e0e19b7586"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "57977e3de755979c9f28cd2d71ad519cf027095d269be93bf92e7667b1a9b897"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 21449
+        },
+        {
+          "view": "fdi-disability--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "bfdafc9b7e823a07066f534629f7ff14e59c1e8d03bc057793aa0b9767a26f91"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "a56f07971d207660b7a243aabc319996a8e8bd338e47c964abc48d3509d31a96"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "bfdafc9b7e823a07066f534629f7ff14e59c1e8d03bc057793aa0b9767a26f91"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 8185
+        },
+        {
+          "view": "fdi-disability--p4",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "c030402a1429e46fb2e97b39d5bbf2b7ed846bdd455f103d72e2969f9018379c"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "c030402a1429e46fb2e97b39d5bbf2b7ed846bdd455f103d72e2969f9018379c"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "c030402a1429e46fb2e97b39d5bbf2b7ed846bdd455f103d72e2969f9018379c"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "fdi-disability--p5",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e1759321569a453146f65eabf99fd2953613be6a643a21f70246a151f6a3cacc"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e1759321569a453146f65eabf99fd2953613be6a643a21f70246a151f6a3cacc"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e1759321569a453146f65eabf99fd2953613be6a643a21f70246a151f6a3cacc"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "fdi-disability--p6",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "7c814d6d6d6b27a42bc62c223d3fbc7a654da0b8e8675e3cac49cab1d79c8008"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "7c814d6d6d6b27a42bc62c223d3fbc7a654da0b8e8675e3cac49cab1d79c8008"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "7c814d6d6d6b27a42bc62c223d3fbc7a654da0b8e8675e3cac49cab1d79c8008"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "FDI Function",
+      "workflow": "fdi-function",
+      "province": "ON",
+      "table": "formLateLifeFDIFunction",
+      "originalCARLOS": {
+        "views": 9,
+        "field": "F1None",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 9,
+        "field": "F1None",
+        "postStatus": 200,
+        "outcome": "lost checks",
+        "observation": "GUI saved, missing selections on reopen"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 2,
+        "cells": 412,
+        "nulls": 0,
+        "empty": 0,
+        "sha256": "b15baf9d3178c62c71eda21b4853cd0227cadcc8cbe51d740922f64af44336e7",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 400,
+        "updatedControlsChecked": 200,
+        "ledgerVerified": true,
+        "newRows": 1,
+        "postStatus": 302,
+        "testedManifest": "c907184489157936594cc9cc4642da658612762c8fb01c305d00e2ba13967087"
+      },
+      "qualificationDigest": "10a3792b3990626d66029967ec57de5248dbead75654b3d5aa1a6618765e03a0",
+      "screens": [
+        {
+          "view": "fdi-function",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4254f289e3e2b58ee5eae78417e6ca9c1bce2bc4efc53d19bb33603eea61292a"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "905e398ff008f48ed7b97eda29f32a1a1f07334497e476994b6948fabbc2dcde"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4254f289e3e2b58ee5eae78417e6ca9c1bce2bc4efc53d19bb33603eea61292a"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 6682
+        },
+        {
+          "view": "fdi-function--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "81f7d57a7db435d642c09f45bd408cc08850c60ed3e8de22889d7ea43be81bc3"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "60e2edaaeb01ee592d65a779bff1463177a75217e96a9da36a4b6d21e6e5f188"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "81f7d57a7db435d642c09f45bd408cc08850c60ed3e8de22889d7ea43be81bc3"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 51085
+        },
+        {
+          "view": "fdi-function--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "d2b1407b0faeff90b3398da866927c25b56921c7e6454ff706323025d301a00d"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "7126fa8dda5af22c6e7f11639314c13386f26cfeaa4f658a0d01a7a3b121f5bc"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "d2b1407b0faeff90b3398da866927c25b56921c7e6454ff706323025d301a00d"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 49488
+        },
+        {
+          "view": "fdi-function--p4",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "11854bbb116939bcdd6c066a89445a9f5b3736d31079c6ede6ea42bd7ac8de59"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "7e6fc5e06301e1b35ac100db2f22835e2d209b04f33e82538228d2e0187b4d34"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "11854bbb116939bcdd6c066a89445a9f5b3736d31079c6ede6ea42bd7ac8de59"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 2826
+        },
+        {
+          "view": "fdi-function--p5",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "98ffc42bce7db26b400aaf3bf148f9b9a69e3bf81ff742dcd400ae1b21eb9f9f"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "5a806c98778f89f5665c9dc1f887736f760b95a0918d187257204ad27b379029"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "98ffc42bce7db26b400aaf3bf148f9b9a69e3bf81ff742dcd400ae1b21eb9f9f"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 2826
+        },
+        {
+          "view": "fdi-function--p6",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ef2cd97dc54f0bcd84d5ce32c3b95a29ccce30c5b716b0b1a14c53e180d15167"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "90cb57e33ecf34ea2c79b9905a08f94a34ac232ccf209d31e7a0818f72ae33bc"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ef2cd97dc54f0bcd84d5ce32c3b95a29ccce30c5b716b0b1a14c53e180d15167"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 2970
+        },
+        {
+          "view": "fdi-function--p7",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4f8c72484454a62f95d85137042825a006eb0d59ba9b1abae9aa3834e48987ff"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "79ffc90bd047f2788f58b29677c368a2210830134eef81b4653a529a608e706d"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4f8c72484454a62f95d85137042825a006eb0d59ba9b1abae9aa3834e48987ff"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 3911
+        },
+        {
+          "view": "fdi-function--p8",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ed059fc25e4d3f7265462ee887a4a5b9767b46bf0d8a07ec65ab0a1d313584b3"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "28f00ff20ba2c840f321a521355493b6041917bbf31bc16cc4ebcae49ce88225"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ed059fc25e4d3f7265462ee887a4a5b9767b46bf0d8a07ec65ab0a1d313584b3"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 3911
+        },
+        {
+          "view": "fdi-function--p9",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "a0461669a5ac81f4df7351487c98bf0ad405aafed85a4fdaec4cfce001378cb6"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "50aede0c6c74187b743f01e36289e49efc1be590290c583371ac83351fedbf61"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "511c4fa55633cca5fba037a5d35e243eb661832befed1e9fc697a44becb5e7d0"
+          },
+          "evidence": "application",
+          "carlosPixels": 70411,
+          "oscarPixels": 70410
+        }
+      ]
+    },
+    {
+      "name": "Grip Strength",
+      "workflow": "grip-strength",
+      "province": "ON",
+      "table": "formGripStrength",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "dom1",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "dom1",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 14,
+        "nulls": 0,
+        "empty": 0,
+        "sha256": "46c87bd199ad7180e22ea3f2be8745a6bae5212c6ee16ecc6f00ce1a259b4ebc",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 8,
+        "updatedControlsChecked": 8,
+        "ledgerVerified": true,
+        "newRows": 1,
+        "postStatus": 302,
+        "testedManifest": "c6917e5b47946c9b83d6617d79e19b210d38823ef6637c34aed5f1b843024f51"
+      },
+      "qualificationDigest": "5ae7d91f6bb4cc5237838892871e0765f19cca9a5d2c28fc0df5777cf9f07014",
+      "screens": [
+        {
+          "view": "grip-strength",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e25b1fd911cc9dd22165f8377bbf0a08d521ee6dfe81c6109b33bc193b13b72a"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e25b1fd911cc9dd22165f8377bbf0a08d521ee6dfe81c6109b33bc193b13b72a"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e25b1fd911cc9dd22165f8377bbf0a08d521ee6dfe81c6109b33bc193b13b72a"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Growth 0-36m",
+      "workflow": "growth-0-36m",
+      "province": "ON",
+      "table": "formGrowth0_36",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "recordNo",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "recordNo",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 131,
+        "nulls": 20,
+        "empty": 104,
+        "source_sha256": "994e79df313bc0ec414f7a083db0c6e1e14db1060809d56b42ed26978a5e8fdf",
+        "target_sha256": "994e79df313bc0ec414f7a083db0c6e1e14db1060809d56b42ed26978a5e8fdf",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "updatedControlsChecked": 126,
+        "originalControlsChecked": 126,
+        "pdfs": 18,
+        "vectors": 180,
+        "maxErrorPt": 0.005935678216779553
+      },
+      "qualificationDigest": "0fd63208dee1f7e9b7a04e71358544e55aea5d5f60590635afd760bf856731c2",
+      "screens": [
+        {
+          "view": "growth-0-36m",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ca98b6bddb0e9a88222e289ef14ddf71c84a26b5f0cfd75b66a1ecead8a24002"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ca98b6bddb0e9a88222e289ef14ddf71c84a26b5f0cfd75b66a1ecead8a24002"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ca98b6bddb0e9a88222e289ef14ddf71c84a26b5f0cfd75b66a1ecead8a24002"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Growth Charts",
+      "workflow": "growth-charts",
+      "province": "ON",
+      "table": "formGrowthChart",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "recordNo",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "recordNo",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 261,
+        "nulls": 42,
+        "empty": 212,
+        "source_sha256": "d766c8cc96ef2fd498a327380d887aad83ab1b7373355039206bc70c02968f1c",
+        "target_sha256": "d766c8cc96ef2fd498a327380d887aad83ab1b7373355039206bc70c02968f1c",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "updatedControlsChecked": 256,
+        "originalControlsChecked": 256,
+        "pdfs": 36,
+        "vectors": 360,
+        "maxErrorPt": 0.006024702030819948
+      },
+      "qualificationDigest": "17944560b9ff0b5592043530baa0d0ddd834151ff721f54fa17169f137c51361",
+      "screens": [
+        {
+          "view": "growth-charts",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3c024f64b16e0ffe77a08fbeeb8fc4bf9cbb70224f25a4c296d59bf0d90b4ed9"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3c024f64b16e0ffe77a08fbeeb8fc4bf9cbb70224f25a4c296d59bf0d90b4ed9"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3c024f64b16e0ffe77a08fbeeb8fc4bf9cbb70224f25a4c296d59bf0d90b4ed9"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Health Passport",
+      "workflow": "health-passport",
+      "province": "ON",
+      "table": "formBCHP",
+      "originalCARLOS": {
+        "views": 2,
+        "field": "pg1_emergContact",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 2,
+        "field": "pg1_emergContact",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 265,
+        "nulls": 173,
+        "empty": 65,
+        "source_sha256": "3ba02440803ac6df218b76a95c964da61cd902d01885d6c12f0c34017cd5010b",
+        "target_sha256": "3ba02440803ac6df218b76a95c964da61cd902d01885d6c12f0c34017cd5010b",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 2,
+        "updatedControlsChecked": 259,
+        "originalControlsChecked": 259
+      },
+      "qualificationDigest": "124049fa18d31363a5508fd272e6898b60dd2c1fc83a08f7830f3ecc9cc77439",
+      "screens": [
+        {
+          "view": "health-passport",
+          "carlos": {
+            "width": 1280,
+            "height": 1076,
+            "sha256": "c0f7c5e51daa9f43bf3d1d8a71724b9d248ddc61ceaede39af383336d18a41cf"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1076,
+            "sha256": "95e7ed81c107f3fa325baec2384088d1119922750153dec091d49a7158d81763"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1076,
+            "sha256": "c0f7c5e51daa9f43bf3d1d8a71724b9d248ddc61ceaede39af383336d18a41cf"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 2255
+        },
+        {
+          "view": "health-passport--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "dc91abb95ed69b574b02ffd79dc55f5aa4f3852aaff4efefda493ea22b27fef4"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "f1bf13d699d9ca184cf49dfee14b9af6ed4d036e4723df04534a914f02ac0f08"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "dc91abb95ed69b574b02ffd79dc55f5aa4f3852aaff4efefda493ea22b27fef4"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 1457
+        }
+      ]
+    },
+    {
+      "name": "ImmunAllergies",
+      "workflow": "immunallergies",
+      "province": "ON",
+      "table": "formImmunAllergy",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "tradeName",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "tradeName",
+        "postStatus": null,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 25,
+        "nulls": 2,
+        "empty": 3,
+        "source_sha256": "edb996ec0d8e6d05eaabce6067eece21167aeeb4202afeea9f1889106359bad5",
+        "target_sha256": "edb996ec0d8e6d05eaabce6067eece21167aeeb4202afeea9f1889106359bad5",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 18,
+        "updatedControlsChecked": 18,
+        "ledgerVerified": true,
+        "nullsPreserved": 2,
+        "originalPreserved": true
+      },
+      "qualificationDigest": "1b16e637740298cca1b2e932f1040946c9bf886bc42dde7665f68ecb0727f548",
+      "screens": [
+        {
+          "view": "immunallergies",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4b96579fbe7ed257fd7ebbab59da8f6827adf8045b2a176b994d1016ff5fba48"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e645962272906425e9f616b8557cdc6806784bc28666056438f3b9cbff105a47"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4b96579fbe7ed257fd7ebbab59da8f6827adf8045b2a176b994d1016ff5fba48"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 4065,
+          "importedCarlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Intake Information",
+      "workflow": "intake-information",
+      "province": "ON",
+      "table": "formIntakeInfo",
+      "originalCARLOS": {
+        "views": 5,
+        "field": "contact",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 5,
+        "field": "contact",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 156,
+        "nulls": 0,
+        "empty": 7,
+        "sha256": "0f19d4d4175f6f8d4b2b78f4a603921eff00e763bcb62ffe9e81d4c55cc949be",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 150,
+        "updatedControlsChecked": 150,
+        "ledgerVerified": true,
+        "newRows": 1,
+        "postStatus": 302,
+        "testedManifest": "99c3ab32db769fd8446cde6b8846c237fc49ebf155d3427407b2ba3d9f3159d4"
+      },
+      "qualificationDigest": "0768728c35d0f768adf12bf184f846c989e405ae844079deeee40f1b9ea51aa4",
+      "screens": [
+        {
+          "view": "intake-information",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ec4dc39589831f77d6af611df4e69b5d9e1a43da1cbe83b8ff13f122a7310db6"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "175cc206fa5fc2c671d4e4779621411a839da5130a12bc2719e3c637cabca0ff"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ec4dc39589831f77d6af611df4e69b5d9e1a43da1cbe83b8ff13f122a7310db6"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 155
+        },
+        {
+          "view": "intake-information--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e804e3ee3749891e4c9b2bb246d80838e3d7a9286a9744aa0b007e69dbefdf88"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "9aad08f04bb811dfb706bc5ea80fc1c32bf261d4ead4dfe7b9f768c4f3bff9b3"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e804e3ee3749891e4c9b2bb246d80838e3d7a9286a9744aa0b007e69dbefdf88"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 8374
+        },
+        {
+          "view": "intake-information--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "01e7605c7ae529188e141e3eb2023f1a6ff2db4c6d69d59d390bc637205e97be"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "285872ea20b0ddc5aec340bdefe25317adfde2ce6a1a7f80b695f3139d44ac8c"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "01e7605c7ae529188e141e3eb2023f1a6ff2db4c6d69d59d390bc637205e97be"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 1906
+        },
+        {
+          "view": "intake-information--p4",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a7f68239a5616bf660e85e7a9cc3179fd6badb8e1d5935df560bbf52e700402"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "66fb6e286ddcfccff64b34566641c1ced63e4cfb77e7300ebdb1e4454fd804a0"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a7f68239a5616bf660e85e7a9cc3179fd6badb8e1d5935df560bbf52e700402"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 1906
+        },
+        {
+          "view": "intake-information--p5",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "560d6e2ed02ce0c4fc2101525f9a44270cb4b3c9fb513cbad607c956aea54893"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "560d6e2ed02ce0c4fc2101525f9a44270cb4b3c9fb513cbad607c956aea54893"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "560d6e2ed02ce0c4fc2101525f9a44270cb4b3c9fb513cbad607c956aea54893"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Invoice",
+      "workflow": "invoice",
+      "province": "ON",
+      "table": "formInvoice",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "comments",
+        "postStatus": 500,
+        "outcome": "failed"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "comments",
+        "postStatus": 500,
+        "outcome": "table absent",
+        "observation": "GUI failed, source table absent"
+      },
+      "releaseTest": {
+        "status": "synthetic schema only",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "updatedControlsChecked": 16,
+        "originalControlsChecked": 16,
+        "providerRefusal": 403,
+        "chartRefusal": 403,
+        "unavailableSchema": 503,
+        "reportCases": 4
+      },
+      "qualificationDigest": "805e76fee5a319136758dbf06676b41804ce69a846f2f4a50fcf69ab16ae5c84",
+      "screens": [
+        {
+          "view": "invoice",
+          "carlos": {
+            "width": 1285,
+            "height": 960,
+            "sha256": "0e17e64d68024bed622040380374ae31b450f513d9fdf83b46c301eb50d843ba"
+          },
+          "oscar": {
+            "width": 1285,
+            "height": 960,
+            "sha256": "5a99b2359646d640104757b21e285bb1025fc4888da5383b720e38c62f915151"
+          },
+          "render": {
+            "width": 1285,
+            "height": 960,
+            "sha256": "0e17e64d68024bed622040380374ae31b450f513d9fdf83b46c301eb50d843ba"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 352
+        }
+      ]
+    },
+    {
+      "name": "Lab Req",
+      "workflow": "lab-req",
+      "province": "ON",
+      "table": "formLabReq",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "aci",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "aci",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 70,
+        "nulls": 2,
+        "empty": 13,
+        "source_sha256": "3c0aef39649f42f69d972f57d20603ae02f67cae889a783e7890b2651d894752",
+        "target_sha256": "3c0aef39649f42f69d972f57d20603ae02f67cae889a783e7890b2651d894752",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalPreserved": true,
+        "ledgerVerified": true,
+        "additionalPresets": 0,
+        "invalidDateBlocked": true,
+        "readOnlyReport": true,
+        "explicitSaves": 1,
+        "additiveNulls": 0
+      },
+      "qualificationDigest": "d361c59ed5c96f4f9c3857ef198c87750a99041c1f7b1730af2cd362c9878fe0",
+      "screens": [
+        {
+          "view": "lab-req",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "90ab6b59bd03a2e28e58d1346a4d9914c77afbd1f8ad8d67b589a75254925645"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "0101794f33c530d0cadea4f415b249144947bd90c2b31eefbaa128dda602c7ab"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "90ab6b59bd03a2e28e58d1346a4d9914c77afbd1f8ad8d67b589a75254925645"
+          },
+          "evidence": "application",
+          "carlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Lab Req 2007",
+      "workflow": "lab-req-2007",
+      "province": "ON",
+      "table": "formLabReq07",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "aci",
+        "postStatus": 302,
+        "outcome": "whitespace differs"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "aci",
+        "postStatus": 200,
+        "outcome": "whitespace differs",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 121,
+        "nulls": 7,
+        "empty": 36,
+        "source_sha256": "25ab974a22cf63274b233c7263be3999dfbee7adc1cee814a559a7a346f55b3d",
+        "target_sha256": "25ab974a22cf63274b233c7263be3999dfbee7adc1cee814a559a7a346f55b3d",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalPreserved": true,
+        "ledgerVerified": true,
+        "additionalPresets": 28,
+        "invalidDateBlocked": true,
+        "readOnlyReport": true,
+        "explicitSaves": 29,
+        "additiveNulls": 10
+      },
+      "qualificationDigest": "82ad8ab80802d12945835e7701de4f8c121a5a0a4c352310a5ec03fd452ab6b0",
+      "screens": [
+        {
+          "view": "lab-req-2007",
+          "carlos": {
+            "width": 1280,
+            "height": 1154,
+            "sha256": "6c706921aa80473a3720b9e4d4e717f2a80082af3e5240c56f6ef0de928508bc"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1154,
+            "sha256": "b4aee36d427b2c82529b5637beca0713bccac1bf99d89640a2a2029a837baaf3"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1154,
+            "sha256": "6c706921aa80473a3720b9e4d4e717f2a80082af3e5240c56f6ef0de928508bc"
+          },
+          "evidence": "application",
+          "carlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Lab Req 2010",
+      "workflow": "lab-req-2010",
+      "province": "ON",
+      "table": "formLabReq10",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "aci",
+        "postStatus": 302,
+        "outcome": "whitespace differs"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "aci",
+        "postStatus": 200,
+        "outcome": "whitespace differs",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 137,
+        "nulls": 9,
+        "empty": 38,
+        "source_sha256": "3bb64d03756ac66acd069db977f405d5413807bf97f4aee0702bba879a8eb86c",
+        "target_sha256": "3bb64d03756ac66acd069db977f405d5413807bf97f4aee0702bba879a8eb86c",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalPreserved": true,
+        "ledgerVerified": true,
+        "additionalPresets": 27,
+        "invalidDateBlocked": true,
+        "readOnlyReport": true,
+        "explicitSaves": 28,
+        "additiveNulls": 0
+      },
+      "qualificationDigest": "357fc8b44b52dbe42513849a96ad436eb7ad04be936d2192b76cb4490048679a",
+      "screens": [
+        {
+          "view": "lab-req-2010",
+          "carlos": {
+            "width": 1280,
+            "height": 1199,
+            "sha256": "48f98d1d07f874649be27233554bc2c5e1613189363df91014c3e46ad2edf54f"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1199,
+            "sha256": "34dc611b7bc3f4a3568b16413ae41f80d62b31b2a20e840785dcc40d6a540652"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1199,
+            "sha256": "48f98d1d07f874649be27233554bc2c5e1613189363df91014c3e46ad2edf54f"
+          },
+          "evidence": "application",
+          "carlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Letterhead",
+      "workflow": "letterhead",
+      "province": "ON",
+      "table": "formConsult",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "t_name",
+        "postStatus": 500,
+        "outcome": "failed"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "comments",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 26,
+        "nulls": 2,
+        "empty": 3,
+        "source_sha256": "deb55dc32fe27b80f0e6f3516bf1ea1d6108de824b7095c23494fef2bc8d7ca7",
+        "target_sha256": "deb55dc32fe27b80f0e6f3516bf1ea1d6108de824b7095c23494fef2bc8d7ca7",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 13,
+        "updatedControlsChecked": 13,
+        "ledgerVerified": true,
+        "nullsPreserved": 2,
+        "originalPreserved": true,
+        "newRows": 2,
+        "openingBuild": "efc93d84",
+        "installedScreensCompared": 8,
+        "installedPdfs": 1
+      },
+      "qualificationDigest": "deab2d8dc8ab299be91b18fb41b2afc8ca2f58c8fbbfdc4566a0005761c53c77",
+      "screens": [
+        {
+          "view": "letterhead",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "fa150b8d6c3580393dbe5acbd9bb6ed828290a815eec28235dcfc8dfdf8ae670"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "ec584afe719699b22a5268f569dabe075cd5525b492b50b27eb3be495738c15a"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "fa150b8d6c3580393dbe5acbd9bb6ed828290a815eec28235dcfc8dfdf8ae670"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "importedCarlosPixels": 0,
+          "reopenedCarlosPixels": 0,
+          "textareaStates": 40,
+          "oscarPixels": 4649,
+          "importedOscarPixels": 8653
+        }
+      ]
+    },
+    {
+      "name": "Mental Health",
+      "workflow": "mental-health",
+      "province": "ON",
+      "table": "formMentalHealth",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "r_refComments",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "r_refComments",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 73,
+        "nulls": 39,
+        "empty": 21,
+        "source_sha256": "4d58bbb2ca23f6252650d5f4d4a2f5d9b0310d21a1ef36756dfb9b7fb6702a17",
+        "target_sha256": "4d58bbb2ca23f6252650d5f4d4a2f5d9b0310d21a1ef36756dfb9b7fb6702a17",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 81,
+        "updatedControlsChecked": 81,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "aliases": 14,
+        "answerCounts": [
+          14,
+          12,
+          12
+        ],
+        "invalidChoiceRejections": 3
+      },
+      "qualificationDigest": "b04c53f0f8712de00b795f0b429d03352c5573a2de425fa7d9a260d2866e0fe0",
+      "screens": [
+        {
+          "view": "mental-health",
+          "carlos": {
+            "width": 1280,
+            "height": 1063,
+            "sha256": "69f7dc974eee1cf4c2600f90a6a6428e80c198083a4fcbf2dc4208d99c882d09"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1063,
+            "sha256": "7fd2290ad1540a54d10820426af535db283ba876a9809a17a70193b8fea123d2"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1063,
+            "sha256": "69f7dc974eee1cf4c2600f90a6a6428e80c198083a4fcbf2dc4208d99c882d09"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 642,
+          "importedOscarPixels": 0,
+          "printPages": 1
+        },
+        {
+          "view": "mental-health--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 1108,
+            "sha256": "d2878ba934419f40d59a008005dab993234d4395b98324f820b3ebe426870104"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1108,
+            "sha256": "2c5305f8f2f54ace48bae05add18562e89b51f649661715562c002072c922187"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1108,
+            "sha256": "d2878ba934419f40d59a008005dab993234d4395b98324f820b3ebe426870104"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 981,
+          "printPages": 1
+        },
+        {
+          "view": "mental-health--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a2429956a0a04c81b259c8e14192f8fe568c6c15790f3d732cb9c3dbd2c5d15"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "9336ab1d33575ef0127417a561137240fe8337cf5b58e1db4a608f31de6ab4c2"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a2429956a0a04c81b259c8e14192f8fe568c6c15790f3d732cb9c3dbd2c5d15"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 628,
+          "printPages": 1
+        }
+      ]
+    },
+    {
+      "name": "Mental Health Form1",
+      "workflow": "mental-health-form1",
+      "province": "ON",
+      "table": "formMentalHealthForm1",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "observation",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "observation",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 40,
+        "nulls": 0,
+        "empty": 16,
+        "source_sha256": "6b2d3c33f42a08f30b73b0d4f8ca8fd6ba8f1d0bc72079c04404b2c708e64d74",
+        "target_sha256": "6b2d3c33f42a08f30b73b0d4f8ca8fd6ba8f1d0bc72079c04404b2c708e64d74",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 57,
+        "updatedControlsChecked": 34,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "pdfPages": 3
+      },
+      "qualificationDigest": "81669b0424b384ff0b232f11c3944ae2beb15d97e70997c148b608e8026f6c1b",
+      "screens": [
+        {
+          "view": "mental-health-form1",
+          "carlos": {
+            "width": 1280,
+            "height": 2647,
+            "sha256": "11d63c152159c831b9a3097baf0111e8b42e582f70f690fd0c885f3aeee5b5ce"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 2647,
+            "sha256": "11d63c152159c831b9a3097baf0111e8b42e582f70f690fd0c885f3aeee5b5ce"
+          },
+          "render": {
+            "width": 1280,
+            "height": 2647,
+            "sha256": "11d63c152159c831b9a3097baf0111e8b42e582f70f690fd0c885f3aeee5b5ce"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Mental Health Form14",
+      "workflow": "mental-health-form14",
+      "province": "ON",
+      "table": "formMentalHealthForm14",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "name",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "name",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 14,
+        "nulls": 0,
+        "empty": 7,
+        "source_sha256": "c158dd0cf561ffe0bc967e3e66a54ff68aca07d3346bde0fe2013a5ac18ef646",
+        "target_sha256": "c158dd0cf561ffe0bc967e3e66a54ff68aca07d3346bde0fe2013a5ac18ef646",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 31,
+        "updatedControlsChecked": 8,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "pdfPages": 1
+      },
+      "qualificationDigest": "b319c93379ffd23daa4f86111958a4e5debfd7e57ffe129217ddea3d43c2c35f",
+      "screens": [
+        {
+          "view": "mental-health-form14",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "b40b5a745dc7c50995d4adfd719dd6e505badc0e5209cda1ae03e6ff47c4e3a1"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "b40b5a745dc7c50995d4adfd719dd6e505badc0e5209cda1ae03e6ff47c4e3a1"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "b40b5a745dc7c50995d4adfd719dd6e505badc0e5209cda1ae03e6ff47c4e3a1"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Mental Health Form42",
+      "workflow": "mental-health-form42",
+      "province": "ON",
+      "table": "formMentalHealthForm42",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "name",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "name",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 32,
+        "nulls": 0,
+        "empty": 11,
+        "source_sha256": "f6b2c64d60fe5f3151dfcdb5b640d649b5c7d49352fd15be18fda9a0defc5b1a",
+        "target_sha256": "f6b2c64d60fe5f3151dfcdb5b640d649b5c7d49352fd15be18fda9a0defc5b1a",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 49,
+        "updatedControlsChecked": 28,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "pdfPages": 2
+      },
+      "qualificationDigest": "bc60adc5f516d57074e8c18df5c145a3b5092842d4ff1e1c3c68462b08abce17",
+      "screens": [
+        {
+          "view": "mental-health-form42",
+          "carlos": {
+            "width": 1280,
+            "height": 2004,
+            "sha256": "7726cc640b9e922f88c9a2b65d2b8f77d875987205168fce9f1a60ae4f1eaf96"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 2004,
+            "sha256": "7726cc640b9e922f88c9a2b65d2b8f77d875987205168fce9f1a60ae4f1eaf96"
+          },
+          "render": {
+            "width": 1280,
+            "height": 2004,
+            "sha256": "7726cc640b9e922f88c9a2b65d2b8f77d875987205168fce9f1a60ae4f1eaf96"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "MMSE",
+      "workflow": "mmse",
+      "province": "ON",
+      "table": "formMMSE",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "diagnosis",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "diagnosis",
+        "postStatus": 500,
+        "outcome": "failed",
+        "observation": "GUI failed, supplemental SQL row reopened"
+      },
+      "import": {
+        "source": "SQL supplemental",
+        "rows": 1,
+        "cells": 30,
+        "nulls": 23,
+        "empty": 0,
+        "source_sha256": "10c73085d0594a3ca3d02f50e4b7ef22632c3333d1d9c9c3ead5962df09eacc8",
+        "target_sha256": "10c73085d0594a3ca3d02f50e4b7ef22632c3333d1d9c9c3ead5962df09eacc8",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 21,
+        "updatedControlsChecked": 21,
+        "ledgerVerified": true,
+        "nullsPreserved": 23,
+        "originalPreserved": true
+      },
+      "qualificationDigest": "e8ee10173d0ae252759f1ffd805de39e4fde83464dc6ceae876289073111854f",
+      "screens": [
+        {
+          "view": "mmse",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "f67d90fea403f8fabd0d83c3aae9fd8df8e6beb7651875211dafbdfc5e169c3a"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "84890fd20bb8e7d6b73681c8b9e4bbc8cd7ba5d80cce501bf983ef5ab2cdbdff"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "f67d90fea403f8fabd0d83c3aae9fd8df8e6beb7651875211dafbdfc5e169c3a"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 52306,
+          "importedCarlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Pall. Care",
+      "workflow": "pall-care",
+      "province": "ON",
+      "table": "formPalliativeCare",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "diagnosis",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "diagnosis",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 95,
+        "nulls": 4,
+        "empty": 84,
+        "source_sha256": "b0a62cf400a1e4e430749c29bd74f7fd92d1ab0c2f4761c6c9008abf2f2eb30a",
+        "target_sha256": "b0a62cf400a1e4e430749c29bd74f7fd92d1ab0c2f4761c6c9008abf2f2eb30a",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 89,
+        "updatedControlsChecked": 89,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "nullsPreserved": 2,
+        "edits": 9
+      },
+      "qualificationDigest": "76054e8e025693e0bf898aa54e95818ca2b152f2e56bcdbd609ae20963949ca3",
+      "screens": [
+        {
+          "view": "pall-care",
+          "carlos": {
+            "width": 1280,
+            "height": 1268,
+            "sha256": "b3da87f5ecd052df342b258c4b33be43619ffbb2eda2b5b38aaa79c123948f0a"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1268,
+            "sha256": "b3da87f5ecd052df342b258c4b33be43619ffbb2eda2b5b38aaa79c123948f0a"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1268,
+            "sha256": "b3da87f5ecd052df342b258c4b33be43619ffbb2eda2b5b38aaa79c123948f0a"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 0,
+          "importedOscarPixels": 0,
+          "printPages": 2
+        }
+      ]
+    },
+    {
+      "name": "PeriMenopausal",
+      "workflow": "perimenopausal",
+      "province": "ON",
+      "table": "formPeriMenopausal",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "orf_comments",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "orf_comments",
+        "postStatus": 500,
+        "outcome": "failed",
+        "observation": "GUI failed, supplemental SQL row reopened"
+      },
+      "import": {
+        "source": "SQL supplemental",
+        "rows": 1,
+        "cells": 216,
+        "nulls": 209,
+        "empty": 0,
+        "source_sha256": "cee7fcc71940ebafcddc2be7b6eeb5c989a17e65d52a8b4e098f9b13a41fe2e2",
+        "target_sha256": "cee7fcc71940ebafcddc2be7b6eeb5c989a17e65d52a8b4e098f9b13a41fe2e2",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 208,
+        "updatedControlsChecked": 208,
+        "ledgerVerified": true,
+        "nullsPreserved": 209,
+        "originalPreserved": true
+      },
+      "qualificationDigest": "c7dce77064897a966bf737716787d94c703b19a1eba118006f8eec24d6108bbe",
+      "screens": [
+        {
+          "view": "perimenopausal",
+          "carlos": {
+            "width": 1280,
+            "height": 2191,
+            "sha256": "dfeca4bf8d6974cf20e3bbc895e54ab6cdd061bf2d092786c759cd018885c0bf"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 2191,
+            "sha256": "dfeca4bf8d6974cf20e3bbc895e54ab6cdd061bf2d092786c759cd018885c0bf"
+          },
+          "render": {
+            "width": 1280,
+            "height": 2191,
+            "sha256": "dfeca4bf8d6974cf20e3bbc895e54ab6cdd061bf2d092786c759cd018885c0bf"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0,
+          "importedCarlosPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Position Hazard",
+      "workflow": "position-hazard",
+      "province": "ON",
+      "table": "formPositionHazard",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "ProcedureName",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "ProcedureName",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 97,
+        "nulls": 2,
+        "empty": 80,
+        "source_sha256": "91b3afdfeef057c7f63e525963a3f6bd0c80b3c5d948004bba9d207cad308499",
+        "target_sha256": "91b3afdfeef057c7f63e525963a3f6bd0c80b3c5d948004bba9d207cad308499",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 105,
+        "updatedControlsChecked": 91,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "pdfPages": 2
+      },
+      "qualificationDigest": "5f79e864126d552bfcb4ae09dc7733e5686a7e64ad6fee11e15699e43427f247",
+      "screens": [
+        {
+          "view": "position-hazard",
+          "carlos": {
+            "width": 1280,
+            "height": 3066,
+            "sha256": "b33c767e790367545a84f64f8e51ed592ee7990a1dfc78a9347a468fa5b688a0"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 3066,
+            "sha256": "b33c767e790367545a84f64f8e51ed592ee7990a1dfc78a9347a468fa5b688a0"
+          },
+          "render": {
+            "width": 1280,
+            "height": 3066,
+            "sha256": "b33c767e790367545a84f64f8e51ed592ee7990a1dfc78a9347a468fa5b688a0"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Rh Immune Globulin",
+      "workflow": "rh-immune-globulin",
+      "province": "ON",
+      "table": "formRhImmuneGlobulin",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "comments",
+        "postStatus": 200,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "comments",
+        "postStatus": 200,
+        "outcome": "failed",
+        "observation": "GUI failed, supplemental SQL row reopened"
+      },
+      "import": {
+        "source": "SQL supplemental",
+        "rows": 1,
+        "cells": 81,
+        "nulls": 73,
+        "empty": 0,
+        "source_sha256": "30eacced3a8799a4acd3055164dbc3e4e65a215e505a3402b8ad9bab55f1b966",
+        "target_sha256": "30eacced3a8799a4acd3055164dbc3e4e65a215e505a3402b8ad9bab55f1b966",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 4,
+        "injections": 2,
+        "retired": 1,
+        "eventExtensions": 10,
+        "workflows": 2,
+        "openingBuild": "f5beb36b"
+      },
+      "qualificationDigest": "ba6ecdfac8a5f0ec4ca8c5c35f8f65daeffa7eb9821b7350dbb056fe3ba64dda",
+      "screens": [
+        {
+          "view": "rh-immune-globulin",
+          "carlos": {
+            "width": 1280,
+            "height": 1151,
+            "sha256": "0c0fa9b8c2c0bbf8842ec986e9cb5dcc5c5abb5a3a4f2ec794902c614d28ac15"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1151,
+            "sha256": "0c0fa9b8c2c0bbf8842ec986e9cb5dcc5c5abb5a3a4f2ec794902c614d28ac15"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1151,
+            "sha256": "0c0fa9b8c2c0bbf8842ec986e9cb5dcc5c5abb5a3a4f2ec794902c614d28ac15"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "rh-immune-globulin--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e5e98fe97f1db319f0188ff513797a505e41e26f67bef16f69bd676310f8893c"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "019949a77f71e69f6765afe8aa8f817d540dd52aafef2e4a11ede93d09e7fc3c"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e5e98fe97f1db319f0188ff513797a505e41e26f67bef16f69bd676310f8893c"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 12936
+        },
+        {
+          "view": "rh-immune-globulin--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3881d2dea6a11ce90e3ad0055d2473214305eb5a45db07bc70f20a5c7a102a0e"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3881d2dea6a11ce90e3ad0055d2473214305eb5a45db07bc70f20a5c7a102a0e"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3881d2dea6a11ce90e3ad0055d2473214305eb5a45db07bc70f20a5c7a102a0e"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Rourke",
+      "workflow": "rourke-2000",
+      "province": "ON",
+      "table": "formRourke",
+      "originalCARLOS": {
+        "views": 3,
+        "field": "c_birthRemarks",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 3,
+        "field": "c_birthRemarks",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 425,
+        "nulls": 88,
+        "empty": 49,
+        "source_sha256": "5876e7eecd1dde64aff2f285a9401e4f79d814e918eb72309e28a9f097948705",
+        "target_sha256": "5876e7eecd1dde64aff2f285a9401e4f79d814e918eb72309e28a9f097948705",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "primary": 400,
+        "numeric": 419,
+        "screenVariants": 6,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "appends": 7,
+        "stale": 409
+      },
+      "qualificationDigest": "49e9893299aca4c0a0b644a259666774087028d1fb27eac38726d7c827f0f7c2",
+      "screens": [
+        {
+          "view": "rourke-2000",
+          "carlos": {
+            "width": 1280,
+            "height": 1223,
+            "sha256": "ab370b8d092b022760a4cfe4e9834496f9f286e12e88fc94dba5397084f3fb3b"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1195,
+            "sha256": "397d36c5a222c1bb1df161393fb1b3c421663d29b07d06ae159251ee3c250f9d"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1223,
+            "sha256": "ab370b8d092b022760a4cfe4e9834496f9f286e12e88fc94dba5397084f3fb3b"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "rourke-2000--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 1197,
+            "sha256": "76851167decc330f15cb8f1eb8c6fc5db15211a754046f8e7de5d83abcb0e7d4"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1169,
+            "sha256": "23a2e40ca0329d1bda848e8c139dbc3f7b7c5b85127d0b22d1d104e901396859"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1197,
+            "sha256": "76851167decc330f15cb8f1eb8c6fc5db15211a754046f8e7de5d83abcb0e7d4"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "rourke-2000--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 1220,
+            "sha256": "4273d33c43e49a44dbe4ce5005ba08784f659434970a364a82c85e85cda82f94"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1188,
+            "sha256": "a1f70bd5d3360f0a776d5a9c5ba308567bd51f8e2960095d42d1c85e560fa90e"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1220,
+            "sha256": "4273d33c43e49a44dbe4ce5005ba08784f659434970a364a82c85e85cda82f94"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        }
+      ]
+    },
+    {
+      "name": "Rourke2006",
+      "workflow": "rourke-2006",
+      "province": "ON",
+      "table": "formRourke2006",
+      "originalCARLOS": {
+        "views": 4,
+        "field": "c_birthRemarks",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 4,
+        "field": "c_birthRemarks",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 627,
+        "nulls": 78,
+        "empty": 26,
+        "source_sha256": "e18ffd2deaac3af6680152944320018430310f8d52a432067e8da0115d1fc5eb",
+        "target_sha256": "e18ffd2deaac3af6680152944320018430310f8d52a432067e8da0115d1fc5eb",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 618,
+        "updatedControlsChecked": 618,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 4,
+        "stale": 409,
+        "reportChecks": 10
+      },
+      "qualificationDigest": "d663ee0ba0522d165fd9be4da5b55642a9710f9f3644a401205094d1aafa9127",
+      "screens": [
+        {
+          "view": "rourke-2006",
+          "carlos": {
+            "width": 1280,
+            "height": 1355,
+            "sha256": "b0e8bbef8627a751d1f28fb90ca6fcbb3dfc5108b069c470cf62562475244866"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1324,
+            "sha256": "2cf872e89dc76d73fa5e76d85ebb4fcc81c079acd9e562935fde11ec1e2a83b7"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1355,
+            "sha256": "b0e8bbef8627a751d1f28fb90ca6fcbb3dfc5108b069c470cf62562475244866"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0
+        },
+        {
+          "view": "rourke-2006--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 1427,
+            "sha256": "cae590bc7de3d0ff4dea1b83b079991f2cb994671e23c92f0612995ba387b00b"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1391,
+            "sha256": "e5486e2d980d523f722c9661c498a334c83d73e4df6b4e98b016a2b8d9d7aeab"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1427,
+            "sha256": "cae590bc7de3d0ff4dea1b83b079991f2cb994671e23c92f0612995ba387b00b"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0
+        },
+        {
+          "view": "rourke-2006--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 1460,
+            "sha256": "29fbfaf319a503b27c171e85f498522c17381b61e178adda10927702e58f524e"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1423,
+            "sha256": "44d6689ad93538912d2d419e55bd20ed23cb34004c301e690e918a05b2a6febe"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1460,
+            "sha256": "29fbfaf319a503b27c171e85f498522c17381b61e178adda10927702e58f524e"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0
+        },
+        {
+          "view": "rourke-2006--p4",
+          "carlos": {
+            "width": 1280,
+            "height": 1432,
+            "sha256": "e4828e1e75ae9d7ea96b71b98bbdbc6544c97a35c79ce0e1632ea1db37598a3e"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 1406,
+            "sha256": "5ee534627542173a0cbf220aa299aae4f320d507d3fe02c971f84071a0933b0f"
+          },
+          "render": {
+            "width": 1280,
+            "height": 1432,
+            "sha256": "e4828e1e75ae9d7ea96b71b98bbdbc6544c97a35c79ce0e1632ea1db37598a3e"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Rourke2009",
+      "workflow": "rourke-2009",
+      "province": "ON",
+      "table": "formRourke2009",
+      "originalCARLOS": {
+        "views": 4,
+        "field": "c_birthRemarks",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 5,
+        "field": "c_birthRemarks",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 1227,
+        "nulls": 14,
+        "empty": 124,
+        "source_sha256": "c47075e33ca230cd8b1518b97273a816aca00ebe73063d0d7fb3514707ef4caa",
+        "target_sha256": "c47075e33ca230cd8b1518b97273a816aca00ebe73063d0d7fb3514707ef4caa",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "isolated Ontario pilot",
+        "updatedControlsChecked": 1217,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "rawCells": 4908,
+        "stale": 409,
+        "wrongSource": 403,
+        "unavailableStorage": 503,
+        "printedReports": 11,
+        "openingBuild": "762b28d5",
+        "testedManifest": "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0",
+        "productionReady": false
+      },
+      "screens": [
+        {
+          "view": "rourke-2009",
+          "carlos": {
+            "width": 3792,
+            "height": 2725,
+            "sha256": "51de65885d338a5bc4b151f90201a086c23b8efbebbd0dd94607d73cd2d8b054"
+          },
+          "oscar": {
+            "width": 3777,
+            "height": 2669,
+            "sha256": "58984da5810682be97933d2d94d5a2d3d69e8131ea1e5cd8db241f526eb3296d"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "55bc5a6c24ed09048df1e55c33ed6f2b749518ea395b60dffd17b0788a470c7a"
+          },
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "viewport"
+        },
+        {
+          "view": "rourke-2009--p2",
+          "carlos": {
+            "width": 3792,
+            "height": 2725,
+            "sha256": "51de65885d338a5bc4b151f90201a086c23b8efbebbd0dd94607d73cd2d8b054"
+          },
+          "oscar": {
+            "width": 3777,
+            "height": 2669,
+            "sha256": "5d2f6ff82c3ab49a1a348d1da856571f2ca17a2a43dd70caca6d482f468571c2"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "c8659d46f4e94e7c9be9ff5460fa4d17f64289256daae5d19d04497ef7e1ded8"
+          },
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "viewport"
+        },
+        {
+          "view": "rourke-2009--p3",
+          "carlos": {
+            "width": 3792,
+            "height": 2725,
+            "sha256": "51de65885d338a5bc4b151f90201a086c23b8efbebbd0dd94607d73cd2d8b054"
+          },
+          "oscar": {
+            "width": 3777,
+            "height": 2669,
+            "sha256": "5d2f6ff82c3ab49a1a348d1da856571f2ca17a2a43dd70caca6d482f468571c2"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "f19c20dcd50ba11a497d64727be3c5a0032174e4e75d64571989ba720663cd66"
+          },
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "viewport"
+        },
+        {
+          "view": "rourke-2009--p4",
+          "carlos": {
+            "width": 3792,
+            "height": 2725,
+            "sha256": "51de65885d338a5bc4b151f90201a086c23b8efbebbd0dd94607d73cd2d8b054"
+          },
+          "oscar": {
+            "width": 3777,
+            "height": 2669,
+            "sha256": "5d2f6ff82c3ab49a1a348d1da856571f2ca17a2a43dd70caca6d482f468571c2"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "708da703f060f630570f54c370a8ab33f694b2e6f8ec304c5d07078c083abe07"
+          },
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "viewport"
+        },
+        {
+          "view": "rourke-2009--all",
+          "carlos": null,
+          "oscar": {
+            "width": 3777,
+            "height": 2669,
+            "sha256": "5d2f6ff82c3ab49a1a348d1da856571f2ca17a2a43dd70caca6d482f468571c2"
+          },
+          "render": {
+            "width": 3792,
+            "height": 2725,
+            "sha256": "51de65885d338a5bc4b151f90201a086c23b8efbebbd0dd94607d73cd2d8b054"
+          },
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "full"
+        }
+      ]
+    },
+    {
+      "name": "Rourke2020",
+      "workflow": "rourke-2020",
+      "province": "ON",
+      "table": "formRourke2020",
+      "originalCARLOS": {
+        "views": 5,
+        "field": "c_birthRemarks",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 0,
+        "field": "",
+        "postStatus": null,
+        "outcome": "route absent",
+        "observation": "No native route"
+      },
+      "releaseTest": {
+        "status": "CARLOS only",
+        "controls": 1551,
+        "stale": 409,
+        "autosave": 200,
+        "saveAfterAutosave": 302,
+        "reportPages": 6,
+        "reportTextMarkers": 5
+      },
+      "qualificationDigest": "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2",
+      "screens": [
+        {
+          "view": "rourke-2020",
+          "carlos": {
+            "width": 1280,
+            "height": 3367,
+            "sha256": "a4fedaeaa1424d0f422ee4d0d510a1e2daaf37c9b1319087c6be07dc431ff05b"
+          },
+          "oscar": null,
+          "render": {
+            "width": 1280,
+            "height": 3367,
+            "sha256": "a4fedaeaa1424d0f422ee4d0d510a1e2daaf37c9b1319087c6be07dc431ff05b"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "rourke-2020--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 3375,
+            "sha256": "f0487cda03c04bf2b0762e682f5a0652cd311e895e6b5d520e28af53d05a7661"
+          },
+          "oscar": null,
+          "render": {
+            "width": 1280,
+            "height": 3375,
+            "sha256": "f0487cda03c04bf2b0762e682f5a0652cd311e895e6b5d520e28af53d05a7661"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "rourke-2020--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 3375,
+            "sha256": "e1cc37f0e973d4ada25b60d43e60e6263b20a7b51ac9ee8f93015632c0f10a80"
+          },
+          "oscar": null,
+          "render": {
+            "width": 1280,
+            "height": 3375,
+            "sha256": "e1cc37f0e973d4ada25b60d43e60e6263b20a7b51ac9ee8f93015632c0f10a80"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "rourke-2020--p4",
+          "carlos": {
+            "width": 1280,
+            "height": 3375,
+            "sha256": "43dc40caedd3dbfd1a3d626ebf59343078f8f2f0fc87d44ebb0616da93634431"
+          },
+          "oscar": null,
+          "render": {
+            "width": 1280,
+            "height": 3375,
+            "sha256": "43dc40caedd3dbfd1a3d626ebf59343078f8f2f0fc87d44ebb0616da93634431"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        },
+        {
+          "view": "rourke-2020--all",
+          "carlos": {
+            "width": 4427,
+            "height": 3380,
+            "sha256": "80e2184c14d827866b9ab190072fb1f7fc9020d111a52176531d0a23b42a4905"
+          },
+          "oscar": null,
+          "render": {
+            "width": 4427,
+            "height": 3380,
+            "sha256": "80e2184c14d827866b9ab190072fb1f7fc9020d111a52176531d0a23b42a4905"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
+        }
+      ]
+    },
+    {
+      "name": "Self Assessment",
+      "workflow": "self-assessment",
+      "province": "ON",
+      "table": "formSelfAssessment",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "Residence",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "Residence",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 98,
+        "nulls": 0,
+        "empty": 92,
+        "source_sha256": "82b647d6bf3ac7bd165d19779e2f0fd883ed892436140cd6788415c80f7ab4e3",
+        "target_sha256": "82b647d6bf3ac7bd165d19779e2f0fd883ed892436140cd6788415c80f7ab4e3",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 104,
+        "updatedControlsChecked": 93,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "pdfPages": null
+      },
+      "qualificationDigest": "70ac95c60a669a9ed7b09fe4119cf74fd8a7478455d500121457791dafb9d7a6",
+      "screens": [
+        {
+          "view": "self-assessment",
+          "carlos": {
+            "width": 1280,
+            "height": 3200,
+            "sha256": "0eb1bc3bc441a381a4e91b9fd130f5bcd03ddaf934aad4c049cef0de6963a0a1"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 3200,
+            "sha256": "0eb1bc3bc441a381a4e91b9fd130f5bcd03ddaf934aad4c049cef0de6963a0a1"
+          },
+          "render": {
+            "width": 1280,
+            "height": 3200,
+            "sha256": "0eb1bc3bc441a381a4e91b9fd130f5bcd03ddaf934aad4c049cef0de6963a0a1"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Self Efficacy",
+      "workflow": "self-efficacy",
+      "province": "ON",
+      "table": "formSelfEfficacy",
+      "originalCARLOS": {
+        "views": 8,
+        "field": "ex1",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 8,
+        "field": "ex1",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 49,
+        "nulls": 0,
+        "empty": 0,
+        "sha256": "89aeb8ab9fbdfac655d8f5eda0dd7e80349705017040a47e9e05ebd24c245d66",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 43,
+        "updatedControlsChecked": 43,
+        "ledgerVerified": true,
+        "newRows": 1,
+        "postStatus": 302,
+        "testedManifest": "2eef63bda6695bdabaaea3864ccc82f8afe51f9ae5f6bb244c657f07189934b1"
+      },
+      "qualificationDigest": "6b85ad8b7e8c855aa1e4984ef6e49fd126705522d736fea0688e3b7f2d0e194d",
+      "screens": [
+        {
+          "view": "self-efficacy",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a0283fab9bcdfa7f5ecbcb7caaf85ef778e34e6aff61664b98874f7c3f20023"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a0283fab9bcdfa7f5ecbcb7caaf85ef778e34e6aff61664b98874f7c3f20023"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a0283fab9bcdfa7f5ecbcb7caaf85ef778e34e6aff61664b98874f7c3f20023"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-efficacy--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "0cd022b2d2b2c33619db107fa4d56a2f4e007b88e7e1b7002fbfd42056a8e423"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "0cd022b2d2b2c33619db107fa4d56a2f4e007b88e7e1b7002fbfd42056a8e423"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "0cd022b2d2b2c33619db107fa4d56a2f4e007b88e7e1b7002fbfd42056a8e423"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-efficacy--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3eefb8ecaa73eb82f0696ffd9c3a7c6a2aa594b02fa3e40b4e5f61416c65a8c5"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3eefb8ecaa73eb82f0696ffd9c3a7c6a2aa594b02fa3e40b4e5f61416c65a8c5"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3eefb8ecaa73eb82f0696ffd9c3a7c6a2aa594b02fa3e40b4e5f61416c65a8c5"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-efficacy--p4",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "67efdd55d19d8a3638d52f64df07ed8c2d59e55e197e1ba07c1df5e018e44e5c"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "67efdd55d19d8a3638d52f64df07ed8c2d59e55e197e1ba07c1df5e018e44e5c"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "67efdd55d19d8a3638d52f64df07ed8c2d59e55e197e1ba07c1df5e018e44e5c"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-efficacy--p5",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3557e775bb1aeefcd11a769b7baba941e7b220c98b8a3d82b3c215308d43a84a"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3557e775bb1aeefcd11a769b7baba941e7b220c98b8a3d82b3c215308d43a84a"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "3557e775bb1aeefcd11a769b7baba941e7b220c98b8a3d82b3c215308d43a84a"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-efficacy--p6",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a0e66091e469f3e225144894b8034e37445b1be4e64bc1232f5cc740b54e503"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a0e66091e469f3e225144894b8034e37445b1be4e64bc1232f5cc740b54e503"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "6a0e66091e469f3e225144894b8034e37445b1be4e64bc1232f5cc740b54e503"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-efficacy--p7",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "cd7c8480d96b0cb67f9485b8f00f3207991fd7d73c50d98a5248224f745902b7"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "cd7c8480d96b0cb67f9485b8f00f3207991fd7d73c50d98a5248224f745902b7"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "cd7c8480d96b0cb67f9485b8f00f3207991fd7d73c50d98a5248224f745902b7"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-efficacy--p8",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "5e11c408a6032a3b0105e7e658ccad16c36d2298eeb58ba065cd461723e20b9a"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "5e11c408a6032a3b0105e7e658ccad16c36d2298eeb58ba065cd461723e20b9a"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "5e11c408a6032a3b0105e7e658ccad16c36d2298eeb58ba065cd461723e20b9a"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Self Management",
+      "workflow": "self-management",
+      "province": "ON",
+      "table": "formSelfManagement",
+      "originalCARLOS": {
+        "views": 6,
+        "field": "ex1",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 6,
+        "field": "ex1",
+        "postStatus": 200,
+        "outcome": "reopened",
+        "observation": "GUI saved and selected value reopened"
+      },
+      "import": {
+        "source": "GUI",
+        "rows": 1,
+        "cells": 55,
+        "nulls": 0,
+        "empty": 13,
+        "sha256": "08b556864d2e802498a34329c916c27d12a0a9d0490bf682fddc345fa148dd51",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "originalControlsChecked": 49,
+        "updatedControlsChecked": 49,
+        "ledgerVerified": true,
+        "newRows": 1,
+        "postStatus": 302,
+        "testedManifest": "4256b8e6ce77812db005f0114ee41528dd994c229365a8a12e17d0351f36e56b"
+      },
+      "qualificationDigest": "a79a1e6955ae4da8bd9a4235fd63e578e45b77a1d828baab4651b6f6698ec2b0",
+      "screens": [
+        {
+          "view": "self-management",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "242e38de0689573b6045e3dea9d22df177539774784fafa5c42fdc28769ad758"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "242e38de0689573b6045e3dea9d22df177539774784fafa5c42fdc28769ad758"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "242e38de0689573b6045e3dea9d22df177539774784fafa5c42fdc28769ad758"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-management--p2",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "27a29cef9016919819a483ccf241b5501df1db9271f96aa7499f620c78750de8"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "27a29cef9016919819a483ccf241b5501df1db9271f96aa7499f620c78750de8"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "27a29cef9016919819a483ccf241b5501df1db9271f96aa7499f620c78750de8"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-management--p3",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4399689fb48910bcd3d733cc4e91a8af1a9ec31e3aead5bbf3191d4532710cce"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4399689fb48910bcd3d733cc4e91a8af1a9ec31e3aead5bbf3191d4532710cce"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "4399689fb48910bcd3d733cc4e91a8af1a9ec31e3aead5bbf3191d4532710cce"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-management--p4",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e24b388c36ce15731323c81e31bd0855655590df564b9df6b3a37ec9e8df3daf"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e24b388c36ce15731323c81e31bd0855655590df564b9df6b3a37ec9e8df3daf"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e24b388c36ce15731323c81e31bd0855655590df564b9df6b3a37ec9e8df3daf"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-management--p5",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "90ddbbe927036b582d3e59507420cd2cee109a46fceebc47d66da6d8d0a51339"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "90ddbbe927036b582d3e59507420cd2cee109a46fceebc47d66da6d8d0a51339"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "90ddbbe927036b582d3e59507420cd2cee109a46fceebc47d66da6d8d0a51339"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        },
+        {
+          "view": "self-management--p6",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "d756c2f832a4bf21e863efdcff2f8ba57e0708e2f921b8b0d288477ea86f8f73"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "d756c2f832a4bf21e863efdcff2f8ba57e0708e2f921b8b0d288477ea86f8f73"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "d756c2f832a4bf21e863efdcff2f8ba57e0708e2f921b8b0d288477ea86f8f73"
+          },
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "Vascular Tracker",
+      "workflow": "vascular-tracker",
+      "province": "ON",
+      "table": "formVTForm",
+      "originalCARLOS": {
+        "views": 1,
+        "field": "value(DMValue)",
+        "postStatus": 302,
+        "outcome": "reopened"
+      },
+      "originalOscar19": {
+        "views": 1,
+        "field": "value(DMValue)",
+        "postStatus": 500,
+        "outcome": "failed",
+        "observation": "GUI failed, supplemental SQL row reopened"
+      },
+      "import": {
+        "source": "SQL supplemental",
+        "rows": 1,
+        "cells": 160,
+        "nulls": 153,
+        "empty": 0,
+        "source_sha256": "71a4730966fce8c2b2f259f1f1f3ef100bef3f92e3a480f5dd78f62501d470e9",
+        "target_sha256": "71a4730966fce8c2b2f259f1f1f3ef100bef3f92e3a480f5dd78f62501d470e9",
+        "exact": true
+      },
+      "releaseTest": {
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 2,
+        "typedMeasurements": 7,
+        "stale": 409,
+        "printPages": 2,
+        "openingBuild": "f5beb36b",
+        "expandedSpacingRetested": "browser replay"
+      },
+      "qualificationDigest": "92074bf7328c4f97e1892ef4b3c591da0b4f48f4fa2789bebe92513099ab2461",
+      "screens": [
+        {
+          "view": "vascular-tracker",
+          "carlos": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e5c545eab8452cb484f12270402dc273d339a7183b7a99832ca5ed12dc6c33e2"
+          },
+          "oscar": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "a25b2ce78b310b9d0d447f7d00cec3d5d369b9d54644fef92c03b20fad06a5cb"
+          },
+          "render": {
+            "width": 1280,
+            "height": 960,
+            "sha256": "e5c545eab8452cb484f12270402dc273d339a7183b7a99832ca5ed12dc6c33e2"
+          },
+          "evidence": "application",
+          "carlosPixels": 0
+        }
+      ]
+    }
+  ]
+}

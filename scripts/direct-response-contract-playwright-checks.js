@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Direct-response contract of the download servlets, the hidden-but-live admin download pages and the MOH
  * files download (coverage-plan area: direct responses outside the Struts route measurement).

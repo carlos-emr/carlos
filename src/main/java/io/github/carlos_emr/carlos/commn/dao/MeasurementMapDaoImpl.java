@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -106,22 +106,6 @@ public class MeasurementMapDaoImpl extends AbstractDaoImpl<MeasurementMap> imple
         List<MeasurementMap> rs = q.getResultList();
 
         return rs;
-    }
-
-    @Override
-    public MeasurementMap findByLonicCodeLabTypeAndMeasurementName(String loincCode, String labType,
-                                                                   String measurementName) {
-        String queryStr = "SELECT m FROM MeasurementMap m WHERE m.loincCode = ?1 AND m.labType = ?2 AND m.name = ?3";
-        Query q = entityManager.createQuery(queryStr);
-        q.setParameter(1, loincCode);
-        q.setParameter(2, labType);
-        q.setParameter(3, measurementName);
-        List<MeasurementMap> resultList = q.getResultList();
-        if (resultList.isEmpty()) {
-            return null;
-        } else {
-            return resultList.get(0);
-        }
     }
 
     @Override

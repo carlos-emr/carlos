@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.prescript.util;
@@ -14,6 +14,7 @@ import java.util.ResourceBundle;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigCalculator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,58 @@ class RxUtilQuantityTextUnitTest {
     })
     void shouldMatchTheCompleteAmount_whenReadingADispensingFooter(String written, String recorded, boolean matches) {
         assertThat(RxUtil.matchesDispensingQuantity(written, recorded, false)).isEqualTo(matches);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Monday and Thursday x 13 weeks       | 1  | 2026-04-02",
+        "Monday Wednesday Friday x 52 weeks   | 11 | 2026-12-31"
+    })
+    void shouldCompareAllFillsTogether_whenOneFillEndsPartwayThroughAWeek(
+            String schedule, int repeats, String expectedEnd) {
+        var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        rx.setRxDate(java.sql.Date.valueOf("2026-01-01"));
+        rx.setBrandName("Synthetic X");
+        rx.setDrugForm("TABLET");
+        StagedSigCalculator.applyStagedInstructions(rx, "Take 1 tablet " + schedule);
+        StagedSigCalculator.applyQuantityEdit(rx, "13");
+        rx.setRepeat(repeats);
+        assertThat(RxUtil.coversAllFills(rx)).isTrue();
+        rx.calcEndDate();
+        assertThat(rx.getEndDate()).isEqualTo(java.sql.Date.valueOf(expectedEnd));
+        rx.setQuantity("12");
+        assertThat(RxUtil.coversAllFills(rx)).isFalse();
+    }
+
+    @Test
+    void shouldCountRefillsOnce_whenWholeWeeksExactlyCoverANamedWeekdayCourse() {
+        var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        rx.setRxDate(java.sql.Date.valueOf("2026-11-02"));
+        rx.setBrandName("Synthetic X");
+        rx.setDrugForm("TABLET");
+        rx.setSpecial("Take 1 tablet on Mondays for 12 weeks");
+        rx.setTakeMin(1f);
+        rx.setTakeMax(1f);
+        rx.setFrequencyCode("Q1Week");
+        rx.setQuantity("4");
+        rx.setDuration("12");
+        rx.setDurationUnit("W");
+        rx.setDurationSpecifiedByUser(true);
+        rx.setRepeat(2);
+
+        assertThat(RxUtil.coversAllFills(rx)).isTrue();
+        rx.calcEndDate();
+        assertThat(rx.getEndDate()).isEqualTo(java.sql.Date.valueOf("2027-01-25"));
+        rx.setQuantity("12");
+        assertThat(RxUtil.coversAllFills(rx)).isFalse();
+        rx.setFrequencyCode("OD");
+        assertThat(RxUtil.coversAllFills(rx)).isFalse();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1e999 mL", "1e-999 mL"})
+    void shouldRejectOutOfBoundsAmounts_whenReadingAHistoricalDispensingFooter(String text) {
+        assertThat(RxUtil.matchesDispensingQuantity(text, "")).isFalse();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1315,6 +1368,103 @@ class RxUtilQuantityTextUnitTest {
         staged.setUnitName(unit);
         assertThat(staged.getRecordedQuantity()).isEqualTo(expectedAmount);
         assertThat(staged.getRecordedUnitName()).isEqualTo(expectedUnit);
+    }
+
+    /**
+     * Owner decision D3: directions longer than the bound are saved as written with nothing parsed,
+     * so a dispense count written in them is not read and cannot block the save. At or under the
+     * bound the same count still disagrees with the entered quantity.
+     */
+    @Test
+    void shouldLeaveTheDispenseCountUnread_whenDirectionsExceedTheBound() {
+        String under = "Take 1 tablet BID. Dispense 7 tablets.";
+        String over = under + " Counsel.".repeat(1_000);
+
+        assertThat(RxUtil.conflictingDispenseCount(under, "14", null)).isTrue();
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(under, "14", null, 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(RxUtil.conflictingDispenseCount(over, "14", null)).isFalse();
+        PrescriptionDispensingFooter.requireConsistentDispensing(over, "14", null, 0);
+    }
+
+    @Test
+    void shouldFailClosedInCoversAllFills_forContainersMittePrnAndUnderCoveredCourses() {
+        // Container unit ("inhaler"), Mitte ("days"), and PRN must not trigger multi-fill end-date truncation.
+        RxPrescriptionData.Prescription inhaler = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        inhaler.setQuantity("1");
+        inhaler.setUnitName("inhaler");
+        inhaler.setRepeat(2);
+        inhaler.setTakeMin(1f);
+        inhaler.setTakeMax(1f);
+        inhaler.setFrequencyCode("OD");
+        inhaler.setDuration("3");
+        inhaler.setDurationUnit("M");
+        assertThat(RxUtil.coversAllFills(inhaler)).isFalse();
+
+        RxPrescriptionData.Prescription mitte = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        mitte.setQuantity("30");
+        mitte.setUnitName("days");
+        mitte.setRepeat(2);
+        mitte.setTakeMin(1f);
+        mitte.setTakeMax(1f);
+        mitte.setFrequencyCode("OD");
+        mitte.setDuration("90");
+        mitte.setDurationUnit("D");
+        assertThat(RxUtil.coversAllFills(mitte)).isFalse();
+
+        RxPrescriptionData.Prescription prn = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        prn.setQuantity("30");
+        prn.setRepeat(2);
+        prn.setPrn(true);
+        prn.setTakeMin(1f);
+        prn.setTakeMax(1f);
+        prn.setFrequencyCode("OD");
+        prn.setDuration("90");
+        prn.setDurationUnit("D");
+        assertThat(RxUtil.coversAllFills(prn)).isFalse();
+
+        // Bare container count "1" with 1 repeat on a 30-day daily course covers only 2/30 (< 80%): must fail closed.
+        RxPrescriptionData.Prescription bareContainer = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        bareContainer.setQuantity("1");
+        bareContainer.setRepeat(1);
+        bareContainer.setTakeMin(1f);
+        bareContainer.setTakeMax(1f);
+        bareContainer.setFrequencyCode("OD");
+        bareContainer.setDuration("30");
+        bareContainer.setDurationUnit("D");
+        assertThat(RxUtil.coversAllFills(bareContainer)).isFalse();
+
+        // Over-covered fills (50 * 3 = 150 > 90 days) mean duration is per-fill, not covering all fills.
+        RxPrescriptionData.Prescription perFill = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        perFill.setQuantity("50");
+        perFill.setRepeat(2);
+        perFill.setTakeMin(1f);
+        perFill.setTakeMax(1f);
+        perFill.setFrequencyCode("OD");
+        perFill.setDuration("3");
+        perFill.setDurationUnit("M");
+        assertThat(RxUtil.coversAllFills(perFill)).isFalse();
+
+        // Exact 30 * 3 = 90 on 90 days and 28 * 3 = 84 on 3 months (90 days, >= 80%) both cover all fills.
+        RxPrescriptionData.Prescription exact90 = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        exact90.setQuantity("30");
+        exact90.setRepeat(2);
+        exact90.setTakeMin(1f);
+        exact90.setTakeMax(1f);
+        exact90.setFrequencyCode("OD");
+        exact90.setDuration("90");
+        exact90.setDurationUnit("D");
+        assertThat(RxUtil.coversAllFills(exact90)).isTrue();
+
+        RxPrescriptionData.Prescription pack28 = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        pack28.setQuantity("28");
+        pack28.setRepeat(2);
+        pack28.setTakeMin(1f);
+        pack28.setTakeMax(1f);
+        pack28.setFrequencyCode("OD");
+        pack28.setDuration("3");
+        pack28.setDurationUnit("M");
+        assertThat(RxUtil.coversAllFills(pack28)).isTrue();
     }
 
 }

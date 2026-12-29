@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/engine/LocalOnlyUserAgent.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 172,
+    "lines": 81.98,
+    "instructions": 86.78,
+    "branches": 85.0,
+    "sourceBlob": "745ddb1181c30199a0ab46997972c222b90b847c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

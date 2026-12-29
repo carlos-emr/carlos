@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "prefill": [{"item": "visitDate", "value": {"fact": "today"}}],
+  "calculations": [{"item": "totalMinutes", "value": {"sum": [{"column": "walkMinutes"}]}}],
+  "dependencies": [
+    {"items": ["weight"], "when": true, "effect": "require", "on": ["save"], "message": {"text": "weightNeeded"}},
+    {"items": ["painWhere"], "when": {"item": "hasPain"}, "effect": "show", "otherwise": "clear"}
+  ],
+  "checks": [
+    {
+      "id": "walkInFuture", "items": ["walkDay"], "valid": {"le": [{"item": "walkDay"}, {"fact": "today"}]},
+      "message": {"text": "walkInFuture"}
+    },
+    {"id": "noWalks", "valid": {"gt": [{"countRows": ["walks"]}, 0]}, "on": ["complete"], "message": {"text": "noWalks"}}
+  ],
+  "commands": {"printDiary": {"readOnly": true, "steps": [{"do": "print", "report": "diary"}]}}
+}

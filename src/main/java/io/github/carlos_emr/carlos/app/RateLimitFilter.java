@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -96,7 +96,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *       nor wait for the global counter (shipped: {@code /ws/rs/soapTokens}; missing: none). An
  *       entry that is not a tier is skipped with a warning.</li>
  *   <li>{@code WAF_RATE_LIMIT_EXEMPT_IPS} — comma-separated IPs exempt from limiting
- *       (missing: loopback addresses; present but empty: no exemptions)</li>
+ *       (missing: loopback addresses; present but empty: no exemptions). Forwarded traffic
+ *       never inherits an exemption from loopback or an unresolved proxy.</li>
  *   <li>{@code WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH} — IPv6 prefix length used to aggregate client
  *       counters (shipped: 64; valid range 1–128, falls back to 64)</li>
  *   <li>{@code WAF_RATE_LIMIT_MAX_COUNTERS} — maximum retained counter entries in the bounded
@@ -290,7 +291,7 @@ public final class RateLimitFilter implements Filter {
      * <ol>
      *   <li>If disabled, pass through immediately.</li>
      *   <li>Extract client IP from {@code request.getRemoteAddr()}.</li>
-     *   <li>If IP is in the exempt list, pass through.</li>
+     *   <li>Apply exact client exemptions after proxy resolution.</li>
      *   <li>Find the most specific path tier. Unless that tier is independent, increment the
      *       global counter first; then, if a tier matched, increment its counter as well
      *       (defense-in-depth — both are checked for every tier that is not independent). If a
@@ -323,9 +324,13 @@ public final class RateLimitFilter implements Filter {
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
         String clientIp = httpRequest.getRemoteAddr();
-        warnIfForwardedAddressWasNotApplied(httpRequest, clientIp);
+        boolean exemptIp = isExemptIp(clientIp);
+        String forwardedClient = extractForwardedClient(httpRequest);
+        if (forwardedClient != null) {
+            warnIfForwardedAddressWasNotApplied(clientIp, forwardedClient, exemptIp);
+        }
 
-        if (isExemptIp(clientIp)) {
+        if (exemptIp && (forwardedClient == null || isResolvedClient(clientIp))) {
             chain.doFilter(request, response);
             return;
         }
@@ -348,7 +353,7 @@ public final class RateLimitFilter implements Filter {
         if (matchedPath == null || !independentPaths.contains(matchedPath)) {
             FixedWindowCounter globalCounter =
                     counterFor(rateKey, defaultRequests, defaultWindowSeconds * 1000L);
-            if (refused(globalCounter, null, rateKey, httpResponse)) {
+            if (refused(globalCounter, null, rateKey, path, httpResponse)) {
                 return;
             }
         }
@@ -358,9 +363,14 @@ public final class RateLimitFilter implements Filter {
         if (matchedPath != null) {
             RateConfig pathConfig = pathRates.get(matchedPath);
             String counterKey = rateKey + "|" + matchedPath;
+            // Each successful sign-in displays the challenge and then submits proof. Keep the
+            // full proof budget for the shared clinic address without increasing the POST limit.
+            if ("/oneId/directChallenge".equals(matchedPath) && "POST".equalsIgnoreCase(httpRequest.getMethod())) {
+                counterKey += "|POST";
+            }
             FixedWindowCounter pathCounter = counterFor(
                     counterKey, pathConfig.requests, pathConfig.windowSeconds * 1000L);
-            if (refused(pathCounter, pathConfig, rateKey, httpResponse)) {
+            if (refused(pathCounter, pathConfig, rateKey, path, httpResponse)) {
                 return;
             }
         }
@@ -376,11 +386,17 @@ public final class RateLimitFilter implements Filter {
      * @param pathConfig the tier the counter belongs to, or {@code null} for the global counter
      * @param clientIp   the client address, for the log line
      * @param response   the response that carries the 429
+     * @param path container route for selecting the response format
      * @return {@code true} when the request was refused and must not reach the chain
      * @throws IOException if sending the 429 fails
      */
+    // The JSON body below is two constants around a UUID this method generates; nothing from
+    // the request reaches the writer, and the response is typed application/json. SpotBugs flags
+    // any servlet writer fed a non-constant string, so the false positive is suppressed here.
+    @SuppressFBWarnings(value = "XSS_SERVLET",
+            justification = "The body is a constant JSON template around a server-generated UUID; no request data is written.")
     private boolean refused(FixedWindowCounter counter, RateConfig pathConfig, String clientIp,
-            HttpServletResponse response) throws IOException {
+            String path, HttpServletResponse response) throws IOException {
         if (counter.tryAcquire()) {
             return false;
         }
@@ -397,34 +413,89 @@ public final class RateLimitFilter implements Filter {
         }
         if (!response.isCommitted()) {
             response.setHeader("Retry-After", String.valueOf(counter.retryAfterSeconds()));
-            response.sendError(429, "Too Many Requests");
+            if ("/oneId/backchannelLogout".equals(path)) {
+                // The broker expects the same reply whether the filter or the logout service throttles it.
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Content-Type-Options", "nosniff");
+                response.setStatus(429);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"error\":\"rate_limited\"}");
+            } else if (path.startsWith("/mobile/v1/") || "/oauth2/token".equals(path) || "/oauth2/authorize".equals(path)
+                    || "/.well-known/oauth-authorization-server".equals(path)
+                    || path.startsWith("/fhir/r4/smart/")
+                    || "/fhir/r4/.well-known/smart-configuration".equals(path)
+                    || "/fhir/r4/.well-known/openid-configuration".equals(path)) {
+                String id = java.util.UUID.randomUUID().toString();
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Correlation-ID", id);
+                response.setStatus(429);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"rate_limited\",\"correlationId\":\"" + id + "\"}");
+            } else if (path.startsWith("/fhir/r4/")) {
+                String id = java.util.UUID.randomUUID().toString();
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Correlation-ID", id);
+                response.setStatus(429);
+                response.setContentType("application/fhir+json;charset=UTF-8");
+                // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- static FHIR R4 JSON OperationOutcome with server-generated UUID correlationId and application/fhir+json content type
+                response.getWriter().write(
+                        "{\"resourceType\":\"OperationOutcome\",\"issue\":[{\"severity\":\"error\","
+                                + "\"code\":\"throttled\",\"diagnostics\":\"Too Many Requests [correlationId="
+                                + id + "]\"}]}");
+            } else {
+                response.sendError(429, "Too Many Requests");
+            }
         }
         return true;
     }
 
-    private void warnIfForwardedAddressWasNotApplied(HttpServletRequest request, String clientIp) {
+    // Use only the address supplied by the container or XforwardHeaderFilter. A forwarding
+    // header cannot grant an exemption, and a proxy still visible as the peer cannot pass one on.
+    private boolean isResolvedClient(String clientIp) {
+        InetAddress address = parseIpLiteral(cleanIpLiteral(clientIp));
+        return address != null && !address.isLoopbackAddress()
+                && !XforwardHeaderFilter.isTrustedProxy(clientIp, trustedProxyIps, trustedProxyCidrs);
+    }
+
+    private static String extractForwardedClient(HttpServletRequest request) {
         String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor == null || forwardedFor.isBlank()) {
-            return;
+        if (isNonBlank(forwardedFor)) {
+            return forwardedFor.split(",", 2)[0].trim();
         }
-        String firstForwardedIp = forwardedFor.split(",", 2)[0].trim();
+        String realIp = request.getHeader("X-Real-IP");
+        if (isNonBlank(realIp)) {
+            return realIp.trim();
+        }
+        String forwarded = request.getHeader("Forwarded");
+        if (isNonBlank(forwarded)) {
+            return forwarded.trim();
+        }
+        return null;
+    }
+
+    private static boolean isNonBlank(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private void warnIfForwardedAddressWasNotApplied(String clientIp, String firstForwardedIp, boolean exemptIp) {
         if (!firstForwardedIp.isEmpty()
                 && !canonicalExactIp(firstForwardedIp).equals(canonicalExactIp(clientIp))) {
-            boolean trustedProxy = XforwardHeaderFilter.isTrustedProxy(clientIp, trustedProxyIps, trustedProxyCidrs);
-            if (trustedProxy && rememberForwardedAddressWarningIp(clientIp)) {
+            boolean warnEligible = exemptIp
+                    || XforwardHeaderFilter.isTrustedProxy(clientIp, trustedProxyIps, trustedProxyCidrs);
+            if (warnEligible && rememberForwardedAddressWarningIp(clientIp)) {
                 logger.warn(
-                        "RATE CONFIG: X-Forwarded-For present but rate limit is using remoteAddr; "
-                                + "verify XforwardHeaderFilter ordering/trusted proxy configuration. remoteAddr={} xForwardedForFirst={}",
+                        "RATE CONFIG: client forwarding header present but rate limit is using remoteAddr; "
+                                + "verify RemoteIpValve/XforwardHeaderFilter trusted proxy configuration. remoteAddr={} forwardedClient={}",
                         LogSafe.sanitize(clientIp),
                         LogSafe.sanitize(firstForwardedIp));
-            } else if (!trustedProxy && rememberForwardedAddressWarningIp(clientIp)) {
+            } else if (!warnEligible && rememberForwardedAddressWarningIp(clientIp)) {
                 logger.debug(
-                        "RATE CONFIG: untrusted remoteAddr supplied X-Forwarded-For; ignoring forwarded value. remoteAddr={} xForwardedForFirst={}",
+                        "RATE CONFIG: untrusted remoteAddr supplied client forwarding header; ignoring forwarded value. remoteAddr={} forwardedClient={}",
                         LogSafe.sanitize(clientIp),
                         LogSafe.sanitize(firstForwardedIp));
-            } else if (trustedProxy) {
+            } else if (warnEligible) {
                 logger.debug(
-                        "RATE CONFIG: repeated X-Forwarded-For mismatch suppressed for remoteAddr={} xForwardedForFirst={}",
+                        "RATE CONFIG: repeated forwarding header mismatch suppressed for remoteAddr={} forwardedClient={}",
                         LogSafe.sanitize(clientIp),
                         LogSafe.sanitize(firstForwardedIp));
             }

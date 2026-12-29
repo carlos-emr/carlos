@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Shared driver for the E-Chart print dialog (gap-clinical checks): opens the dialog from the chart's
  * own printer icon, picks the scope with real clicks, presses Print and returns the downloaded PDF's

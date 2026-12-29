@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ad256bb3ac5227f641ec25ce0494c7b4bdeffc10",
+  "comparisonSha256": "e5bfdffb3ffa97f3bceab828d43274a34540e54cbc38ff85b8044219f1e779be",
+  "baselineCommit": "ce083e5c8040913990af6b00016fcb8f7fe5ff25",
+  "baselineSourceTree": "ad256bb3ac5227f641ec25ce0494c7b4bdeffc10",
+  "baselineReportSha256": "a82044cc8086f44f10ef33d3afc7bced0be9ba56f00c744fd610ce8745319925",
+  "baselineLane": "JDK 25 JDBC and CDS tests including H2 and MariaDB, byte-identical licence update",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java": {
+      "executableLines": 61,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6a19e1c1cc023e9abf8a9670c42554ff500b9183"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportCoordinatorDao.java": {
+      "executableLines": 105,
+      "lines": 95.23809523809524,
+      "instructions": 87.92756539235413,
+      "branches": 73.61111111111111,
+      "sourceBlob": "4f66e75b34f9967b385d2e424b24b65d2a74b988"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaImportPaymentDateLocks.java": {
+      "executableLines": 83,
+      "lines": 62.65060240963855,
+      "instructions": 68.68686868686869,
+      "branches": 55.55555555555556,
+      "sourceBlob": "3412c1e0999c48c6189b195fefa657363bc63f66"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/ReportQueryDeadline.java": {
+      "executableLines": 68,
+      "lines": 86.76470588235294,
+      "instructions": 86.95652173913044,
+      "branches": 68.42105263157895,
+      "sourceBlob": "ce441da17dc726133134e381439236a85bd79961"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistence.java": {
+      "executableLines": 50,
+      "lines": 50.0,
+      "instructions": 39.75409836065574,
+      "branches": 40.0,
+      "sourceBlob": "3efe6f00ec9f62046497c86d0d294504cc755d77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "executableLines": 13,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "a75b47453ed7509cf0430ad1670c1b0d118cc7b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceSnapshotService.java": {
+      "executableLines": 15,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "7e8b1203afddc95427e6928888f51c9e931dce5f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "executableLines": 12,
+      "lines": 16.666666666666668,
+      "instructions": 13.636363636363637,
+      "branches": 100.0,
+      "sourceBlob": "c0eda599b01e4143260ce670f9435b2cf570482e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportCoordinatorService.java": {
+      "executableLines": 56,
+      "lines": 69.64285714285714,
+      "instructions": 69.6078431372549,
+      "branches": 58.333333333333336,
+      "sourceBlob": "74ee961f3b5c485b3fd27ee6927c940ca8b41082"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportMaintenanceService.java": {
+      "executableLines": 241,
+      "lines": 85.06224066390041,
+      "instructions": 80.88235294117646,
+      "branches": 60.714285714285715,
+      "sourceBlob": "53c227de564299cf1fcbf4d4be2b769f70840358"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "executableLines": 79,
+      "lines": 91.13924050632912,
+      "instructions": 97.77580071174377,
+      "branches": 70.0,
+      "sourceBlob": "bc3748c99a3c1d5f79409d109b4f2085904d1018"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRuntimeIdentity.java": {
+      "executableLines": 126,
+      "lines": 92.06349206349206,
+      "instructions": 92.90322580645162,
+      "branches": 73.07692307692308,
+      "sourceBlob": "e4bce11e17e670788fd20a1e7a4ead781db0d48e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 554,
+      "lines": 85.5595667870036,
+      "instructions": 84.95762711864407,
+      "branches": 71.37546468401487,
+      "sourceBlob": "e78aac854cbbca7f2dac6aef1408eb3dedc8e749"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionInitializer.java": {
+      "executableLines": 36,
+      "lines": 77.77777777777777,
+      "instructions": 71.72413793103448,
+      "branches": 50.0,
+      "sourceBlob": "4c8b6d57f7d0a62440751d21366a07f9d8bd57c7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AuditLogPurgeService.java": {
+      "executableLines": 325,
+      "lines": 40.61538461538461,
+      "instructions": 39.48747815958066,
+      "branches": 47.325102880658434,
+      "sourceBlob": "4f085107dfbdb757aae0c986f53d7cb6c87b38db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionCheckout.java": {
+      "executableLines": 64,
+      "lines": 96.875,
+      "instructions": 97.06959706959707,
+      "branches": 86.84210526315789,
+      "sourceBlob": "cf135dcfaa4f9bb496fe0be4dbea830a5b32cb38"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosConnectionFactory.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "19146da097bc4a6a98e59b2adfdb51870a22fbda"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDriverConnectionFactory.java": {
+      "executableLines": 16,
+      "lines": 93.75,
+      "instructions": 92.10526315789474,
+      "branches": 66.66666666666667,
+      "sourceBlob": "66b5afb5fb23810d614d16317d51825f3bb9df31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 192,
+      "lines": 94.27083333333333,
+      "instructions": 92.5,
+      "branches": 86.36363636363636,
+      "sourceBlob": "db6f0bf89660166d26c6daff3be8c0bf1431d8f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CdsJdbcConnectionTimeouts.java": {
+      "executableLines": 107,
+      "lines": 95.32710280373831,
+      "instructions": 97.47368421052632,
+      "branches": 82.43243243243244,
+      "sourceBlob": "ccf15a49a6c9ace4b88e830d5408e6167b3b8d10"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/WebappShutdownResources.java": {
+      "executableLines": 89,
+      "lines": 91.01123595505618,
+      "instructions": 89.6067415730337,
+      "branches": 84.375,
+      "sourceBlob": "2b8a024400eb1ac953f4c770d5839941db0c7d37"
+    }
+  }
+}

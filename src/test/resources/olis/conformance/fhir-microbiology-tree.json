@@ -1,0 +1,126 @@
+{
+  "resourceType": "Bundle",
+  "id": "FAKE-BUNDLE-MICRO-001",
+  "type": "searchset",
+  "total": 1,
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:fake-patient-002",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "fake-patient-002",
+        "identifier": [
+          {
+            "system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn",
+            "value": "9999999902"
+          }
+        ],
+        "name": [
+          {
+            "family": "FAKE-MICRO",
+            "given": ["FAKE-PATIENT"]
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1976-02-20"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-obs-org",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fake-obs-org",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "630-4",
+              "display": "Bacteria identified in Urine by Culture"
+            }
+          ]
+        },
+        "valueString": "FAKE-Organism Escherichia coli >100x10^6 CFU/L",
+        "hasMember": [
+          { "reference": "Observation/fake-obs-susc-amp" },
+          { "reference": "Observation/fake-obs-susc-nit" }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-obs-susc-amp",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fake-obs-susc-amp",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "18864-9",
+              "display": "Ampicillin [Susceptibility]"
+            }
+          ]
+        },
+        "valueString": "R (Resistant)",
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "A"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-obs-susc-nit",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "fake-obs-susc-nit",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "18955-5",
+              "display": "Nitrofurantoin [Susceptibility]"
+            }
+          ]
+        },
+        "valueString": "S (Susceptible)"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-dr-micro-001",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "fake-dr-micro-001",
+        "identifier": [
+          {
+            "system": "urn:oid:2.16.840.1.113883.3.59.3:9999",
+            "value": "FAKE-PGN-MICRO-001"
+          }
+        ],
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "https://ehealthontario.ca/fhir/CodeSystem/olis-test-request-code",
+              "code": "TR20010-5",
+              "display": "Urine Culture & Susceptibility"
+            }
+          ]
+        },
+        "subject": { "reference": "Patient/fake-patient-002" },
+        "effectiveDateTime": "2026-12-18T10:00:00Z",
+        "issued": "2026-12-19T08:00:00Z",
+        "result": [
+          { "reference": "Observation/fake-obs-org" }
+        ]
+      }
+    }
+  ]
+}

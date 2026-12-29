@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  SPDX-License-Identifier: GPL-2.0-or-later
+  SPDX-License-Identifier: GPL-3.0-or-later
   Copyright (C) 2026 CARLOS Contributors
 
   Tomcat 11 server.xml for the CARLOS EMR Debian package.
@@ -82,11 +82,27 @@
       connector (which admits only "[]") has always refused them. Admitting
       them only carried raw markup and script quotes into request logs, error
       pages and any parameter echoed without encoding.
+
+      connectionTimeout is also how long Tomcat waits for nginx to take more
+      of a response. nginx keeps responses out of temporary files
+      (proxy_max_temp_file_size 0 in proxy-params.conf), so it takes a large
+      one only as fast as the browser does, and Tomcat can write again only
+      after a megabyte or more has gone. That took up to 21 seconds at
+      1 Mbit/s and 107 at 0.2 Mbit/s, so a 20-second limit cut downloads off.
+      300 seconds is what nginx gives Tomcat on the same connection
+      (proxy_read_timeout). nginx still drops a browser that takes nothing for
+      60 seconds, and an upload that stops for 15 (client_body_timeout), and
+      closes this connection with it.
+
+      keepAliveTimeout would follow connectionTimeout if it were left out. It
+      must stay above the 15 seconds after which nginx closes an idle
+      connection (keepalive_timeout in conf.d/carlos-emr-limits.conf).
     -->
     <Connector port="18080" protocol="HTTP/1.1"
                maxHttpHeaderSize="16384"
                address="127.0.0.1"
-               connectionTimeout="20000"
+               connectionTimeout="300000"
+               keepAliveTimeout="20000"
                maxPostSize="52428800"
                maxSwallowSize="52428800"
                maxParameterCount="10000"

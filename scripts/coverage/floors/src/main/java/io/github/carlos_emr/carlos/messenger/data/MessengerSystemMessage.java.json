@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/data/MessengerSystemMessage.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 43.75,
+    "instructions": 42.86,
+    "branches": 33.33,
+    "sourceBlob": "aff29471d484f78f23cce5b7ef3813ea3ce2c63a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

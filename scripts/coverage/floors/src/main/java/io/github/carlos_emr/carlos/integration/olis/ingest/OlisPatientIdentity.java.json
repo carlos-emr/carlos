@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisPatientIdentity.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.6,
+    "branches": 87.25490196078431,
+    "sourceBlob": "7e2a55fc77fff3e40125228f80590ef444116e7c"
+  },
+  "evidenceSha256": "8e5ba78a4f072db76123db95aa904b7238be18327cce3ca61fbf4ab021e082b6"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Master Record edit: identity, health card, staff, status and chart-alert fields, and the HIN guard
  * (gap-records, §2.4 demographic edit; demographic-edit-update only round-trips five free-text fields).

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalSourceService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 86,
+    "lines": 90.7,
+    "instructions": 92.21,
+    "branches": 68.57142857142857,
+    "sourceBlob": "4ec8f80c90817bd70baf12fde9d893d20e6884ca"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/Node.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 17,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 2,
-    "sourceBlob": "37f1b65673de4b13b53c942fc6b76d9476388b03"
+    "sourceBlob": "ddca06f9cd81aa1bca4282308c7fa47f39a8a37d"
   },
-  "evidenceSha256": "c83a9f954b4b9b54a2ee08816b2fe17d701e492e7b0e335ec9ceacbb0bfe8142"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

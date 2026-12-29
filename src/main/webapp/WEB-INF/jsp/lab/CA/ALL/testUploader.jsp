@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -68,8 +68,7 @@
     <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
     <link rel="stylesheet" type="text/css" href="<%=request.getContextPath() %>/share/css/global.css"/>
     <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/library/jquery/jquery-ui.structure-1.14.2.min.css">
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/library/jquery/jquery-ui.theme-1.14.2.min.css">
+    <link rel="stylesheet" href="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css">
 
     <style>
         body {
@@ -126,6 +125,11 @@
         .loading-message {
             font-size: 16px;
             font-weight: bold;
+        }
+
+        .file-note {
+            max-width: calc(100% - 170px);
+            font-size: 12px;
         }
 
         .flex {
@@ -208,7 +212,9 @@
             }
         }
 
-        function addFileNameWithStatus(name, status) {
+        <fmt:message key="lab.ca.all.testUploader.notApplied" var="notAppliedText"/>
+        <fmt:message key="lab.ca.all.testUploader.notAppliedPatientNotOnFile" var="notAppliedNote"/>
+        function addFileNameWithStatus(name, status, note) {
             const fileList = document.getElementById('file-list');
             const fileItem = document.createElement('div');
             fileItem.className = 'file-item';
@@ -237,6 +243,11 @@
                     uploadText.textContent = 'Already uploaded';
                     uploadText.classList.add('exists');
                     break;
+                case "NOT_APPLIED":
+                    uploadText.textContent = "${carlos:forJavaScript(notAppliedText)}";
+                    uploadText.classList.add('failed');
+                    note = "${carlos:forJavaScript(notAppliedNote)}";
+                    break;
                 default:
                     uploadText.textContent = 'Invalid lab';
                     uploadText.classList.add('invalid');
@@ -245,6 +256,12 @@
 
             fileItem.appendChild(fileName);
             fileItem.appendChild(uploadText);
+            if (note) {
+                const noteText = document.createElement('div');
+                noteText.className = 'file-note';
+                noteText.textContent = note;
+                fileItem.appendChild(noteText);
+            }
             fileList.appendChild(fileItem);
         }
     </script>
@@ -320,8 +337,8 @@
         </select>
         <br>
         <div id="OTHER" class="d-none">
-            <fmt:message key="lab.ca.all.testUploader.pleaseSpecifyTheOtherLabType"/>:<br>
-            <input type="text" id="otherType">
+            <label for="otherType"><fmt:message key="lab.ca.all.testUploader.pleaseSpecifyTheOtherLabType"/>:</label><br>
+            <input type="text" name="otherType" id="otherType">
         </div>
 
         <br>
@@ -334,7 +351,8 @@
 
         <c:forEach var="file" items="${filesStatusMap}">
             <script>
-                addFileNameWithStatus("${carlos:forJavaScript(file.key)}", "${carlos:forJavaScript(file.value)}");
+                addFileNameWithStatus("${carlos:forJavaScript(file.key)}", "${carlos:forJavaScript(file.value)}",
+                    "${carlos:forJavaScript(firstUploadNotes[file.key])}");
             </script>
         </c:forEach>
     </form>

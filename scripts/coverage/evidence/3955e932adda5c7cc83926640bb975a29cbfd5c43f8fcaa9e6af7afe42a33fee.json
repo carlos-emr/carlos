@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a681ac5ca469561304fbb5521cb91087feaeb613",
+  "comparisonSha256": "58ade8ac00e88ae02a3d456849d787936622f8f4a5b694ae7868f555483396bf",
+  "baselineCommit": "7f9be62b0749c6c78839eaa668aa154376136ef5",
+  "baselineSourceTree": "a681ac5ca469561304fbb5521cb91087feaeb613",
+  "baselineReportSha256": "359f4699729b1085eccfbdf89bf5917f3a569ce8ddc4b3de5c227efc5564407c",
+  "baselineLane": "Focused JDK 25.0.3 Maven contract tests and JaCoCo 0.8.16. The 93 classes from evidence 85490713 passed 1,343 tests on 851411ea9ac. Recompiled the changed tests, then ran CompatibilityJaxbProviderUnitTest, RxWebServiceEndpointTest, EbsEnvelopeUnitTest, EdtClientBuilderTransportUnitTest and OntarioEbsContractUnitTest (183 passing tests, overlapping the first run). Combined both runs for these four unchanged production class sets. No failures or skips. Full release coverage remains separate.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelope.java": {
+      "executableLines": 273,
+      "lines": 93.04029304029304,
+      "instructions": 92.45014245014245,
+      "branches": 79.67213114754098,
+      "sourceBlob": "f110379bcc7ca3f192268987d05a03e49ce7b212"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+      "executableLines": 183,
+      "lines": 92.34972677595628,
+      "instructions": 91.50390625,
+      "branches": 72.97297297297297,
+      "sourceBlob": "5f6553d374d15958006c67b482ffca5ce332eea7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/CompatibilityJaxbProvider.java": {
+      "executableLines": 146,
+      "lines": 97.26027397260275,
+      "instructions": 97.55469755469755,
+      "branches": 94.57364341085271,
+      "sourceBlob": "a4f22cb7c260805833f8dd503c17d7469144ee68"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroLegacyInputs.java": {
+      "executableLines": 69,
+      "lines": 98.55072463768116,
+      "instructions": 97.76674937965261,
+      "branches": 81.48148148148148,
+      "sourceBlob": "8b681951dd759facbb762f6b886bc99bdde6ea66"
+    }
+  }
+}

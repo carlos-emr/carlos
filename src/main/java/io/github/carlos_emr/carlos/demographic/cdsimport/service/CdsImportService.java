@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -285,6 +285,8 @@ public class CdsImportService {
         requireOperatorOrDelegate(actor, run);
         reviews.cancel(run);
         ledger.cancel(run);
+        // A one-shot process has no dispatcher: open CARLOS again here when the run wrote nothing.
+        if (ledger.cancelledReleaseRequested(run)) execution.releaseCancelled(run);
     }
 
     public void resume(LoggedInInfo viewer, String run) {

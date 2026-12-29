@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdNotificationOutboxService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.875,
+    "instructions": 96.80365296803653,
+    "branches": 80.0,
+    "executableLines": 96,
+    "sourceBlob": "f873592bb8ea66d69dc53d77081d363631bfb8aa"
+  },
+  "evidenceSha256": "36cddfc94efee4d183b9aa871a1ebb7275127afb2f1d33f9e9d318a9abeb5bdd"
+}

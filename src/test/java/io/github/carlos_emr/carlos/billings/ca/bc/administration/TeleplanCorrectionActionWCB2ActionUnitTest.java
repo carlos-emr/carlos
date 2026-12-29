@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -75,6 +75,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 
@@ -460,11 +461,13 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         TeleplanCorrectionActionWCB2Action action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
         action.setStatus(MSPReconcile.NOTSUBMITTED);
         Billing header = new Billing();
+        header.setBillingtype(MSPReconcile.BILLTYPE_WCB);
         when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
         assertThat(header.getStatus()).isEqualTo("S");
+        assertThat(header.getBillingtype()).isEqualTo("WCB");
         verify(transactions).commit(transaction);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
     }
@@ -490,15 +493,36 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         action.setAdjType(type);
         action.setAdjAmount("2.75");
         var header = new Billing();
+        header.setBillingtype(MSPReconcile.BILLTYPE_WCB);
         when(mockBillingDao.findForUpdate(40)).thenReturn(header);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("W");
         assertThat(header.getStatus()).isEqualTo("W");
+        assertThat(header.getBillingtype()).isEqualTo("WCB");
         assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
                 verify(history).createBillingHistoryArchive("41", expected, MSPReconcile.PAYTYPE_IA));
         verify(transactions).commit(transaction);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
+    }
+
+    /** Each text goes into one line of the claim. The longest prior problem has 160 letters, a line break counting as one. */
+    @Test
+    void shouldStoreOneBlank_forEachLineBreak() throws Exception {
+        var action = postedSave("Submit");
+        action.setW_ftreatment("FAKE\r\nice");
+        action.setW_problem("P".repeat(80) + "\r\n" + "Q".repeat(79));
+        action.setW_diagnosis("FAKE strain\r\nleft knee");
+        action.setW_clinicinfo("FAKE one\r\n\r\ntwo");
+        action.setW_capreason("FAKE lifting\nbending");
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        assertThat(saved.getfTreatment()).isEqualTo("FAKE ice");
+        assertThat(saved.getProblem()).isEqualTo("P".repeat(80) + " " + "Q".repeat(79));
+        assertThat(saved.getDiagnosis()).isEqualTo("FAKE strain left knee");
+        assertThat(saved.getClinicInfo()).isEqualTo("FAKE one  two");
+        assertThat(saved.getCapReason()).isEqualTo("FAKE lifting bending");
     }
 
     @ParameterizedTest
@@ -513,6 +537,28 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(transactions, mockBillingDao, mockBillingmasterDao, mockWcbDao);
+    }
+
+    @Test
+    void shouldStoreASpaceForEachLineBreak_whenANoteFillsItsLimit() throws Exception {
+        var form = new Wcb();
+        when(mockWcbDao.find(43)).thenReturn(form);
+        var action = postedSave("Submit");
+        // 160, 120 and 240 characters as they are sent. The CR LF of a browser would make one more.
+        action.setW_problem("P".repeat(80) + "\r\n" + "Q".repeat(79));
+        action.setW_diagnosis("D".repeat(60) + "\r\n" + "E".repeat(59));
+        action.setW_capreason("R".repeat(120) + "\r\n" + "S".repeat(119));
+        action.setW_ftreatment("FAKE\r\nclinic");
+        action.setW_clinicinfo("FAKE fracture seen.\r\nNo numbness.");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(transactions).commit(transaction);
+        assertThat(form.getProblem()).isEqualTo("P".repeat(80) + " " + "Q".repeat(79));
+        assertThat(form.getDiagnosis()).isEqualTo("D".repeat(60) + " " + "E".repeat(59));
+        assertThat(form.getCapReason()).isEqualTo("R".repeat(120) + " " + "S".repeat(119));
+        assertThat(form.getfTreatment()).isEqualTo("FAKE clinic");
+        assertThat(form.getClinicInfo()).isEqualTo("FAKE fracture seen. No numbness.");
     }
 
     @ParameterizedTest
@@ -619,6 +665,78 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getNoi()).isEqualTo("012");
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void shouldKeepAnswersOpen_whenTheFormWasNeverAnswered(String none) throws Exception {
+        var action = postedSave("Submit");
+        action.setW_rphysician(none);
+        action.setW_duration(none);
+        action.setW_side(none);
+        action.setW_work(none);
+        action.setW_capability(none);
+        action.setW_estimate(none);
+        action.setW_rehab(none);
+        action.setW_rehabtype(none);
+        action.setW_tofollow(none);
+        action.setW_wcbadvisor(none);
+        action.setServiceLocation(none);
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        // Null is the column's "not answered". The checks of a new bill read null and blank as different things.
+        assertThat(saved).extracting("rPhysician", "side", "work", "capability", "estimate", "rehab",
+                "rehabType", "wcbAdbvisor", "toFollow", "serviceLocation").containsOnlyNulls();
+        assertThat(storedDuration(saved)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"N,C,NULL", "'',O,NULL", "NULL,C,NULL", "Y,C,C", "Y,O,O"}, nullValues = "NULL")
+    void shouldStoreARehabType_onlyWhenRehabIsYes(String rehab, String type, String stored) throws Exception {
+        var action = postedSave("Submit");
+        action.setW_rehab(rehab);
+        action.setW_rehabtype(type);
+
+        assertThat(saveInvoiceClaim(action).getRehabType()).isEqualTo(stored);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Y,'',N,'',duration", "Y,' ',N,'',duration", "N,1,Y,'',rehabilitation type"})
+    void shouldAskForTheDependentAnswer_beforeAnyWrite(String physician, String duration, String rehab, String type,
+            String missing) throws Exception {
+        var action = postedSave("Submit");
+        action.setW_rphysician(physician);
+        action.setW_duration(duration);
+        action.setW_rehab(rehab);
+        action.setW_rehabtype(type);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(response.getErrorMessage()).contains(missing);
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
+    }
+
+    @Test
+    void shouldSettleWithoutTheDependentAnswers_becauseASettledClaimIsNotSentAgain() throws Exception {
+        var action = postedSave("Settle Bill");
+        action.setW_rphysician("Y");
+        action.setW_duration("");
+        action.setW_rehab("Y");
+        action.setW_rehabtype("");
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
+        assertThat(saved.getRehabType()).isNull();
+        assertThat(storedDuration(saved)).isNull();
+    }
+
+    /** The column's value: getDuration() shows a missing one as 0. */
+    private static Object storedDuration(Wcb claim) {
+        return ReflectionTestUtils.getField(claim, "duration");
+    }
+
     private Wcb saveInvoiceClaim(TeleplanCorrectionActionWCB2Action action) throws Exception {
         request.addParameter("correctionFormId", "43");
         lockedClaim.setBillingCode("19950");
@@ -696,7 +814,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         patient.setLastName(fits ? "Fixture" : "B".repeat(19));
         patient.setCity(fits ? "Victoria" : null);
         patient.setAddress(fits ? "1 FAKE Way" : "C".repeat(26));
-        patient.setPostal(fits ? "V0V0V0" : "V0V 0V0");
+        patient.setPostal(fits ? "V0V 0V0" : "V0V 0V0X");
         when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(patient);
         var claim = new Wcb();
         lockedClaim.setBillingCode("19950");
@@ -819,6 +937,113 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(header.getStatus()).isEqualTo("S");
         verify(mockBillingDao).merge(header);
         verify(transactions).commit(transaction);
+    }
+
+    @Test
+    @DisplayName("should leave invoice header and WCB provider untouched when service location and provider are null")
+    void shouldLeaveHeaderAndWcbProviderUntouched_whenServiceLocationAndProviderAreNull() throws Exception {
+        providerConstruction.close();
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class, (mock, context) -> {
+            when(mock.getBilling_no()).thenReturn("G4321");
+            when(mock.getOhip_no()).thenReturn("54321");
+        });
+
+        Billing header = new Billing();
+        header.setProviderNo("101");
+        header.setProviderOhipNo("54321");
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        Wcb form = new Wcb();
+        form.setProviderNo("101");
+        when(mockWcbDao.find(43)).thenReturn(form);
+
+        var action = postedSave("Submit");
+        action.setServiceLocation(null);
+        action.setProviderNo(null);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(form.getProviderNo()).isEqualTo("101");
+        assertThat(header.getProviderNo()).isEqualTo("101");
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verify(transactions).commit(transaction);
+    }
+
+    @Test
+    @DisplayName("should skip invoice header merge when provider already matches and settled status is blank")
+    void shouldSkipHeaderMerge_whenProviderUnchangedAndSettledStatusBlank() throws Exception {
+        providerConstruction.close();
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class, (mock, context) -> {
+            when(mock.getBilling_no()).thenReturn("G4321");
+            when(mock.getOhip_no()).thenReturn("54321");
+        });
+
+        Billing header = new Billing();
+        header.setProviderNo("101");
+        header.setProviderOhipNo("54321");
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        var action = postedSave("Submit");
+        action.setProviderNo("101");
+        action.setAdjAmount("10.00");
+        action.setAdjType("0");
+
+        try (var reconcile = org.mockito.Mockito.mockConstruction(MSPReconcile.class, (mock, context) ->
+                org.mockito.Mockito.doAnswer(invocation -> {
+                    java.util.function.Consumer<String> setter = invocation.getArgument(1);
+                    setter.accept("");
+                    return null;
+                }).when(mock).settleIfBalanced(eq("41"), any()))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+
+        assertThat(header.getStatus()).isEqualTo("W");
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verify(transactions).commit(transaction);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"abc", "NaN", "Infinity", "-Infinity", "1.0E8"})
+    @DisplayName("should return 400 when adjustment amount is invalid, non-finite, or too wide")
+    void shouldReturnBadRequest_whenAdjustmentAmountIsInvalid(String badAmount) throws Exception {
+        var action = postedSave("Submit");
+        action.setAdjAmount(badAmount);
+        action.setAdjType("1");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(transactions, never()).getTransaction(any());
+    }
+
+    @Test
+    @DisplayName("should return 400 when duration is not a valid integer")
+    void shouldReturnBadRequest_whenDurationIsNotAnInteger() throws Exception {
+        var action = postedSave("Submit");
+        action.setW_rphysician("Y");
+        action.setW_duration("not-a-number");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(transactions, never()).getTransaction(any());
+    }
+
+    @Test
+    @DisplayName("should clear duration when regular physician is not Y")
+    void shouldClearDuration_whenRegularPhysicianIsNotYes() throws Exception {
+        Wcb form = new Wcb();
+        form.setDuration(5);
+        when(mockWcbDao.find(43)).thenReturn(form);
+
+        var action = postedSave("Submit");
+        action.setW_rphysician("N");
+        action.setW_duration("9");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(form.getDuration()).isZero();
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(form, "duration")).isNull();
+        verify(mockWcbDao).merge(form);
     }
 
 }

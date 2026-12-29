@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -25,8 +26,8 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDropdownOptions;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
-import org.jdom2.Element;
-import org.jdom2.filter.Filters;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -62,15 +63,15 @@ class AsthmaActionPlanDropdownRegressionTest {
     @Test
     @DisplayName("should label the AACP value as Plan and declare the Provided/Revised/Reviewed rule")
     void shouldDeclarePlanLabelAndRule_forAacpFlowsheetItem() throws Exception {
-        Element root;
+        XmlElement root;
         try (InputStream in = getClass().getResourceAsStream(ASTHMA_FLOWSHEET)) {
             assertThat(in).isNotNull();
-            root = XmlUtils.createSecureSAXBuilder().build(in).getRootElement();
+            root = XmlUtils.createSecureXmlTreeParser().parse(in).getRootElement();
         }
 
         // Items may sit under <header> groups, so search the whole document.
-        Element item = null;
-        for (Element candidate : root.getDescendants(Filters.element("item"))) {
+        XmlElement item = null;
+        for (XmlElement candidate : root.getDescendants("item", XmlNamespace.NONE)) {
             if ("AACP".equals(candidate.getAttributeValue("measurement_type"))) {
                 item = candidate;
                 break;
@@ -79,7 +80,7 @@ class AsthmaActionPlanDropdownRegressionTest {
         assertThat(item).as("AACP flowsheet item").isNotNull();
         assertThat(item.getAttributeValue("value_name")).isEqualTo("Plan");
 
-        Element rule = root.getChildren("measurement").stream()
+        XmlElement rule = root.getChildren("measurement").stream()
                 .filter(e -> "AACP".equals(e.getAttributeValue("type")))
                 .findFirst()
                 .orElseThrow()

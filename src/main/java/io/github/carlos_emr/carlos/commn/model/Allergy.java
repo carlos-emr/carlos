@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -387,7 +387,7 @@ public class Allergy extends AbstractModel<Integer> implements DemographicData {
         if ("1".equals(onsetCode)) return ("Immediate");
         if ("2".equals(onsetCode)) return ("Gradual");
         if ("3".equals(onsetCode)) return ("Slow");
-        else return ("Unknown " + onsetCode);
+        else return "Unknown";
     }
 
     public String getTypeDesc() {

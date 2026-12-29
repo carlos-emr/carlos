@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // validDate() in the eChart editor checks the encounter date is not in the future before a save.
 // The field is rendered with English months whatever the interface language (issue #4711), and the

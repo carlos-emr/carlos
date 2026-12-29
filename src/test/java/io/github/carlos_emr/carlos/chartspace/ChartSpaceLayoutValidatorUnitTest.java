@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -102,6 +103,15 @@ class ChartSpaceLayoutValidatorUnitTest {
                 "{\"version\":\"2\"}", "{\"version\":2.0}", "{\"version\":3}"})
         @DisplayName("should refuse no text, bad JSON, a non-object and any version but the current one")
         void shouldRefuse_forUnreadableOrOtherVersion(String json) {
+            assertThat(validator.parse(json)).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"version\":2,\"version\":3}", "{\"version\":3,\"version\":2}",
+                "{\"version\":2,\"boxes\":{\"allergies\":{\"rows\":3,\"rows\":9}}}",
+                "{\"version\":2} trailing words", "{\"version\":2}{\"version\":2}", "{\"version\":2}]"})
+        @DisplayName("should refuse a name given twice, or text after the layout, rather than guess which was meant")
+        void shouldRefuse_whenAmbiguous(String json) {
             assertThat(validator.parse(json)).isEmpty();
         }
 
@@ -272,6 +282,20 @@ class ChartSpaceLayoutValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("should remove invisible characters from a title, but those a script or emoji needs")
+        void shouldRemoveInvisibleCharacters_fromTitle() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
+                    // a right-to-left override, a zero-width space, a byte-order mark, a line
+                    // separator and a lone half of a surrogate pair
+                    + "\"w1\":{\"type\":\"latestResult\",\"title\":\"Holter\\u202E1\\u200B2\\uFEFF\\u2028ECG\\uD800\",\"settings\":{\"code\":\"HOLT\"}},"
+                    + "\"w2\":{\"type\":\"latestResult\",\"title\":\"Heart \\u2764\\u200D\\uD83E\\uDE79\",\"settings\":{\"code\":\"ECG\"}}}}");
+
+            assertThat(layout.widgets().get("w1").title()).isEqualTo("Holter12 ECG");
+            assertThat(layout.widgets().get("w2").title()).as("an emoji sequence joined by ZWJ")
+                    .isEqualTo("Heart \u2764\u200D\uD83E\uDE79");
+        }
+
+        @Test
         @DisplayName("should keep a title as plain text: control characters and runs of spaces collapsed, length capped")
         void shouldCleanTitle_toPlainCappedText() {
             String long_ = "x".repeat(ChartSpaceLayoutValidator.MAX_TITLE_LENGTH + 10);
@@ -419,6 +443,7 @@ class ChartSpaceLayoutValidatorUnitTest {
                     .get().extracting(ChartSpaceLayout::header)
                     .isEqualTo(List.of(List.of("name"), List.of("city", "dob", "editLayout")));
             assertThat(validator.parseSubmitted("{\"version\":2}")).as("an older page: the default header").isPresent();
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":null}")).as("no header, the default").isPresent();
             assertThat(validator.parseSubmitted("{\"version\":2,\"header\":\"x\"}")).isEmpty();
         }
     }

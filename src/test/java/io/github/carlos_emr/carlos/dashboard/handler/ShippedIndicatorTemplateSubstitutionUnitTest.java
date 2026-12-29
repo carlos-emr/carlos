@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -91,8 +91,6 @@ class ShippedIndicatorTemplateSubstitutionUnitTest {
         List<Path> templates = new ArrayList<>();
         try (Stream<Path> files = Files.list(TEMPLATE_DIR)) {
             files.filter(p -> p.getFileName().toString().endsWith(".xml"))
-                    // The authoring skeleton has empty placeholder attributes, not a real indicator.
-                    .filter(p -> !p.getFileName().toString().equals("IndicatorXMLTemplate.xml"))
                     .sorted()
                     .forEach(templates::add);
         }
@@ -112,8 +110,7 @@ class ShippedIndicatorTemplateSubstitutionUnitTest {
         List<RangeInterface> drilldownRanges = xml.getDrilldownRanges();
 
         String indicatorSql = assertParity(xml.getIndicatorQuery(), indicatorParameters, indicatorRanges);
-        // Guards against a vacuous pass: every placeholder must have been filled. (Some templates,
-        // e.g. patient_status.xml, have an indicator query with no placeholders at all.)
+        // Both algorithms could leave the same placeholder unresolved.
         assertThat(indicatorSql).doesNotContain("${");
         assertParity(xml.getDrilldownQuery(), drilldownParameters, drilldownRanges);
 

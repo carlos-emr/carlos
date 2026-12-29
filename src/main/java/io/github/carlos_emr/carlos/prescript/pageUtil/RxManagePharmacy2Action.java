@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -36,6 +36,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -320,7 +321,7 @@ public final class RxManagePharmacy2Action extends ActionSupport {
             if (checked.refused()) {
                 String error = phones.refuse(checked, response);
                 if (!ajax) {
-                    io.github.carlos_emr.carlos.phone.PhoneFormErrors.retry(request, "/rx/managePharmacy",
+                    io.github.carlos_emr.carlos.phone.PhoneFormErrors.retry(request, CarlosRxFilter.route(request, "/rx/managePharmacy", "/carlosrx/managePharmacy"),
                             java.util.Map.of("phone1", label + "phone1", "phone2", label + "phone2", "fax", label + "fax"),
                             java.util.List.of("name", "address", "city", "province", "postalCode", "email",
                                     "serviceLocationIdentifier", "notes"),

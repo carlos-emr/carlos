@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/FooterSupport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 84.0,
+    "instructions": 82.05,
+    "branches": 50.0,
+    "sourceBlob": "5ed7604a5833806332981967eb9b3efcc9501cf0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergeScopeValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 45,
+    "lines": 91.66666666666667,
+    "instructions": 93.17073170731707,
+    "branches": 67.85714285714286,
+    "sourceBlob": "3ed4201efcb3db56ededab656d4f04096b741660"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

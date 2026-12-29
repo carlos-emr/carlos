@@ -292,7 +292,7 @@
 					<bottomPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
 					<rightPen lineWidth="0.0" lineStyle="Solid" lineColor="#FFFFFF" />
 				</box>
-				<expression><![CDATA[new SimpleDateFormat("yyyyMMdd").parse($F{serviceDate})]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates.dateOrNull($F{serviceDate})]]></expression>
 			</element>
 			<element kind="textField" mode="Transparent" x="490" y="2" width="45" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField" hTextAlign="Right" vTextAlign="Middle" rotation="None" textAdjust="StretchHeight" blankWhenNull="true" pattern="###0.00">
 				<paragraph lineSpacing="Single" />

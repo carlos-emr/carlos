@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/data/AddEditDocument2Form.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 104,
+    "lines": 82.69,
+    "instructions": 83.66,
+    "branches": 100.0,
+    "sourceBlob": "58b9d29233cc4dae94e917274b56a11d6ad78b99"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

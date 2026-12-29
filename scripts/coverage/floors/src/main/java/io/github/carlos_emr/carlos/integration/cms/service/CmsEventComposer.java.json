@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/cms/service/CmsEventComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 118,
+    "lines": 97.46,
+    "instructions": 97.49,
+    "branches": 76.47,
+    "sourceBlob": "7ed47c54467eb94ee6b4155bab6df1894103d575"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

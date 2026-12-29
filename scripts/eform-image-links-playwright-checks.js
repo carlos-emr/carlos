@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Saves JS-set image sources through the packaged WAF and reopens the stored HTML.
  * Owns its patient, template and revisions; must run exclusively with other checks.
  * Uses the common BASE_URL, TEST_*, CHROME_PATH and MYSQL_* harness contract.

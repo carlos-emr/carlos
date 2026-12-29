@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -45,11 +45,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.JDOMException;
-import org.jdom2.filter.ElementFilter;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import org.xml.sax.SAXException;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.commn.dao.ResourceStorageDao;
 import io.github.carlos_emr.carlos.commn.model.ResourceStorage;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -122,11 +121,14 @@ public class DrugPriceLookup {
 	}
 
 	/**
-	 * Resolves the formulary {@link InputStream} from the configured source.
+	 * Opens the ODB formulary from the first source that is available. {@link LimitedUseLookup} reads the
+	 * same file, so prices and limited use codes always come from one source.
 	 * <p>
 	 * Resolution order:
 	 * <ol>
-	 *   <li>{@code odb_formulary_file} property → file system path</li>
+	 *   <li>{@code odb_formulary_file} property → file system path; a file that is missing or cannot be
+	 *       opened is logged and the next source is used, so a wrong path never leaves prescribers
+	 *       without prices and limited use codes</li>
 	 *   <li>Active {@link ResourceStorage#LU_CODES} record → byte array</li>
 	 *   <li>Classpath resource {@code oscar/oscarRx/data_extract_20250730.xml}</li>
 	 * </ol>
@@ -134,21 +136,21 @@ public class DrugPriceLookup {
 	 * @param resourceStorageDao ResourceStorageDao the DAO used to look up database-stored formulary data
 	 * @return InputStream an open stream positioned at the beginning of the XML formulary,
 	 *         or {@code null} if no source is available
-	 * @throws IOException if the file-system source cannot be opened
 	 * @since 2026-03-22
 	 */
 	// FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
 	@SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-	private static InputStream resolveOdbInputStream(ResourceStorageDao resourceStorageDao) throws IOException {
+	static InputStream resolveOdbInputStream(ResourceStorageDao resourceStorageDao) {
 		String fileName = CarlosProperties.getInstance().getProperty("odb_formulary_file");
 		if (fileName != null && !fileName.isEmpty()) {
-			java.io.File formularyFile = new java.io.File(fileName);
 			try {
-				formularyFile = PathValidationUtils.validateExistingPath(formularyFile, formularyFile.getParentFile());
+				InputStream configured = new BufferedInputStream(new FileInputStream( // NOSONAR java:S2095 - returned; the caller closes it
+						PathValidationUtils.validateConfiguredFile(fileName, "odb_formulary_file")));
 				log.info("loading odb file from property");
-				return new BufferedInputStream(new FileInputStream(formularyFile));
-			} catch (SecurityException e) {
-				log.error("Formulary file path validation failed, skipping property source: {}", LogSafe.exceptionTrace(e));
+				return configured;
+			} catch (SecurityException | IOException e) {
+				log.warn("odb_formulary_file {} cannot be opened ({}); using the stored or bundled formulary instead",
+						LogSafe.sanitize(fileName, 1024), e.getClass().getSimpleName());
 			}
 		}
 
@@ -191,19 +193,19 @@ public class DrugPriceLookup {
 						 * extract > formulary > pcg2 > pcg6 > genericName > pcgGroup > pcg9 > drug > individualPrice
 						 * we want the drug.id (its din) and link it to drug.individualPrice its formulary cost per unit
 						 */
-						SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-						Document doc = parser.build(is);
-						Element root = doc.getRootElement();
-						Element formulary = root.getChild("formulary");
+						XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+						XmlDocument doc = parser.parse(is);
+						XmlElement root = doc.getRootElement();
+						XmlElement formulary = root.getChild("formulary");
 						if (formulary == null) {
 							log.error("Drug price XML is missing <formulary>; retaining the previous price cache");
 							return;
 						}
 						Map<String, String> replacement = new HashMap<>();
-						Iterator<Element> drugs = formulary.getDescendants(new ElementFilter("drug")).iterator();
+						Iterator<XmlElement> drugs = formulary.getDescendants("drug").iterator();
 
 						while (drugs.hasNext()) {
-							Element drug = drugs.next();
+							XmlElement drug = drugs.next();
 							if (drug.getAttribute("id") == null) {
 								continue;
 							}
@@ -218,7 +220,7 @@ public class DrugPriceLookup {
 						log.debug("Drug Prices loaded=true size: {}", replacement.size());
 						loaded = true;
 
-					} catch (JDOMException | IOException e) {
+					} catch (SAXException | IOException e) {
 						MiscUtils.getLogger().error("Error", e);
 					}
 				}

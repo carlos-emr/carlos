@@ -58,6 +58,44 @@ confirmation would report a message as sent that never was, so the compose page 
 with HTTP 409, what was submitted and `messenger.CreateMessage.msgChangedAfterSend`; that
 rendering has a new token, and sending from it delivers the changed message once.
 
+The form of a new consultation request uses `CONSULTATION_CREATE`, bound to the patient, for Submit,
+Submit And Print Preview and Submit And Fax. The spinner that covers the page stops a second mouse
+click, but not a second Enter, and the print preview and the fax cover page are rendered straight
+from the POST, so a reload sends the form again. `ConsultationFormRequest.jsp` issues a token at
+each rendering of a new request, a refused one shown again included.
+`EctConsultationFormRequest2Action` claims it after the privilege checks and before it validates
+anything, because the first save has used up a drawn signature and the signature check would ask a
+repeat to sign again. What it records (`ConsultationCreateSubmission`) is the request's id, a
+SHA-256 of the posted fields, and whether the save warned that the signature was left out. A
+repeat with the same digest ends as the first save did, for the stored request: the confirmation
+page with the same warning, the print preview, or the fax cover page. A submission with another
+digest comes from a user who went back and changed the referral that is already saved. It is
+refused as `UNCONFIRMED` (HTTP 409), whose text sends the user to the record. Updates carry
+`consultationVersion` instead of a token.
+
+Leaving a chart with its note uses `CHART_NOTE_EXIT`, bound to the patient: Sign & Save, Verify &
+Sign and Bill in the chart (`ChartNotes.jsp`), and Save and Exit in the classic note editor
+(`casemgmt/CaseManagementEntry.jsp`). All of them post `method=saveAndExit` to
+`CaseManagementEntry`. The first save lets go of the note's lock and, when no other window needs
+it, of the editor in the session, so a second click used to read that the note was not saved.
+`CaseManagementEntry2Action.saveAndExit` claims the token before it saves and records
+`ChartNoteSubmission`: the note's id, the editor on the page (`encounterDraftEditor`) and a
+SHA-256 of the posted fields. The session keeps no text of the note.
+
+- A repeat with the same digest stores nothing and closes the window, or opens billing for the
+  stored note. The digest leaves out what does not change the note: the tokens, the number of the
+  autosaved draft, whether the editor may be released, and Bill. Bill clicked right after Sign &
+  Save therefore opens billing.
+- A repeat with other text or another choice (Verify after Sign, another date or issue) is not in
+  the stored note. It is refused as `UNCONFIRMED` (HTTP 409) on `closeWithError.jsp`, which shows
+  the text of that click for copying. `IN_PROGRESS` and `UNCONFIRMED` show the same page, and it
+  does not say that the note was not saved.
+- Another editor of the same page, and a token the session does not know, save as they did before
+  the guard: the note's lock and revision checks still apply, and a clinician's text is never
+  refused because the session has forgotten a token.
+
+Save in the chart (`method=save`) keeps the chart open and takes no token.
+
 The Group Appointment page (`appointment/appointmentgrouprecords`) uses `APPOINTMENT_GROUP` for
 its four group actions: Add Group Appointment, Group Update, Group Cancel and Group Delete. Group
 Update needs it most: its first click removes the appointments it names and books them again, so
@@ -87,6 +125,23 @@ write from the page's scriptlet, so the gate, `ViewAppointmentSelfPost2Action`, 
 
 The repeat-booking pages are not guarded this way; they keep the stored-row comparison described
 under "Stale Edit Appointment forms" below.
+
+Add a Provider Record (`admin/ProviderAddARecord`) uses `PROVIDER_ADD`, with no binding. With
+automatic provider numbers (`AUTO_GENERATE_PROVIDER_NO`) a second click was given a number of its
+own and added the provider twice. The page that answers the post also writes the provider, so
+`ProviderAddARecord2Action` runs it for a claimed submission in the same way as the group gate
+above (`ProviderAddSubmission`):
+
+- It claims the token after the privilege, method, site and phone checks. The phone error page
+  posts the whole form again and carries the token with it.
+- The page reports `storageStarted()` in the transaction that stores the provider, and `saved()`
+  after its last write. The sites and the billing centre are stored after the provider; when one
+  of them fails, a repeat is refused as `UNCONFIRMED` instead of being told that all is well. A
+  provider number that is already in use writes nothing and leaves the token free.
+- A repeat with the same entries, compared by a SHA-256 of the posted fields, is answered with
+  `providerSaved` (`providerAddRecordSaved.jsp`), the page of the first save. Other entries in a
+  form that has saved come from a user who went back to add the next provider; they are refused as
+  `STALE`, whose text says that nothing was saved.
 
 The Ontario invoice's payments window (`billing/CA/ON/billingON3rdPayments`) uses
 `BILLING_ON_PAYMENT`, bound to the invoice number. Before it, a second click of Save, a resend

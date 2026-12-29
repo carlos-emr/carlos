@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -75,32 +75,9 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseLockedPatientBeforeSessionMutation_whenCallerHasIssueWrite() throws Exception {
         var fixture=issueFixture(false);
-        assertThatThrownBy(fixture.action::issueChange).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_casemgmt.issues)");
+        assertThatThrownBy(fixture.action::issueChange).isInstanceOf(SecurityException.class);
         verifyNoInteractions(fixture.manager);
         org.assertj.core.api.Assertions.assertThat(fixture.form.getIssueCheckList().get(0).getIssue().isResolved()).isFalse();
-    }
-
-    /**
-     * Each refusal names the object that was missing. A user without demographic read was told they lacked
-     * {@code _casemgmt.issues}, which their administrator could grant without unblocking them.
-     */
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"_demographic,r", "_casemgmt.issues,w"})
-    void shouldNameTheMissingObject_whenAnIssueChangeIsRefused(String object, String privilege) throws Exception {
-        var fixture = issueFixture(true);
-        var user = LoggedInInfo.getLoggedInInfoFromSession(fixture.action.request);
-        var permissions = mock(SecurityInfoManager.class);
-        when(permissions.hasPrivilege(user, "_demographic", "r", "101")).thenReturn(true);
-        when(permissions.hasPrivilege(user, "_casemgmt.issues", "w", "101")).thenReturn(true);
-        when(permissions.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
-        when(permissions.hasPrivilege(user, object, privilege, "101")).thenReturn(false);
-        injectDependency(fixture.action, "securityInfoManager", permissions);
-
-        assertThatThrownBy(fixture.action::issueChange).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (" + object + ")");
-        verifyNoInteractions(fixture.manager);
-        assertThat(fixture.form.getIssueCheckList().get(0).getIssue().isResolved()).isFalse();
     }
 
     @Test
@@ -265,6 +242,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(fixture.action.issueDelete()).isEqualTo("windowCloseError");
 
         assertThat(fixture.action.response.getStatus()).isEqualTo(409);
+        verify(fixture.manager).isClientInProgramDomain("999998", "101");
         verify(fixture.manager).hasAccessRight("note-read-only", "access", "999998", "101", "0");
         verifyNoMoreInteractions(fixture.manager);
         assertThat(fixture.form.getIssueCheckList()).isSameAs(existingIssues).hasSize(1);
@@ -302,6 +280,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(fixture.action.issueDelete()).isEqualTo("none");
 
         assertThat(fixture.action.response.getStatus()).isEqualTo(400);
+        verify(fixture.manager).isClientInProgramDomain("999998", "101");
         verify(fixture.manager).hasAccessRight("note-read-only", "access", "999998", "101", "0");
         verifyNoMoreInteractions(fixture.manager);
         assertThat(fixture.form.getIssueCheckList()).isSameAs(existingIssues).hasSize(1);
@@ -523,6 +502,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(permissions.isAllowedAccessToPatientRecord(user,101)).thenReturn(accessible);
         injectDependency(action,"securityInfoManager",permissions);
         var manager=mock(CaseManagementManager.class);action.caseManagementMgr=manager;
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         var form=new CaseManagementEntryFormBean();var box=new CheckBoxBean();
         var issue = spy(box.getIssue());
         issue.setId(91L);

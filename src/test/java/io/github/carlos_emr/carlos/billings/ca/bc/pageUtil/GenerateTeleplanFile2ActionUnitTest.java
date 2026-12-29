@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -333,6 +334,21 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute("error")).isEqualTo("Another Teleplan export is running; retry when it finishes");
         assertThat(writer.constructed()).isEmpty(); verifyNoInteractions(submission);
+    }
+
+    @Test
+    void shouldShowTheInvoiceToCorrect_whenOneClaimStopsTheBatch() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providers", PRACTITIONER);
+        when(submission.prepareBatch(anyString(), anyString(), anyString(), nullable(String.class))).thenThrow(
+                new TeleplanExportErrors.InvoiceFailure("41",
+                        new IllegalArgumentException("Teleplan records require printable ASCII characters")));
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("error"))
+                .isEqualTo("Invoice 41 \u2014 Teleplan records require printable ASCII characters");
     }
 
     @Test

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -32,7 +32,10 @@
     Displays an unsuccessful chart close/save. A stale-revision POST, or one whose
     encounter date the server could not read (observationDateRejected, issue #4711),
     keeps its submitted note available to copy before reopening the chart.
-    Request attributes: DateError, noteRevisionConflict, observationDateRejected, noteInputRejected and unsavedNoteText.
+    A repeated Sign & Save that is not answered as saved says so with formSubmissionMessageKey
+    (a global.formSubmission.* key): its first click may have stored the note.
+    Request attributes: DateError, formSubmissionMessageKey, noteRevisionConflict, observationDateRejected,
+    noteInputRejected and unsavedNoteText.
     @since 2026-10-14 (revision conflict recovery)
 --%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
@@ -61,6 +64,7 @@
 
 <h3 style="text-align:center;">
     <c:choose>
+        <c:when test="${not empty formSubmissionMessageKey}"><fmt:message key="${formSubmissionMessageKey}"/></c:when>
         <c:when test="${noteRevisionConflict}"><fmt:message key="encounter.noteLockLostError.msg"/></c:when>
         <c:when test="${observationDateRejected and not empty DateError}"><c:out value="${DateError}"/></c:when>
         <c:when test="${observationDateRejected}"><fmt:message key="encounter.observationDateUnreadable.msg"/></c:when>
@@ -69,7 +73,7 @@
     </c:choose>
 </h3>
 <c:if test="${noteRevisionConflict or observationDateRejected or noteInputRejected}">
-    <label id="unsaved-note-label" for="unsaved-note-text"><fmt:message key="casemanagementEntry.notenotsavedyet"/></label>
+    <label id="unsaved-note-label" for="unsaved-note-text"><fmt:message key="${empty formSubmissionMessageKey ? 'casemanagementEntry.notenotsavedyet' : 'encounter.noteBrowser.encounterNote'}"/></label>
     <textarea id="unsaved-note-text" rows="16" readonly aria-labelledby="unsaved-note-label"
               style="display:block;width:95%;margin:1em auto;">
 ${carlos:forHtml(unsavedNoteText)}</textarea>

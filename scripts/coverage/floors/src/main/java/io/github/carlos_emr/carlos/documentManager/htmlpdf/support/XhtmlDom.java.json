@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/XhtmlDom.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 92.86,
+    "instructions": 94.27312775330397,
+    "branches": 85.71428571428571,
+    "sourceBlob": "6d060a7ee4dc6126369c701013556d8796566ff3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

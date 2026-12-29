@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * <p>This software is published under the GPL GNU General Public License. This program is free
- * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * <p>This software is published under the GNU Affero General Public License. This program is free
+ * software; you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * <p>You should have received a copy of the GNU General Public License along with this program; if
+ * <p>You should have received a copy of the GNU Affero General Public License along with this program; if
  * not, write to the Free Software Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
  *
@@ -18,6 +19,10 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.support;
 
+import io.github.carlos_emr.carlos.eform.data.DatabaseAP;
+import io.github.carlos_emr.carlos.eform.data.EFormApConfig;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
+import jakarta.xml.bind.JAXBContext;
 import java.sql.SQLException;
 import java.sql.Connection;
 import java.sql.Statement;
@@ -156,10 +161,7 @@ class CdsJdbcAdmissionGuardUnitTest {
         verify(raw, never()).prepareStatement(anyString());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"latin1", "utf8mb3"})
-    void shouldRefuseLossySessionCharset_withTheVerifiedUtf8Driver(String charset)
-            throws Exception {
+    private static Connection metadataDriver(String sqlMode, String charset) throws SQLException {
         Connection raw = mock(Connection.class);
         when(raw.isWrapperFor(org.mariadb.jdbc.Connection.class)).thenReturn(true);
         Statement query = mock(Statement.class);
@@ -167,10 +169,18 @@ class CdsJdbcAdmissionGuardUnitTest {
         when(raw.createStatement()).thenReturn(query);
         when(query.executeQuery(anyString())).thenReturn(rows);
         when(rows.next()).thenReturn(true);
-        when(rows.getString(1)).thenReturn("STRICT_ALL_TABLES");
+        when(rows.getString(1)).thenReturn(sqlMode);
         when(rows.getString(2)).thenReturn(charset);
         when(rows.getString(3)).thenReturn(charset);
         when(rows.getString(4)).thenReturn(charset);
+        return raw;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"latin1", "utf8mb3"})
+    void shouldRefuseLossySessionCharset_withTheVerifiedUtf8Driver(String charset)
+            throws Exception {
+        Connection raw = metadataDriver("STRICT_ALL_TABLES", charset);
         Connection guarded = CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
         assertThatThrownBy(
                         () ->
@@ -184,22 +194,220 @@ class CdsJdbcAdmissionGuardUnitTest {
     @Test
     void shouldAllowUtf8mb4Metadata_whenTheShippedDriverAndStrictSessionAreVerified()
             throws Exception {
-        Connection raw = mock(Connection.class);
-        when(raw.isWrapperFor(org.mariadb.jdbc.Connection.class)).thenReturn(true);
-        Statement query = mock(Statement.class);
-        java.sql.ResultSet rows = mock(java.sql.ResultSet.class);
-        when(raw.createStatement()).thenReturn(query);
-        when(query.executeQuery(anyString())).thenReturn(rows);
-        when(rows.next()).thenReturn(true);
-        when(rows.getString(1)).thenReturn("STRICT_ALL_TABLES");
-        when(rows.getString(2)).thenReturn("utf8mb4");
-        when(rows.getString(3)).thenReturn("utf8mb4");
-        when(rows.getString(4)).thenReturn("utf8mb4");
+        Connection raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
         String sql = "UPDATE cds_import_run SET operator=? WHERE id=?";
         var prepared = mock(java.sql.PreparedStatement.class);
         when(raw.prepareStatement(sql)).thenReturn(prepared);
         assertThat(CdsJdbcAdmissionGuard.wrapMetadataOnly(raw).prepareStatement(sql)).isNotNull();
         verify(raw).prepareStatement(sql);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReturnTheOwner_fromStatementAndMetadataBackReferences(boolean pooled)
+            throws Exception {
+        var raw = mock(Connection.class);
+        var lease = mock(Connection.class);
+        when(raw.createStatement()).thenReturn(mock(Statement.class));
+        when(raw.getMetaData()).thenReturn(mock(java.sql.DatabaseMetaData.class));
+        var state = new CdsJdbcAdmissionState("fixture");
+        var guarded = pooled ? CdsJdbcAdmissionGuard.wrapPooled(raw, state, lease)
+                : CdsJdbcAdmissionGuard.wrap(raw, state);
+        try (var statement = guarded.createStatement()) {
+            assertThat(statement.getConnection()).isSameAs(pooled ? lease : guarded);
+            assertThat(guarded.getMetaData().getConnection()).isSameAs(pooled ? lease : guarded);
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "unpooled,false", "explicit,false", "retiring,false",
+            "unpooled,true", "explicit,true", "retiring,true"
+    })
+    void shouldLeaveImplicitRollbackToTheLease_whenRetirementClosesAbandonedStatements(String path, boolean withCursor)
+            throws Exception {
+        var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
+        when(raw.getAutoCommit()).thenReturn(true, false);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        var statement = mock(java.sql.PreparedStatement.class);
+        when(raw.prepareStatement(sql)).thenReturn(statement);
+        var lease = mock(Connection.class);
+        var guard = path.equals("unpooled") ? CdsJdbcAdmissionGuard.wrapMetadataOnly(raw)
+                : CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease);
+        var pending = guard.prepareStatement(sql);
+        boolean retiring = path.equals("retiring");
+        when(lease.isClosed()).thenReturn(retiring);
+        if (withCursor) {
+            var metadata = mock(java.sql.DatabaseMetaData.class);
+            var cursor = mock(java.sql.ResultSet.class);
+            when(raw.getMetaData()).thenReturn(metadata);
+            when(metadata.getCatalogs()).thenReturn(cursor);
+            guard.getMetaData().getCatalogs().close();
+            verify(cursor).close();
+        }
+        pending.close();
+        guard.close();
+        verify(statement).close();
+        verify(raw, retiring ? never() : times(1)).commit();
+        verify(raw, retiring ? times(1) : never()).rollback();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDiscardTheOwner_whenImplicitMetadataCommitFails(boolean pooled) throws Exception {
+        var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
+        var lease = mock(Connection.class);
+        var failure = new SQLException("commit failed", "HY000");
+        when(raw.getAutoCommit()).thenReturn(true, false);
+        doThrow(failure).when(raw).commit();
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = pooled ? CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease)
+                : CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
+        try (var update = guarded.prepareStatement(sql)) {
+            assertThatThrownBy(update::executeUpdate).isSameAs(failure);
+        }
+        verify(raw).rollback();
+        verify(raw, never()).setAutoCommit(true);
+        verify(raw, pooled ? never() : times(1)).close();
+        verify(lease, pooled ? times(1) : never()).abort(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRetireImplicitWriter_whenCommitOrAutoCommitResetThrows(boolean commit) throws Exception {
+        var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
+        var lease = mock(Connection.class);
+        var failure = new IllegalStateException("driver failure");
+        when(raw.getAutoCommit()).thenReturn(true, false);
+        if (commit) {
+            doThrow(failure).when(raw).commit();
+            doThrow(failure).when(raw).rollback();
+        } else {
+            doThrow(failure).when(raw).setAutoCommit(true);
+        }
+        var cleanup = new AssertionError("abort failed");
+        doThrow(cleanup).when(lease).abort(any());
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease);
+        try (var update = guarded.prepareStatement(sql)) {
+            assertThatThrownBy(update::executeUpdate).isSameAs(failure).hasSuppressedException(cleanup);
+        }
+        verify(lease).abort(any());
+        if (commit) verify(raw, never()).setAutoCommit(true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAbortTheOwner_whenSqlModeRestoreFailsAfterCommit(boolean pooled) throws Exception {
+        var raw = metadataDriver("", "utf8mb4");
+        var lease = mock(Connection.class);
+        var mode = mock(java.sql.PreparedStatement.class);
+        var failure = new SQLException("restore failed", "HY000");
+        when(raw.prepareStatement("SET SESSION sql_mode=?")).thenReturn(mode);
+        when(mode.executeUpdate()).thenReturn(0).thenThrow(failure);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = pooled ? CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease)
+                : CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
+        try (var update = guarded.prepareStatement(sql)) {
+            update.executeUpdate();
+            assertThatThrownBy(guarded::commit)
+                    .isInstanceOfSatisfying(SQLException.class,
+                            error -> assertThat(error.getSQLState()).isEqualTo("08007"))
+                    .hasCause(failure);
+        }
+        var order = inOrder(mode, raw);
+        order.verify(mode).setString(1, "STRICT_ALL_TABLES");
+        order.verify(raw).commit();
+        order.verify(mode).setString(1, "");
+        verify(lease, pooled ? times(1) : never()).abort(any());
+        verify(raw, pooled ? never() : times(1)).abort(any());
+    }
+
+    @Test
+    void shouldDiscardWithoutEnablingAutoCommit_whenAnImplicitRollbackFails() throws Exception {
+        var raw = metadataDriver("STRICT_ALL_TABLES", "utf8mb4");
+        var lease = mock(Connection.class);
+        var statement = mock(java.sql.PreparedStatement.class);
+        var failure = new SQLException("write failed");
+        var cleanup = new IllegalStateException("rollback failed");
+        when(raw.getAutoCommit()).thenReturn(true, false);
+        when(statement.executeUpdate()).thenThrow(failure);
+        doThrow(cleanup).when(raw).rollback();
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(statement);
+        var guarded = CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease);
+        try (var update = guarded.prepareStatement(sql)) {
+            assertThatThrownBy(update::executeUpdate).isSameAs(failure).hasSuppressedException(cleanup);
+        }
+        verify(lease).abort(any());
+        verify(raw, never()).setAutoCommit(true);
+    }
+
+    @Test
+    void shouldNeverSendRestorationSql_whenAbortFails() throws Exception {
+        var raw = metadataDriver("", "utf8mb4");
+        var mode = mock(java.sql.PreparedStatement.class);
+        when(raw.prepareStatement("SET SESSION sql_mode=?")).thenReturn(mode);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
+        try (var update = guarded.prepareStatement(sql)) {
+            update.executeUpdate();
+        }
+        var failure = new SQLException("abort failed");
+        doThrow(failure).when(raw).abort(any());
+        assertThatThrownBy(() -> guarded.abort(Runnable::run)).isSameAs(failure);
+        guarded.close();
+        verify(mode).executeUpdate();
+        verify(mode, never()).setString(1, "");
+        verify(raw, never()).rollback();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDiscardTheLease_whenAnUncheckedFailureInterruptsRestoration(boolean fatal) throws Exception {
+        var raw = metadataDriver("", "utf8mb4");
+        var lease = mock(Connection.class);
+        var mode = mock(java.sql.PreparedStatement.class);
+        Throwable failure = fatal ? new AssertionError("driver") : new CdsImportException("CDS_STALL");
+        when(raw.prepareStatement("SET SESSION sql_mode=?")).thenReturn(mode);
+        when(mode.executeUpdate()).thenReturn(0).thenThrow(failure);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease);
+        try (var update = guarded.prepareStatement(sql)) {
+            update.executeUpdate();
+            assertThatThrownBy(guarded::commit).isSameAs(failure);
+        }
+        verify(lease).abort(any());
+        verify(mode, times(2)).executeUpdate();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAbortRawDirectly_whenSqlModeRestoreFailsDuringClose(boolean pooled) throws Exception {
+        var raw = metadataDriver("", "utf8mb4");
+        var lease = mock(Connection.class);
+        var mode = mock(java.sql.PreparedStatement.class);
+        var failure = new SQLException("restore failed on close", "HY000");
+        when(raw.prepareStatement("SET SESSION sql_mode=?")).thenReturn(mode);
+        when(mode.executeUpdate()).thenReturn(0).thenThrow(failure);
+        String sql = "UPDATE cds_import_run SET operator='fixture' WHERE id=1";
+        when(raw.prepareStatement(sql)).thenReturn(mock(java.sql.PreparedStatement.class));
+        var guarded = pooled ? CdsJdbcAdmissionGuard.wrapPooled(raw, null, lease)
+                : CdsJdbcAdmissionGuard.wrapMetadataOnly(raw);
+        try (var update = guarded.prepareStatement(sql)) {
+            update.executeUpdate();
+        }
+        assertThatThrownBy(guarded::close)
+                .isInstanceOfSatisfying(SQLException.class,
+                        error -> assertThat(error.getSQLState()).isEqualTo("08006"))
+                .hasCause(failure);
+        verify(raw).abort(any());
+        verify(lease, never()).abort(any());
     }
 
     @ParameterizedTest
@@ -294,6 +502,186 @@ class CdsJdbcAdmissionGuardUnitTest {
                         () ->
                                 CdsJdbcAdmissionGuard.clinical(
                                         "select unknown_ascii_function() from cds_import_run"))
+                .isInstanceOf(SQLException.class);
+    }
+
+    /** The statements are taken from the report itself, so a changed query is checked again. */
+    @Test
+    void shouldAdmitTheAntenatalPlannerSchemaReads_whenTheMaintenanceGuardIsInstalled()
+            throws Exception {
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        var flags = mock(jakarta.persistence.Query.class);
+        var available = mock(jakarta.persistence.Query.class);
+        when(entityManager.createNativeQuery(anyString(), eq(String.class))).thenReturn(flags);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(available);
+        when(available.getSingleResult()).thenReturn(0L);
+        var report = new io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao();
+        org.springframework.test.util.ReflectionTestUtils.setField(report, "entityManager", entityManager);
+        assertThat(report.findPlanner(1, 1)).isNull();
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(entityManager).createNativeQuery(sql.capture(), eq(String.class));
+        verify(entityManager).createNativeQuery(sql.capture());
+        assertThat(sql.getAllValues()).hasSize(2);
+        for (String read : sql.getAllValues())
+            assertThat(CdsJdbcAdmissionGuard.clinical(read)).as(read).isFalse();
+    }
+
+    /** The day sheet and the Ontario list of unbilled visits, as the DAO sends them. */
+    @Test
+    void shouldAdmitTheAppointmentReports_whenTheMaintenanceGuardIsInstalled() throws Exception {
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        var query = mock(jakarta.persistence.Query.class, org.mockito.Answers.RETURNS_SELF);
+        doReturn(java.util.List.of()).when(query).getResultList();
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(entityManager.createNativeQuery(anyString(), eq(Object[].class))).thenReturn(query);
+        var appointments = new io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(appointments, "entityManager", entityManager);
+        appointments.findDaySheet("2026-01-15", "2026-01-15", "00:00:00", "24:00:00", "999998", false, "name");
+        appointments.findDaySheet("2026-01-15", "2026-01-15", "00:00:00", "24:00:00", null, true, "name");
+        appointments.findBillingOnNewReportUnbilledRows("999998", "2026-01-15", "2026-01-15");
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(entityManager, times(2)).createNativeQuery(sql.capture(), eq(Object[].class));
+        verify(entityManager).createNativeQuery(sql.capture());
+        for (String read : sql.getAllValues())
+            assertThat(CdsJdbcAdmissionGuard.clinical(positional(read))).as(read).isTrue();
+    }
+
+    /** The patient pickers that search by telephone number, as the DAO sends them. */
+    @Test
+    void shouldAdmitTheNativePhoneSearches_whenTheMaintenanceGuardIsInstalled() throws Exception {
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        var query = mock(org.hibernate.query.NativeQuery.class, org.mockito.Answers.RETURNS_SELF);
+        doReturn(java.util.List.of()).when(query).getResultList();
+        doReturn(java.util.List.of()).when(query).list();
+        doReturn(query).when(query).unwrap(any());
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(entityManager.createNativeQuery(anyString(), eq(Object[].class))).thenReturn(query);
+        var patients = new io.github.carlos_emr.carlos.commn.dao.DemographicDaoImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(patients, "entityManager", entityManager);
+        patients.findLabPatientChoices("search_phone", "555-0100", null, 0, 10);
+        patients.searchDemographicByExtKeyAndValueLikeAndStatus(
+                io.github.carlos_emr.carlos.commn.model.DemographicExt.DemographicProperty.demo_cell,
+                "555-0100", null, 10, 0, null, "999998", false);
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(entityManager).createNativeQuery(sql.capture(), eq(Object[].class));
+        verify(entityManager).createNativeQuery(sql.capture());
+        for (String read : sql.getAllValues())
+            assertThat(CdsJdbcAdmissionGuard.clinical(positional(read).replace("{de.*}", "de.*"))).as(read).isTrue();
+    }
+
+    /** The driver receives a bound parameter as a question mark. */
+    private static String positional(String sql) {
+        return sql.replaceAll(":[A-Za-z]+|\\?[0-9]+", "?");
+    }
+
+    /** The Phone review page reads the catalogue and then every contact table through one connection. */
+    @Test
+    void shouldAdmitThePhoneReviewReads_whenTheMaintenanceGuardIsInstalled() throws Exception {
+        Connection database = mock(Connection.class);
+        var catalogue = mock(java.sql.PreparedStatement.class);
+        var columns = mock(java.sql.ResultSet.class);
+        when(columns.next()).thenReturn(true, true, false);
+        when(columns.getString(1)).thenReturn("demographic");
+        when(columns.getString(2)).thenReturn("demographic_no", "phone");
+        when(columns.getString(3)).thenReturn("PRI", "");
+        when(catalogue.executeQuery()).thenReturn(columns);
+        var reads = mock(java.sql.PreparedStatement.class);
+        when(reads.executeQuery()).thenReturn(mock(java.sql.ResultSet.class));
+        when(database.prepareStatement(contains("information_schema.COLUMNS"))).thenReturn(catalogue);
+        when(database.prepareStatement(contains("`demographic`"))).thenReturn(reads);
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        var session = mock(org.hibernate.Session.class);
+        when(entityManager.unwrap(org.hibernate.Session.class)).thenReturn(session);
+        when(session.doReturningWork(any())).thenAnswer(
+                call -> call.<org.hibernate.jdbc.ReturningWork<?>>getArgument(0).execute(database));
+        var review = new io.github.carlos_emr.carlos.phone.review.PhoneReviewDao();
+        org.springframework.test.util.ReflectionTestUtils.setField(review, "entityManager", entityManager);
+        review.page(new io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.Query(
+                io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.ListName.toReview,
+                1, false, false, false, "demographic", null), false, true, id -> true, null);
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(database, times(2)).prepareStatement(sql.capture());
+        assertThat(CdsJdbcAdmissionGuard.clinical(sql.getAllValues().get(0))).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(sql.getAllValues().get(1))).isTrue();
+    }
+
+    /** JPQL reaches a database function only through function('name', ...). */
+    @Test
+    void shouldAdmitEveryDatabaseFunction_thatJpqlOfTheApplicationCalls() throws Exception {
+        var call = java.util.regex.Pattern.compile("(?i)\\bfunction\\(\\s*'([a-z0-9_]+)'");
+        var names = new java.util.TreeSet<String>();
+        try (var sources = java.nio.file.Files.walk(java.nio.file.Path.of("src/main/java"))) {
+            for (var source : sources.filter(path -> path.toString().endsWith(".java")).toList())
+                call.matcher(java.nio.file.Files.readString(source)).results()
+                        .forEach(found -> names.add(found.group(1).toLowerCase(java.util.Locale.ROOT)));
+        }
+        assertThat(names).contains("regexp_replace");
+        for (String name : names)
+            assertThatCode(() -> CdsJdbcAdmissionGuard.clinical("select " + name + "(phone) from demographic"))
+                    .as(name).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldAdmitClinicalMeasurementHistory_whenTheBundledEFormUsesGroupConcat() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/oscar/eform/apconfig.xml")) {
+            assertThat(stream).isNotNull();
+            var reader = JAXBContext.newInstance(EFormApConfig.class).createUnmarshaller();
+            var catalog = (EFormApConfig) reader.unmarshal(XmlUtils.createSecureJaxbSource(stream));
+            var history = catalog.getDatabaseAPs().stream()
+                    .filter(ap -> "who_measurements".equals(ap.getApName()))
+                    .findFirst().orElseThrow();
+            String sql = DatabaseAP.parameterizeSql(history.getApSQL(), java.util.Map.of("demographic", "17"))
+                    .getSql();
+            assertThat(sql).containsIgnoringCase("GROUP_CONCAT(").contains("?");
+            assertThat(CdsJdbcAdmissionGuard.clinical(sql)).isTrue();
+        }
+    }
+
+    @Test
+    void shouldIdentifyClinicalReads_whenGroupConcatOrdersByASubquery() throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT group_concat(DISTINCT id ORDER BY id SEPARATOR ',') FROM cds_import_run")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT GROUP_CONCAT(id ORDER BY (SELECT COUNT(*) FROM measurements)) FROM cds_import_run"))
+                .isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "clinic.GROUP_CONCAT(id)",
+            "`GROUP_CONCAT`(id)",
+            "GROUP_CONCAT(my_stored_routine(id))",
+            "GROUP_CONCAT(id ORDER BY my_stored_routine(id))",
+            "GROUP_CONCAT(id SEPARATOR my_stored_routine(id))",
+            "GROUP_CONCAT(id ORDER BY id LIMIT 10)"
+    })
+    void shouldRefuseUnsupportedCalls_whenInspectingGroupConcat(String expression) {
+        assertThatThrownBy(() -> CdsJdbcAdmissionGuard.clinical("SELECT " + expression + " FROM cds_import_run"))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Stored or unsupported SQL functions require a reviewed maintenance adapter");
+    }
+
+    @Test
+    void shouldAdmitTheRegularExpressionFunctions_withoutWideningQueryByExample() throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select d.demographic_no from demographic d where regexp_replace(d.phone,'[^0-9]','') like ?")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select regexp_substr(d.year_of_birth,'^[0-9]+') from demographic d")).isTrue();
+        for (String name : new String[] {"char", "regexp_replace", "regexp_substr"})
+            assertThat(io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator
+                    .isKnownReadOnlyBuiltin(name)).as(name).isFalse();
+        assertThatThrownBy(() -> CdsJdbcAdmissionGuard.clinical(
+                "select clinic.regexp_replace(phone,'[^0-9]','') from demographic"))
+                .isInstanceOf(SQLException.class);
+    }
+
+    @Test
+    void shouldAdmitSchemaLikeDatabase_whenNoRoutineOrQualifierIsInvolved() throws Exception {
+        // MariaDB documents SCHEMA() as a synonym of DATABASE().
+        assertThat(CdsJdbcAdmissionGuard.clinical("select schema() from cds_import_run")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical("select Schema() from demographic")).isTrue();
+        assertThatThrownBy(
+                        () -> CdsJdbcAdmissionGuard.clinical("select other.schema() from cds_import_run"))
                 .isInstanceOf(SQLException.class);
     }
 
@@ -579,8 +967,9 @@ class CdsJdbcAdmissionGuardUnitTest {
                         + " practitionerNo=? and CAST(practitionerNoType AS BINARY)=CAST('CPSO' AS"
                         + " BINARY) and CAST(practitionerNo AS BINARY)=CAST(? AS BINARY) order by"
                         + " provider_no limit ?",
-                    "select provider_no from provider where first_name=CONVERT(? USING latin1) and"
-                        + " last_name=CONVERT(? USING latin1) and CAST(CONVERT(first_name USING"
+                    "select provider_no from provider where first_name=CONVERT(? USING utf8mb4)"
+                        + " COLLATE utf8mb4_uca1400_ai_ci and last_name=CONVERT(? USING latin1)"
+                        + " COLLATE latin1_general_ci and CAST(CONVERT(first_name USING"
                         + " utf8mb4) AS BINARY)=CAST(CONVERT(? USING utf8mb4) AS BINARY) and"
                         + " CAST(CONVERT(last_name USING utf8mb4) AS BINARY)=CAST(CONVERT(? USING"
                         + " utf8mb4) AS BINARY) order by provider_no limit ?"
@@ -641,5 +1030,158 @@ class CdsJdbcAdmissionGuardUnitTest {
                                 "select INFO from information_schema.PROCESSLIST"))
                 .isTrue();
         assertThat(CdsJdbcAdmissionGuard.clinical("show full processlist")).isTrue();
+    }
+    @Test
+    void shouldKeepClinicalJoinsBlocked_whenMobileAuthenticationRemainsAvailable() throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select a.flow_id from mobile_authorization a join mobile_device d on a.jkt=d.jkt")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "delete from mobile_authorization where flow_id=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select a.flow_id from mobile_authorization a join appointment p on p.provider_no=?")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "insert into mobile_proof select * from demographic")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical("select * from mobile_document")).isTrue();
+        // A schema-qualified name is classified by its table, as the ledger and login tables are.
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "delete from carlos.mobile_device where security_no=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select * from carlos.mobile_device d join carlos.demographic p on p.provider_no=d.provider_no"))
+                .isTrue();
+        // Withdrawal and enrolment hold the account row; that is a read of a login table.
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT security_no FROM security WHERE security_no=? FOR UPDATE")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT provider_no FROM provider WHERE provider_no=? FOR UPDATE")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT * FROM mobile_client WHERE client_id=? FOR UPDATE")).isFalse();
+    }
+
+    @Test
+    void shouldRestrictSmartMaintenanceAllowlist_toAuthAndWriteOnlyAudit() throws Exception {
+        // L-5: live grant/launch revocation and write-only audit logging remain operational during maintenance.
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "UPDATE fhir_smart_authorization SET status='REVOKED' WHERE security_no=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "UPDATE fhir_smart_launch_context SET consumed_at=? WHERE security_no=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "INSERT INTO fhir_smart_audit_log (operation, outcome) VALUES ('REVOKE', 'SUCCESS')")).isFalse();
+
+        // L-5: reading PHI-bearing SMART audit log or mutating/reading config/client/signing-key tables MUST be blocked!
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT demographic_no, actor_provider_no FROM fhir_smart_audit_log")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT fhir_base_url FROM fhir_smart_config WHERE id=1")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT client_id FROM fhir_smart_client WHERE enabled=1")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT kid FROM fhir_smart_signing_key WHERE active=1")).isTrue();
+    }
+
+    @Test
+    void shouldClearGateHeld_whenExplicitTransactionHitsDeadlockTimeoutOrCommitFailure() throws Exception {
+        var lockChecks = new java.util.concurrent.atomic.AtomicInteger();
+        var raw = mock(java.sql.Connection.class);
+        when(raw.getAutoCommit()).thenReturn(false);
+        var clinicalStmt = mock(java.sql.Statement.class);
+        when(raw.createStatement()).thenReturn(clinicalStmt);
+        var batchWithDeadlock = new java.sql.BatchUpdateException("batch failed", "HY000", 0, new int[0]);
+        batchWithDeadlock.setNextException(new java.sql.SQLException("Lock wait timeout exceeded", "HY000", 1205));
+        var initialRows = mock(java.sql.ResultSet.class);
+        var afterDeadlock = mock(java.sql.ResultSet.class);
+        var afterTimeout = mock(java.sql.ResultSet.class);
+        var afterCommitFailure = mock(java.sql.ResultSet.class);
+        when(clinicalStmt.executeQuery("SELECT * FROM demographic"))
+                .thenReturn(initialRows)
+                .thenThrow(new java.sql.SQLTransactionRollbackException("Deadlock found", "40001", 1213))
+                .thenReturn(afterDeadlock)
+                .thenThrow(batchWithDeadlock)
+                .thenReturn(afterTimeout)
+                .thenReturn(afterCommitFailure);
+        when(raw.prepareStatement(anyString())).thenAnswer(call -> {
+            String sql = call.getArgument(0);
+            var ps = mock(java.sql.PreparedStatement.class);
+            var rs = mock(java.sql.ResultSet.class);
+            when(ps.executeQuery()).thenReturn(rs);
+            if (sql.contains("IS_USED_LOCK") && !sql.contains("cds_import_admission")) {
+                lockChecks.incrementAndGet();
+                when(rs.next()).thenReturn(true);
+                when(rs.wasNull()).thenReturn(true);
+            } else if (sql.contains("cds_import_admission")) {
+                when(rs.next()).thenReturn(true);
+                when(rs.getBoolean(1)).thenReturn(false);
+                when(rs.getBoolean(6)).thenReturn(false);
+            }
+            return ps;
+        });
+        doThrow(new java.sql.SQLException("commit failed", "40001")).when(raw).commit();
+
+        var state = new CdsJdbcAdmissionState("FAKE-deadlock-lock");
+        java.sql.Connection guarded = CdsJdbcAdmissionGuard.wrap(raw, state);
+        var statement = guarded.createStatement();
+
+        // First clinical query acquires gateHeld (lockChecks == 1).
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(1);
+
+        // Deadlock (1213) rolls back server transaction; gateHeld must be cleared without re-admitting during the throw.
+        assertThatThrownBy(() -> statement.executeQuery("SELECT * FROM demographic"))
+                .isInstanceOf(java.sql.SQLTransactionRollbackException.class);
+        assertThat(lockChecks).hasValue(1);
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(2);
+
+        // Lock wait timeout (1205) in getNextException() must also clear gateHeld for innodb_rollback_on_timeout=ON.
+        assertThatThrownBy(() -> statement.executeQuery("SELECT * FROM demographic"))
+                .isInstanceOf(java.sql.BatchUpdateException.class);
+        assertThat(lockChecks).hasValue(2);
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(3);
+
+        // Failed commit() must also clear gateHeld so the next query re-admits.
+        assertThatThrownBy(guarded::commit).isInstanceOf(java.sql.SQLException.class);
+        assertThat(lockChecks).hasValue(3);
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(4);
+    }
+
+    @Test
+    void shouldDiscardSession_whenExplicitCommitDuringImplicitTransactionFailsAutoCommitRestore() throws Exception {
+        var raw = mock(java.sql.Connection.class);
+        when(raw.getAutoCommit()).thenReturn(true);
+        doThrow(new java.sql.SQLException("restore failed", "08S01"))
+                .when(raw).setAutoCommit(true);
+        var clinicalStmt = mock(java.sql.Statement.class);
+        when(raw.createStatement()).thenReturn(clinicalStmt);
+        var implicitRows = mock(java.sql.ResultSet.class);
+        when(clinicalStmt.executeQuery("SELECT * FROM demographic")).thenReturn(implicitRows);
+        when(raw.prepareStatement(anyString())).thenAnswer(call -> {
+            String sql = call.getArgument(0);
+            var ps = mock(java.sql.PreparedStatement.class);
+            var rs = mock(java.sql.ResultSet.class);
+            when(ps.executeQuery()).thenReturn(rs);
+            if (sql.contains("IS_USED_LOCK") && !sql.contains("cds_import_admission")) {
+                when(rs.next()).thenReturn(true);
+                when(rs.wasNull()).thenReturn(true);
+            } else if (sql.contains("cds_import_admission")) {
+                when(rs.next()).thenReturn(true);
+                when(rs.getBoolean(1)).thenReturn(false);
+                when(rs.getBoolean(6)).thenReturn(false);
+            }
+            return ps;
+        });
+
+        var state = new CdsJdbcAdmissionState("FAKE-restore-lock");
+        java.sql.Connection guarded = CdsJdbcAdmissionGuard.wrap(raw, state);
+        guarded.createStatement().executeQuery("SELECT * FROM demographic");
+
+        // A committed transaction cannot be rolled back, and the session is unsafe for reuse.
+        assertThatThrownBy(guarded::commit).isInstanceOf(java.sql.SQLException.class);
+        var order = inOrder(raw);
+        order.verify(raw).commit();
+        order.verify(raw).setAutoCommit(true);
+        order.verify(raw).abort(any());
+        verify(raw, never()).rollback();
+        verify(raw, never()).close();
     }
 }

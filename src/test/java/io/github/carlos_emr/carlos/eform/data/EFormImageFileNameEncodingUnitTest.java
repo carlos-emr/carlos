@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -13,9 +14,18 @@
 
 package io.github.carlos_emr.carlos.eform.data;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Entities;
+import org.jsoup.parser.Parser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -143,5 +153,103 @@ class EFormImageFileNameEncodingUnitTest {
                 "<div style=\"background-image:url(${oscar_image_path}bg.png)\"></div>");
 
         assertThat(html).contains("imagefile=bg.png)");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '~', value = {
+            "double quotes | document.write(\"<img src=\\\"${oscar_image_path}bg.png\\\" alt=\\\"\\\">\");"
+                    + "| <img src=\\\"/carlos/eform/displayImage?imagefile=bg.png\\\" alt=\\\"\\\">",
+            "single quotes | document.write('<img src=\\'${oscar_image_path}my scan[1].png\\' alt=\\'\\'>');"
+                    + "| <img src=\\'/carlos/eform/displayImage?imagefile=my%20scan%5B1%5D.png\\' alt=\\'\\'>",
+            "quotes escaped twice | s = \"<a onclick=\\\"show('<img src=\\\\\\\"${oscar_image_path}bg.png\\\\\\\">')\\\">\";"
+                    + "| <img src=\\\\\\\"/carlos/eform/displayImage?imagefile=bg.png\\\\\\\">')\\\">\";",
+            "another escape | var u = \"${oscar_image_path}FAKE\\x2Dbg.png\";"
+                    + "| imagefile=FAKE\\x2Dbg.png\";"})
+    @DisplayName("should leave a script's backslashes alone where they end the file name")
+    void shouldKeepBackslash_whenScriptEscapesCharacter(String name, String script, String expected) {
+        // Encoded as part of the name, the backslash no longer escapes what follows it. Before a quote this
+        // ends the string literal early and the browser drops the whole script.
+        assertThat(substituted("<script>" + script + "</script>")).contains(expected).doesNotContain("%5C");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '~', value = {
+            "markup in single quotes | s = \"<img src='${oscar_image_path}\" + names[i] + \"' alt='a (b)'>\";"
+                    + "| imagefile=\" + names[i] + \"' alt='a (b)'>\";",
+            "markup in double quotes | s = '<img src=\"${oscar_image_path}' + names[i] + '\" alt=\"a (b)\">';"
+                    + "| imagefile=' + names[i] + '\" alt=\"a (b)\">';",
+            "escaped quotes | s = \"<img src=\\\"${oscar_image_path}\" + names[i] + \"\\\">\";"
+                    + "| imagefile=\" + names[i] + \"\\\">\";",
+            "template text | s = `<img src=\"${oscar_image_path}${names[i]}\" alt=\"a (b)\">`;"
+                    + "| imagefile=${names[i]}\" alt=\"a (b)\">`;",
+            "whole template text | s = `${oscar_image_path}`+names[i]+\"\";"
+                    + "| imagefile=`+names[i]+\"\";"})
+    @DisplayName("should leave the program text after the marker alone when a script adds the file name")
+    void shouldLeaveProgramText_whenScriptAddsFileName(String name, String script, String expected) {
+        assertThat(substituted("<script type=\"text/javascript\">" + script + "</script>"))
+                .contains(expected).doesNotContain("%");
+    }
+
+    @Test
+    @DisplayName("should still encode a file name a script spells out in full")
+    void shouldEncodeFileName_whenScriptSpellsItOut() {
+        String html = substituted("<script>var u = \"${oscar_image_path}my scan[1].png\"; "
+                + "document.write(\"<img src='${oscar_image_path}Requisition-(2021).png'>\");</script>");
+
+        assertThat(html).contains("var u = \"/carlos/eform/displayImage?imagefile=my%20scan%5B1%5D.png\";")
+                .contains("<img src='/carlos/eform/displayImage?imagefile=Requisition-%282021%29.png'>");
+    }
+
+    @Test
+    @DisplayName("should treat an apostrophe as part of the name in attributes, before, on and after a script")
+    void shouldKeepApostropheInFileName_whenMarkerIsInAttribute() {
+        // Only the matching quote closes an attribute. A script's own src is an attribute too, and markup a
+        // script writes does not open a second script.
+        String image = "<img src=\"${oscar_image_path}Dr O'Fake [1].png\">";
+        String html = substituted(image
+                + "<script data-note='a > b' src=\"${oscar_image_path}O'Fake (1).js\"></script>"
+                + "<SCRIPT>document.write(\"<script>var a = 1;<\\/script>\");</SCRIPT >" + image);
+
+        assertThat(html.split(java.util.regex.Pattern.quote("imagefile=Dr%20O'Fake%20%5B1%5D.png\""), -1)).hasSize(3);
+        assertThat(html).contains("imagefile=O'Fake%20%281%29.js\"></script>");
+    }
+
+    @Test
+    @DisplayName("should keep the words beside a picture when a saved letter is opened again")
+    void shouldKeepWordsBesidePicture_whenSavedLetterIsOpenedAgain() {
+        // A letter is markup kept in a text box: the editor escapes it, and the saved form escapes it again.
+        String letter = "<img alt=\"\" src=\"${oscar_image_path}logo[1].png\"><br>(416) 555-0100 [FAKE]<p>FAKE {letter}</p>";
+        EForm saved = new EForm();
+        saved.setFormHtml("<html><body><form><textarea name=\"Letter\"></textarea></form></body></html>");
+        saved.setValues(new ArrayList<>(List.of("Letter")), new ArrayList<>(List.of(Entities.escape(letter))));
+
+        EForm reopened = new EForm();
+        reopened.setFormHtml(saved.getFormHtml());
+        reopened.setImagePath("/carlos");
+
+        String shown = Jsoup.parse(reopened.getFormHtml()).selectFirst("textarea").wholeText();
+        assertThat(Parser.unescapeEntities(shown, false)).isEqualTo(letter
+                .replace("${oscar_image_path}logo[1].png", "/carlos/eform/displayImage?imagefile=logo%5B1%5D.png"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"&quot;", "&amp;quot;", "&amp;amp;quot;", "&#34;", "&#x22;", "&#39;", "&#039;", "&apos;"})
+    @DisplayName("should end the file name at an escaped quote")
+    void shouldEndFileName_atEscapedQuote(String quote) {
+        String after = quote + "&gt;(416)&nbsp;555-0100[FAKE]";
+
+        assertThat(substituted("<input value=\"" + quote + "${oscar_image_path}logo[1].png" + after + "\">"))
+                .contains("imagefile=logo%5B1%5D.png" + after + "\">");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<a onclick=\"show(&quot;${oscar_image_path}&quot;+names[i])\">FAKE</a>",
+            "<a onclick=\"show(&quot;&lt;img src=&#39;${oscar_image_path}&quot;+names[i]+&quot;&#39;&gt;&quot;)\">FAKE</a>",
+            "<textarea>&lt;img src=${oscar_image_path}logo.png&gt;(416)&nbsp;555-0100</textarea>"})
+    @DisplayName("should leave what follows an escaped quote or bracket alone")
+    void shouldLeaveFollowingText_afterEscapedDelimiter(String markup) {
+        assertThat(substituted(markup))
+                .contains(markup.replace("${oscar_image_path}", "/carlos/eform/displayImage?imagefile="));
     }
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -21,22 +21,23 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import java.io.InputStream;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletConfig;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import java.util.ArrayList;
 import java.util.List;
-
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-
-import jakarta.ws.rs.Path;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -44,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Every service published on {@code /ws/services} has a scope decision (#4419).
  *
  * <p>Reads the {@code restServices} server's service beans from {@code applicationContextREST.xml}, the file
- * that actually publishes them, takes each class's {@link Path} root, and asks {@link OAuthScopes} what a
+ * that actually publishes them, takes each class's {@link RequestMapping} root, and asks {@link OAuthScopes} what a
  * call under that root requires. {@link OAuthScopes#UNMAPPED_ENDPOINT} for any of them fails the build: under
  * enforcement such a service would answer 403 to every token, so whoever adds one must map it or exempt it.
  */
@@ -53,25 +54,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 class OAuthScopesServiceMapUnitTest {
 
-    private static final String JAXRS_NS = "http://cxf.apache.org/jaxrs";
-    private static final String BEANS_NS = "http://www.springframework.org/schema/beans";
 
     @Test
     @DisplayName("should map or explicitly exempt the root of every published service")
     void shouldHaveScopeDecision_forEveryPublishedService() throws Exception {
-        List<String> classes = publishedServiceClasses();
+        List<String> classes = RestConfiguration.classes("restServices", "resources");
         assertThat(classes).as("restServices service beans").hasSizeGreaterThan(30);
 
         List<String> undecided = new ArrayList<>();
         for (String className : classes) {
             // Do not initialise: a few services have static state that expects a running context.
             Class<?> type = Class.forName(className, false, getClass().getClassLoader());
-            Path path = type.getAnnotation(Path.class);
-            assertThat(path).as("@Path on %s", className).isNotNull();
-            String servicePath = "/services/" + path.value().replaceAll("^/+", "") + "/probe";
+            RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(type, RequestMapping.class);
+            assertThat(mapping).as("@RequestMapping on %s", className).isNotNull();
+            assertThat(mapping.path()).as("@RequestMapping path on %s", className).isNotEmpty();
+            String rootPath = mapping.path()[0];
+            String servicePath = "/services/" + rootPath.replaceAll("^/+", "") + "/probe";
             for (String method : List.of("GET", "POST")) {
                 if (OAuthScopes.UNMAPPED_ENDPOINT.equals(OAuthScopes.requiredScope(method, servicePath))) {
-                    undecided.add(className + " (" + path.value() + ")");
+                    undecided.add(className + " (" + rootPath + ")");
                 }
             }
         }
@@ -81,47 +82,46 @@ class OAuthScopesServiceMapUnitTest {
     @Test
     @DisplayName("should strip exactly the extension mappings the /services server declares")
     void shouldMatchExtensionMappings_ofServicesServer() throws Exception {
-        // CXF strips a mapped extension before routing; if the server gained a mapping the resolver does
-        // not know, "/demographics/1.csv" would route to /demographics/1 but resolve to a different domain.
-        Element server = servicesServer();
-        Element mappings = (Element) server.getElementsByTagNameNS(JAXRS_NS, "extensionMappings").item(0);
-        assertThat(mappings).as("extensionMappings on the /services server").isNotNull();
-        NodeList entries = mappings.getElementsByTagNameNS(BEANS_NS, "entry");
-        List<String> declared = new ArrayList<>();
-        for (int i = 0; i < entries.getLength(); i++) {
-            declared.add("." + ((Element) entries.item(i)).getAttribute("key"));
-        }
+        var declared = RestApplication.MEDIA_TYPES.keySet().stream().map(extension -> "." + extension).toList();
         assertThat(declared).containsExactlyInAnyOrderElementsOf(OAuthScopes.EXTENSION_MAPPING_SUFFIXES);
     }
 
-    private static List<String> publishedServiceClasses() throws Exception {
-        Element serviceBeans = (Element) servicesServer().getElementsByTagNameNS(JAXRS_NS, "serviceBeans").item(0);
-        NodeList beans = serviceBeans.getElementsByTagNameNS(BEANS_NS, "bean");
-        List<String> classes = new ArrayList<>();
-        for (int j = 0; j < beans.getLength(); j++) {
-            classes.add(((Element) beans.item(j)).getAttribute("class"));
+    @RequestMapping("/route")
+    public static final class Probe {
+        @GetMapping(value = "/{value}", produces = {"text/plain", "application/json", "application/xml"})
+        public String read(@PathVariable("value") String value,
+                           @RequestParam(value = "key", required = false) String key) {
+            return value + ":" + key;
         }
-        return classes;
     }
 
-    private static Element servicesServer() throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        Document doc;
-        try (InputStream in = OAuthScopesServiceMapUnitTest.class.getResourceAsStream("/applicationContextREST.xml")) {
-            assertThat(in).as("applicationContextREST.xml on the classpath").isNotNull();
-            doc = builder.parse(in);
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "/route/item.json, item, application/json",
+            "/route/item.xml, item, application/xml",
+            "/route/item.JSON, item.JSON, text/plain",
+            "/route/item.xml.other, item.xml.other, text/plain",
+            "/route/item.json.xml, item.json, application/xml",
+            "/route/item.xml;v=1, item.xml, text/plain",
+            "/route;v=1/item.json, item.json, text/plain",
+            "/route/.json, .json, text/plain"
+    })
+    void shouldRouteExactlyOnePublishedSuffix_andKeepTheQuery(String path, String value, String media) throws Exception {
+        var servlet = new RestServlet(new RestApplication(List.of(new Probe()), List.of(), List.of()));
+        servlet.init(new MockServletConfig("restServices"));
+        try {
+            var request = new MockHttpServletRequest("GET", "/ws/services" + path);
+            request.setServletPath("/ws/services");
+            request.setPathInfo(path);
+            request.setQueryString("key=abc");
+            request.addHeader("Accept", "text/plain");
+            var response = new MockHttpServletResponse();
+            servlet.service(request, response);
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentType()).startsWith(media);
+            assertThat(response.getContentAsString()).isEqualTo(value + ":abc");
+        } finally {
+            servlet.destroy();
         }
-        NodeList servers = doc.getElementsByTagNameNS(JAXRS_NS, "server");
-        for (int i = 0; i < servers.getLength(); i++) {
-            Element server = (Element) servers.item(i);
-            if ("/services".equals(server.getAttribute("address"))) {
-                return server;
-            }
-        }
-        throw new AssertionError("no jaxrs:server with address /services in applicationContextREST.xml");
     }
 }

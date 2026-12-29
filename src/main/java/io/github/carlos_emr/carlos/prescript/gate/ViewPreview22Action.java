@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -88,6 +88,17 @@ public final class ViewPreview22Action extends ActionSupport {
             }
             if (snapshot == null) {
                 ServletActionContext.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            // Browser printing uses the open iframe. Re-read under the same patient access
+            // checks immediately before a print or its associated encounter entry.
+            String review = request.getHeader("X-Carlos-Rx-Print-Review");
+            if (review != null) {
+                HttpServletResponse response = ServletActionContext.getResponse();
+                response.setHeader("Cache-Control", "no-store");
+                boolean current = snapshot.matchesPrintReview(review, request.getHeader("X-Carlos-Rx-Signature"),
+                        request.getHeader("X-Carlos-Rx-Comment-Hash"));
+                response.setStatus(current ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
             request.setAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE, snapshot);

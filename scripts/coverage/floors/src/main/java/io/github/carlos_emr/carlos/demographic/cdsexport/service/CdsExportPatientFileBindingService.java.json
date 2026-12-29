@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPatientFileBindingService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 91,
+    "lines": 94.50549450549451,
+    "instructions": 96.70886075949367,
+    "branches": 74.13793103448276,
+    "sourceBlob": "80d4e87570ddaf3694ed7d17c93c5000db03b500"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

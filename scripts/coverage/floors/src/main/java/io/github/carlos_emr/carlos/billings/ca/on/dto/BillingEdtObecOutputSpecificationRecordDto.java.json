@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/BillingEdtObecOutputSpecificationRecordDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 46,
+    "lines": 86.96,
+    "instructions": 89.38,
+    "branches": 100.0,
+    "sourceBlob": "ad74d170093b28bf4de9388569ce7ed754d7e33d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

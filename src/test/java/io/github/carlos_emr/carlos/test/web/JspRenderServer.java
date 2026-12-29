@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.test.web;
@@ -62,6 +62,7 @@ import org.apache.catalina.Wrapper;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.commons.text.WordUtils;
 import org.apache.jasper.servlet.JasperInitializer;
+import org.apache.tomcat.util.descriptor.web.ErrorPage;
 import org.apache.tomcat.util.scan.StandardJarScanner;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -85,7 +86,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *       ({@code <%@ include file="..." %>}, {@code <jsp:include page="..."/>},
  *       {@code <c:import url="..."/>}; relative paths resolve against the including file). It also
  *       holds every {@code WEB-INF/*.tld}, the {@code WEB-INF/tags} tag files, the root
- *       {@code taglibs.jsp}, the JSTL API and implementation jars in {@code WEB-INF/lib}, and any
+ *       {@code taglibs.jsp}, the CARLOS JSTL jar in {@code WEB-INF/lib}, and any
  *       test-only file given with {@link Builder#file(String, String)}. Files come from
  *       {@code src/main/webapp}; a page not named when building is copied the first time it is
  *       rendered.</li>
@@ -115,8 +116,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * @BeforeAll
  * static void start() throws Exception {
  *     server = JspRenderServer.builder(directory)
- *             .jsp("/WEB-INF/jsp/admin/auditLogPurge.jsp")
- *             .grantRole("admin", "x")
+ *             .jsp("/WEB-INF/jsp/prevention/dhirSubmission.jsp")
+ *             .grantRole("doctor", "x")
  *             .start();
  * }
  *
@@ -128,13 +129,13 @@ import org.springframework.test.util.ReflectionTestUtils;
  * }
  *
  * @Test
- * void shouldShowTheMessage_whenTheActionSetsOne() throws Exception {
- *     Document html = server.render("/WEB-INF/jsp/admin/auditLogPurge.jsp", request -> {
- *         request.getSession().setAttribute("userrole", "admin");
+ * void shouldShowTheRefusal_whenTheActionSetsIt() throws Exception {
+ *     Document html = server.render("/WEB-INF/jsp/prevention/dhirSubmission.jsp", request -> {
+ *         request.getSession().setAttribute("userrole", "doctor");
  *         request.getSession().setAttribute("user", "999998");
- *         request.setAttribute("msg", "FAKE message");
+ *         request.setAttribute("dhirRejected", true);
  *     }).assertOk().document();
- *     assertThat(html.selectFirst("p[style]").text()).isEqualTo("FAKE message");
+ *     assertThat(html.select("main p")).hasSize(1);
  * }
  *
  * // Parameters, headers or a POST: describe the request first.
@@ -248,6 +249,8 @@ public final class JspRenderServer implements AutoCloseable {
             tomcat.getConnector().setProperty("address", "127.0.0.1");
             Context context = tomcat.addContext(CONTEXT_PATH, webapp.toString());
             context.setParentClassLoader(JspRenderServer.class.getClassLoader());
+            // META-INF/context.xml sets this too: a page can go on after a forward inside an include.
+            context.setSuspendWrappedResponseAfterForward(false);
             StandardJarScanner scanner = new StandardJarScanner();
             scanner.setScanClassPath(false);
             context.setJarScanner(scanner);
@@ -265,6 +268,11 @@ public final class JspRenderServer implements AutoCloseable {
                 String name = "jsp-render-stub-" + stub++;
                 Tomcat.addServlet(context, name, servlet.getValue());
                 context.addServletMapping(servlet.getKey(), name);
+            }
+            if (builder.errorPageMapped) {
+                ErrorPage everyStatus = new ErrorPage();
+                everyStatus.setLocation("/" + ERROR_PAGE);
+                context.addErrorPage(everyStatus);
             }
             startAttempted = true;
             tomcat.start();
@@ -327,7 +335,7 @@ public final class JspRenderServer implements AutoCloseable {
     /**
      * Renders a page with the default request: GET, no parameters, {@code Accept-Language: en}.
      *
-     * @param jsp the page, for example {@code /WEB-INF/jsp/admin/auditLogPurge.jsp}
+     * @param jsp the page, for example {@code /WEB-INF/jsp/prevention/dhirSubmission.jsp}
      * @param setup sets the request and session attributes the page reads
      * @return RenderedPage the response
      * @throws IOException if the request fails
@@ -413,8 +421,7 @@ public final class JspRenderServer implements AutoCloseable {
             Files.writeString(errorPage, ERROR_PAGE_STAND_IN, StandardCharsets.UTF_8);
         }
         Path lib = Files.createDirectories(webapp.resolve("WEB-INF/lib"));
-        for (Class<?> type : List.of(jakarta.servlet.jsp.jstl.core.Config.class,
-                org.apache.taglibs.standard.tag.rt.fmt.SetBundleTag.class, org.owasp.csrfguard.tag.TokenNameTag.class)) {
+        for (Class<?> type : List.of(jakarta.servlet.jsp.jstl.core.Config.class, org.owasp.csrfguard.tag.TokenNameTag.class)) {
             Path jar = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
             Files.copy(jar, lib.resolve(jar.getFileName().toString()), StandardCopyOption.REPLACE_EXISTING);
         }
@@ -646,6 +653,7 @@ public final class JspRenderServer implements AutoCloseable {
         private final Map<String, String> files = new LinkedHashMap<>();
         private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         private final Map<String, HttpServlet> servlets = new LinkedHashMap<>();
+        private boolean errorPageMapped;
 
         private Builder(Path directory) {
             this.directory = Objects.requireNonNull(directory, "directory");
@@ -742,6 +750,18 @@ public final class JspRenderServer implements AutoCloseable {
          */
         public Builder servlet(String urlPattern, HttpServlet servlet) {
             servlets.put(Objects.requireNonNull(urlPattern, "urlPattern"), Objects.requireNonNull(servlet, "servlet"));
+            return this;
+        }
+
+        /**
+         * Shows the error page for every {@code sendError}, as the catch-all {@code <error-page>} of
+         * the production {@code web.xml} does. Name the production page with {@link #jsp(String...)}
+         * to get it in place of the stand-in.
+         *
+         * @return Builder this builder
+         */
+        public Builder mapErrorPage() {
+            errorPageMapped = true;
             return this;
         }
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dxresearch/bean/dxResearchBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 63.41,
+    "instructions": 53.23,
+    "branches": 0.0,
+    "sourceBlob": "54c86babe2d66dee148b41342b5593da332fa6e1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

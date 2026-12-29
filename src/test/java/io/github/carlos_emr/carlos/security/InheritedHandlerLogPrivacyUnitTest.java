@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,7 +22,10 @@
 package io.github.carlos_emr.carlos.security;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -90,6 +93,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(login), anyString(), anyString(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
         prescriptions = createAndRegisterMock(PrescriptionManager.class);
         allergies = createAndRegisterMock(AllergyManager.class);
         notes = createAndRegisterMock(CaseManagementManager.class);
@@ -143,9 +147,94 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectConsultationData_whenPatientRecordIsRestricted() {
+        request.setParameter("method", "fetchLongTermMedications");
+        request.setParameter("demographicNo", "101");
+        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
+                () -> new ConsultationClinicalData2Action().execute());
+        verifyNoInteractions(prescriptions, allergies, notes);
+    }
+
+    @Test
+    void shouldFilterActiveConsultationNotes_whenNoProgramIsSelected() {
+        request.setParameter("method", "fetchRiskFactors");
+        request.setParameter("demographicNo", "101");
+        when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        var issue = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
+        issue.setId(18L);
+        issue.setCode("RiskFactors");
+        when(notes.getIssueByCode("RiskFactors")).thenReturn(issue);
+        var note = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote();
+        note.setNote("synthetic excluded text");
+        when(notes.getActiveNotes(login, "101", new String[]{"18"})).thenReturn(List.of(note));
+        try (var gate = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action.class)) {
+            gate.when(() -> io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action
+                    .canReadIssueCode(security, login, "101", "RiskFactors")).thenReturn(true);
+            new ConsultationClinicalData2Action().execute();
+        }
+        verify(notes).filterNotes(eq(login), eq("999998"), eq(List.of(note)), any());
+        assertThat(new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("RiskFactors").doesNotContain("synthetic excluded text");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fetchRiskFactors", "fetchIssueNote"})
+    void shouldExcludeLockedAndArchivedNotes_whenCopyingVisibleClinicalSections(String method) {
+        request.setParameter("method", method);
+        request.setParameter("demographicNo", "101");
+        request.setParameter("issueType", "MEDHISTORY");
+        when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        var issue = new Issue();
+        issue.setId(18L);
+        issue.setCode("fetchRiskFactors".equals(method) ? "RiskFactors" : "MedHistory");
+        when(notes.getIssueByCode("RiskFactors")).thenReturn(issue);
+        when(notes.getIssueByCode(CaseManagementManager.IssueType.MEDHISTORY)).thenReturn(issue);
+        var locked = new CaseManagementNote();
+        locked.setNote("locked note");
+        locked.setLocked(true);
+        var archived = new CaseManagementNote();
+        archived.setNote("archived note");
+        archived.setArchived(true);
+        var current = new CaseManagementNote();
+        current.setNote("current note");
+        var visible = List.of(locked, archived, current);
+        when(notes.getActiveNotes(login, "101", new String[]{"18"})).thenReturn(visible);
+        when(notes.filterNotes(eq(login), eq("999998"), eq(visible), any())).thenReturn(visible);
+        try (var gate = mockStatic(CaseManagementView2Action.class)) {
+            gate.when(() -> CaseManagementView2Action.canReadIssueCode(security, login, "101", issue.getCode()))
+                    .thenReturn(true);
+            new ConsultationClinicalData2Action().execute();
+        }
+        assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
+                .contains("current note").doesNotContain("locked note", "archived note");
+    }
+
+    @Test
+    void shouldDenyTheClinicalCopy_whenTheIssueSectionIsUnavailable() {
+        request.setParameter("method", "fetchIssueNote");
+        request.setParameter("demographicNo", "101");
+        request.setParameter("issueType", "MEDHISTORY");
+        when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        var issue = new Issue();
+        issue.setId(18L);
+        issue.setCode("MedHistory");
+        when(notes.getIssueByCode(CaseManagementManager.IssueType.MEDHISTORY)).thenReturn(issue);
+        try (var gate = mockStatic(CaseManagementView2Action.class)) {
+            gate.when(() -> CaseManagementView2Action.canReadIssueCode(security, login, "101", "MedHistory"))
+                    .thenReturn(false);
+            var action = new ConsultationClinicalData2Action();
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        }
+        verify(notes, never()).getActiveNotes(any(), anyString(), any(String[].class));
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
     void shouldStillServeValidLongTermMedicationRequests_whenPatientIsAuthorized() {
         request.setParameter("method", "fetchLongTermMedications");
         request.setParameter("demographicNo", "101");
+        when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(prescriptions.getLongTermDrugs(login, 101)).thenReturn(List.of());
         assertThat(new ConsultationClinicalData2Action().execute()).isNull();
         verify(prescriptions).getLongTermDrugs(login, 101);
@@ -344,5 +433,24 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
             assertThat(capture.messages()).anyMatch(message -> message.toLowerCase().contains("updat"));
             assertPrivateValuesAbsent(capture);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fetchLongTermMedications", "fetchMedications", "fetchAllergies"})
+    void shouldDenyClinicalSectionsOutsideTheProvidersProgramDomain(String method) {
+        request.setParameter("method", method);
+        request.setParameter("demographicNo", "101");
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
+                () -> new ConsultationClinicalData2Action().execute());
+        verifyNoInteractions(prescriptions, allergies);
+    }
+
+    @Test
+    void shouldRequireConsultationPrivilegeBeforeReturningAnInvalidPatientError() {
+        request.setParameter("demographicNo", "invalid");
+        when(security.hasPrivilege(login, "_con", "r", (String) null)).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
+                () -> new ConsultationClinicalData2Action().execute());
+        verifyNoInteractions(prescriptions, allergies, notes);
     }
 }

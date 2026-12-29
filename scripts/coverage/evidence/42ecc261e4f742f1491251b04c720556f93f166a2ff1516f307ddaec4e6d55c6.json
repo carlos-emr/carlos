@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "570477635c321d3f810b1cbb0adb886e5d486697",
+  "comparisonSha256": "13625c8b3deaa79f8404e46be08d7a253e163b46568a0805295cd3aa7567e5b6",
+  "baselineCommit": "da03856014e14d691f5efcb1b9cd1bc0583904c9",
+  "baselineSourceTree": "570477635c321d3f810b1cbb0adb886e5d486697",
+  "baselineReportSha256": "0987e63dad16ee278674694173c555b88a3a2a997e55bcb6d1aa4db6607cb958",
+  "baselineLane": "Phone classification and schema contracts, form access, prescription display, re-prescribing and lab transaction regressions. JDK 25, JaCoCo 0.8.16, 31 Surefire reports, 449 tests in XML, 0 skipped, no failures or errors. Higher prior floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFields.java": {
+      "executableLines": 254,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "51e78685253498f2ef4e73fc9460addc63ce5c25"
+    }
+  }
+}

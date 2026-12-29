@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -32,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -173,6 +175,8 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
                 }
                 em.createQuery("DELETE FROM ProviderLabRoutingModel WHERE labNo = :id AND labType = 'HRM'")
                         .setParameter("id", reportId).executeUpdate();
+                em.createQuery("DELETE FROM OscarLog WHERE content = 'hrm' AND contentId = :id")
+                        .setParameter("id", reportId.toString()).executeUpdate();
                 documents.remove(reportId);
             });
         }
@@ -261,7 +265,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
     private boolean inInboxOf(String providerNo) {
         return Boolean.TRUE.equals(tx.execute(status -> routes
-                .findForInbox(providerNo, null, null, null, null, 2, 0, false, 0, 0, null).stream()
+                .findForInbox(providerNo, null, null, null, null, 2, 0, false, 0, 0, null, null).stream()
                 .anyMatch(row -> reportId.equals(row.getHrmDocumentId()))));
     }
 
@@ -314,6 +318,34 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         assertThat(response.getContentAsString()).contains("\"success\":false");
         assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(UNCLAIMED);
         assertThat(inInboxOf(UNCLAIMED)).as("the report is still in the unclaimed inbox").isTrue();
+    }
+
+    @Test
+    @DisplayName("Forward and File leave audit rows that say who had the report before")
+    void shouldRecordWhoHadTheReport_whenForwardedAndFiledFromInbox() throws Exception {
+        filedToPatient(true);
+        routedTo(UNCLAIMED);
+        when(user.getLoggedInProvider()).thenReturn(new Provider(ACTING_PROVIDER, "Synthetic", "doctor", "F", "", "Hrm"));
+
+        forwardTo(RECIPIENT);
+        response.setCommitted(false);
+        response.reset();
+        file();
+
+        List<OscarLog> rows = auditRows();
+        assertThat(rows).extracting(OscarLog::getProviderNo).containsExactly(ACTING_PROVIDER, ACTING_PROVIDER);
+        assertThat(rows).extracting(OscarLog::getDemographicId).containsExactly(PATIENT, PATIENT);
+        assertThat(rows).extracting(OscarLog::getAction).containsExactly("update", "reviewed");
+        assertThat(rows.get(0).getData())
+                .isEqualTo("provider " + RECIPIENT + " assigned; providers before: [-1]; after: [" + RECIPIENT + "]");
+        assertThat(rows.get(1).getData()).startsWith("signed off; providers before: [" + RECIPIENT + "]; after: ["
+                + RECIPIENT + ", " + ACTING_PROVIDER + " signed off ");
+    }
+
+    private List<OscarLog> auditRows() {
+        return tx.execute(status -> em.createQuery(
+                "SELECT l FROM OscarLog l WHERE l.content = 'hrm' AND l.contentId = :id ORDER BY l.id", OscarLog.class)
+                .setParameter("id", reportId.toString()).getResultList());
     }
 
     @Test

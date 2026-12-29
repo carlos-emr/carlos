@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -233,30 +234,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("signatureValue", "https://example.invalid/imageRenderingServlet?digitalSignatureId=7");
         refusingAction().execute();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
-        org.mockito.Mockito.verify(mockEformDataManager, org.mockito.Mockito.never()).saveEformData(any(), any());
-    }
-
-    @Test
-    void shouldRefuseDuplicateSignatures_beforeSavingAnyFields() {
-        mockRequest.setParameter("signatureValue", new String[] {
-                "/oscar/imageRenderingServlet?digitalSignatureId=7", "/oscar/imageRenderingServlet?digitalSignatureId=8"});
-        refusingAction().execute();
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockEformDataManager, never()).saveEformData(any(), any());
-    }
-
-    @Test
-    void shouldOmitEmptySignatureRow_whenFormIsUnsigned() {
-        mockRequest.setParameter("signatureValue", "");
-        new AddEForm2Action().execute();
-        assertThat(storedFields().get(0)).doesNotContain("signatureValue");
-    }
-
-    @Test
-    void shouldIgnoreAbsentSignature_whenPadSubmitsNoValues() {
-        mockRequest.setParameter("signatureValue", new String[0]);
-        new AddEForm2Action().execute();
-        assertThat(storedFields().get(0)).doesNotContain("signatureValue");
     }
 
     @Test
@@ -274,6 +252,64 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         new AddEForm2Action().execute();
         assertThat(mockResponse.getStatus()).isNotEqualTo(400);
         assertThat(storedValue("signatureValue")).isEqualTo(url);
+    }
+
+    /** A browser that pastes a picture of the letter writes its address in full, with the server. */
+    private void postFrom(String scheme, String host, int port) {
+        mockRequest.setScheme(scheme);
+        mockRequest.setServerName(host);
+        mockRequest.setServerPort(port);
+        mockRequest.setContextPath("/carlos");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "https, clinic.example, 443, https://clinic.example",
+            "https, clinic.example, 443, https://CLINIC.example:443",
+            "http, localhost, 8080, http://localhost:8080",
+            "https, '[fd00::1]', 8443, https://[fd00::1]:8443"})
+    void shouldStoreRelativeAddress_forPicturesPastedInTheLetter(String scheme, String host, int port, String origin) {
+        postFrom(scheme, host, port);
+        mockRequest.setParameter("Letter", "&lt;p&gt;Dear &amp;quot;FAKE&amp;quot; colleague&lt;/p&gt;"
+                + "&lt;img src=&quot;" + origin
+                + "/carlos/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=7&quot;&gt;"
+                + "&lt;img width=&quot;90&quot; src=&#39;" + origin + "/carlos/eform/displayImage?imagefile=stamp.png&#39;&gt;"
+                + "&lt;img src=&quot;" + origin + "/carlos/eform/displayImage.do?imagefile=logo.png&quot;&gt;");
+
+        new AddEForm2Action().execute();
+
+        assertThat(storedValue("Letter")).isEqualTo("&lt;p&gt;Dear &amp;quot;FAKE&amp;quot; colleague&lt;/p&gt;"
+                + "&lt;img src=&quot;/carlos/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=7&quot;&gt;"
+                + "&lt;img width=&quot;90&quot; src=&#39;/carlos/eform/displayImage?imagefile=stamp.png&#39;&gt;"
+                + "&lt;img src=&quot;/carlos/eform/displayImage.do?imagefile=logo.png&quot;&gt;");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "&lt;img src=&quot;https://other.example/carlos/imageRenderingServlet?digitalSignatureId=7&quot;&gt;",
+            "&lt;img src=&quot;https://clinic.example:8443/carlos/imageRenderingServlet?digitalSignatureId=7&quot;&gt;",
+            "&lt;img src=&quot;https://clinic.example/training/imageRenderingServlet?digitalSignatureId=7&quot;&gt;",
+            "&lt;img src=&quot;https://clinicXexample/carlos/imageRenderingServlet?digitalSignatureId=7&quot;&gt;",
+            "&lt;img src=&quot;https://clinic.example/carlos/images/logo.png&quot;&gt;",
+            "&lt;p&gt;See https://clinic.example/carlos/eform/displayImage?imagefile=stamp.png&lt;/p&gt;"})
+    void shouldStoreLetterAsWritten_whenAddressIsNotAnOwnPicture(String letter) {
+        postFrom("https", "clinic.example", 443);
+        mockRequest.setParameter("Letter", letter);
+
+        new AddEForm2Action().execute();
+
+        assertThat(storedValue("Letter")).isEqualTo(letter);
+    }
+
+    @Test
+    void shouldLeaveOtherFieldsAlone_whenTheyHoldAPictureAddress() {
+        postFrom("https", "clinic.example", 443);
+        String text = "src=\"https://clinic.example/carlos/eform/displayImage?imagefile=stamp.png\"";
+        mockRequest.setParameter("clinicalNote", text);
+
+        new AddEForm2Action().execute();
+
+        assertThat(storedValue("clinicalNote")).isEqualTo(text);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

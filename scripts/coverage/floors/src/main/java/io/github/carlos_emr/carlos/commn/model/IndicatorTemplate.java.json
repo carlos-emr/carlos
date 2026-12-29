@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/IndicatorTemplate.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 83.67,
+    "instructions": 82.61,
+    "branches": 100.0,
+    "sourceBlob": "d2c4902df01fadb353fe6ef6d7b601b7b603adab"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

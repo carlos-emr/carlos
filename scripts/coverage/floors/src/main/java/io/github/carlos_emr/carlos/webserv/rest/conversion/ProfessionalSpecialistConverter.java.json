@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/ProfessionalSpecialistConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 2.86,
+    "instructions": 2.17,
+    "branches": 100.0,
+    "sourceBlob": "0f1b4ff039636f9280d281e277c6654b6e2300ee"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

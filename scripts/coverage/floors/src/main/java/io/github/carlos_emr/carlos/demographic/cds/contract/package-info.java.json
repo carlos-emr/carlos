@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package documentation only; no executable Java statements or bytecode. The referenced contract test exercises the package boundary.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsContractUnitTest.java"
+    ]
+  },
+  "sourceBlob": "31c192449b261887621da49e78b4765081b08427",
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

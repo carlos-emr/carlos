@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/CompatibilityJaxbProvider.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.52,
-    "sourceBlob": "56aa04f57f31419fd368efebb3ec4dad451ac377",
-    "instructions": 97.43,
-    "branches": 90.56
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.61016949152543,
+    "executableLines": 192,
+    "sourceBlob": "1340144ea9f31a28387de8dcd8f852b62462fec9"
   },
-  "evidenceSha256": "38eb99f25e3de69d1c9f22aa5112a62de59398b66b3dd301ac9139cd476a59ed"
+  "evidenceSha256": "a0380dd730a138a0a88ae6e29c8fc3782a925cfcb6749a60ddebcf00026ee808"
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import jakarta.persistence.LockModeType;
@@ -104,11 +105,6 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
     }
 
     @Override
-    public void updateOneIdKey(Security securityRecord) {
-        merge(securityRecord);
-    }
-
-    @Override
     public List<Security> findByLikeUserName(String userName) {
         Query query = entityManager.createQuery("select x from Security x where x.userName like ?1");
         query.setParameter(1, userName);
@@ -157,11 +153,21 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public MfaAttempt recordMfaAttempt(Security expected, Long matchedStep) {
+        return recordMfaAttempt(expected, matchedStep, AccountLivenessResolver::isSecurityLive);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public MfaAttempt recordMfaAttemptBeforeForcedReset(Security expected, Long matchedStep) {
+        return recordMfaAttempt(expected, matchedStep, AccountLivenessResolver::isSecurityUnexpired);
+    }
+
+    private MfaAttempt recordMfaAttempt(Security expected, Long matchedStep, Predicate<Security> mayAnswer) {
         String password = expected.getPassword();
         String secret = expected.getMfaSecret();
         String provider = expected.getProviderNo();
         Security current = lockSecurity(expected.getId());
-        if (!AccountLivenessResolver.isSecurityLive(current) || !current.isUsingMfa()
+        if (current == null || !mayAnswer.test(current) || !current.isUsingMfa()
                 || !Objects.equals(password, current.getPassword())
                 || !Objects.equals(secret, current.getMfaSecret())
                 || !Objects.equals(provider, current.getProviderNo())) {

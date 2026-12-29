@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.services;
 import java.sql.SQLException;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.model.LookupCodeValue;
 import io.github.carlos_emr.carlos.model.LookupTableDefValue;
 
 public interface LookupManager {
@@ -40,8 +39,6 @@ public interface LookupManager {
     List LoadCodeList(String tableId, boolean activeOnly, String parentCode, String code, String codeDesc);
 
     LookupTableDefValue GetLookupTableDef(String tableId);
-
-    LookupCodeValue GetLookupCode(String tableId, String code);
 
     List LoadFieldDefList(String tableId);
 

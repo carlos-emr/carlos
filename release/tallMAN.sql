@@ -1,4 +1,4 @@
--- Copyright P Hutten-Czapski 2016-2021 released under GPL v2+
+-- Copyright P Hutten-Czapski 2016-2021 released under GPL v3+
 -- v 1.4
 -- this script changes all prexisting OSCAR Rx into TALLman format
 -- by altering both the special and the BN brand name columns to match

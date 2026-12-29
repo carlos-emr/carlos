@@ -1,159 +1,130 @@
 <%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
-    Copyright (c) 2008-2012 Indivica Inc.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
 
-    This software is made available under the terms of the
-    GNU General Public License, Version 2, 1991 (GPLv2).
-    License details are available via "indivica.ca/gplv2"
-    and "gnu.org/licenses/gpl-2.0.html".
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
 
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
-    Now maintained by the CARLOS EMR Project (2026+).
+    CARLOS EMR Project
     https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%--
+  Purpose: Scriptlet-free administration page for managing clinic RMA NBR codes.
+  Paired action: ViewClinicNbrManage2Action populates clinicNbrManageViewModel, roleName, pageLang.
+  Mutation endpoint: POST /admin/clinicNbrManage via external CSP-safe script js/clinic-nbr-manage.js.
+  @since 2026-12-19
+--%>
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
+<fmt:message key="admin.clinicNbrManage.removeSelected" var="removeSelectedLabel"/>
+<fmt:message key="admin.clinicNbrManage.addNewCode" var="addNewCodeLabel"/>
+
+<security:oscarSec roleName="${roleName}" objectName="_admin" rights="r" reverse="true">
+    <c:redirect url="/securityError?type=_admin"/>
 </security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 
-<%@page import="io.github.carlos_emr.carlos.commn.model.ClinicNbr" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao" %>
-<%@page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(not empty pageLang ? pageLang : pageContext.request.locale.language)}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+    <title><fmt:message key="admin.clinicNbrManage.titlePrefix"/> <carlos:encode value="${clinicNbrManageViewModel.serverStartTime}" context="html"/></title>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+</head>
+<body class="bg-light">
+<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 
-<html>
-    <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/global.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js"></script>
-        <title><fmt:message key="admin.clinicNbrManage.titlePrefix"/> <%=CarlosProperties.getInstance().getStartTime()%>
-        </title>
-        <script type="text/javascript">
-            function toggleButtons(visible) {
-                jQuery("input[type='submit']").attr("disabled", visible);
-            }
+<main class="container py-4" id="clinicNbrManageApp"
+      data-endpoint="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManage">
+    <header class="mb-4">
+        <h1 class="h4 mb-1">
+            <fmt:message key="admin.clinicNbrManage.titlePrefix"/>
+            <span class="text-muted fw-normal">
+                <carlos:encode value="${clinicNbrManageViewModel.serverStartTime}" context="html"/>
+            </span>
+        </h1>
+    </header>
 
-            function removeCode() {
-                toggleButtons(true);
-                jQuery.post("<%=request.getContextPath()%>/admin/clinicNbrManage",
-                    {
-                        method: "remove",
-                        nbr: jQuery("#xml_p_nbr").val()
-                    },
-                    handleJSON, "json");
-                return false;
+    <div id="clinicNbrFeedback" class="alert d-none" role="alert"></div>
 
-            }
+    <div class="row g-4">
+        <section class="col-md-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header">
+                    <h2 class="h6 mb-0"><fmt:message key="admin.clinicNbrManage.removeCode"/></h2>
+                </div>
+                <div class="card-body">
+                    <form id="clinicNbrRemoveForm" method="post"
+                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManage">
+                        <div class="mb-3">
+                            <label for="xml_p_nbr" class="form-label">
+                                <fmt:message key="admin.clinicNbrManage.currentCodes"/>
+                            </label>
+                            <select id="xml_p_nbr" name="xml_p_nbr" class="form-select">
+                                <c:forEach var="option" items="${clinicNbrManageViewModel.clinicNbrOptions}">
+                                    <option value="${carlos:forHtmlAttribute(option.id)}"><carlos:encode value="${option.nbrValue}" context="html"/> | <carlos:encode value="${option.nbrString}" context="html"/></option>
+                                </c:forEach>
+                            </select>
+                        </div>
+                        <input type="submit" class="btn btn-outline-danger"
+                               value="${carlos:forHtmlAttribute(removeSelectedLabel)}"
+                               onclick="return removeCode(this);">
+                    </form>
+                </div>
+            </div>
+        </section>
 
-            function addCode() {
-                toggleButtons(true);
-                jQuery.post("<%=request.getContextPath()%>/admin/clinicNbrManage",
-                    {
-                        method: "add",
-                        nbr: jQuery("#nbr_value").val(),
-                        nbrDesc: jQuery("#nbr_string").val()
-                    },
-                    handleJSON, "json");
-                return false;
-            }
+        <section class="col-md-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header">
+                    <h2 class="h6 mb-0"><fmt:message key="admin.clinicNbrManage.addCode"/></h2>
+                </div>
+                <div class="card-body">
+                    <form id="clinicNbrAddForm" method="post"
+                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManage">
+                        <div class="mb-3">
+                            <label for="nbr_value" class="form-label">
+                                <fmt:message key="admin.clinicNbrManage.value"/>
+                            </label>
+                            <input type="text" id="nbr_value" name="nbr_value" maxlength="11"
+                                   class="form-control" autocomplete="off">
+                        </div>
+                        <div class="mb-3">
+                            <label for="nbr_string" class="form-label">
+                                <fmt:message key="admin.clinicNbrManage.description"/>
+                            </label>
+                            <input type="text" id="nbr_string" name="nbr_string"
+                                   class="form-control" autocomplete="off">
+                        </div>
+                        <input type="submit" class="btn btn-primary"
+                               value="${carlos:forHtmlAttribute(addNewCodeLabel)}"
+                               onclick="return addCode(this);">
+                    </form>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
 
-            function handleJSON(xml) {
-                if (xml.method == "remove") {
-                    if (xml.success) {
-                        jQuery("#xml_p_nbr option[value='" + xml.nbr + "']").remove();
-                    } else {
-                        alert(xml.error);
-                    }
-                } else if (xml.method == "add") {
-                    if (xml.success) {
-                        // Like the options rendered below, the new option's value is the row id, which Remove Selected posts.
-                        jQuery("#xml_p_nbr").append(jQuery("<option>").val(xml.id).text(xml.nbr + " | " + xml.nbrDesc));
-                        jQuery("#nbr_value").val("");
-                        jQuery("#nbr_string").val("");
-                        jQuery("#xml_p_nbr").val(String(xml.id));
-                    } else {
-                        alert(xml.error);
-                    }
-                } else {
-                    alert("Error unknown method " + xml.method + " please contact an administrator");
-                }
-                toggleButtons(false);
-            }
-        </script>
-
-    </head>
-
-    <body>
-
-    <form method="post" action="" name="manageNRB">
-        <table>
-
-            <tr bgcolor="#486ebd">
-                <th align="LEFT" colspan="3"><font face="Helvetica" color="#FFFFFF"><fmt:message key="admin.clinicNbrManage.removeCode"/></font></th>
-            </tr>
-
-            <tr>
-                <td align="right"><fmt:message key="admin.clinicNbrManage.currentCodes"/></td>
-                <td>
-                    <select id="xml_p_nbr" name="xml_p_nbr">
-                        <%
-                            ClinicNbrDao clinicNbrDAO = (ClinicNbrDao) SpringUtils.getBean(ClinicNbrDao.class);
-                            List<ClinicNbr> nbrList = clinicNbrDAO.findAll();
-                            Iterator<ClinicNbr> nbrIter = nbrList.iterator();
-                            while (nbrIter.hasNext()) {
-                                ClinicNbr tempNbr = nbrIter.next();
-                                String valueString = tempNbr.getNbrValue() + " | " + tempNbr.getNbrString();
-                        %>
-                        <option value="<%=tempNbr.getId()%>"><%=valueString%>
-                        </option>
-                        <%}%>
-
-                    </select>
-                </td>
-
-                <td>
-                    <input type="submit" name="subbutton" value='<fmt:message key="admin.clinicNbrManage.removeSelected"/>' onclick="return removeCode();">
-                </td>
-            </tr>
-        </table>
-    </form>
-    <form method="post" action="" name="manageNRB">
-        <table>
-            <tr bgcolor="#486ebd">
-                <th align="LEFT" colspan="3"><font face="Helvetica" color="#FFFFFF"><fmt:message key="admin.clinicNbrManage.addCode"/></font></th>
-            </tr>
-            <tr>
-                <td>
-                    <fmt:message key="admin.clinicNbrManage.value"/> <input id="nbr_value" type="text" name="nbr_value"/>
-                </td>
-                <td>
-                    <fmt:message key="admin.clinicNbrManage.description"/> <input id="nbr_string" type="text" name="nbr_string"/>
-                </td>
-                <td>
-                    <input type="submit" name="subbutton" value='<fmt:message key="admin.clinicNbrManage.addNewCode"/>' onclick="return addCode();">
-                </td>
-            </tr>
-        </table>
-    </form>
-    </body>
-
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/clinic-nbr-manage.js" defer></script>
+</body>
 </html>

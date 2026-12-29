@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -29,7 +29,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Single source of truth for the eForm asset MIME allowlist shared by the browser-PDF image route
- * ({@link EFormImageViewForPdfGenerationServlet}) and the normal eForm image display action
+ * ({@link EFormRenderAssetServlet}) and the normal eForm image display action
  * ({@code io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action}). Keeping the allowlist —
  * and the extension parsing/lowercasing that keys into it — in one place stops the streaming paths
  * from drifting when asset types change.

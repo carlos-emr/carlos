@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/consent/OlisConsentOverrideCoordinator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 143,
+    "lines": 84.92063492063492,
+    "instructions": 85.97063621533442,
+    "branches": 65.27777777777777,
+    "sourceBlob": "b3ac34cf1cb9eaa9356df696c34eb7cb1acf00de"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

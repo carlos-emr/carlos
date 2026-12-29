@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisAuditLogService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 98,
+    "lines": 96.93877551020408,
+    "instructions": 96.5725806451613,
+    "branches": 70.0,
+    "sourceBlob": "770e4d9f78deb7e0d2a1c8ef1df132ff4756ed2c"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

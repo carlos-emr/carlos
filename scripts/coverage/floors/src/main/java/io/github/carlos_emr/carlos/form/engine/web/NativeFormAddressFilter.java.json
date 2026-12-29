@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormAddressFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.625,
+    "instructions": 84.52380952380952,
+    "branches": 68.75,
+    "missedLines": [
+      107,
+      112,
+      117
+    ],
+    "missedBranchLines": [
+      75,
+      107,
+      112
+    ],
+    "executableLines": 32,
+    "sourceBlob": "6c3686d89fba9cf192fdbd5d3fe6df3f596a5852"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

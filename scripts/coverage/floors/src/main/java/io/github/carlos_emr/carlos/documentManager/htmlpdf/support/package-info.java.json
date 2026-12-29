@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package documentation only (Javadoc, no annotations): it has no executable Java bytecode. The rules it documents are exercised by the package's unit tests.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/XhtmlDomUnitTest.java"
+    ]
+  },
+  "sourceBlob": "429cb02d1239388eadfad03d7f2425cfc58e8394",
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

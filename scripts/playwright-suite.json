@@ -656,7 +656,7 @@
       ],
       "timeoutSec": 180,
       "env": [],
-      "notes": "Read-only issue3665 finding130: legacy static calculator bookmarks redirect to the guarded maintained pages with sex/age kept; Framingham/UKPDS prefills from its address and refuses an out-of-range age."
+      "notes": "Read-only check for issue #3665, finding 130. Legacy bookmarks for supported calculators keep sex and age through redirects. Both retired Framingham/UKPDS bookmarks and their shared script URL return HTTP 403."
     },
     {
       "name": "clinical-freetext",
@@ -1959,22 +1959,6 @@
       ]
     },
     {
-      "name": "form-rourke2017",
-      "script": "scripts/form-rourke2017-playwright-checks.js",
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 300,
-      "env": [
-        "ROURKE_PROVIDER_NO"
-      ],
-      "fixtures": "Owned FAKE-PW patient (lib/owned-patient.js, created through the harness mysql client): the Rourke 2017 form rows it saves (the form autosaves), the 434 form_boolean_value rows each saved form keeps (keyed by form name and form id) and the patient are removed by key and asserted gone. It no longer saves for demo patient 1. No clinic-wide state is changed."
-    },
-    {
       "name": "inboxhub-filters",
       "script": "scripts/inboxhub-filters-playwright-checks.js",
       "tiers": [
@@ -2157,6 +2141,22 @@
       "timeoutSec": 180,
       "env": [],
       "notes": "Search the real lab patient-matching DOB form for days 01-09 and 15 using the owned patient."
+    },
+    {
+      "name": "chartspace",
+      "script": "scripts/chartspace-playwright-checks.js",
+      "fixtures": "Use a synthetic chart for the responsive layout and allergy panel checks. The CLI opens demographic 2 by default and keeps layout changes in the browser.",
+      "env": [
+        "CHARTSPACE_DEMOGRAPHIC_NO"
+      ],
+      "assertsDatabase": false,
+      "tiers": [
+        "core"
+      ],
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300
     },
     {
       "name": "chart-print-lab-range",
@@ -4318,7 +4318,7 @@
         "encounterForm"
       ],
       "notes": "Fails at its step 'BC-AR 2020 opens from the form list with the patient filled in' on develop: BC-AR 2020's page script fails, so the form can't be saved or printed (#4919). Its release fix #4926 merged on 18 Oct; develop gets it in the forward merge. Every earlier step passes. The owned patient carries a Master Record patient's blank contact fields, because a NULL field breaks the prefill (#4920).",
-      "fixtures": "Owned synthetic patient. Adds BC-AR 2020 and BC-AR 2012 through Administration > Select Forms and removes them again, asserting the exact normalized database and visible menu order after each change (Select Forms renumbers the shown forms 1..n, #4945 fixed by #4952); cleanup restores every original raw encounterForm row and display position and asserts the rows identical. The form list is clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The BC-AR 2020 and 2012 rows go with the owned patient. PrintResourceLog is checked absent before this run and removed only for BCAR2020, the owned patient and the signed-in provider, then asserted absent. Needs Poppler pdftotext."
+      "fixtures": "Owned synthetic patient. Adds BC-AR 2020 and BC-AR 2012 through Administration > Select Forms and removes them again, asserting the exact normalized database and visible menu order after each change (Select Forms renumbers the shown forms 1..n, #4945 fixed by #4952); cleanup restores every original raw encounterForm row and display position and asserts the rows identical. The form list is clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The BC-AR 2020 and 2012 rows go with the owned patient. Print answers that the printed page is not installed and writes no print log."
     },
     {
       "name": "form-bc-newborn",
@@ -4332,8 +4332,8 @@
       ],
       "timeoutSec": 240,
       "env": [],
-      "notes": "BC-NewBorn 2008 (#4439 item 10): opens from the encounter form list with the mother filled in, saves, reopens from the chart and prints page 1. Fails at its last step 'the Part 2 page links open pages 2 and 3 of the same form' on develop: the links are relative to the page's <base> without form/, so both answer 404 (#4930). Its release fix #4934 merged on 18 Oct; develop gets it in the forward merge. Every earlier step passes.",
-      "fixtures": "Owned synthetic patient; its formBCNewBorn2008 rows go with it. Opens the form from the BC seed's encounter form list and changes no clinic-wide setting (it asserts every encounterForm row is unchanged), so it can run alongside other checks. form/createpdf writes no print log. Needs Poppler pdftotext."
+      "notes": "BC-NewBorn 2008 (#4439 item 10): opens from the encounter form list with the mother filled in, saves, reopens from the chart, and Print answers that the printed page is not installed (it comes with the form's package). Fails at its last step 'the Part 2 page links open pages 2 and 3 of the same form' on develop: the links are relative to the page's <base> without form/, so both answer 404 (#4930). Its release fix #4934 merged on 18 Oct; develop gets it in the forward merge. Every earlier step passes.",
+      "fixtures": "Owned synthetic patient; its formBCNewBorn2008 rows go with it. Opens the form from the BC seed's encounter form list and changes no clinic-wide setting (it asserts every encounterForm row is unchanged), so it can run alongside other checks."
     },
     {
       "name": "form-bc-saved-value-encoding",
@@ -4648,7 +4648,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "#6880: billing/CA/BC/BillingDeleteNoAppt (the flu report's -B link) decides from the statuses stored on the claim header and its Teleplan lines, never from the posted billCode. A GET is refused (405, Allow: POST); a claim whose line is submitted (B) or settled (S), one whose header and line are both submitted, and one whose line carries each status MSP's remittance or a private payment leaves (held Z, paid with an explanation E, changed by the data centre C, paid private A on a private bill) are refused with the cannot-delete page for every billCode (their own, O, D, empty, absent) and keep their statuses (before the fix only B and S were refused); a private bill paid in part (header and line still bill patient, P) is refused with the payment's own cannot-delete heading and keeps its statuses and payment, since the payment report leaves deleted lines out (OSCAR 19 deleted it); an unknown claim number gets the error page; a private bill whose payment was refunded, leaving only an internal adjustment and a zero archive row, is deleted; and, last, a claim not yet submitted is deleted, header and line. Posted directly with the session's CSRF token: the BC flu report lists only claims with the Ontario flu codes, so no BC claim reaches the link from the browser. On the way, the BC billing report pages: the Billed report and the Unsettled report (reachable by its address) print the claim's patient name literally, markup-like characters included (they printed it unencoded); the Unsettled report lists a submitted claim made without an appointment (HTTP 500 before); and the Unsettled, OB and flu reports answer a request without dates with their empty table (HTTP 500 before).",
+      "notes": "#6880: billing/CA/BC/BillingDeleteNoAppt (the flu report's -B link) decides from the statuses stored on the claim header and its Teleplan lines, never from the posted billCode. A GET is refused (405, Allow: POST); a claim whose line is submitted (B) or settled (S), one whose header and line are both submitted, and one whose line carries each status MSP's remittance or a private payment leaves (held Z, paid with an explanation E, changed by the data centre C, paid private A on a private bill) are refused with the cannot-delete page for every billCode (their own, O, D, empty, absent) and keep their statuses (before the fix only B and S were refused); a private bill paid in part (header and line still bill patient, P) is refused with the payment's own cannot-delete heading and keeps its statuses and payment, since the payment report leaves deleted lines out (OSCAR 19 deleted it); an unknown claim number gets the error page; a private bill whose payment was refunded, leaving only an internal adjustment and a zero archive row, is deleted; and, last, a claim not yet submitted is deleted, header and line. Posted directly with the session's CSRF token: the BC flu report lists only claims with the Ontario flu codes, so no BC claim reaches the link from the browser. On the way, the BC billing report pages: the Billed report and the Unsettled report print the claim's patient name literally, markup-like characters included (they printed it unencoded); the Unsettled report lists a submitted claim made without an appointment (HTTP 500 before); and the Unsettled, OB and flu reports answer a request without dates with their empty table (HTTP 500 before).",
       "fixtures": "The owned FAKE- patient made a BC patient with a FAKE PHN, and ten owned claims of it (header and Teleplan line each) on a service day in 1990-1999 picked for the run, two of them private bills with payment history rows as Receive Payment writes them; registerOwnedBcBillCleanup removes every billing row of the patient, the payment history included, and asserts none is left."
     },
     {
@@ -4981,8 +4981,8 @@
         "FORM_PRINT_NAME",
         "FORM_PRINT_TIMEOUT_MS"
       ],
-      "notes": "Drives the registered Ontario lab requisition from the chart and verifies saved form PDF content. Missing table or enabled encounterForm registration is SKIP; an enabled form missing from the menu is FAIL.",
-      "fixtures": "Ontario lab requisition table and enabled encounterForm registration (hidden > 0) for FORM_PRINT_NAME (default Lab Req 2007); configured demo patient; pdftotext; MYSQL_* cleanup access."
+      "notes": "Opens the Ontario lab requisition from the chart. Print saves one order and returns the CARLOS HTTP 422 message directing the user to the packaged form, even if a clinic PDF and layout are present. A missing table or disabled registration skips the check. A registered form missing from the menu fails it.",
+      "fixtures": "Ontario lab requisition table and enabled encounterForm registration (hidden > 0) for FORM_PRINT_NAME (default Lab Req 2007), configured demo patient and MYSQL_* cleanup access."
     },
     {
       "name": "page-script-repairs",
@@ -5377,6 +5377,27 @@
       ],
       "fixtures": "Owned synthetic patient plus one appointment row (marker in name) at a free slot inside the provider's schedule hours today; on weekend runs the schedule.week_view_weekends property is snapshotted, enabled and restored. On those runs this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "One seeded appointment through the day, week, month, Flip View and zoom views, the W+ multiplier, Alt+T and the 2W, 4W, 3M and 6M buttons. A step on today's day view, before Flip View opens, reads the visually hidden label of the provider's Flip View radio (appointmentprovideradminday.jsp:1743): it must be the schedule.scheduleflipview.title message, \" \u2014 \" (U+2014) and the provider name the column's zoom link prints, with no mojibake and no literal &#8212; (#6305 writes the dash as that entity, which a page Jasper reads as ISO-8859-1 keeps). That step has not yet run against a package."
+    },
+    {
+      "name": "schedule-workspace",
+      "script": "scripts/schedule-workspace-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "mutates": [
+        "provider",
+        "security",
+        "secUserRole",
+        "mygroup"
+      ],
+      "notes": "The opt-in Schedule Workspace (#7452): the shared test login keeps the legacy schedule; a throwaway login that chose the workspace lands on /schedule/workspace at login under the page's own Content-Security-Policy, and on two owned appointments for today checks the day view, a document opened in a session that has only seen the workspace, Enter on a link and on a time, the times that book as a screen reader finds them, a status change (stored row matches the answer), a drag onto a booked slot (428, a confirm, declined: nothing moved), two visits side by side with no room for their links (the pointer is always on the one under it; '...' opens the rest), a drag to a free slot (stored), a drag during which a notice goes (stored on the row it was let go on), a refresh and a 428 that both wait while the button is down on the calendar, the details shown for the keyboard and its focus after a refresh, a click whose pointer slips (one booking form), the * button and * key reason toggle, the address of the encounter link while reasons are hidden (no reason in it, but a tab opened with the middle button has it), Logout within reach in a 700-pixel window, the week, timeline and month views (Alt+N), the month of a provider whose week view leaves weekends out, a visit past midnight on both of its days (on the legacy day sheet too), the audit row of each view opened on either schedule, the day, the timeline and the week on paper (a table with every appointment, and a note for a day not read yet), the main menu's Tickler popup, and Open legacy schedule (scheduleView=legacy), which also keeps the legacy next day until the bare schedule address is opened, and the three choices of the setting in Preferences, which an older Preferences page does not undo. Fails on any policy violation, console error, failed request or request to another origin. SCREENSHOT_DIR receives one screenshot per view.",
+      "fixtures": "The throwaway login (lib/gap-provider-fixture.js, a number owning no appointment rows) with its schedule_open_workspace property, the owned FAKE- patient and its two appointments for today, and one document routed to the throwaway, seeded by SQL; and for one step a FAKE group (mygroup). Cleanup deletes the document with its routing, the appointment and archive rows by the throwaway's number, then the throwaway with its property rows, and asserts they are gone. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "schedule-month-week-links",
@@ -7261,7 +7282,7 @@
         "encounterForm"
       ],
       "fixtures": "Owned FAKE-PW patient with one active allergy and one drug with an ICD-9 reason; the BPMH Forms-menu registration is the BC seed's row (../formBPMH.do?demographic_no=) given a display order for the run, restored if it existed and deleted if inserted. Cleanup deletes the patient's formBPMH rows, drug reason, drug and allergy and asserts them gone. The registration is clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Regression for #4731 (formBPMH answered 500: fetch() used an unset handler) and #4732 (the BC seed's .do link was not routed): Forms > BPMH opens the form with the patient's allergy, drug and provider; Save stores the note and the drug's instruction and shows the saved form; the saved entry reopens it; Print answers a PDF and leaves no stamped copy in DOCUMENT_DIR (checked when DOCUMENT_DIR is set); GET and HEAD carrying the save are refused."
+      "notes": "Regression for #4731 (formBPMH answered 500: fetch() used an unset handler) and #4732 (the BC seed's .do link was not routed): Forms > BPMH opens the form with the patient's allergy, drug and provider; Save stores the note and the drug's instruction and shows the saved form; the saved entry reopens it; Print answers that the printed page is not installed (it comes with the form's package) and stores nothing; GET and HEAD carrying the save are refused."
     },
     {
       "name": "clinical-forms-save-reopen-vascular-tracker",
@@ -7474,7 +7495,7 @@
       "script": "scripts/form-catalog-smoke-playwright-checks.js",
       "envSet": {
         "FORM_CATALOG_ONLY": "",
-        "FORM_CATALOG_EXCEPT": "alpha,cesd.restore,caregiver.restore,sf36caregiver.restore,sf36.restore,costquestionnaire.restore,falls.restore,homefast.restore,intakeinfo.restore,fdidisability.restore,fdifunction.restore,riskassessment.restore,treatmentpref.restore,cesd.redisplay,letterhead.restore,rourke2006.keys,intakeinfo.keys,positionhazard.keys,selfefficacy.keys,positionhazard.open,rourke2006.reopen,rourke2006.print,adfv2.redisplay,selfmanagement.restore,positionhazard.bare,healthpassport.bare,bcar,bcar2007,bclabourbirth,bcbirthsum2008,bcinr,bcchecklist,bcnewborn"
+        "FORM_CATALOG_EXCEPT": "alpha,cesd.restore,caregiver.restore,sf36caregiver.restore,sf36.restore,costquestionnaire.restore,falls.restore,homefast.restore,intakeinfo.restore,fdidisability.restore,fdifunction.restore,riskassessment.restore,treatmentpref.restore,cesd.redisplay,letterhead.restore,intakeinfo.keys,positionhazard.keys,selfefficacy.keys,positionhazard.open,adfv2.redisplay,selfmanagement.restore,positionhazard.bare,healthpassport.bare,bcar,bcar2007,bclabourbirth,bcbirthsum2008,bcinr,bcchecklist,bcnewborn"
       },
       "tiers": [
         "core"
@@ -7491,7 +7512,7 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "Table-driven over 25 Ontario forms that had no save/reopen check: Rourke 2006 and the original Rourke, Letterhead, the 2003 Lab Req, ADFv2, ALPHA, CESD, CHF, Caregiver and Caregiver - SF36, SF36, Cost Questionnaire, Falls History, HOME FAST, Grip Strength, ImmunAllergies, Intake Information, FDI Disability and Function, Position Hazard, Risk Assessment, Self Efficacy, Self Management, Treatment Preference and Health Passport (the print-only Patient Encounter Worksheet was retired in #5089). Per form, opened from a marker-named Forms-menu registration of its shipped form_value: it opens with no error page, uncaught script error, console error or failed asset; it shows no unresolved ???message key???; Save stores one new row holding the typed values and the signing provider; Save redisplays the record in the window it was pressed in; a fresh chart's saved-form entry reopens it; the redisplayed and reopened forms show every saved value; Print produces a PDF (%PDF, the typed text where the template carries it) or calls the browser print. This entry asserts every pair not claimed by a variant, so it passes when the rest of the catalogue is sound. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
+      "notes": "Table-driven over 25 Ontario forms that had no save/reopen check: Growth 0-36 Months and Growth Charts, Letterhead, the 2003 Lab Req, ADFv2, ALPHA, CESD, CHF, Caregiver and Caregiver - SF36, SF36, Cost Questionnaire, Falls History, HOME FAST, Grip Strength, ImmunAllergies, Intake Information, FDI Disability and Function, Position Hazard, Risk Assessment, Self Efficacy, Self Management, Treatment Preference and Health Passport (the print-only Patient Encounter Worksheet was retired in #5089). Per form, opened from a marker-named Forms-menu registration of its shipped form_value: it opens with no error page, uncaught script error, console error or failed asset; it shows no unresolved ???message key???; Save stores one new row holding the typed values and the signing provider; Save redisplays the record in the window it was pressed in; a fresh chart's saved-form entry reopens it; the redisplayed and reopened forms show every saved value; Print calls the browser print, or answers that the printed page is not installed (it comes with the form's package). This entry asserts every pair not claimed by a variant, so it passes when the rest of the catalogue is sound. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -adfv2-window (240), -bare-contact (241).",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -7516,7 +7537,7 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "ALPHA, finding 230 (fixed, #4590): the Forms-menu entry answered HTTP 500 because formalpha.jsp asked for a record class (Alpha) that did not exist; FrmAlphaRecord now reads and saves formAlpha, and the page no longer links a missing stylesheet. The entry asserts every pair of the form, so a regression is attributed to the finding: it opens, Save stores the typed prose, two ticked boxes and an Other name, the record redisplays and reopens with them, and Print prints the saved prose (its textareas print as they are). Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
+      "notes": "ALPHA, finding 230 (fixed, #4590): the Forms-menu entry answered HTTP 500 because formalpha.jsp asked for a record class (Alpha) that did not exist; FrmAlphaRecord now reads and saves formAlpha, and the page no longer links a missing stylesheet. The entry asserts every pair of the form, so a regression is attributed to the finding: it opens, Save stores the typed prose, two ticked boxes and an Other name, the record redisplays and reopens with them, and Print prints the saved prose (its textareas print as they are). Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -adfv2-window (240), -bare-contact (241).",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -7541,7 +7562,7 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "The thirteen forms whose record class once compared the column type with TINY and that have TINYINT answers, finding 231 (fixed, #4466): after Save stores the ticked boxes, the redisplayed form and the reopened form show them ticked. The record classes then asked FrmRecordHelp.isBooleanColumnType, which accepts the BIT and TINYINT names the MySQL driver reports; since #5693 these forms read typed entities, and rehab-study-forms covers the three the catalogue does not reach. Asserts the restore pair of CESD, Caregiver, Caregiver - SF36, SF36, Cost Questionnaire, Falls History, HOME FAST, Intake Information, FDI Disability, FDI Function, Risk Assessment, Self Management and Treatment Preference. The restore pair stays in its own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
+      "notes": "The thirteen forms whose record class once compared the column type with TINY and that have TINYINT answers, finding 231 (fixed, #4466): after Save stores the ticked boxes, the redisplayed form and the reopened form show them ticked. The record classes then asked FrmRecordHelp.isBooleanColumnType, which accepts the BIT and TINYINT names the MySQL driver reports; since #5693 these forms read typed entities, and rehab-study-forms covers the three the catalogue does not reach. Asserts the restore pair of CESD, Caregiver, Caregiver - SF36, SF36, Cost Questionnaire, Falls History, HOME FAST, Intake Information, FDI Disability, FDI Function, Risk Assessment, Self Management and Treatment Preference. The restore pair stays in its own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -adfv2-window (240), -bare-contact (241).",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -7566,7 +7587,7 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "CESD, finding 232 (fixed, #4591): Save stored the row and then landed on the error page (HTTP 404) because the form's hidden form_link was formCDSD.jsp; it is now formCESD.jsp. The redisplay pair stays in its own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
+      "notes": "CESD, finding 232 (fixed, #4591): Save stored the row and then landed on the error page (HTTP 404) because the form's hidden form_link was formCDSD.jsp; it is now formCESD.jsp. The redisplay pair stays in its own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -adfv2-window (240), -bare-contact (241).",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -7591,14 +7612,14 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "Letterhead, finding 233 (fixed, #4592): the redisplayed and the reopened Comments hold exactly the typed text, with no newline or indentation added by the textarea markup. The restore pair stays in its own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
+      "notes": "Letterhead, finding 233 (fixed, #4592): the redisplayed and the reopened Comments hold exactly the typed text, with no newline or indentation added by the textarea markup. The restore pair stays in its own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -adfv2-window (240), -bare-contact (241).",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "form-catalog-smoke-message-keys",
       "script": "scripts/form-catalog-smoke-playwright-checks.js",
       "envSet": {
-        "FORM_CATALOG_ONLY": "rourke2006.keys,intakeinfo.keys,positionhazard.keys,selfefficacy.keys",
+        "FORM_CATALOG_ONLY": "intakeinfo.keys,positionhazard.keys,selfefficacy.keys",
         "FORM_CATALOG_EXCEPT": ""
       },
       "tiers": [
@@ -7616,7 +7637,7 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "Rourke 2006, Intake Information, Position Hazard and Self Efficacy, finding 234 (fixed, #4593): each printed ???key??? for a bundle entry that did not exist, and now resolves its titles and headings. The four keys pairs stay in their own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
+      "notes": "Intake Information, Position Hazard and Self Efficacy, finding 234 (fixed, #4593): each printed ???key??? for a bundle entry that did not exist, and now resolves its titles and headings. The three keys pairs stay in their own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -adfv2-window (240), -bare-contact (241).",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -7641,7 +7662,7 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "Position Hazard, finding 235 (fixed, #4594): the form no longer requests the nonexistent positionHazardStyle.css. Its inline layout, shared stylesheet and print stylesheet are unchanged. This entry asserts opening without browser problems and still runs the save, redisplay, reopen, value-restoration and PDF flow.",
+      "notes": "Position Hazard, finding 235 (fixed, #4594): the form no longer requests the nonexistent positionHazardStyle.css. Its inline layout, shared stylesheet and print stylesheet are unchanged. This entry asserts opening without browser problems and still runs the save, redisplay, reopen, value-restoration and print flow.",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -7795,31 +7816,6 @@
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open, after the bare concern) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
-      "name": "form-catalog-smoke-rourke2006-reopen",
-      "script": "scripts/form-catalog-smoke-playwright-checks.js",
-      "envSet": {
-        "FORM_CATALOG_ONLY": "rourke2006.reopen,rourke2006.print",
-        "FORM_CATALOG_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 180,
-      "env": [
-        "FORM_CATALOG_ONLY",
-        "FORM_CATALOG_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Rourke 2006, regression for finding 236 (#4595, fixed): the saved record could not be reopened (HTTP 500) because the page posted c_lastVisited as p1/ (an unquoted attribute before />). Print runs on the reopened record, so it is claimed here too. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
-      "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
-    },
-    {
       "name": "form-catalog-smoke-adfv2-window",
       "script": "scripts/form-catalog-smoke-playwright-checks.js",
       "envSet": {
@@ -7841,7 +7837,7 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "ADFv2, finding 240 (fixed, #4598): Save posts into the window it was pressed in, so the saved record is redisplayed there instead of in a second window. The redisplay pair stays in its own entry so a regression is attributed to the finding; Save and Exit is form-adfv2-save-exit. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
+      "notes": "ADFv2, finding 240 (fixed, #4598): Save posts into the window it was pressed in, so the saved record is redisplayed there instead of in a second window. The redisplay pair stays in its own entry so a regression is attributed to the finding; Save and Exit is form-adfv2-save-exit. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -adfv2-window (240), -bare-contact (241).",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -7964,308 +7960,8 @@
       "mutates": [
         "encounterForm"
       ],
-      "notes": "Position Hazard and Health Passport opened for a patient whose address, phone and health-card columns are NULL, finding 241 (fixed, #4599): the bare fixture row every workflow inserts made both answer HTTP 500, and both now open with the missing columns empty. The bare concern runs before the check fills the owned patient's contact columns, and the two pairs stay in their own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -rourke2006-reopen (236), -adfv2-window (240), -bare-contact (241).",
+      "notes": "Position Hazard and Health Passport opened for a patient whose address, phone and health-card columns are NULL, finding 241 (fixed, #4599): the bare fixture row every workflow inserts made both answer HTTP 500, and both now open with the missing columns empty. The bare concern runs before the check fills the owned patient's contact columns, and the two pairs stay in their own entry so a regression is attributed to the finding. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); FORM_CATALOG_ONLY and FORM_CATALOG_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts. The entries: form-catalog-smoke (everything not below), -alpha (230), -checkbox-restore (231), -cesd-redisplay (232), -letterhead-restore (233), -message-keys (234), -position-hazard-css (235), -adfv2-window (240), -bare-contact (241).",
       "fixtures": "Owned synthetic patient (given an address, phone, health-card and roster record before the forms open) and one marker-named encounterForm registration per form under test; cleanup deletes the owned patient's rows from the form tables the entry uses and the registrations, and asserts both gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
-    },
-    {
-      "name": "form-rourke2020-growth",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "",
-        "ROURKE_GROWTH_EXCEPT": "rourke2020.headcirc,rourke2020.measuredate,rourke2020.storage,rourke2020.printnull,rourke2020.printsex,rourke2020.printgestation,rourke2020.printnotes,growth036.printdob,growthchart.printdob,growthchart.printbmi,rourke2020.graphtitle,growth036.title"
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 900,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Rourke 2020 and both growth forms, driven from the Forms menu for an owned infant: open, measure, save, redisplay, reopen, graph and print; every text box and all 1,397 checkbox/radio controls round-trip. The main entry and its concern-specific variants together cover every concern exactly once. Former findings 243\u2013253 are regressions, with no expected failures. Printing the seven page II notes adds labelled continuation pages to the four original pages. Save and Print timings are reported as diagnostics; no machine-dependent timing threshold is asserted.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-head-circumference",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "rourke2020.headcirc",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 600,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Birth and visit head circumference can be saved as HEAD measurements in centimetres and imported into the form. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-measure-date",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "rourke2020.measuredate",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 600,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Rourke 2020, pinned to finding 152: the measurement dialog files the UTC date, not the clinician's, shown deterministically by running the browser in a time zone whose date differs from UTC's. Each known defect has its own entry (a script stops at its first failing step, and one pin holds one finding); ROURKE_GROWTH_ONLY and ROURKE_GROWTH_EXCEPT choose the (form, concern) pairs an entry asserts, scripts/form-claims.test.js proves the entries together claim every pair once, and every entry still runs the flow of the forms it asserts (the sweep, a second save with every box ticked, only when it is asserted). The entries: form-rourke2020-growth (everything not below), -head-circumference (243), -measure-date (152), -storage (244), -print-null (245), -print-sex (246), -print-gestation (247), -print-notes (248), -print-dob (249), -print-bmi (250), -graph-title (252), -window-title (253). Finding 251 (Save about 7 s, Print about 11 s) is deliberately not pinned: the timings are unstable and no budget is agreed. Finding 152 is fixed on release/2026.08 by #4443 and the step that was pinned to it passed live on 2026.09.0~snapshot26, so it is now this fix's regression test and the entry carries no expectedFailure.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-storage",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "rourke2020.storage",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 900,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "All offered notes, including page III and IV immunization, survive Save and reopen. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-print-null",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "rourke2020.printnull",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 600,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Unset visit dates print blank. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-print-sex",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "rourke2020.printsex",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 600,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Only the patient sex box is marked. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-print-gestation",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "rourke2020.printgestation",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 600,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Completed gestational weeks include exact weekly boundaries. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-print-notes",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "rourke2020.printnotes",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 600,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "The seven page II note boxes print on labelled continuation pages without changing the original four-page checklist. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-print-dob",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "growth036.printdob,growthchart.printdob",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 420,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Growth 0\u201336 and Growth Chart PDFs include the date of birth. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-print-bmi",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "growthchart.printbmi",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 300,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Print BMI returns a chart PDF. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-graph-title",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "rourke2020.graphtitle",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 600,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "Both page I Length and Weight links give the PDF the same title. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
-    },
-    {
-      "name": "form-rourke2020-growth-window-title",
-      "script": "scripts/form-rourke2020-growth-playwright-checks.js",
-      "envSet": {
-        "ROURKE_GROWTH_ONLY": "growth036.title",
-        "ROURKE_GROWTH_EXCEPT": ""
-      },
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 300,
-      "env": [
-        "ROURKE_GROWTH_ONLY",
-        "ROURKE_GROWTH_EXCEPT"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "notes": "The Growth 0\u201336 window identifies WHO Growth Charts for Canada. Regression for #4601\u2013#4611. Each entry claims its own concern; together with the main entry they cover the full workflow.",
-      "fixtures": "Owned synthetic infant patient (an 18-month-old girl, given an address, phone, health-card and roster record), one marker-named encounterForm registration per form under test, and measurement rows the check saves through the Rourke dialog or inserts for the owned patient; cleanup deletes the patient's rows from formRourke2020 (and its form_boolean_value rows), formGrowth0_36 and formGrowthChart, its measurements and the registrations, and asserts all of it gone. The registrations are clinic-wide (the shipped rows are hidden on Ontario installs), so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). The browser runs in a time zone whose calendar date differs from the UTC date, so the measurement-date check is deterministic at every hour."
     },
     {
       "name": "palliative-care-save-reopen",
@@ -8411,7 +8107,7 @@
       "mutates": [
         "file:ontario-invoice-output"
       ],
-      "notes": "Issue #7154 C1-C3, C5, C8, F1-F3, F6 and F8. Checks refund order, invoice PDFs and HTTP method declarations, report totals and filters, payment type refusals, payment settlement guards and deletion audit, plus the 101-item rejection and 100-item acceptance print boundaries.",
+      "notes": "Issue #7154 C1-C3, C5, C8, F1-F3, F6 and F8. Checks refund order, invoice PDFs and HTTP method declarations, report totals and filters, payment type refusals, payment settlement guards and deletion audit, a payment date that does not exist, plus the 101-item rejection and 100-item acceptance print boundaries.",
       "fixtures": "Owned FAKE patient and physician, a private service code and payment type, synthetic Ontario bills and payment records, RA and EA rows, and PDFs written only for owned invoices. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Owned rows and files are removed by verified identity."
     },
     {
@@ -8578,25 +8274,6 @@
       ],
       "fixtures": "Seeds two secObjPrivilege rows of a marker role, a throwaway provider and login holding doctor (lib/throwaway-login-fixture.js), two messages to the test provider and one ICD-9 row with a marker code; each write is performed once by the real page's POST and replayed as GET/HEAD against the second owned row. Cleanup deletes those rows and the recyclebin copies the privilege and role pages write, and asserts it.",
       "notes": "Issue #3394: writes named by a parameter other than method (admin/ProviderPrivilege buttonUpdate and submit, admin/ProviderRole submit/buttonUpdate/buttonSetPrimaryRole, messenger/HandleMessages delete, report/DxresearchReport method=editDesc). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
-    },
-    {
-      "name": "get-reject-rourke-form",
-      "script": "scripts/get-reject-rourke-form-playwright-checks.js",
-      "tiers": [
-        "core"
-      ],
-      "provinces": [
-        "ON"
-      ],
-      "timeoutSec": 300,
-      "assertsDatabase": true,
-      "env": [
-        "TEST_PASSWORD",
-        "TEST_PIN",
-        "MYSQL_PASSWORD"
-      ],
-      "fixtures": "Owned synthetic patient; the shipped Rourke2017 Forms-menu entry (no registration change); cleanup deletes the patient's measurements and formRourke2017 rows (the form autosaves) and asserts it.",
-      "notes": "Expected to FAIL at the last step 'every encounter-form write refused GET/HEAD, stored nothing replayed, and the measurement dialog saved': the Rourke Wt measurement dialog Save throws a TypeError and never posts. The form/formname and MeasurementData saves already refuse GET/HEAD."
     },
     {
       "name": "get-reject-chart-notes",
@@ -9174,7 +8851,7 @@
       ],
       "timeoutSec": 180,
       "env": [],
-      "notes": "Regression #4141: the static colour picker retains its opener, renders the palette and returns the selected colour to Manage Code Styles.",
+      "notes": "Manage Code Styles uses native HTML5 <input type=\"color\"> swatches (#colorSwatch, #backgroundColorSwatch) instead of the retired admin/picker.html popup and updates #color, #background-color, and #styleText.",
       "fixtures": "Read-only (opens Administration \u25b8 Billing \u25b8 Manage Code Styles; saves nothing)."
     },
     {
@@ -9219,8 +8896,11 @@
       ],
       "timeoutSec": 240,
       "env": [],
-      "notes": "Regressions #4141/#3354: Rourke2017 retains its opener; Save and Save and Exit refresh Forms without changing the encounter draft; reopening offers existing, explicit blank, and cancel choices; two open charts keep their own patient.",
-      "fixtures": "Owns two synthetic patients; cleanup deletes their support rows and formRourke2017 checkbox values and rows and asserts they are gone."
+      "mutates": [
+        "encounterForm"
+      ],
+      "notes": "Regressions #4141/#3354: Growth 0-36m retains its opener; Save and Save and Exit refresh Forms without changing the encounter draft; reopening offers existing, explicit blank, and cancel choices; two open charts keep their own patient.",
+      "fixtures": "Owns two synthetic patients and one marker-named encounterForm registration; cleanup deletes the registration, the formGrowth0_36 rows and the support rows and asserts they are gone. The registration is clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "popup-opener-dx-registry-back",
@@ -9717,7 +9397,7 @@
       "timeoutSec": 360,
       "env": [],
       "fixtures": "Owns the synthetic patient; deletes its marker consultationRequests rows and the CONSULTATION DigitalSignature rows the form files, asserts none remain. Save-only button: nothing is faxed or e-mailed.",
-      "notes": "Passes on 2026.08 (one RequestConsultation POST is ever sent; ConsultationFormRequest.jsp checkForm shows a spinner)."
+      "notes": "A repeated click sends one RequestConsultation POST, because checkForm in ConsultationFormRequest.jsp covers the page. Enter twice on the focused Submit button sends two; the submission token of the form stores one request."
     },
     {
       "name": "double-submit-rx",
@@ -9832,7 +9512,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Patients whose surname starts with the run tag, created through Search > Create Demographic; cleanup removes every row of those patients (relabels to the marker, then removeMarkedPatients) and asserts none remain. The append-only audit log is not touched.",
-      "notes": "Checks Add and Edit field limits against the database, preserving fifty-character Unicode names and visibly rejecting overflow without saving or truncating names. Pronoun and gender (25) are limited in both forms and validated before persistence (#5638). Name Used is checked against the alias (70), not pref_name: it must be stored whole in the alias, with pref_name holding its first 30 characters by design (#5128, which needs #5127; before both, a Name Used over 30 characters fails the save under a strict sql_mode and is cut under an empty one). Two steps after the Add-form limits (#5869) check the patient alert (cust3 on the Add form, alert on the Edit form) and the waiting-list note against their columns in Unicode code points, each alert line break counted as the CR LF the browser submits: an alert at the limit is saved whole and redisplayed whole by the Edit form, and one more character is refused in both forms without being cut or sent. The Edit-form step needs DEMOGRAPHIC_WAITING_LIST=true, the packaged default (the devcontainer sets it false): edit-form-clinical.jsp draws the waiting-list note only then, and the step fails when the box is missing. These two steps have not yet run against a package."
+      "notes": "Checks Add and Edit field limits against the database, preserving fifty-character Unicode names and visibly rejecting overflow without saving or truncating names. Pronoun and gender (25) are limited in both forms and validated before persistence (#5638). Name Used is checked against the alias (70), not pref_name: it must be stored whole in the alias, with pref_name holding its first 30 characters by design (#5128, which needs #5127; before both, a Name Used over 30 characters fails the save under a strict sql_mode and is cut under an empty one). Three steps after the Add-form limits (#5869, #6264) check the patient alert (cust3 on the Add form, alert on the Edit form; TEXT -> 16,383 four-byte code points) and the waiting-list note (VARCHAR(255)) against their columns in Unicode code points, each alert line break counted as the CR LF the browser submits: an alert at the limit is saved whole and redisplayed whole by the Edit form, one more character is refused in both forms without being cut or sent, and a full-length alert of four-byte characters (16,383 emoji, 65,532 UTF-8 bytes) is saved whole through the Edit form and redisplayed whole. The Edit-form step needs DEMOGRAPHIC_WAITING_LIST=true, the packaged default (the devcontainer sets it false): edit-form-clinical.jsp draws the waiting-list note only then, and the step fails when the box is missing."
     },
     {
       "name": "boundary-demographic-search",
@@ -11070,7 +10750,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Seven owned patients with notes, numeric measurements and CPP issue links; shared authz fixture with module readers and er_clerk/doctor logins. Two owned programs use preexisting cached reporter roles and an unchanged global policy, with one existing Facility bound through the owned reader only. All clinical descendants, program memberships/admissions, audit rows, roles and logins are removed and verified; shared defaults and policies remain unchanged. Requires pdftotext; availability is checked before fixture creation. Additional isolated startup and group-note fixtures own their patients, providers, programs, admissions, links, notes and temporary clinic preference; preexisting clinical rows and policies are compared exactly, and every owned row is removed. Additional compact-save, issue-history and form fixtures own their patients, programs, notes, issue links and separate module-granted logins; native form creation uses the existing guarded VT catalog lifecycle. Vascular Tracker first-use catalog rows are recorded before any native form opens and only proven fixture-created definitions are removed after clinical children; preexisting definitions, IDs and validation rows remain exact. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Both history routes enforce patient identity, record locks and notes-module access. Independent module-granted readers exercise six measurement/navbar GET routes, both measurement writer aliases and three web print routes plus REST print with record-only denials and unlocked controls. Complete clinical/draft/lock snapshots survive refusals; allowed writers persist one exact reading, HTML retains UTF-8/literal markup and PDFs contain the owned note. Malformed print identities and foreign/mixed HTML selection refuse without partial output. Programs are forced off since #7199, so every chart opens in program 0 and shows every note whatever program or reporter role stored it; native chart controls establish that before testing actual selected/ALL/date/CPP/Other Meds/full PDFs. REST signed-context checks (patient:program:nonce tokens since #7276) preserve that visibility despite another window entered last and both wrong patient query aliases, and reject forged/conflicting genuine contexts. Both explicit program-zero aliases open the same program-0 chart as any other entry. Active group-note recipients can expand the native long-note view under the existing group reporter policy; editor/raw access, inactive links or unlinked notes, missing record access, a disabled clinic group note setting and wrong reporter roles are refused without changing source notes. Two same-patient editors retain independent note locks through a native compact save and the other editor's full Save; an exact foreign-session lock refusal preserves all clinical and draft state. Issue history opens each issue's own history whatever program or reporter role stored it, and refuses record exclusions. Genuine form-only readers without chart or program access can create and reopen their own form; record-only exclusions refuse both setup and save, and GET, HEAD and PUT mutations return 405 before data changes. The expanded native program/startup/print/form authorization subchecks need an explicit 30-minute ceiling; the old 420-second limit interrupted accepted work before those subchecks completed.",
+      "notes": "Both history routes enforce patient identity, record locks and notes-module access. Independent module-granted readers exercise six measurement/navbar GET routes, both measurement writer aliases and three web print routes plus REST print with record-only denials and unlocked controls. Complete clinical/draft/lock snapshots survive refusals; allowed writers persist one exact reading, HTML retains UTF-8/literal markup and PDFs contain the owned note. Malformed print identities and foreign/mixed HTML selection refuse without partial output. Programs are forced off since #7199, so every chart opens in program 0 and shows every note whatever program or reporter role stored it; native chart controls establish that before testing actual selected/ALL/date/CPP/Other Meds/full PDFs. REST signed-context checks (patient:program:nonce tokens since #7276) preserve that visibility despite another window entered last and both wrong patient query aliases, and reject forged/conflicting genuine contexts. Both explicit program-zero aliases open the same program-0 chart as any other entry. Every reader of a recipient chart can expand an actively linked group note in the native long-note view, whatever reporter role the note carries; editor/raw access, inactive links or unlinked notes, missing record access and a disabled clinic group note setting are refused without changing source notes. Two same-patient editors retain independent note locks through a native compact save and the other editor's full Save; an exact foreign-session lock refusal preserves all clinical and draft state. Issue history opens each issue's own history whatever program or reporter role stored it, and refuses record exclusions. Genuine form-only readers without chart or program access can create and reopen their own form; record-only exclusions refuse both setup and save, and GET, HEAD and PUT mutations return 405 before data changes. The expanded native program/startup/print/form authorization subchecks need an explicit 30-minute ceiling; the old 420-second limit interrupted accepted work before those subchecks completed.",
       "mutates": [
         "SystemPreferences",
         "measurementType",
@@ -11297,6 +10977,20 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned synthetic patient and one marker-named custom drug saved by Save And Print; cleanup removes the drug, its prescription and any signature rows (clearOwnedPrescriptionRows) and asserts them gone."
+    },
+    {
+      "name": "rx-print-pagination",
+      "script": "scripts/rx-print-pagination-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [],
+      "notes": "Chromium prints synthetic Rx previews to PDF on Letter, half Letter, A5 and A6. Poppler pdftotext verifies each page, including reprints and optional footer content."
     },
     {
       "name": "rx-print-remove-pharmacy",
@@ -12674,11 +12368,7 @@
         "XSS_POISON_LEDGER_DIR"
       ],
       "fixtures": "One owned FAKE patient, an active doctor with a schedule today, two appointments, a tickler with a comment and suggested text, a Public schedule template and a template code, a holiday and a day reason on a free day this month, an appointment type, an appointment-reason lookup item and a waiting list. Inserts GLOBALLY VISIBLE poisoned rows while it runs (an active provider, an appointment type, a schedule code, a holiday, a lookup item): other checks run in parallel would see them, and forms that echo them back are refused by the WAF, so run it alone (the suite runner is sequential). Waits five minutes for the active-provider cache. Seeded by SQL (bypassing the WAF, like imported data) and recorded by key in a per-run ledger (scripts/lib/xss-poison-helpers.js Seeder); cleanup deletes exactly those keys and asserts each gone, including after a failed run; a run killed outright is recovered by key from its ledger by the next xss-poison run, and when no other xss-poison run is alive a sweep removes any row carrying '<i data-xp=' and asserts none is left. ",
-      "notes": "Expected to FAIL at the last step (findings 123, 126, 127): the month view's provider select prints the truncated provider name raw (provider/appointmentprovideradminmonth.jsp:618,645) and its day cell prints the holiday name raw (:742); Schedule Setting > Template Setting prints template names and summaries raw into its select (schedule/scheduleedittemplate.jsp:161). Day sheet, week view, appointment edit popup and card, tickler list and edit popup, Add Appointment, appointment Search and the Schedule Setting provider selects encode. Template Setting is opened for Public: for the seeded doctor the WAF refuses the URL, which carries the provider name. Holiday and Template Code Setting are not offered to the test login (site/team access privacy) and are noted. The Add Appointment form must open, but its seeded appointment type is not required: appointment types are served from a 30-minute cache (CacheConfig.APPOINTMENT_TYPES) that a run minutes earlier leaves warm, so it is inspected when listed and noted otherwise. SKIPs when every other day of the month already has a schedule or a holiday for the test provider. Coverage is asserted: each surface must show the seeded fields it is known to show (MISSING otherwise), and a link that cannot be opened is NOT-OPENED.",
-      "expectedFailure": {
-        "finding": 123,
-        "step": "the walk found no output-encoding defect"
-      }
+      "notes": "Regression for findings 123, 126 and 127: the month view's provider names and holiday name, and the template names and summaries in Schedule Setting > Template Setting, must show stored markup as text, like the day sheet, week view, appointment edit popup and card, tickler list and edit popup, Add Appointment, appointment Search and the Schedule Setting provider selects. Not yet rerun on an installed build since those pages encode them. Template Setting is opened for Public: for the seeded doctor the WAF refuses the URL, which carries the provider name. Holiday and Template Code Setting are not offered to the test login (site/team access privacy) and are noted. The Add Appointment form must open, but its seeded appointment type is not required: appointment types are served from a 30-minute cache (CacheConfig.APPOINTMENT_TYPES) that a run minutes earlier leaves warm, so it is inspected when listed and noted otherwise. SKIPs when every other day of the month already has a schedule or a holiday for the test provider. Coverage is asserted: each surface must show the seeded fields it is known to show (MISSING otherwise), and a link that cannot be opened is NOT-OPENED."
     },
     {
       "name": "xss-poison-documents-inbox",
@@ -12920,7 +12610,7 @@
       "timeoutSec": 180,
       "env": [],
       "notes": "Verifies same-origin COOP on actual static, form-forward, missing-page, web-service-error and authentication-redirect responses (#4141).",
-      "fixtures": "Owned synthetic patient used for an unsaved Rourke form; harness cleanup."
+      "fixtures": "Owned synthetic patient used for an unsaved MMSE form; harness cleanup."
     },
     {
       "name": "popup-opener-document-add",
@@ -12938,19 +12628,6 @@
       ],
       "notes": "Uploads a PDF from E-Chart Documents +; verifies the success redirect retains the opener and refreshes Documents without reloading the chart (#4141).",
       "fixtures": "Owned patient, uploaded PDF and document/link/generated-note rows; cleanup verifies records and stored file are removed."
-    },
-    {
-      "name": "rourke-measurement",
-      "script": "scripts/rourke-measurement-playwright-checks.js",
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 180,
-      "env": []
     },
     {
       "name": "jasper-production",
@@ -13659,11 +13336,7 @@
       ],
       "timeoutSec": 240,
       "env": [],
-      "notes": "The PathNet (BCP) lab type an OSCAR 19 import carries. The lab is seeded by SQL for an owned FAKE patient, routed to the test provider as New, and opened as a popup from the patient lab list (the lists that link these labs show a type only when CML_LABS / MDS_LABS / PATHNET_LABS is yes, off in the package, so the check adds the row link DemographicLab.jsp renders and clicks it; the popup then has the opener that Close.jsp reloads). Steps: seed; Display (page form, no error page, the patient's name / birth date / health number, the result row, the Msg button naming the owned patient, Not Acknowledged); Acknowledge (a real comment prompt, the popup closes, the list reloads, one providerLabRouting row with status A and the comment, and the page opened again shows Acknowledged and the comment); Forward (the picker offers the throwaway recipient, a control that sends it, a posted Forward request, then the recipient's routing row, status N, with the sender's row and every other provider's unchanged, each stage asserted on its own). One script backs three checks, selected by LEGACY_LAB_TYPE (envSet) so that one vendor's broken page cannot hide another's defect: legacy-lab-display (cml), legacy-lab-display-mds and legacy-lab-display-pathnet. The hl7_message / hl7_msh / hl7_pid / hl7_orc / hl7_obr / hl7_obx / hl7_link tables exist only on a schema the BC migrations built; on a schema without them the script ends SKIP (h.SkipCheck from the preflight, before anything is written), never PASS. On a schema that has them it would fail at \"PathNet display shows the lab's values and its patient\": PathnetLabTest.populateLab reads message 0 and the page shows an empty report (finding 195); that is what the expectedFailure pins, and it has been seen only on the Ontario container with the BC tables created temporarily, never on a BC install (issue #4439). This entry is declared for BC under the native-pathnet property profile, as pathnet-status is: it runs only in a BC run started with --profile native-pathnet, where a SKIP fails the run, and neither an Ontario run nor a default BC run selects it.",
-      "expectedFailure": {
-        "finding": 195,
-        "step": "PathNet display shows the lab's values and its patient"
-      },
+      "notes": "The PathNet (BCP) lab type an OSCAR 19 import carries. The lab is seeded by SQL for an owned FAKE patient, routed to the test provider as New, and opened as a popup from the patient lab list (the lists that link these labs show a type only when CML_LABS / MDS_LABS / PATHNET_LABS is yes, off in the package, so the check adds the row link DemographicLab.jsp renders and clicks it; the popup then has the opener that Close.jsp reloads). Steps: seed; Display (page form, no error page, the patient's name / birth date / health number, the result row, the Msg button naming the owned patient, Not Acknowledged); Acknowledge (a real comment prompt, the popup closes, the list reloads, one providerLabRouting row with status A and the comment, and the page opened again shows Acknowledged and the comment); Forward (the picker offers the throwaway recipient, a control that sends it, a posted Forward request, then the recipient's routing row, status N, with the sender's row and every other provider's unchanged, each stage asserted on its own). One script backs three checks, selected by LEGACY_LAB_TYPE (envSet) so that one vendor's broken page cannot hide another's defect: legacy-lab-display (cml), legacy-lab-display-mds and legacy-lab-display-pathnet. The hl7_message / hl7_msh / hl7_pid / hl7_orc / hl7_obr / hl7_obx / hl7_link tables exist only on a schema the BC migrations built; on a schema without them the script ends SKIP (h.SkipCheck from the preflight, before anything is written), never PASS. It guards finding 195 (fixed): the page read message 0 and showed an empty report for every lab. It has run only on the Ontario container with the BC tables created temporarily, before that repair, never on a BC install (issue #4439). This entry is declared for BC under the native-pathnet property profile, as pathnet-status is: it runs only in a BC run started with --profile native-pathnet, where a SKIP fails the run, and neither an Ontario run nor a default BC run selects it.",
       "fixtures": "Owned FAKE patient (the run's FAKE-PW marker as last name; no master record is opened), a throwaway provider login that is the Forward recipient (lib/throwaway-login-fixture.js), and one PathNet lab seeded by SQL under a random 10-digit number verified unoccupied (hl7_message / hl7_msh / hl7_pid / hl7_orc / hl7_obr / hl7_obx, plus patientLabRouting and providerLabRouting rows). Cleanup removes exactly those rows by key after proving the lab header still carries the run's marker, together with the providerLabRoutingLock row and the audit rows the pages wrote for the owned lab number, and asserts them gone. Forward, once it reaches ReportReassign, rewrites the test login's forwarding favourites from what the page posts; they are snapshotted and restored, so it must not run concurrently with detached-delete-forward-favourites, inbox-file-forward or another check that creates favourites (live wrapper: EXCLUSIVE=1). No clinic-wide state is changed.",
       "profile": "native-pathnet"
     },
@@ -14006,9 +13679,10 @@
         "WAF_AUDIT_LOG"
       ],
       "mutates": [
-        "providerLabRouting"
+        "providerLabRouting",
+        "encounterForm"
       ],
-      "fixtures": "Owned FAKE patient (runWorkflow) and the rows each save writes for it, found by the patient and by an id watermark taken before the corpus is sent and deleted by key after every row (tickler, tickler_comments, drugs, allergies, measurements, preventions with their preventionsExt, appointments, casemgmt_note, messagetbl with its delivery rows above the run's marks, billing_on_cheader1 with its children, eform_data with its eform_values); one owned tickler for the edit, one owned PDF in DOCUMENT_DIR with its document and ctl_document rows, owned Ontario bills (lib/billing seedOwnedBill), and one owned copy of a demo HL7 lab linked to the owned patient, with its routing, lock and exact table_modification cleanup. Shared first-use navigation preferences are snapshotted and restored: this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Cleanup asserts each set gone.",
+      "fixtures": "Owned FAKE patient (runWorkflow) and the rows each save writes for it, found by the patient and by an id watermark taken before the corpus is sent and deleted by key after every row (tickler, tickler_comments, drugs, allergies, measurements, preventions with their preventionsExt, appointments, casemgmt_note, messagetbl with its delivery rows above the run's marks, billing_on_cheader1 with its children, eform_data with its eform_values); one owned tickler for the edit, one marker-named encounterForm registration of BC-AR 2020 for the measurement dialog, one owned PDF in DOCUMENT_DIR with its document and ctl_document rows, owned Ontario bills (lib/billing seedOwnedBill), and one owned copy of a demo HL7 lab linked to the owned patient, with its routing, lock and exact table_modification cleanup. Shared first-use navigation preferences are snapshotted and restored: this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Cleanup asserts each set gone.",
       "notes": "The clinical phrase corpus (lib/clinical-prose-corpus.js, the same seven sentences clinical-freetext uses) through every route in the plan's list that has a prose WAF exclusion, one row each: tickler add, edit, the list search term and the list answer, Rx special instruction, custom drug name (the rename key-up and the Save Only box) and sig, allergy add, the measurement dialog and the Vitals comment, prevention, document description, lab acknowledge, messenger, appointment add and update, chart note, eForm Rich Text Letter, and the three Ontario billing comment routes (1134-1136; 1137 is BC and out of scope). A route reached through two different arguments or answers is two rows, because a pin names one defect. Each row is a control step (the real UI save with plain text) and a corpus step that saves every phrase at once, the pasted-link phrase first, fitted to the column where it is short, and asserts what the row proves: the stored text byte for byte, or for the two kinds of row that store nothing (the Rx rename goes to a session stash; a search term and a display page are read-only) that the route accepted it, or for the list answer that the message comes back exactly. A WAF 403, or an answer the WAF drops, fails the corpus step with the CRS rule ids read from the ModSecurity audit log (/var/log/carlos-emr/modsec/modsec_audit.log; WAF_AUDIT_LOG to move it). A last step sends the same corpus in an argument no exclusion names and requires the WAF's 403, which proves the rows measured the WAF. Run with EXPECT_FRONT_DOOR=true. This entry runs all 24 rows, including the Rx More comment saved as rxComment_<n> and the incoming encounter reason through both chart redirects. Findings 209-213 (#4571-#4575) are fixed; dedicated row entries remain available for focused regressions without expected-failure pins. Rx Save Only and Save & Print omit the unused search box from their payloads. The real-engine security boundary checks run separately in scripts/waf/check-clinical-policy.py."
     },
     {
@@ -14849,7 +14523,7 @@
         "billingmaster",
         "billing_history"
       ],
-      "notes": "BC Administration \u25b8 Billing \u25b8 Upload Remittance Files with a FAKE remittance for two owned submitted claims: an S21 header, an S01 paid line, an S03 refusal (AA), a transferred S00 sharing that folio and an S22 summary. Both remittance pages show the S00 as text and link only the local S03 to the correction form. The check covers the reconciliation list with its payee and dollar amounts, the stored records, the paid claim settled, the remittance's Detail and Summary, and the refused claim's status. It then opens MSP Reconciliation Reports from the menu and, last, reads that list's Billed and Summary PDFs and downloads both CSV tables (PDF checks need pdftotext). First committed coverage of the upload. On 2026.08 it fails step by step until each fix merges. First, Submit answered HTTP 500 after storing the remittance before #4808 (#4806's release fix) merged on 18 Oct. Then Detail's stylesheet is refused (#4889; #4892). Then the refused claim's status is saved blank (#4933; #4937 is its release fix). Then MSP Reconciliation Reports answered HTTP 405 (#4767; #4778, merged on 18 Oct; #4439 D6). Last, the list's Billed and Summary PDF links answered HTTP 404 until #5070 (the fix for #5063, findings log 445) merged: written relative under the page's context-root base, they resolved to /<context>/createBillingReportAction. With all five applied, every step passes. It SKIPs without DOCUMENT_DIR or pdftotext.",
+      "notes": "BC Administration \u25b8 Billing \u25b8 Upload Remittance Files with a FAKE remittance for two owned submitted claims: an S21 header, an S01 paid line, an S03 refusal (AA), a transferred S00 sharing that folio and an S22 summary. The Detail page shows the S00 as text and links only the local S03 to the correction form; the page of claims paid as billed lists the S01 alone. The check covers the reconciliation list with its payee and dollar amounts, the stored records, the paid claim settled, the remittance's Detail and Summary, and the refused claim's status. It then opens MSP Reconciliation Reports from the menu and, last, reads that list's Billed and Summary PDFs and downloads both CSV tables (PDF checks need pdftotext). First committed coverage of the upload. On 2026.08 it fails step by step until each fix merges. First, Submit answered HTTP 500 after storing the remittance before #4808 (#4806's release fix) merged on 18 Oct. Then Detail's stylesheet is refused (#4889; #4892). Then the refused claim's status is saved blank (#4933; #4937 is its release fix). Then MSP Reconciliation Reports answered HTTP 405 (#4767; #4778, merged on 18 Oct; #4439 D6). Last, the list's Billed and Summary PDF links answered HTTP 404 until #5070 (the fix for #5063, findings log 445) merged: written relative under the page's context-root base, they resolved to /<context>/createBillingReportAction. With all five applied, every step passes. It SKIPs without DOCUMENT_DIR or pdftotext.",
       "fixtures": "Seeds and removes one billing physician (bc.createBillingPhysician), the workflow's own FAKE patient made a BC patient, and two submitted MSP claims for it. It writes the FAKE remittance file, whose name carries the run marker, in a temporary directory and uploads it. Cleanup deletes the remittance's teleplanS21, teleplanS00 and teleplanS22 rows by that file name, the uploaded copy in DOCUMENT_DIR and the local file, every BC billing row of the patient (including the billing-history rows the reconciliation writes) and the physician, and asserts each is gone. The remittance tables are shared with Settle Paid Claims (billing-bc-settle-paid-claims), so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
@@ -14950,7 +14624,7 @@
       "timeoutSec": 300,
       "env": [],
       "notes": "Preferences \u25b8 BC Billing Preferences, as a throwaway login: with nothing saved the page offers Clinic Default and no payee and posts no provider number; Save stores every choice for the provider (billing_preferences and its property rows) and no clinic-wide setting; reopening shows them; a Save that changes only the referral keeps the rest; the next bill form shows the saved billing form and service location. The preferences part of #4439 task 9. First committed coverage of this page. The first step, 'Preferences \u25b8 BC Billing Preferences opens the throwaway's own billing preferences', checks #4936: the page's script threw on every open. Behind it, the form posted an empty provider number, so Save stored every preference as a clinic-wide setting, the selects showed their first option instead of the saved value, and the auto-populate box could never be ticked; the step with nothing saved checks the form before any Save. Its release fix #4938 merged on 18 Oct. On a release WAR with #4938 applied every step passes. The expectedFailure is added with its finding number when the findings log is assembled.",
-      "fixtures": "A throwaway login (lib/throwaway-login-fixture.js) and the workflow's own FAKE patient, made a BC patient. Cleanup deletes the throwaway's billing_preferences row (the page creates one on first open); the fixture removes its property rows and the login. A property row without a provider written during the run fails the check and is left for a look. Everything the page saves is keyed to the throwaway, so the check can run alongside others."
+      "fixtures": "A throwaway login (lib/throwaway-login-fixture.js) and the workflow's own FAKE patient, made a BC patient. Cleanup deletes the throwaway's billing_preferences row; the fixture removes its property rows and the login. A property row without a provider written during the run fails the check and is left for a look. Everything the page saves is keyed to the throwaway, so the check can run alongside others."
     },
     {
       "name": "billing-bc-codes-admin",
@@ -15881,8 +15555,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "The owned FAKE- patient and three marker-named current custom drugs inserted for it with positions 1, 2 and 3. Cleanup removes the patient's drugs and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The drug profile's up and down arrows (rx/reorderDrug method=update) swap the position of two of the patient's drugs; the profile lists drugs highest position first. Steps: the profile shows the three drugs highest position first, with only Down on the top row, both arrows on the middle row and only Up on the bottom row; Down on the top drug swaps its position with the drug below it in the database and the profile order, leaving the third drug alone; Up on it swaps them back and the order holds after a reload."
+      "fixtures": "The owned FAKE- patient has three custom drugs with positions 1, 2 and 3 and two Other Medications notes. Cleanup removes the drugs, notes, links and issue. The test uses the provider’s existing prescribing preference.",
+      "notes": "In legacy Rx or CARLOS Rx, Other Medications and the prescription profile sort independently before and after refresh. Sorting hides manual reorder controls. Current restores them. Down and Up exchange only the two selected drug positions, and the original order persists after reload."
     },
     {
       "name": "rx-rerx-cancel",
@@ -15986,7 +15660,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned synthetic patient; Two catalogue drug rows with marker-derived 98/99 DINs and one custom drug row, inserted directly. Cleanup removes the patient's drugs and prescription rows.",
+      "fixtures": "Owned synthetic patient; Two catalogue drugs, one custom drug, a reversed interval and a note, inserted directly. Cleanup removes the patient's drugs and prescription rows.",
       "notes": "#5004: clearing every box on the medication timeline graphs nothing."
     },
     {
@@ -16765,7 +16439,7 @@
       "notes": "After suppressing reminders, uncheck Never Remind, clear its reason and choose a new next date; save and reopen exact resumed settings."
     },
     {
-      "name": "clinical-followup-rourke-revise",
+      "name": "clinical-followup-growth036-revise",
       "script": "scripts/clinical-form-followup-playwright-checks.js",
       "tiers": [
         "core"
@@ -16780,14 +16454,14 @@
         "FOLLOWUP_ACTION"
       ],
       "envSet": {
-        "FOLLOWUP_FORM": "rourke",
+        "FOLLOWUP_FORM": "growth036",
         "FOLLOWUP_ACTION": "revise"
       },
       "mutates": [
         "encounterForm"
       ],
       "fixtures": "Owned patient/form revisions and marker registration removed and verified; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Rourke Baby Record: reopen a saved form, correct birth remarks, append an immutable revision, preserve feeding/length and reopen latest."
+      "notes": "Growth 0-36 Months: reopen a saved form, correct a comment, append an immutable revision, preserve the other values and reopen latest."
     },
     {
       "name": "clinical-followup-labreq-revise",
@@ -17972,7 +17646,7 @@
       "timeoutSec": 180,
       "env": [],
       "fixtures": "Owned synthetic patient and custom prescription; cleanup after browser closes; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Issue #3876: strength values default to one unit per dose; explicit counts, volumes and per-dose amounts (also before the frequency) take precedence; a concentration alone calculates nothing and leaves the card quantity as it was; fractions round once at the final division. The quantity update after a 1000-unit dose derives the duration; a spaced range, written daily counts, the n/7 shorthand, a trailing ', take with food', a second day word before the duration and a 'then' taper are read; 'grams' and 'international units' are classified like 'g' and 'IU', and a method word after a product name opens the dose; a parenthesised product count and a date after the frequency are read correctly, an amount of time before the dose is skipped for the dose written after it, and a taper segment inherits the first segment's method. AJAX, card quantity and saved drugs row are asserted."
+      "notes": "Issues #3876 and #7223, PR #7327. Check the response, displayed dose, quantity, saved row and reprint for custom drugs. Cover strength changes with calculated and typed counts, incompatible IU and mass, explicit volumes, dose fractions, tapers and dated instructions. Check eligible weekdays in a partial week, manual quantities when the starting day is missing and the save blocker for ambiguous eye directions."
     },
     {
       "name": "rx-medication-preservation",
@@ -17989,7 +17663,7 @@
         "EXCLUSIVE"
       ],
       "fixtures": "Owned synthetic patient, allergy, drugs, formBPMH rows, and provider favorites keyed by marker; cleanup removes all created rows and asserts them gone; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "PR #6424 (issues #6398, #6417): unit-qualified quantities skip count-based duration calculation while decimal quantities persist through SearchDrug3.jsp and legacy WriteScript.jsp; stale-draft 409 calculation conflicts surface the Reopen control and hide Retry; BPMH renders PRN directions, refuses whitespace-only reported medications with HTTP 400 while preserving draft note/use/instructions/Remove, preserves editable note textarea and Remove buttons across HTTP 409 review conflict, persists otc_reviewed, sets Cache-Control: no-store on Print, and refuses negative formId with HTTP 400; REST POST /ws/rs/rx/favorites treats explicit medicationDetails.components=null as distinct from a multi-component favorite. Staging and issuing a zero-reference brand favorite preserves its recorded name in the saved prescription."
+      "notes": "PR #6424 (issues #6398, #6417): unit-qualified quantities skip count-based duration calculation while decimal quantities persist through SearchDrug3.jsp and legacy WriteScript.jsp; stale-draft 409 calculation conflicts surface the Reopen control and hide Retry; BPMH renders PRN directions, refuses whitespace-only reported medications with HTTP 400 while preserving draft note/use/instructions/Remove, preserves editable note textarea and Remove buttons across HTTP 409 review conflict, persists otc_reviewed, and answers on Print that the printed page is not installed; REST POST /ws/rs/rx/favorites treats explicit medicationDetails.components=null as distinct from a multi-component favorite. Staging and issuing a zero-reference brand favorite preserves its recorded name in the saved prescription."
     },
     {
       "name": "chart-message-followups",
@@ -18092,8 +17766,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned FAKE-PW patient, eForm, consultation service and two specialists (one with an annotation and the eForm); all removed by their own keys. These rows are in shared lists, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Picking a consultant on the consultation form posts to getProfessionalSpecialist: the annotation is shown, the eForm button appears only with an eForm and opens it for the patient; a consultant without either clears both. Skips when the form renders the health-care-team specialist select instead of the legacy picker.",
+      "fixtures": "Owned FAKE-PW patient, doctor login, eForm, consultation service and two specialists (one with an annotation and the eForm); all removed by their own keys. These rows are in shared lists, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "A login with the doctor role alone picks a consultant on the consultation form, which posts to getProfessionalSpecialist: the answer holds the name, address, instructions and eForm only, the annotation is shown, the eForm button appears only with an eForm and opens it for the patient; a consultant without either clears both. Skips when the form renders the health-care-team specialist select instead of the legacy picker.",
       "mutates": [
         "professionalSpecialists",
         "consultationServices",
@@ -19881,7 +19555,7 @@
         "eform"
       ],
       "fixtures": "Owned patient, local-only sender and SMTP sink, marker-owned eForm/revisions, exact patient consent/log/auxiliary cleanup. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "#5807: native Unknown/Opt-Out/Opt-In entry, denied and explicit Yes acknowledgment, actual SMTP/log attribution, second-context consent change with open opt-in composer, validation preserves pending text, fresh composers reflect changes, and restored opt-in sends once. Pins the current warning/composer-snapshot behavior explicitly; current send does not recheck consent. No new enforcement policy or configuration mutation."
+      "notes": "#5807: native Unknown/Opt-In entry with denied and explicit Yes acknowledgment, actual SMTP/log attribution, second-context consent change with open opt-in composer, validation preserves pending text, fresh composers reflect changes, and restored opt-in sends once. After an opt-out the toolbar stops with a message and the send of an already open composer is refused with its text kept, until the consent is changed. No configuration mutation."
     },
     {
       "name": "billing-on-multi-item-payments",
@@ -19974,26 +19648,6 @@
       "mutates": [
         "provider"
       ]
-    },
-    {
-      "name": "form-growth-clinical-geometry",
-      "script": "scripts/form-growth-clinical-geometry-playwright-checks.js",
-      "tiers": [
-        "extended"
-      ],
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 1800,
-      "assertsDatabase": true,
-      "env": [
-        "EXCLUSIVE"
-      ],
-      "mutates": [
-        "encounterForm"
-      ],
-      "fixtures": "Two owned infant charts with fixed birth dates and both sexes, independent in-range control measurements, exact owned Forms-menu registrations, native Rourke/Growth saves and repeated measurement fixtures. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "#5717: independent WHO grid calibration and pinned sex-specific reference PDFs, native form/measurement/combined-source geometry, age 0/23.95 months and irregular dates, exact duplicate-source behavior, two-point tolerance, reference-curve pixel comparison and exact owned/control cleanup. Retains the original Rourke/Growth output checks and original finding selectors. Requires pdftotext/pdfinfo/pdftoppm and the shipped reference assets."
     },
     {
       "name": "demographic-merge-clinical-history",
@@ -20678,6 +20332,38 @@
       "notes": "#3056 (#2766, #2775, #2773, #2778, #2776, #2426, #5837, #5962): exercises provider signature/address encoding, HelpHtmlSanitizer on clinic help HTML, ProviderView2Action POST/allowlist checks, preference_action 400 guard, swipe card encoding, Growth 0-36 form attribute encoding, and JSON-backed antenatal planner checkbox restoration."
     },
     {
+      "name": "oneid",
+      "script": "scripts/oneid-playwright-checks.js",
+      "tiers": [
+        "extended"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "fixtures": "Read-only verification of Ontario ONE ID & ONE Access Gateway public boundaries, passive logoutReturn, default-off posture, and admin viewer surfaces; performs zero database mutations."
+    },
+    {
+      "name": "dhdr",
+      "script": "scripts/dhdr-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "CHROME_BIN",
+        "CHROME_PATH",
+        "CARLOS_SMOKE_CHROMIUM"
+      ],
+      "notes": "Issue #3983: the Ontario DHDR page (WEB-INF/jsp/dhdr/history.jsp, rendered from its source with the English bundle) and the shipped DHDR scripts in Chromium, served by three loopback servers (CARLOS, the PCOI viewlet, and an origin outside the page's frame policy that also stands in for ONE ID) with fixtures built from the Java reply records, under the Content-Security-Policy DhdrWebReplies sets. Asserts the views, grouping, filters, chips and sort markers; the consent prompt and its self-closing messages; the viewlet's sandbox, origin-checked messages, load attempts, a blocked origin and the packaged report-only header; the 15-second session check, Stay signed in and the time limits; the reports sent as a window leaves or the organisation changes; and the reconnect to ONE ID and back to dhdr/resume. Needs no Tomcat, database or provincial connection; the routes themselves are covered by the Java tests."
+    },
+    {
       "name": "front-door-context-isolation",
       "script": "scripts/front-door-context-isolation-playwright-checks.js",
       "tiers": [
@@ -20784,7 +20470,7 @@
       ],
       "timeoutSec": 180,
       "fixtures": "Owns the synthetic patient and three BP readings; deletes the readings and asserts none remain.",
-      "notes": "#6878: the CDM Indicators (diab3) print with show=outOfRange keeps a HIGH 1 BP reading although diab3 gives HIGH 1 no colour, keeps and colours a HIGH reading, and hides an in-range one."
+      "notes": "#6878: the CDM Indicators (diab3) print with show=outOfRange keeps a HIGH 1 and a HIGH BP reading, each in the colour diab3 gives its flag, and hides an in-range one."
     },
     {
       "name": "edoc-legacy-charset",
@@ -21154,22 +20840,6 @@
       ],
       "fixtures": "Needs a separate, disposable Ontario install in scoped OAuth mode (CARLOS_DISPOSABLE_HOST=true). Owns one temporary free-text measurement type, one synthetic patient with its measurements, medication, prescription, eForm instances and optional HL7 lab, two uniquely named eForm templates and one temporary ServiceClient with its tokens; all removed by run marker. Adds eForm templates and an OAuth client, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "OAuth REST acceptance for an external OAuth client such as an AI scribe: demographics, measurements (create, read, correct, retry and 4,000-character text in history and eChart), labs, prescribing/Rx, eForm templates and saved eForm instances (with scope refusals and database read-after-write on the scoped and mutating probes), plus read-only Rx lookup and schedule probes. Runbook: docs/ui-tests/oauth-clinical-api.md."
-    },
-    {
-      "name": "chartspace",
-      "script": "scripts/chartspace-playwright-checks.js",
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": false,
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 300,
-      "env": [
-        "CHARTSPACE_DEMOGRAPHIC_NO"
-      ],
-      "fixtures": "Read-only on an existing FAKE- demo patient (CHARTSPACE_DEMOGRAPHIC_NO, default 2); no fixtures, no writes."
     }
   ]
 }

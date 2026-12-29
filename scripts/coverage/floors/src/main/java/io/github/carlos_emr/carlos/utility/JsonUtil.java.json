@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/JsonUtil.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 45.45,
+    "instructions": 40.44,
+    "branches": 70.0,
+    "sourceBlob": "75c14f6419334763ef652f5a437af217eae2395f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

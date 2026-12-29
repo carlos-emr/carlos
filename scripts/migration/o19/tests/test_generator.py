@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Contracts of the repo-side manifest generator that the shipped modules
 depend on: Flyway version ordering, ADD COLUMN IF NOT EXISTS parsing, and
@@ -559,6 +559,13 @@ class TestTheDdlParser(unittest.TestCase):
         schema.feed(ddl)
         return schema
 
+    def test_alter_table_if_exists_only_changes_profiles_with_the_table(self):
+        ddl = ("ALTER TABLE IF EXISTS ereferral_request "
+               "ADD COLUMN IF NOT EXISTS needs_in_person_visit TINYINT(1) NOT NULL DEFAULT 0;")
+        ontario = self.parse("CREATE TABLE ereferral_request (id BIGINT);" + ddl)
+        self.assertEqual(list(ontario.tables["ereferral_request"]), ["id", "needs_in_person_visit"])
+        self.assertEqual(self.parse(ddl).tables, {})
+
     def test_a_backticked_reserved_word_is_a_column_not_a_constraint(self):
         # MySQL requires the quoting precisely so a column may be called
         # `key`; O19 has one (phr_document_ext.`key`)
@@ -729,8 +736,8 @@ class TestTheDdlOracleStaysUsable(unittest.TestCase):
             self.assertNotIn("`t`", got)
 
     def test_an_alter_is_retargeted_at_the_probe_table(self):
-        got = self.mod.probe_alter("ALTER TABLE t ADD c int", "p7")
-        self.assertEqual(got, "ALTER TABLE `p7` ADD c int")
+        for sql in ("ALTER TABLE t ADD c int", "ALTER TABLE IF EXISTS `t` ADD c int"):
+            self.assertEqual(self.mod.probe_alter(sql, "p7"), "ALTER TABLE `p7` ADD c int")
 
     def test_both_oracle_failures_are_reported_not_just_the_first(self):
         """An unbuildable probe used to `return 1` before the
@@ -1669,25 +1676,28 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                 self.assertEqual(o19etl.sanitize_expr("s.`clinic_no`", columns["clinic_no"]),
                                  "IFNULL(s.`clinic_no`, 0)")
 
-    def test_the_columns_that_broke_every_migrated_chart_are_named(self):
-        """`casemgmt_note.locked` and `.appointmentNo` are nullable with
-        a NULL default and OSCAR 19 leaves both NULL. CARLOS maps them
-        `boolean` and `int` through getter annotations, so every note
-        Hibernate tried to hydrate threw and the clinical notes pane of
-        every chart answered HTTP 500 -- measured on a migrated clinic,
-        and reproduced on an untouched CARLOS schema with one
-        hand-inserted note."""
-        columns = o19map_schema.PRIMITIVE_COLUMNS.get("casemgmt_note", ())
-        for column in ("locked", "appointmentNo", "position", "signed",
-                       "archived", "include_issue_innote"):
-            self.assertIn(column, columns)
-
-    def test_the_column_that_broke_a_migrated_schedule_is_named(self):
-        self.assertIn(
-            "destinationFacilityId",
-            o19map_schema.PRIMITIVE_COLUMNS.get("messagelisttbl", ()),
-            "the column whose NULL made a migrated clinic's schedule "
-            "answer HTTP 500 is no longer in the manifest")
+    def test_boxed_note_and_admission_values_retain_null_in_both_provinces(self):
+        # The public getters still return zero or false. The ORM now reads the
+        # nullable fields, so ETL must preserve a missing value on copy and verification.
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        nullable = {
+            "casemgmt_note": {"locked": "char", "archived": "tinyint",
+                              "position": "int", "appointmentNo": "int"},
+            "admission": {"automatic_discharge": "tinyint", "temporary_admission_flag": "tinyint"},
+        }
+        required = {"casemgmt_note": {"signed", "include_issue_innote"},
+                    "admission": {"admission_from_transfer", "discharge_from_transfer"}}
+        rows = [(table, field, dtype, dtype, "YES", "1" if dtype == "char" else "0", "NULL", "")
+                for table, fields in nullable.items() for field, dtype in fields.items()]
+        for province in ("on", "bc"):
+            with self.subTest(province=province):
+                self.assertEqual(o19map_schema.bind(province), province)
+                columns = o19etl.introspect_columns(lambda query: rows, "target")
+                for table, fields in nullable.items():
+                    self.assertEqual(set(o19map_schema.PRIMITIVE_COLUMNS[table]), required[table])
+                    for field in fields:
+                        source = "s.`" + field + "`"
+                        self.assertEqual(o19etl.sanitize_expr(source, columns[table][field]), source)
 
     def test_stable_entities_with_default_table_names_are_readable_in_both_provinces(self):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
@@ -1710,6 +1720,26 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                 self.assertIn(column,
                               o19map_schema.CARLOS_COLUMNS[table],
                               "{0}.{1}".format(table, column))
+
+    def test_kept_columns_exist_and_stay_as_the_released_import_has_them(self):
+        """Keep prevention flags and message routing aligned with the pinned CLI."""
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        kept = load_generator().KEPT_PRIMITIVE_COLUMNS
+        self.assertEqual(kept, {
+            "preventions": ("never", "refused"),
+            "messagelisttbl": ("destinationFacilityId", "sourceFacilityId"),
+        })
+        for province in ("on", "bc"):
+            with self.subTest(province=province):
+                self.assertEqual(o19map_schema.bind(province), province)
+                for table, columns in kept.items():
+                    self.assertLessEqual(set(columns), set(o19map_schema.CARLOS_COLUMNS[table]))
+                self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS["messagelisttbl"],
+                                 ["destinationFacilityId", "message", "remoteLocation", "sourceFacilityId"])
+                for column in kept["messagelisttbl"]:
+                    self.assertTrue(o19map_schema.TABLES["messagelisttbl"]["adaptive"][column]["primitive"])
+                self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS["preventions"],
+                                 ["deleted", "never", "refused"])
 
     def test_only_copy_and_merge_tables_are_listed(self):
         for table in o19map_schema.PRIMITIVE_COLUMNS:

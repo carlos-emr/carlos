@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnEditPrivateCodeViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 77.27,
+    "instructions": 72.07,
+    "branches": 50.0,
+    "sourceBlob": "7e3cd225d5bb43d867fc0bd96fde9d152a764355"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

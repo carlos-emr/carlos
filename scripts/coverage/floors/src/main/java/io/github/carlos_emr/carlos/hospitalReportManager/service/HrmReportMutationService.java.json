@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/service/HrmReportMutationService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 350,
+    "lines": 86.28571428571429,
+    "instructions": 89.33649289099526,
+    "branches": 64.51612903225806,
+    "sourceBlob": "70122c4208f148022acac2c6a7e727e0a644579c"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

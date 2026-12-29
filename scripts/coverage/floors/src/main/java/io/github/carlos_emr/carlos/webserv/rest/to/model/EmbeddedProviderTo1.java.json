@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/EmbeddedProviderTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 62,
+    "lines": 91.94,
+    "instructions": 93.67,
+    "branches": 100.0,
+    "sourceBlob": "748a4bf2601eaa4e204bfe4945289e4e3af93fcb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

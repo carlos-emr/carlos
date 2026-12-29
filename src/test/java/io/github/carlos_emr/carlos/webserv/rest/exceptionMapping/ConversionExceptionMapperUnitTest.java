@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -27,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.ResponseEntity;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -49,16 +50,16 @@ class ConversionExceptionMapperUnitTest {
     @Test
     @DisplayName("should return HTTP 400")
     void shouldReturn400Status_forErrorContract() {
-        Response response = mapper.toResponse(new ConversionException("cannot convert drug"));
+        ResponseEntity<?> response = mapper.toResponse(new ConversionException("cannot convert drug"));
 
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test
     @DisplayName("should return code CONVERSION_ERROR")
     void shouldReturnConversionErrorCode_forErrorContract() {
-        Response response = mapper.toResponse(new ConversionException("cannot convert drug"));
+        ResponseEntity<?> response = mapper.toResponse(new ConversionException("cannot convert drug"));
 
-        assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("CONVERSION_ERROR");
+        assertThat(((ErrorResponse) response.getBody()).getCode()).isEqualTo("CONVERSION_ERROR");
     }
 }

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -36,7 +36,9 @@ import java.util.Locale;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -61,7 +63,9 @@ public class EctDisplayAllergy2Action extends EctDisplayAction {
 
             // set lefthand module heading and link
             String winName = "Allergy" + bean.demographicNo;
-            String allergyPath = request.getContextPath() + "/rx/showAllergy?demographicNo=" + bean.demographicNo;
+            String allergyPath = request.getContextPath() + RxPageResolver.allergies(loggedInInfo) + "?demographicNo=" + bean.demographicNo;
+            String chartContext = ChartProgramContext.token(request);
+            if (chartContext != null) allergyPath += "&chartContext=" + SafeEncode.forUriComponent(chartContext);
             Dao.setLeftHeading(getText("encounter.NavBar.Allergy"));
             Dao.setLeftPopup(580, 900, winName, allergyPath);
 

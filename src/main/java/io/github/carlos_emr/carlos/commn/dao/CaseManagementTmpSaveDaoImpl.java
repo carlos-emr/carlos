@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -60,18 +60,13 @@ public class CaseManagementTmpSaveDaoImpl extends AbstractDaoImpl<CaseManagement
     }
 
     @Override
-    public void remove(String providerNo, Integer demographicNo, Integer programId) {
-        Query query = entityManager.createQuery("SELECT x FROM CaseManagementTmpSave x WHERE x.providerNo = ?1 and x.demographicNo=?2 and x.programId = ?3");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, demographicNo);
-        query.setParameter(3, programId);
-
-        @SuppressWarnings("unchecked")
-        List<CaseManagementTmpSave> results = query.getResultList();
-
-        for (CaseManagementTmpSave result : results) {
-            remove(result);
-        }
+    public List<CaseManagementTmpSave> findInProgram(String providerNo, Integer demographicNo, Integer programId) {
+        return entityManager.createQuery("""
+                select draft from CaseManagementTmpSave draft where draft.providerNo = :provider
+                and draft.demographicNo = :patient and draft.programId = :program order by draft.id
+                """, CaseManagementTmpSave.class)
+                .setParameter("provider", providerNo).setParameter("patient", demographicNo)
+                .setParameter("program", programId).getResultList();
     }
 
     @Override
@@ -110,6 +105,16 @@ public class CaseManagementTmpSaveDaoImpl extends AbstractDaoImpl<CaseManagement
         query.setParameter("patient", demographicNo);
         if (since != null) query.setParameter("since", since);
         return getSingleResultOrNull(query);
+    }
+
+    @Override
+    public List<CaseManagementTmpSave> findClinicDrafts(String providerNo, Integer demographicNo) {
+        return entityManager.createQuery("""
+                select draft from CaseManagementTmpSave draft
+                where draft.providerNo = :provider and draft.demographicNo = :patient
+                order by case when draft.programId = 0 then 0 else 1 end, draft.updateDate desc, draft.id desc
+                """, CaseManagementTmpSave.class)
+                .setParameter("provider", providerNo).setParameter("patient", demographicNo).getResultList();
     }
 
     @Override

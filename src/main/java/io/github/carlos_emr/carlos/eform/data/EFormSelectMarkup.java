@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -295,6 +295,26 @@ public final class EFormSelectMarkup {
                 .filter(control -> submittedWith(control, document, form, controls))
                 .filter(control -> form != null || !isDisabledControl(control))
                 .toList();
+    }
+
+    /** The checkboxes of the save form, with the disabled ones, which it does not submit. */
+    static Set<Element> saveFormCheckboxes(Document document) {
+        FormElement form = firstLiveForm(document);
+        Set<Element> controls = formControlSet(form);
+        Set<Element> boxes = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Element box : document.select("input[name]")) {
+            if ("checkbox".equals(EForm.submittedFieldType(box)) && belongsToForm(box, document, form, controls)) {
+                boxes.add(box);
+            }
+        }
+        return boxes;
+    }
+
+    /** Leaves a multiple select without a choice. A disabled option is no choice, so it is not touched. */
+    static void clearSelection(Element select) {
+        for (Element option : ownedOptions(select)) {
+            if (!isDisabled(option, select)) option.removeAttr(SELECTED_ATTRIBUTE);
+        }
     }
 
     /** Caches parser-associated controls of {@code form} once per read in an identity set for O(1) membership checks. */

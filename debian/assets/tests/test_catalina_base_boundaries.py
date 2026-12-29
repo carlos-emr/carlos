@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Regression tests for CATALINA_BASE ownership, ReadWritePaths, postinst
 symlink hardening, and carlos-emr-tomcat fail-closed guards (issue #6679).
@@ -100,6 +100,10 @@ class TestServiceReadWritePaths(unittest.TestCase):
         "/var/lib/carlos-emr/CarlosDocument",
         "/var/log/carlos-emr/tomcat",
         "/run/carlos-emr",
+        # The packaged ONE ID keystore directory, which the ONE ID administration
+        # page writes keystores into; "-" because an install that never made
+        # the directory must still start.
+        "-/etc/carlos-emr/oneid-keystores",
     ]
 
     def test_protect_system_strict_and_narrowed_read_write_paths(self):
@@ -852,7 +856,7 @@ class TestTomcatLauncherBoundaries(unittest.TestCase):
         (self.root / "etc/carlos-emr/carlos-emr.env").write_text('CARLOS_JAVA_OPTS=""\n', encoding="utf-8")
         (self.root / "etc/carlos-emr/tomcat/server.xml").write_text("<Server/>", encoding="utf-8")
         (self.root / "var/lib/carlos-emr/catalina/conf").symlink_to(self.root / "etc/carlos-emr/tomcat")
-        (self.root / "jdk/release").write_text('JAVA_VERSION="25"\n', encoding="utf-8")
+        (self.root / "jdk/release").write_text('JAVA_VERSION="25"\nMODULES="java.base jdk.compiler java.sql"\n', encoding="utf-8")
         (self.root / "jdk/bin/java").symlink_to("/bin/true")
 
         self.started_marker = self.root / "catalina-started"
@@ -881,6 +885,35 @@ class TestTomcatLauncherBoundaries(unittest.TestCase):
             text=True,
             timeout=15,
         )
+
+    def test_rejects_reduced_java_runtime(self):
+        (self.root / "jdk/release").write_text('JAVA_VERSION="25.0.5"\nMODULES="java.base java.compiler"\n', encoding="utf-8")
+        # Keep a full host JDK from being selected as a fallback.
+        self.launcher.write_text(self.launcher.read_text().replace("/usr/lib/jvm/", str(self.root / "jvm") + "/"))
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("jdk.compiler", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+    def test_accepts_java_25_prerelease_and_build_suffixes_and_rejects_250(self):
+        self.launcher.write_text(self.launcher.read_text().replace("/usr/lib/jvm/", str(self.root / "jvm") + "/"))
+        for version in ('25-ea', '25+36'):
+            if self.started_marker.exists():
+                self.started_marker.unlink()
+            (self.root / "jdk/release").write_text(
+                f'JAVA_VERSION="{version}"\nMODULES="java.base jdk.compiler"\n', encoding="utf-8"
+            )
+            result = self.run_launcher()
+            self.assertEqual(result.returncode, 0, f"{version}: {result.stderr}")
+            self.assertTrue(self.started_marker.exists(), version)
+
+        self.started_marker.unlink()
+        (self.root / "jdk/release").write_text(
+            'JAVA_VERSION="250.0.1"\nMODULES="java.base jdk.compiler"\n', encoding="utf-8"
+        )
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.started_marker.exists())
 
     def test_starts_when_conf_symlink_resolves_to_etc_and_no_setenv_exists(self):
         result = self.run_launcher()

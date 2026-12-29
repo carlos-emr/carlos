@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -47,9 +47,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AllergyTransfer;
 
 /**
- * SOAP-level endpoint tests for {@link AllergyWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link AllergyWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for allergy operations:
+ * <p>These tests verify the full Metro JAX-WS pipeline for allergy operations:
  * SOAP envelope marshalling/unmarshalling, WSDL processing, and response
  * serialization of {@link AllergyTransfer} arrays.</p>
  *
@@ -82,8 +82,7 @@ class AllergyWsEndpointTest extends CarlosSoapTestBase {
     @Test
     void shouldFaultInsteadOfReturningEmptySubset_whenStructuredSourceCannotBeProjected() {
         when(allergyManager.getByDemographicIdUpdatedAfterDate(any(LoggedInInfo.class),eq(123),any(java.util.Date.class))).thenReturn(java.util.List.of());
-        org.mockito.Mockito.doThrow(new org.apache.cxf.binding.soap.SoapFault("Structured projection requires review",
-                org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT))
+        org.mockito.Mockito.doThrow(SoapServiceFaults.client("Structured projection requires review"))
                 .when(projections).requireSoapSupported(123,java.util.Set.of("AllergiesAndAdverseReactions"));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->createClient(AllergyWs.class).getAllergiesByDemographicIdAfter(java.util.Calendar.getInstance(),123))
                 .hasMessageContaining("Structured projection requires review");

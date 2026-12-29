@@ -1,0 +1,473 @@
+{
+  "source": "OSCAR Galaxy 19-99~5036 on original Ontario schema including BC antenatal patch",
+  "destination": "CARLOS MariaDB 11.8.10 ON and BC, native form scope",
+  "limitations": [
+    "Synthetic patient only. No full clinic cutover or whole-backup rehearsal.",
+    "Live app fixture loaded via CARLOS generated copy classifications and carlos-ctl P4 before format 7 was generated.",
+    "Integrated format 7 import independently repeated in the same MariaDB instances using an empty native target, with matching owner key.",
+    "No initial provenance pin required for these two single-source layouts. Updates append new MOUNTED receipts."
+  ],
+  "timestamp_basis": "+00:00",
+  "digest_definition": "SHA-256 of compact UTF-8 JSON arrays of ordered row objects with sorted keys. Values are strings or SQL null.",
+  "manifest_format": 7,
+  "results": [
+    {
+      "province": "on",
+      "prior_manifest": "o19map-10+e353d126",
+      "prior_B2": [
+        "B2-unknown-tables"
+      ],
+      "integrated_manifest": "o19map-11+a5155435",
+      "profile_file_sha256": "5a0c77b031b96b419df4cce4f0dc58ee113849637904b793eefd82a925cdcc08",
+      "native_guard_sha256": "2f121932ec2b304b1100926ba4830bbd2758188913bda9a011bfd4c340fe2c88",
+      "integrated_B2": [],
+      "P4": {
+        "copy": 2
+      },
+      "P7_rows": [
+        "demographic: staging 1 -> target 1",
+        "formRourke2017: staging 2 -> target 2",
+        "form_boolean_value: staging 868 -> target 868"
+      ],
+      "P7_content": [
+        "demographic (copy): every twin holds the copied value",
+        "formRourke2017 (copy): every twin holds the copied value",
+        "form_boolean_value (copy): every twin holds the copied value"
+      ],
+      "native_parity": [
+        "form_boolean_value: all native form values match",
+        "formRourke2017: all native form values match"
+      ],
+      "table_evidence": {
+        "formRourke2017": {
+          "target_rows_before_import": 0,
+          "source_rows": 2,
+          "source_columns": 161,
+          "cells": 322,
+          "sql_nulls": 17,
+          "empty_strings": 250,
+          "source_stage_and_live_sha256": "780c6f3379dc5f9cc831f6966f804084917f8b793fb316663b19f4487a2acd80",
+          "historical_rows_after_updates_sha256": "780c6f3379dc5f9cc831f6966f804084917f8b793fb316663b19f4487a2acd80",
+          "rows_after_updates": 5
+        },
+        "form_boolean_value": {
+          "target_rows_before_import": 0,
+          "source_rows": 868,
+          "source_columns": 4,
+          "cells": 3472,
+          "sql_nulls": 0,
+          "empty_strings": 0,
+          "source_stage_and_live_sha256": "bb98b9477404f4e76db2ce8ce69969ae8d1a6204d2c5f9e22598af0c8c5395b6",
+          "historical_rows_after_updates_sha256": "bb98b9477404f4e76db2ce8ce69969ae8d1a6204d2c5f9e22598af0c8c5395b6",
+          "rows_after_updates": 2179
+        }
+      },
+      "additional_ids": [
+        710003,
+        710004,
+        710005
+      ],
+      "new_receipts": 3,
+      "retained_original_ids": [
+        710001,
+        710002
+      ],
+      "prior_unrelated_flags": {
+        "rows": 35897,
+        "columns": 4,
+        "cells": 143588,
+        "nulls": 0,
+        "empty": 0,
+        "sha256": "72221103a03f19e07e734231d488105d449ab8afbade7132cab872848e64e0c9"
+      },
+      "edge_cases": {
+        "omitted_child_table": [
+          "form_boolean_value: missing table in the source form history"
+        ],
+        "orphan_patient": [
+          "formRourke2017: 1 invalid form, patient or answer links"
+        ],
+        "orphan_answer": [
+          "form_boolean_value: 1 invalid form, patient or answer links"
+        ],
+        "wrong_discriminator_case": [
+          "form_boolean_value: 1 flags require a separate edition mapping. Only the exact formRourke2017 owner is supported"
+        ],
+        "zero_date_and_unusual_values": [
+          "form_boolean_value: all native form values match",
+          "formRourke2017: all native form values match"
+        ],
+        "verbatim_flags": {
+          "SQL-NULL": "1",
+          "0": "1",
+          "1": "865",
+          "2": "1"
+        },
+        "null_replaced_with_empty": [
+          "formRourke2017: 1 missing or changed native form rows"
+        ],
+        "empty_replaced_with_null": [
+          "formRourke2017: 1 missing or changed native form rows"
+        ],
+        "restored_null_and_empty": [
+          "form_boolean_value: all native form values match",
+          "formRourke2017: all native form values match"
+        ],
+        "changed_text": [
+          "formRourke2017: 1 missing or changed native form rows"
+        ]
+      }
+    },
+    {
+      "province": "bc",
+      "prior_manifest": "o19map-10+2c2c1e91",
+      "prior_B2": [
+        "B2-unknown-tables"
+      ],
+      "integrated_manifest": "o19map-11+f1d1a2f0",
+      "profile_file_sha256": "5a0c77b031b96b419df4cce4f0dc58ee113849637904b793eefd82a925cdcc08",
+      "native_guard_sha256": "2f121932ec2b304b1100926ba4830bbd2758188913bda9a011bfd4c340fe2c88",
+      "integrated_B2": [],
+      "P4": {
+        "copy": 3
+      },
+      "P7_rows": [
+        "demographic: staging 1 -> target 1",
+        "formBCAR2020: staging 7 -> target 7",
+        "formBCAR2020Data: staging 176 -> target 176",
+        "formBCAR2020Text: staging 2 -> target 2"
+      ],
+      "P7_content": [
+        "demographic (copy): every twin holds the copied value",
+        "formBCAR2020 (copy): exact multiset values and multiplicity match",
+        "formBCAR2020Data (copy): exact multiset values and multiplicity match",
+        "formBCAR2020Text (copy): exact multiset values and multiplicity match"
+      ],
+      "native_parity": [
+        "formBCAR2020Text: all native form values match",
+        "formBCAR2020Data: all native form values match",
+        "formBCAR2020: all native form values match"
+      ],
+      "table_evidence": {
+        "formBCAR2020": {
+          "target_rows_before_import": 0,
+          "source_rows": 7,
+          "source_columns": 5,
+          "cells": 35,
+          "sql_nulls": 0,
+          "empty_strings": 0,
+          "source_stage_and_live_sha256": "8bb0c036b52d05e8faefe131fe46bdcf4747e1621064ab4e529ee27008c6c590",
+          "historical_rows_after_updates_sha256": "8bb0c036b52d05e8faefe131fe46bdcf4747e1621064ab4e529ee27008c6c590",
+          "rows_after_updates": 14
+        },
+        "formBCAR2020Data": {
+          "target_rows_before_import": 0,
+          "source_rows": 176,
+          "source_columns": 6,
+          "cells": 1056,
+          "sql_nulls": 0,
+          "empty_strings": 0,
+          "source_stage_and_live_sha256": "a077966aaf00d4bce186cf163e7969e2b33d0d7c025b490d1a40d444cbbabd8d",
+          "historical_rows_after_updates_sha256": "a077966aaf00d4bce186cf163e7969e2b33d0d7c025b490d1a40d444cbbabd8d",
+          "rows_after_updates": 398
+        },
+        "formBCAR2020Text": {
+          "target_rows_before_import": 0,
+          "source_rows": 2,
+          "source_columns": 6,
+          "cells": 12,
+          "sql_nulls": 0,
+          "empty_strings": 0,
+          "source_stage_and_live_sha256": "2d14465e24aa9bdcd8ec89b07741e27e5203655530077ce51bfa4267c882d77b",
+          "historical_rows_after_updates_sha256": "2d14465e24aa9bdcd8ec89b07741e27e5203655530077ce51bfa4267c882d77b",
+          "rows_after_updates": 9
+        }
+      },
+      "additional_ids": [
+        720008,
+        720009,
+        720010,
+        720011,
+        720012,
+        720013,
+        720014
+      ],
+      "new_receipts": 7,
+      "retained_original_ids": [
+        720001,
+        720002,
+        720003,
+        720004,
+        720005,
+        720006,
+        720007
+      ],
+      "prior_unrelated_flags": null,
+      "edge_cases": {
+        "omitted_child_table": [
+          "formBCAR2020Text: missing table in the source form history"
+        ],
+        "orphan_patient": [
+          "formBCAR2020: 1 invalid form, patient or answer links"
+        ],
+        "orphan_answer": [
+          "formBCAR2020Data: 1 invalid form, patient or answer links"
+        ],
+        "invalid_page": [
+          "formBCAR2020Data: 1 invalid form, patient or answer links"
+        ],
+        "zero_date_and_unusual_values": [
+          "formBCAR2020Text: all native form values match",
+          "formBCAR2020Data: all native form values match",
+          "formBCAR2020: all native form values match"
+        ],
+        "changed_text": [
+          "formBCAR2020Text: 1 missing or changed native form rows"
+        ]
+      }
+    }
+  ],
+  "compared_original_cells": 4897,
+  "native_edge_cases": 16,
+  "version_receipts_after_edits": 10,
+  "war_sha256": "50ada177d75ac7151e5cb1268ed1832d65270adb60a45c0ae72efb2d5e1363f1",
+  "source_json_sha256": "c51cca89d8872bb4f9ad0117dbf1f9144845f8a9ab554251a7e17bde334d65b4",
+  "carlos_ctl": "5da93998a79f741752f9b6c120d86c25c6bbf439",
+  "package_sha256": {
+    "rourke-2017": "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d",
+    "bc-ar-2020": "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466"
+  },
+  "browser": {
+    "rourke-2017": {
+      "reads": 10,
+      "control_comparisons": 15050,
+      "mismatches": 0,
+      "browser_errors": 0,
+      "checks": [
+        {
+          "action": "manual save",
+          "source": "710002",
+          "id": "710003",
+          "http": 302,
+          "alteredColumns": [
+            "p1_pConcern1w",
+            "p2_pConcern2m",
+            "p2_wt2m",
+            "p4_pConcern18m"
+          ],
+          "alteredFlags": [
+            "p1_breastFeeding1wNo",
+            "p1_breastFeeding1wNotDiscussed",
+            "p1_breastFeeding1wOk",
+            "p1_breastFeeding1wOkConcerns"
+          ],
+          "alteredNotes": [
+            "p3_immunization",
+            "p4_immunization"
+          ],
+          "untouchedColumns": 154,
+          "untouchedNulls": 6,
+          "untouchedBlanks": 119,
+          "untouchedFlags": 433,
+          "untouchedNotes": 0,
+          "sourceRowsUntouched": 2,
+          "sourceFlagRowsUntouched": 868,
+          "packageDigestVerified": true
+        },
+        {
+          "action": "conflicting edit rejected",
+          "http": 409,
+          "noDatabaseChanges": true
+        },
+        {
+          "action": "idle autosave",
+          "source": "710003",
+          "id": "710004",
+          "http": 200,
+          "alteredColumns": [
+            "p3_pConcern9m",
+            "start_of_gestation"
+          ],
+          "alteredFlags": [],
+          "alteredNotes": [],
+          "untouchedColumns": 156,
+          "untouchedNulls": 6,
+          "untouchedBlanks": 120,
+          "untouchedFlags": 437,
+          "untouchedNotes": 2,
+          "sourceRowsUntouched": 2,
+          "sourceFlagRowsUntouched": 868,
+          "packageDigestVerified": true
+        },
+        {
+          "action": "manual save",
+          "source": "710004",
+          "id": "710005",
+          "http": 302,
+          "alteredColumns": [
+            "p4_development36m"
+          ],
+          "alteredFlags": [],
+          "alteredNotes": [],
+          "untouchedColumns": 157,
+          "untouchedNulls": 6,
+          "untouchedBlanks": 120,
+          "untouchedFlags": 437,
+          "untouchedNotes": 2,
+          "sourceRowsUntouched": 2,
+          "sourceFlagRowsUntouched": 868,
+          "packageDigestVerified": true
+        }
+      ]
+    },
+    "bc-ar-2020": {
+      "browser": {
+        "historicalPageChecks": 42,
+        "historicalVisibleControls": 8008,
+        "allPageChecks": 103,
+        "allVisibleControls": 20371,
+        "renderedAnswerMismatches": 0,
+        "browserErrors": 0
+      },
+      "saves": {
+        "normal": 7,
+        "postStatus": [
+          302,
+          409,
+          302,
+          302,
+          302,
+          302,
+          302,
+          302
+        ],
+        "transitions": [
+          {
+            "source": 720007,
+            "id": 720008,
+            "page": 1,
+            "previousRows": 31,
+            "unchangedChildTuples": 31,
+            "priorVersionsPreserved": 7,
+            "storedRows": 33,
+            "changed": [
+              "short/0/t_patientCity",
+              "short/1/t_occupation"
+            ],
+            "receipt": "MOUNTED"
+          },
+          {
+            "source": 720008,
+            "id": 720009,
+            "page": 2,
+            "previousRows": 33,
+            "unchangedChildTuples": 32,
+            "priorVersionsPreserved": 8,
+            "storedRows": 33,
+            "changed": [
+              "short/2/t_plannedBirthReferralHospital"
+            ],
+            "receipt": "MOUNTED"
+          },
+          {
+            "source": 720009,
+            "id": 720010,
+            "page": 3,
+            "previousRows": 33,
+            "unchangedChildTuples": 32,
+            "priorVersionsPreserved": 9,
+            "storedRows": 33,
+            "changed": [
+              "short/3/t_prenatalVisitComments42"
+            ],
+            "receipt": "MOUNTED"
+          },
+          {
+            "source": 720010,
+            "id": 720011,
+            "page": 4,
+            "previousRows": 33,
+            "unchangedChildTuples": 32,
+            "priorVersionsPreserved": 10,
+            "storedRows": 32,
+            "changed": [
+              "short/4/c_1st3rdTrimesterNutrition"
+            ],
+            "receipt": "MOUNTED"
+          },
+          {
+            "source": 720011,
+            "id": 720012,
+            "page": 5,
+            "previousRows": 32,
+            "unchangedChildTuples": 32,
+            "priorVersionsPreserved": 11,
+            "storedRows": 33,
+            "changed": [
+              "short/5/c_1st3rdTrimesterNutrition"
+            ],
+            "receipt": "MOUNTED"
+          },
+          {
+            "source": 720012,
+            "id": 720013,
+            "page": 6,
+            "previousRows": 33,
+            "unchangedChildTuples": 32,
+            "priorVersionsPreserved": 12,
+            "storedRows": 33,
+            "changed": [
+              "long/6/mt_attAdditionalInfo"
+            ],
+            "receipt": "MOUNTED"
+          },
+          {
+            "source": 720013,
+            "id": 720014,
+            "page": 1,
+            "previousRows": 33,
+            "unchangedChildTuples": 31,
+            "priorVersionsPreserved": 13,
+            "storedRows": 32,
+            "changed": [
+              "short/0/t_patientCity",
+              "short/1/t_occupation"
+            ],
+            "receipt": "MOUNTED"
+          }
+        ],
+        "ledgerReceipts": 7,
+        "latest": 720014,
+        "endCounts": {
+          "measurements": 0,
+          "header": 14,
+          "short": 398,
+          "long": 9,
+          "ledger": 7,
+          "notes": 0
+        }
+      },
+      "checks": [
+        "invalid calendar date surfaced without data change",
+        "stale editor HTTP 409, no database changes",
+        "all 6 navigation buttons GET correct form version, two declined prompts preserve unsaved draft and deliberate discard reopens the saved note",
+        "No modifications to previous header, answer, provider, or timestamp values. No native notes or measurements created.",
+        "Original 401-character Unicode supplemental text remained byte-exact across five unrelated saves. Its explicit edit preserved the content with browser textarea LF normalization plus a new line.",
+        "Page 4 and 5 checkbox coordinates with matching names remain independent.",
+        "Clearing shared city retained page-zero empty string. Clearing local occupation removed its page-one row."
+      ],
+      "scope": "Both native child tables disallow NULL values. No imported header had a NULL creation date. True NULL headers were not exercised. All data is synthetic."
+    }
+  },
+  "matching_new_chart_pngs": 22,
+  "combined_bc_rehearsal": {
+    "source": "OSCAR 19.5036 original native exports, one shared synthetic chart",
+    "destination": "isolated BC schema with five CARLOS table definitions",
+    "cli_package_sha256": "b85199c2781ff11d90d97eaae42bddfc2ee3dacedf73ff48ba1fa748f2f6a845",
+    "cells_compared": 4897,
+    "different_cells": 0,
+    "extra_or_missing_rows": 0,
+    "row_and_value_checks": "passed",
+    "both_families_in_one_transfer": true
+  }
+}

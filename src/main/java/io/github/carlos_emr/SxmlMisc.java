@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -59,8 +59,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * </ul>
  * 
  * <p><strong>Note:</strong> This is a legacy utility class. For robust XML processing,
- * consider using standard Java XML APIs like DOM, SAX, or StAX, or libraries like
- * JDOM or XOM.</p>
+ * consider using standard Java XML APIs like DOM, SAX, or StAX, or a library like
+ * XOM.</p>
  */
 public class SxmlMisc extends Properties {
     private static final Pattern ELEMENT_NAME = Pattern.compile("[a-zA-Z0-9_-]+");

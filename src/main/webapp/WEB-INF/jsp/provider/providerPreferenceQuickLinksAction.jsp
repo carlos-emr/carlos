@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -33,6 +33,7 @@
 <%@page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LogSafe" %>
+<%@page import="io.github.carlos_emr.carlos.utility.RefusalNotice" %>
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -43,6 +44,11 @@
         String url = request.getParameter("url");
         if (!ProviderPreferencesUIBean.allowedQuickLink(url)) {
             response.sendError(400);
+            return;
+        }
+        if (!ProviderPreferencesUIBean.quickLinkFits(name, url)) {
+            RefusalNotice.send(request, response, 400, "provider.providerpreference.js.quickLinkTooLong",
+                    "Quick link name or address too long");
             return;
         }
         ProviderPreferencesUIBean.addQuickLink(providerNo, name, url);

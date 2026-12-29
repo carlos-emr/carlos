@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Local sorting and paging for the JSTL tables that replaced displaytag (#5472).
  *
@@ -61,6 +61,16 @@
         const cell = row.cells[column];
         if (!cell) return {text: '', type: 'text'};
         return {text: (cell.dataset.sortValue ?? cell.textContent).trim(), type: cell.dataset.sortType || 'text'};
+    }
+
+    /**
+     * The key of a cell in a column compared as text. A date key is epoch milliseconds, whose digits
+     * do not sort in date order (925862400000 is 1999, 1772323200000 is 2026), so use its ISO form.
+     */
+    function textKey({text, type}) {
+        if (type !== 'date' || !NUMBER.test(text)) return text;
+        const date = new Date(Number(text));
+        return Number.isNaN(date.getTime()) ? text : date.toISOString();
     }
 
     function order(a, b) {
@@ -219,10 +229,12 @@
         function comparator(column) {
             const keys = new Map(original.map(row => [row, cellKey(row, column)]));
             const filled = Array.from(keys.values()).filter(key => key.text);
-            // A typed column sorts numerically only when every value is a number (dates are epoch
-            // milliseconds); one stray value such as "$" or "N/A" sorts the column as text instead.
-            const numeric = filled.length > 0
-                && filled.every(key => (key.type === 'number' || key.type === 'date') && NUMBER.test(key.text));
+            // A typed column sorts numerically only when every value is a number, or every value a date
+            // (epoch milliseconds); one stray value such as "$", "N/A" or a bare year among dates sorts
+            // the column as text instead.
+            const numeric = ['number', 'date'].includes(filled[0]?.type)
+                && filled.every(key => key.type === filled[0].type && NUMBER.test(key.text));
+            if (!numeric) filled.forEach(key => { key.text = textKey(key); });
             return (leftRow, rightRow) => {
                 const left = keys.get(leftRow).text;
                 const right = keys.get(rightRow).text;

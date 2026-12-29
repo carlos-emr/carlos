@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -291,6 +292,8 @@ public class EctMeasurements2Action extends ActionSupport {
         if (!checker.isValidBloodPressure(rule.getRegularExp(), row.value())) addActionError(getText("error.bloodPressure"));
         if (row.observed() == null) {
             addActionError(getText("errors.invalidDate", new String[]{label}));
+        } else if (checker.isFutureDate(row.observed())) {
+            addActionError(getText("errors.futureDate", new String[]{label}));
         }
         if (!checker.isNumeric(rule.isNumeric(), row.value())) addActionError(getText("errors.numeric", new String[]{label}));
     }
@@ -301,14 +304,16 @@ public class EctMeasurements2Action extends ActionSupport {
         if (template != null) {
             var custom = SpringUtils.getBean(FlowSheetCustomizationDao.class)
                     .getFlowSheetCustomizations(template, provider, Integer.parseInt(patient));
-            sheet = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(template, custom);
+            sheet = MeasurementTemplateFlowSheetConfig.getInstance()
+                    .getFlowSheet(template, provider, Integer.valueOf(patient), custom);
         }
         StringBuilder text = new StringBuilder();
         for (Reading row : readings) {
             if (sheet == null) {
                 text.append(row.type()).append("    ").append(row.value()).append(' ').append(row.instruction());
             } else {
-                text.append(sheet.getFlowSheetItem(row.type()).getDisplayName()).append("    ").append(row.value());
+                FlowSheetItem item = sheet.getFlowSheetItem(row.type());
+                text.append(item == null ? row.type() : item.getDisplayName()).append("    ").append(row.value());
             }
             text.append(' ').append(row.comment()).append('\n');
         }

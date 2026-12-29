@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisLaboratoryCopy.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.13084112149532,
+    "instructions": 98.27315541601256,
+    "branches": 88.46153846153847,
+    "sourceBlob": "585543d15e64d6c9743898ed57cb8bb23bf7a49c"
+  },
+  "evidenceSha256": "62822f32f7ca006164e601bc4368f1db3ad9913e4aa3ea943805c340a07f3b43"
+}

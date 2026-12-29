@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e1dec745414fbc3d5868312c8d17be58f1bf3aa5",
+  "comparisonSha256": "079894b706c7ad1d7067a52c4cc48d891167f9bc199335e5f29130cee27f0cb3",
+  "baselineCommit": "9dbdc294fc1b6b120efdc65914fba7af30d38e04",
+  "baselineSourceTree": "e1dec745414fbc3d5868312c8d17be58f1bf3aa5",
+  "baselineReportSha256": "7added29585eb233871a5ccb623b2c0315548f63c47d7d22ea0cf84161b9e436",
+  "baselineLane": "Local JaCoCo run at 9dbdc294fc (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS identifier parsing, FHIR transport and conversion, search, web actions and ingestion followed by mvn jacoco:report. Focused run for #7555 across 8 test classes. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 457,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.olis.OlisConformanceHarnessUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.OlisPostMergeReviewFixesUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryClientUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirAndHl7ParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7ConverterUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisHl7SearchUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest"
+  ],
+  "baselineTestReportsSha256": "8bfa783295a87380f8b3b15b06d7f65856fe734839aa95f7bbfafe9324cf43ea",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisFhirBundleParser.java": {
+      "lines": 89.5922746781116,
+      "instructions": 89.9019403296474,
+      "branches": 72.36286919831224,
+      "sourceBlob": "9d841d6c901a8363c2e1d410162859639588de63"
+    }
+  }
+}

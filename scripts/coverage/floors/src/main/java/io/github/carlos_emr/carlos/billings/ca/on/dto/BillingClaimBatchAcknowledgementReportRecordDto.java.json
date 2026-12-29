@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/BillingClaimBatchAcknowledgementReportRecordDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 67,
+    "lines": 61.19,
+    "instructions": 69.77,
+    "branches": 100.0,
+    "sourceBlob": "62ff61292371d6ba90d6c816c2fa756bef0a5c0a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -76,6 +77,22 @@ class NoteMarkdownUnitTest {
         String equalsDivider = NoteMarkdown.toHtml("FAKE Assessment\n===\nFollow up");
         assertThat(equalsDivider).doesNotContain("<h1").doesNotContain("<h2")
                 .contains("FAKE Assessment<br>\n===<br>\nFollow up");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "1. Fever\n    -", "1. Chest pain\n      ---", "- cough\n     ===", "- cough\n    -\t",
+            "9. Rash\n10. Fever\n    -", "10. Rash\n       =", "100. Rash\n        --",
+            "- Chest\n  - pain\n    -", "- Chest\n  - pain\n       ---", "1. Chest\n   - pain\n     =",
+            "1. Exam\n\n    Neck stiffness\n    -", "1. Fever\r\n    -\r\n2. Cough"})
+    @DisplayName("should keep a sign or divider under a list item however far it is indented")
+    void shouldKeepSignAndDivider_whenIndentedUnderListItem(String note) {
+        String[] lines = note.split("\n");
+        String mark = java.util.Arrays.stream(lines).map(String::strip)
+                .filter(line -> line.matches("-+|=+")).findFirst().orElseThrow();
+
+        assertThat(NoteMarkdown.toHtml(note)).doesNotContain("<h1", "<h2").containsPattern("<br>\\s*" + mark + "\\s*<");
+        assertThat(NoteMarkdown.toPlainText(note).lines().map(String::strip)).contains(mark);
     }
 
     @ParameterizedTest

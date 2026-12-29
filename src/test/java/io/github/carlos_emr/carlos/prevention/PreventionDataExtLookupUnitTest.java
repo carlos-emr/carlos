@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -36,6 +37,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -165,6 +168,44 @@ class PreventionDataExtLookupUnitTest extends CarlosUnitTestBase {
         } finally {
             ReflectionTestUtils.setField(PreventionData.class, "partialDateDao", originalPartialDates);
         }
+    }
+
+    /** The CDS import stores a vaccine's name under {@code cdsName} only; the form stores {@code name}. */
+    @ParameterizedTest(name = "name [{0}], cdsName [{1}]: reads [{2}]")
+    @CsvSource(nullValues = "NULL", value = {
+            "ABSENT, FAKE Spikevax, FAKE Spikevax",
+            "NULL, FAKE Spikevax, FAKE Spikevax",
+            "'', FAKE Spikevax, FAKE Spikevax",
+            "FAKE Clinic brand, FAKE Spikevax, FAKE Clinic brand",
+            "FAKE Clinic brand, ABSENT, FAKE Clinic brand",
+            "'', ABSENT, ''",
+            "ABSENT, NULL, ABSENT",
+            "ABSENT, '', ABSENT",
+            "ABSENT, ABSENT, ABSENT"})
+    @DisplayName("should read the imported name of a vaccine that has no name of its own")
+    void shouldReadTheImportedName_whenTheVaccineHasNoOtherName(String name, String imported, String expected) {
+        List<PreventionExt> rows = new java.util.ArrayList<>();
+        Map<String, String> stored = new HashMap<>();
+        stored.put("name", name);
+        stored.put("cdsName", imported);
+        stored.put("lot", "FAKE-LOT-1");
+        stored.values().removeIf("ABSENT"::equals);
+        stored.forEach((key, value) -> {
+            PreventionExt row = new PreventionExt();
+            row.setPreventionId(5);
+            row.setKeyval(key);
+            row.setVal(value);
+            rows.add(row);
+        });
+        when(preventionExtDao.findByPreventionId(5)).thenReturn(rows);
+
+        Map<String, String> read = PreventionData.getPreventionKeyValues("5");
+
+        Map<String, String> expectedValues = new HashMap<>(stored);
+        if (!"ABSENT".equals(expected)) {
+            expectedValues.put("name", expected);
+        }
+        assertThat(read).isEqualTo(expectedValues);
     }
 
     @Test

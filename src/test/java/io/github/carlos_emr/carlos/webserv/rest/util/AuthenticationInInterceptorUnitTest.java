@@ -1,11 +1,11 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -13,17 +13,12 @@ import static org.mockito.Mockito.times;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
-import jakarta.ws.rs.core.Response;
-
-import org.apache.cxf.message.Exchange;
-import org.apache.cxf.message.ExchangeImpl;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
@@ -60,19 +55,13 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    private static Message messageFor(MockHttpServletRequest request) {
-        Message message = new MessageImpl();
-        Exchange exchange = new ExchangeImpl();
-        message.setExchange(exchange);
-        exchange.setInMessage(message);
-        if (request != null) {
-            message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
+    private static ResponseEntity<?> dispatch(AuthenticationInInterceptor interceptor, MockHttpServletRequest request) {
+        try {
+            assertThat(interceptor.filter(request, null)).isSameAs(request);
+            return null;
+        } catch (RestHttpException refused) {
+            return refused.getResponse();
         }
-        return message;
-    }
-
-    private static Response refusal(Message message) {
-        return message.getExchange().get(Response.class);
     }
 
     private List<OscarLog> auditRows(int expected) {
@@ -82,26 +71,71 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should run in Phase.READ ahead of JAXRSInInterceptor unmarshalling")
-    void shouldRegisterInReadPhase_aheadOfUnmarshalling() {
-        assertThat(interceptor.getPhase()).isEqualTo(org.apache.cxf.phase.Phase.READ);
+    @DisplayName("should authenticate the session before Spring WebMVC handler selection")
+    void shouldRegisterBeforeDispatch() throws Exception {
+        assertThat(RestConfiguration.classes("jaxrServer", "filters"))
+                .containsExactly(AuthenticationInInterceptor.class.getName());
     }
 
     @Test
     @DisplayName("should refuse an anonymous call with 401 and leave no HTTP session behind")
     void shouldRefuseWithoutCreatingSession_whenCallerIsAnonymous() {
         MockHttpServletRequest request = anonymousRequest(REMOTE_IP);
-        Message message = messageFor(request);
+        request.setParameter("secret", "FAKE-do-not-audit");
+        ResponseEntity<?> refusal = dispatch(interceptor, request);
 
-        interceptor.handleMessage(message);
-
-        assertThat(refusal(message)).isNotNull();
-        assertThat(refusal(message).getStatus()).isEqualTo(Response.Status.UNAUTHORIZED.getStatusCode());
+        assertThat(refusal).isNotNull();
+        assertThat(refusal.getStatusCode().value()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
         assertThat(request.getSession(false)).isNull();
         OscarLog row = auditRows(1).get(0);
         assertThat(row.getAction()).isEqualTo(NOT_AUTHORIZED);
         assertThat(row.getIp()).isEqualTo(REMOTE_IP);
         assertThat(row.getContent()).endsWith("/carlos/ws/rs/providerService/current");
+        assertThat(row.getData()).isNull();
+    }
+
+    @Test
+    @DisplayName("should name the patient an anonymous call asked for in the data, not in the patient column")
+    void shouldRecordRequestedIdentifiers_whenCallerIsAnonymous() {
+        MockHttpServletRequest request = anonymousRequest(REMOTE_IP);
+        request.addParameter("demographicNo", "880401");
+        request.addParameter("query", "FAKE-Patient");
+
+        ResponseEntity<?> refusal = dispatch(interceptor, request);
+
+        assertThat(refusal.getStatusCode().value()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        OscarLog row = auditRows(1).get(0);
+        assertThat(row.getData()).isEqualTo("demographicNo=880401");
+        // The recent-patient lists read that column; asking without a session opened nothing.
+        assertThat(row.getDemographicId()).isNull();
+    }
+
+    @Test
+    @DisplayName("should skip form/multipart parameter parsing on unauthenticated POST refusals")
+    void shouldSkipParameterParsing_whenUnauthenticatedPostIsFormOrMultipart() {
+        MockHttpServletRequest formReq = anonymousRequest(REMOTE_IP);
+        formReq.setMethod("POST");
+        formReq.setContentType("application/x-www-form-urlencoded; charset=UTF-8");
+        formReq.addParameter("demographicNo", "880401");
+
+        MockHttpServletRequest multipartReq = anonymousRequest(REMOTE_IP);
+        multipartReq.setMethod("POST");
+        multipartReq.setContentType("multipart/form-data; boundary=abc");
+        multipartReq.addParameter("demographicNo", "880401");
+
+        MockHttpServletRequest jsonReq = anonymousRequest(REMOTE_IP);
+        jsonReq.setMethod("POST");
+        jsonReq.setContentType("application/json");
+        jsonReq.addParameter("demographicNo", "880401");
+
+        dispatch(interceptor, formReq);
+        dispatch(interceptor, multipartReq);
+        dispatch(interceptor, jsonReq);
+
+        List<OscarLog> rows = auditRows(3);
+        assertThat(rows.get(0).getData()).isNull();
+        assertThat(rows.get(1).getData()).isNull();
+        assertThat(rows.get(2).getData()).isEqualTo("demographicNo=880401");
     }
 
     @Test
@@ -115,11 +149,9 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         LoggedInInfo signedIn = new LoggedInInfo();
         signedIn.setLoggedInProvider(provider);
         LoggedInInfo.setLoggedInInfoIntoSession(session, signedIn);
-        Message message = messageFor(request);
+        ResponseEntity<?> refusal = dispatch(interceptor, request);
 
-        interceptor.handleMessage(message);
-
-        assertThat(refusal(message)).isNull();
+        assertThat(refusal).isNull();
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(OscarLog.class)), never());
     }
 
@@ -132,11 +164,9 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         LoggedInInfo signedIn = new LoggedInInfo();
         signedIn.setLoggedInSecurity(new Security());
         LoggedInInfo.setLoggedInInfoIntoSession(session, signedIn);
-        Message message = messageFor(request);
+        ResponseEntity<?> refusal = dispatch(interceptor, request);
 
-        interceptor.handleMessage(message);
-
-        assertThat(refusal(message)).isNull();
+        assertThat(refusal).isNull();
     }
 
     @Test
@@ -146,11 +176,9 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
         LoggedInInfo.setLoggedInInfoIntoSession(session, new LoggedInInfo());
-        Message message = messageFor(request);
+        ResponseEntity<?> refusal = dispatch(interceptor, request);
 
-        interceptor.handleMessage(message);
-
-        assertThat(refusal(message).getStatus()).isEqualTo(Response.Status.UNAUTHORIZED.getStatusCode());
+        assertThat(refusal.getStatusCode().value()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
         assertThat(request.getSession(false)).isSameAs(session);
     }
 
@@ -160,9 +188,8 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         int limit = FailureAuditBudget.PER_ADDRESS_LIMIT;
 
         for (int i = 0; i < limit + 5; i++) {
-            Message message = messageFor(anonymousRequest(REMOTE_IP));
-            interceptor.handleMessage(message);
-            assertThat(refusal(message).getStatus()).isEqualTo(Response.Status.UNAUTHORIZED.getStatusCode());
+            ResponseEntity<?> refusal = dispatch(interceptor, anonymousRequest(REMOTE_IP));
+            assertThat(refusal.getStatusCode().value()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
         }
 
         List<OscarLog> rows = auditRows(limit + 1);
@@ -179,7 +206,7 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         int limit = FailureAuditBudget.SERVER_WIDE_LIMIT;
 
         for (int i = 0; i < limit + 2; i++) {
-            interceptor.handleMessage(messageFor(anonymousRequest("client-" + i)));
+            dispatch(interceptor, anonymousRequest("client-" + i));
         }
 
         List<OscarLog> rows = auditRows(limit + 1);
@@ -195,11 +222,11 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
         var clockedInterceptor = new AuthenticationInInterceptor(new FailureAuditBudget(now::get));
         int limit = FailureAuditBudget.PER_ADDRESS_LIMIT;
         for (int i = 0; i < limit + 3; i++) {
-            clockedInterceptor.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
+            dispatch(clockedInterceptor, anonymousRequest(REMOTE_IP));
         }
 
         now.addAndGet(FailureAuditBudget.WINDOW_MILLIS);
-        clockedInterceptor.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
+        dispatch(clockedInterceptor, anonymousRequest(REMOTE_IP));
 
         List<OscarLog> rows = auditRows(limit + 2);
         assertThat(rows.get(limit + 1).getAction()).isEqualTo(NOT_AUTHORIZED);
@@ -210,21 +237,17 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
     void shouldStillRefuse_whenAuditWriteFails() {
         logActionMock.when(() -> LogAction.addLogSynchronous(any(OscarLog.class)))
                 .thenThrow(new IllegalStateException("log table unavailable"));
-        Message message = messageFor(anonymousRequest(REMOTE_IP));
+        ResponseEntity<?> refusal = dispatch(interceptor, anonymousRequest(REMOTE_IP));
 
-        assertThatCode(() -> interceptor.handleMessage(message)).doesNotThrowAnyException();
-
-        assertThat(refusal(message).getStatus()).isEqualTo(Response.Status.UNAUTHORIZED.getStatusCode());
+        assertThat(refusal.getStatusCode().value()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
     }
 
     @Test
     @DisplayName("should refuse, not fail, a message that carries no servlet request")
     void shouldRefuse_whenServletRequestIsMissing() {
-        Message message = messageFor(null);
+        ResponseEntity<?> refusal = dispatch(interceptor, null);
 
-        assertThatCode(() -> interceptor.handleMessage(message)).doesNotThrowAnyException();
-
-        assertThat(refusal(message).getStatus()).isEqualTo(Response.Status.UNAUTHORIZED.getStatusCode());
+        assertThat(refusal.getStatusCode().value()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
         OscarLog row = auditRows(1).get(0);
         assertThat(row.getAction()).isEqualTo(NOT_AUTHORIZED);
         assertThat(row.getIp()).isNull();

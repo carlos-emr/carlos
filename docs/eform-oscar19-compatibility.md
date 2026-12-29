@@ -4,25 +4,28 @@ A clinic's eForms are its own data: HTML and script written for OSCAR 19, stored
 the database and the eForm image library, and imported unchanged. CARLOS does not
 edit them. Where such a form asks for something by its OSCAR 19 name, CARLOS answers
 on the server. This page lists those answers and where each one is decided, using the
-Rourke Baby Record 2014 eForm (`release/rbr2014.zip`) as the worked example.
+Rourke Baby Record 2014 eForm as the worked example.
 
 ## Installing the Rourke form
 
+The Rourke Baby Record is licensed work, so CARLOS does not contain it. The files are in
+`legacy-eforms/` of [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke).
 Either of these works on a fresh CARLOS; a clinic migrated from OSCAR 19 already has
 the form and its files.
 
-- **Import tab.** Administration > Forms/eForms > Import, with `release/rbr2014.zip`.
+- **Import tab.** Administration > Forms/eForms > Import, with `rbr2014.zip`.
   This registers the form (its April 2016 HTML) and puts its script, images, chart
   PDFs and chart layouts in the eForm image library in one step.
-- **SQL plus files.** `sudo carlos-ctl db < release/RourkeEform.sql` loads the later
-  "2020 v6" HTML (`RourkeEformNational.sql` is the national variant). The files it
-  loads are the ones in `rbr2014.zip`; upload them, or import the zip first.
+- **SQL plus files.** `sudo carlos-ctl db < RourkeEform.sql` loads the later
+  "2020 v6" HTML. Upload the supporting files from `rbr2014.zip` or import the ZIP
+  before loading the SQL.
 
-The Nipissing (NDDS) follow-up forms are `release/ndss.sql`, with their images in
-`release/ndss.zip`.
+The Nipissing (NDDS) follow-up forms in `release/ndss.sql` also need the clinic's
+licensed images, stylesheet and script in the eForm image library. CARLOS does
+not include these files. See `release/README.md` for the assets each eForm needs.
 
-`EFormReleaseBundleUnitTest` imports the shipped zip and reads the shipped SQL, so a
-package that stops being loadable fails the build. An archive whose
+`EFormReleaseBundleUnitTest` imports a synthetic package of the same shape and reads the
+shipped SQL, so SQL that stops being loadable fails the build. An archive whose
 `eform.properties` names an HTML file it does not hold is refused before anything is
 registered or published, and the Import tab says which form and which file
 (`EFormImportHtmlMissingException`, `eform.importHtmlMissing`).
@@ -94,9 +97,9 @@ buttons and the manager preview are treated as before.
 
 A click on the kept button first runs the steps the toolbar's Save runs before it
 saves (`prepareSaveBeforeScriptOnlySubmit`): the subject check (`eFormValidationBlocked`,
-which stops the click if it fails), the image placeholders and the toolbar's subject
-copied into the form. It listens in the capture phase on the document, so it runs
-before the button's own `onclick`. The Rourke handler then writes its own
+which stops the click if it fails), the image placeholders, the toolbar's subject and
+the state of the boxes and lists (see below) put into the form. It listens in the
+capture phase on the document, so it runs before the button's own `onclick`. The Rourke handler then writes its own
 "Submitted …" subject, as in OSCAR 19; another form's handler saves what the toolbar
 would have. `scripts/eform-toolbar-script-submit-button.test.js` pins each case.
 
@@ -159,6 +162,29 @@ the record's risk factor and family history entries to the chart again, because 
 signed record keeps them in the fields its template reads. Blocking those actions on
 a signed record would also block faxing it, so this needs a decision.
 
+## Boxes and lists that were cleared or share a name
+
+The saved copy of a form is its template with the posted values written into it. A
+browser posts nothing for an unticked checkbox or an emptied multiple select, so a box
+that starts ticked would come back ticked. It posts only `on` for a box without a
+`value`, so among boxes that share a name the server could not tell which was ticked.
+
+Each save therefore also posts one `carlos-choice-state` argument (section
+`eform-choice-state` of `eform_floating_toolbar.js`, read by `EFormChoiceState`). It
+says which boxes of a name were ticked, unticked or disabled, and which multiple
+selects were empty. It is base64url text in a single argument, so that field names from
+the template reach the WAF neither as many arguments nor as text to scan.
+
+`EFormCheckboxGroup` ticks boxes by the posted values and, where those do not decide it,
+by the reported positions. Only a box or list the page reported is cleared. One that the
+form's own script disabled or removed is not reported and stays as the template has it,
+as does everything on a page that posts no report.
+
+`eform_values`, the save templates and the eForm reports still hold one value per name.
+Boxes that share a name can be told apart only on the saved form, so give each box its
+own name in a new form; `EFormShippedTemplateRoundTripUnitTest` requires it of the forms
+in `release/`.
+
 ## The "legacy timer" advisory
 
 `eform-runtime-compat.js` warns when an enforced Content-Security-Policy stops a
@@ -166,6 +192,56 @@ timer script. CARLOS also sends Struts' report-only nonce policy on every page, 
 report-only violation blocks nothing, so the shim ignores events whose `disposition`
 is `report`. Counting them had put the advisory on every eForm that has an inline
 event handler (`scripts/eform-timer-compat-report-only.test.js`).
+
+The advisory lies over the form until the user closes it, and does not come back on that
+page. Like every notice that CARLOS lays over an eForm it is never printed: a browser
+repeats a fixed box on every page, so a new one needs its `@media print` rule and its line
+in `EFormBrowserPdfService` for the PDF (`scripts/eform-notice-print.test.js`).
+
+## Automatic ticklers of the eForm Generator
+
+A form built with "Include automatic ticklers" posts its own request to `/ws/rs/tickler/add`
+and submits itself once that request has succeeded. Templates and saved copies keep the
+script they were generated with, here or in OSCAR 19, so `superviseGeneratorTickler` in
+`eform_floating_toolbar.js` stands between that script and its answer:
+
+- The form is saved whatever becomes of the tickler. When it is refused, the clinician is told
+  first and arranges the follow-up. The patient check of the route stays as strict as it is.
+- A saved copy does not ask for another tickler, and the clinician is told so. Every later save,
+  print, download and fax stores a new copy, and each would otherwise add one more reminder.
+- One page asks for one tickler, however often Save is pressed.
+- The older script cuts its dates out of `toISOString()`, the UTC day. It gets the clinic's day.
+
+The visual editor's forms do not post a request; `EFormFollowUpTicklerService` sets their tickler.
+It marks each attachment made by this workflow. Saving or previewing a copy can reuse the pending
+reminder through that link, even if the language changes. Manual attachments and links made before
+the marker was added do not count as automatic follow-ups.
+`scripts/eform-generator-tickler.test.js` runs the generator's present script and an older one.
+
+## Forms without a document type
+
+A browser lays out a page without a document type (`<!DOCTYPE html>`) by its older rules,
+called quirks mode. OSCAR 19 showed and printed such forms that way. In CARLOS the screen and
+the PDF differ for them:
+
+| Stored form | Screen | PDF, print and fax |
+|---|---|---|
+| Has a document type, also after a comment or an XML line | the mode that type asks for, mostly standards mode | the same mode |
+| Has none, for example a filled-in form imported from OSCAR 19 | standards mode | quirks mode, as in OSCAR 19 |
+| Filled in and saved in CARLOS | standards mode | standards mode |
+
+- On screen, `ConvertToEdoc.parseDocument` puts a document type in front of every form that has
+  none. The PDF step takes that one out again (`EFormPdfHtmlPipeline`), so the PDF follows the
+  form as it was written.
+- For an imported form, fields can therefore have another size or place in the PDF than on
+  screen. The largest shifts come from positions without a unit (`left:300`), which only quirks
+  mode accepts. The size of an input field also differs: it includes the border and padding in
+  quirks mode only. The PDF is the side that follows OSCAR 19.
+- Saving in CARLOS stores the document type with the form. When an imported form is edited and
+  saved again, the PDF of the new copy can look different from the PDF of the imported one.
+
+Which mode both should use is an open decision (#7367). Do not put the document type back into
+the PDF alone: the printed fields would move off the boxes of the scanned page again.
 
 ## OSCAR 19 page addresses
 
@@ -187,18 +263,17 @@ A growth button posts the whole form with a `__template` (a PDF), `__cfgfile` va
 (where to print text) and `__cfgGraphicFile` values (where to plot), all file names
 in the eForm image library. `EFormPDFServlet` reads them from that directory only.
 
-- A blank `__cfgGraphicFile` slot plots nothing. The Rourke form posts its unused
-  slots empty.
+- A blank `__cfgGraphicFile` slot plots nothing, and a blank `__cfgfile` slot prints no
+  text on its page. The Rourke form posts its unused slots empty.
 - A named layout or template that is not in the library is reported by name on the
   notice page, with advice to upload it (Administration > Forms/eForms > Upload an
-  Image accepts `.pdf` and `.txt`).
-- `EFormPDFServlet.BUNDLED_TEMPLATES` is a closed list of chart PDFs CARLOS supplies
-  when the library has no file of that name. A file in the library always wins.
-  It holds the two charts the Rourke form's first button asks for,
-  `GrowthChartRourke2009Boys0_24m.pdf` and `GrowthChartRourke2009Girls0_24m.pdf`:
-  no package of the form ever included them. They resolve to the two-page WHO chart
-  CARLOS ships for its own Rourke 2009 form, which the form's layouts
-  (`…Graphic`, `…Graphic2`, `…Graphic5`, `…Graphic6`) were measured against.
+  Image accepts `.pdf` and `.txt`). A `__cfgfile` layout that is in the library but has no
+  entries is taken as meant: its page prints without text.
+- CARLOS supplies no chart of its own. The first button of the Rourke form asks for
+  `GrowthChartRourke2009Boys0_24m.pdf` or `GrowthChartRourke2009Girls0_24m.pdf`, which no
+  package of the form ever included. Upload the two-page charts that its layouts were
+  measured against under these names: `growth-boys.pdf` and `growth-girls.pdf` in
+  `authoring/rourke-2009/media/print/` of [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke).
 
 ## jQuery
 

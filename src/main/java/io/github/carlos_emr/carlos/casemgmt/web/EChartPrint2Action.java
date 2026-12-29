@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -133,6 +133,10 @@ public class EChartPrint2Action extends ActionSupport {
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_demographic", "r");
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_eChart", "r");
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_casemgmt.notes", "r");
+        String provider = loggedInInfo.getLoggedInProviderNo();
+        if (!caseManagementManager.isClientInProgramDomain(provider, demographicNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
 
         try {
             SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class)
@@ -147,6 +151,10 @@ public class EChartPrint2Action extends ActionSupport {
 
         DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
         Demographic demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNo));
+        if (demographic == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
 
         response.setContentType("application/pdf"); // octet-stream
         response.setHeader("Content-Disposition", "attachment; filename=\"" + demographicNo + ".pdf\"");
@@ -170,18 +178,32 @@ public class EChartPrint2Action extends ActionSupport {
             printCppItem(printer, "Other Medications", "OMeds", demographic.getDemographicNo(), loggedInInfo, program);
             printer.setNewPage(true);
 
-            List<Allergy> allergies = allergyDao.findAllergies(demographic.getDemographicNo());
-            if (allergies.size() > 0) {
-                printer.printAllergies(allergies);
+            if (securityInfoManager.hasPrivilege(loggedInInfo, "_allergy", "r", demographicNo)) {
+                List<Allergy> allergies = allergyDao.findAllergies(demographic.getDemographicNo());
+                if (!allergies.isEmpty()) {
+                    printer.printAllergies(allergies);
+                }
             }
-            printer.printRx(String.valueOf(demographic.getDemographicNo()));
-
-            printer.printPreventions();
-            printer.printTicklers(loggedInInfo);
-            printer.printDiseaseRegistry();
-
-            printer.printCurrentIssues();
-
+            if (securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", demographicNo)) {
+                printer.printRx(demographicNo);
+            }
+            if (securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", demographicNo)) {
+                printer.printPreventions();
+            }
+            if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demographicNo)) {
+                printer.printTicklers(loggedInInfo);
+            }
+            if (securityInfoManager.hasPrivilege(loggedInInfo, "_dxresearch", "r", demographicNo)) {
+                printer.printDiseaseRegistry();
+            }
+            if (securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.issues", "r", demographicNo)) {
+                var issueDao = SpringUtils.getBean(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
+                List<CaseManagementIssue> visible = caseManagementManager.filterIssues(loggedInInfo, provider,
+                        issueDao.getIssuesByDemographic(demographicNo), program);
+                printer.printCurrentIssues(visible.stream().filter(item -> item.getIssue() != null
+                        && item.getIssue().getCode() != null && CaseManagementView2Action.canReadIssueCode(
+                        securityInfoManager, loggedInInfo, demographicNo, item.getIssue().getCode())).toList());
+            }
 
             List<CaseManagementNote> notes = this.caseManagementNoteDao.getMostRecentNotes(demographic.getDemographicNo());
             notes = readableNotes(loggedInInfo, notes, program);
@@ -239,8 +261,10 @@ public class EChartPrint2Action extends ActionSupport {
 
     private void printCppItem(OscarChartPrinter printer, String header, String issueCode, int demographicNo,
                               LoggedInInfo login, String program) throws DocumentException {
-        Collection<CaseManagementNote> notes = null;
-        notes = caseManagementNoteDao.findNotesByDemographicAndIssueCode(demographicNo, new String[]{issueCode});
+        if (!CaseManagementView2Action.canReadIssueCode(securityInfoManager, login, String.valueOf(demographicNo), issueCode)) {
+            return;
+        }
+        Collection<CaseManagementNote> notes = caseManagementNoteDao.findNotesByDemographicAndIssueCode(demographicNo, new String[]{issueCode});
         notes = readableNotes(login, notes, program);
 
         if (notes.size() > 0) {
@@ -252,7 +276,6 @@ public class EChartPrint2Action extends ActionSupport {
     /** Apply the originating chart's role/facility policy without restricting legitimate shared-program notes. */
     private List<CaseManagementNote> readableNotes(LoggedInInfo login, Collection<CaseManagementNote> notes,
                                                  String program) {
-        if (program == null || "0".equals(program)) return new ArrayList<>(notes);
         return caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), notes, program);
     }
 

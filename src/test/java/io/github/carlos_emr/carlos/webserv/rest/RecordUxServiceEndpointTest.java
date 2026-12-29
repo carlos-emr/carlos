@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -38,7 +39,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -107,6 +108,9 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
 
     /** Grants the independent patient-scoped module and record boundaries required to print. */
     private void grantPrintRead() {
+        var programs = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        registerMock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, programs);
+        when(programs.isClientInProgramDomain(any(), anyString())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), eq("r"), anyInt())).thenReturn(true);
@@ -117,7 +121,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     @DisplayName("print returns 403 and never builds the PDF without chart read")
     void shouldReturn403_whenChartReadDeniedForPrint() {
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
-            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+            RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"all\",\"cpp\":true,\"selectedList\":[]}").get();
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(printers.constructed()).isEmpty();
@@ -129,7 +133,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturn403_whenChartReadGrantedOnlyForAnotherPatient() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq(456))).thenReturn(true);
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
-            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+            RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"]}").get();
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(printers.constructed()).isEmpty();
@@ -142,7 +146,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         grantPrintRead();
         try (var printers = mockConstruction(
                 CaseManagementPrint.class)) {
-            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+            RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"dates\":{\"start\":\"2026-10-03T00:00:00Z\"}}")
                     .get();
             assertThat(response.getStatus()).isEqualTo(200);
@@ -159,7 +163,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     void shouldPrintDateRange_withCompleteBounds() throws Exception {
         grantPrintRead();
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
-            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+            RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"dates\",\"selectedList\":[],\"dates\":{"
                             + "\"start\":\"2026-10-03T00:00:00Z\",\"end\":\"2026-10-03T00:00:00Z\"}}")
                     .get();
@@ -183,7 +187,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
                         "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds",
                         "MedicationsAndTreatments"));
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
-            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+            RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"rx\":true}").get();
 
             assertThat(response.getStatus()).isEqualTo(409);
@@ -201,7 +205,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturn403BeforeTheCdsCheckOrStreaming_whenAPrintedSectionIsRefused() {
         grantPrintRead();
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
-            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+            RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"allergies\":true}")
                     .get();
 
@@ -219,7 +223,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         try (var printers = mockConstruction(CaseManagementPrint.class, (printer, context) ->
                 doThrow(new CaseManagementPrint.NoteAccessDeniedException())
                         .when(printer).requirePrintable(any(), any(), anyBoolean(), any(), any()))) {
-            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+            RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"]}").get();
 
             assertThat(response.getStatus()).isEqualTo(403);
@@ -240,7 +244,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         try (var printers = mockConstruction(
                 CaseManagementPrint.class)) {
             for (String bounds : dates) {
-                Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                         .query("printOps", "{\"printType\":\"dates\",\"selectedList\":[],\"dates\":" + bounds + "}")
                         .get();
                 assertThat(response.getStatus()).isEqualTo(400);
@@ -261,7 +265,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
                                 anyBoolean(), anyBoolean(),
                                 anyBoolean(), anyBoolean(),
                                 any(), any(), any(), any()))) {
-            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+            RestTestResponse response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"]}").get();
             assertThat(response.getStatus()).isEqualTo(500);
         }
@@ -313,7 +317,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
                 any(LoggedInInfo.class), eq("_newCasemgmt.decisionSupportAlerts"), eq("r"), eq("123")))
                 .thenReturn(false);
 
-            Response response = request().path("/recordUX/123/recordMenu").get();
+            RestTestResponse response = request().path("/recordUX/123/recordMenu").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -333,7 +337,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
                 any(LoggedInInfo.class), anyString(), anyString(), eq("456")))
                 .thenReturn(false);
 
-            Response response = request().path("/recordUX/456/recordMenu").get();
+            RestTestResponse response = request().path("/recordUX/456/recordMenu").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -366,7 +370,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
             ObjectNode body = objectMapper.createObjectNode();
             body.put("name", "SOAP");
 
-            Response response = request().path("/recordUX/searchTemplates").post(body);
+            RestTestResponse response = request().path("/recordUX/searchTemplates").post(body);
 
             assertThat(response.getStatus()).isEqualTo(200);
             EncounterTemplateResponse result = response.readEntity(EncounterTemplateResponse.class);
@@ -382,7 +386,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
             ObjectNode body = objectMapper.createObjectNode();
             body.put("name", "nonexistent");
 
-            Response response = request().path("/recordUX/searchTemplates").post(body);
+            RestTestResponse response = request().path("/recordUX/searchTemplates").post(body);
 
             assertThat(response.getStatus()).isEqualTo(200);
             EncounterTemplateResponse result = response.readEntity(EncounterTemplateResponse.class);
@@ -397,8 +401,8 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
             ObjectNode body = objectMapper.createObjectNode();
             body.put("name", "SOAP");
 
-            Response search = request().path("/recordUX/searchTemplates").post(body);
-            Response single = request().path("/recordUX/template").post(body);
+            RestTestResponse search = request().path("/recordUX/searchTemplates").post(body);
+            RestTestResponse single = request().path("/recordUX/template").post(body);
 
             assertThat(search.getStatus()).isEqualTo(403);
             assertThat(single.getStatus()).isEqualTo(403);

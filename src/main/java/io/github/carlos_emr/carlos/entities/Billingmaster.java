@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -43,8 +43,9 @@ import jakarta.persistence.SqlResultSetMapping;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 
-import io.github.carlos_emr.carlos.util.UtilMisc;
+import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -452,14 +453,18 @@ public class Billingmaster {
         return (phn != null ? phn : "");
     }
 
+    /**
+     * Sets the four characters MSP checks the patient's name with: first initial, blank and the first two
+     * characters of the surname. MSP accepts neither accents nor typographic apostrophes. Accents are folded
+     * before the characters are taken, because a separate accent mark is a character of its own.
+     *
+     * @param firstName the patient's first name, or null
+     * @param lastName the patient's surname, or null
+     */
     public void setNameVerify(String firstName, String lastName) {
-        if (lastName.length() < 2) {
-            lastName += "   ";
-        }
-        if (firstName.length() < 1) {
-            firstName += "   ";
-        }
-        nameVerify = UtilMisc.mysqlEscape(firstName.substring(0, 1) + " " + lastName.substring(0, 2));
+        String first = StringUtils.stripAccents(StringUtils.defaultString(firstName)) + " ";
+        String last = StringUtils.stripAccents(Misc.plainApostrophes(StringUtils.defaultString(lastName))) + "  ";
+        nameVerify = first.charAt(0) + " " + last.substring(0, 2);
     }
 
     /**

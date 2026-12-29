@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -52,10 +52,10 @@ public class GroupNoteAction {
         return saveGroupNote(loggedInInfo, cform, programId, membersForSave(cform.getNoteId()));
     }
 
-    /** The actual rows used by a replacement; authorize this plan before its first mutation. */
+    /** The rows a replacement retires, on every revision of the note; authorize this plan before its first mutation. */
     static List<ExistingMember> membersForSave(String noteId) {
         List<ExistingMember> members = new ArrayList<>();
-        for (GroupNoteLink link : groupNoteDao.findLinksByNoteId(Integer.parseInt(noteId))) {
+        for (GroupNoteLink link : groupNoteDao.findLinksOfEveryRevision(Integer.parseInt(noteId))) {
             members.add(new ExistingMember(link));
         }
         return members;

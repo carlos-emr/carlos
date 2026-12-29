@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e6a5696639013c9d46eb04797c1264f76aa7089a",
+  "comparisonSha256": "0f15de3b49f566b94de575c75254f5f53d7447167e52e73d95807036a7d289e9",
+  "baselineCommit": "55b46dbccac2b7abaa81feb2b10a6df4f0233a82",
+  "baselineSourceTree": "e6a5696639013c9d46eb04797c1264f76aa7089a",
+  "baselineReportSha256": "04b23fdd6463a88d5ea09159d5f8be9462106290bd4a3126dc46af834a756a98",
+  "baselineLane": "Full Maven unit and integration suite, OpenJDK 25 on the host, JaCoCo XML on the PR revision; six existing failures in untouched files (JSP raw-scriptlet baseline, Struts method allowlist, two eForm asset copies)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreview2Action.java": {
+      "executableLines": 440,
+      "lines": 92.95,
+      "instructions": 94.92,
+      "branches": 82.24,
+      "sourceBlob": "7151c01b1e211795ef82ac50dba0ad21fba7011b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/data/AttachmentLabResultData.java": {
+      "executableLines": 25,
+      "lines": 52.0,
+      "instructions": 54.29,
+      "branches": 100.0,
+      "sourceBlob": "ac451de77c620d369abe476fcc0c7e8428c23f84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/action/EmailCompose2Action.java": {
+      "executableLines": 119,
+      "lines": 95.8,
+      "instructions": 96.55,
+      "branches": 81.82,
+      "sourceBlob": "eec3f196a01486b893376114dde5030d1a51dc5d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/action/EmailSend2Action.java": {
+      "executableLines": 251,
+      "lines": 95.62,
+      "instructions": 95.91,
+      "branches": 82.41,
+      "sourceBlob": "d57934f7da6b388c145f7167b9b7c0c7108439ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2Action.java": {
+      "executableLines": 162,
+      "lines": 77.16,
+      "instructions": 76.12,
+      "branches": 60.34,
+      "sourceBlob": "04808bb6971e3d284c0698f31f1dfa6d26815cf1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/core/EmailStatusResult.java": {
+      "executableLines": 85,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "e1d3bf66dbfff7d91dc01f649922548c3a8ff086"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/LocalSMTPEmailSender.java": {
+      "executableLines": 25,
+      "lines": 84.0,
+      "instructions": 75.23,
+      "branches": 33.33,
+      "sourceBlob": "ab2a93633e476075eae29a4b5d04117bdcd55697"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/data/ConsultationServiceDto.java": {
+      "executableLines": 6,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "7026a608b835a9529bf305df968e5dda56fd093d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/data/SpecialistDto.java": {
+      "executableLines": 14,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "0321cedd0bfd99d530a9ae37fdc2da07335e8875"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/flowsheets/FlowsheetDocument.java": {
+      "executableLines": 53,
+      "lines": 1.89,
+      "instructions": 2.3,
+      "branches": 100.0,
+      "sourceBlob": "ba59e7f43c430a26bb8771ab97ec892ddc92b604"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/flowsheets/impl/FlowsheetDocumentImpl.java": {
+      "executableLines": 1750,
+      "lines": 4.29,
+      "instructions": 4.84,
+      "branches": 1.85,
+      "sourceBlob": "29563458492c2f3304201f5415ce0c348653cbd4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/AttachmentResolverSpi.java": {
+      "executableLines": 40,
+      "lines": 90.0,
+      "instructions": 91.91,
+      "branches": 83.33,
+      "sourceBlob": "b25a0eb9fb8343dc90473df8650b88daca9ed1b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DynamicWSS4JInInterceptor.java": {
+      "executableLines": 406,
+      "lines": 94.33,
+      "instructions": 92.97,
+      "branches": 80.82,
+      "sourceBlob": "ada574a7fb0e2f7f2d06e91980e27c2bf42441d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 165,
+      "lines": 91.52,
+      "instructions": 92.99,
+      "branches": 76.92,
+      "sourceBlob": "d3ce92b1cdfb27b2313177f861416c209caaa31c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilderConfig.java": {
+      "executableLines": 33,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f2aedc19a0aaf934b2359234bad2d1edea225004"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/TransformAttachmentCiphertext.java": {
+      "executableLines": 17,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "a0f54da90e816d353394d7b85f453d44f8c038f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/HL7VersionFixer.java": {
+      "executableLines": 58,
+      "lines": 37.93,
+      "instructions": 34.15,
+      "branches": 19.64,
+      "sourceBlob": "a5b1addde2fe683db1642a539db2b3bc03a5b6d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparator.java": {
+      "executableLines": 48,
+      "lines": 97.92,
+      "instructions": 98.8,
+      "branches": 75.0,
+      "sourceBlob": "2d845c732f60bb800aa356a8175fb207b580ee7e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/EmailSendingException.java": {
+      "executableLines": 8,
+      "lines": 25.0,
+      "instructions": 25.0,
+      "branches": 100.0,
+      "sourceBlob": "87b605a60f4a0072cb0c4b34dce5a2546a087e92"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/JsDateSerializer.java": {
+      "executableLines": 16,
+      "lines": 6.25,
+      "instructions": 4.84,
+      "branches": 0.0,
+      "sourceBlob": "86fce6238302048bf6c59c912096295cc70fa0fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/PDFEncryptionUtil.java": {
+      "executableLines": 10,
+      "lines": 90.0,
+      "instructions": 93.18,
+      "branches": 100.0,
+      "sourceBlob": "84b5b4f77b59db2086ff2d5afcc70182c9c4508f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/ConsultationAttachment.java": {
+      "executableLines": 18,
+      "lines": 38.89,
+      "instructions": 41.86,
+      "branches": 100.0,
+      "sourceBlob": "def0f0c01b886599af5e77d5fadee0c7735523b7"
+    },
+    "src/main/java/schemaorg_apache_xmlbeans/system/sB2AF798ADE52EA1BCFFBCA28E4F3F101/TypeSystemHolder.java": {
+      "executableLines": 7,
+      "lines": 42.86,
+      "instructions": 60.0,
+      "branches": 100.0,
+      "sourceBlob": "ea8e97df67c9ced417a0e9a2a71c999792fc721a"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "refusalLineMappings": {},
+  "note": "release/2026.08 GPL-3.0-or-later relicensing: each source changed only in its licence comment line"
+}

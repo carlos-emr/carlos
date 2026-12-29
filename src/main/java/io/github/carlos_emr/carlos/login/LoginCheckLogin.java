@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,6 +31,8 @@
 package io.github.carlos_emr.carlos.login;
 
 import java.io.Serializable;
+import java.net.InetAddress;
+import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.GregorianCalendar;
 import java.util.Iterator;
@@ -41,6 +43,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Vector;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -132,6 +135,8 @@ public final class LoginCheckLogin {
     private static final String PROP_LOGIN_LOCK = "login_lock";
     private static final String PROP_MAX_FAILED_TIMES = "login_max_failed_times";
     private static final String PROP_MAX_DURATION = "login_max_duration";
+    private static final Pattern IPV6_GROUP_PREFIX = Pattern.compile("(?:[0-9a-fA-F]{1,4}:){1,7}");
+    static int maxLockListEntries = LoginList.MAX_ENTRIES;
 
     LoginCheckLoginBean lb = null;
 
@@ -180,35 +185,140 @@ public final class LoginCheckLogin {
     }
 
     /**
-     * Checks if an IP address matches any configured local network prefix.
+     * Checks if an IP address matches a local address or network in {@code login_local_ip}.
      *
-     * <p>Local network IPs are exempt from brute force protection. The login_local_ip
-     * property contains a comma-separated list of IP prefixes (e.g., "192.168,10.0,172.16").
-     *
-     * <p>Example configuration:
-     * <pre>login_local_ip=192.168,10.0,172.16</pre>
-     * This would match: 192.168.1.100, 10.0.0.50, 172.16.254.1
+     * <p>The comma-separated list accepts exact addresses, CIDR networks, whole IPv4 octet
+     * prefixes and whole IPv6 groups ending in a single colon. For example, {@code fd12:3456:}
+     * matches {@code fd12:3456::/32}, while {@code fd12:3456::} is an exact address.</p>
      *
      * <p>Entries are trimmed and blank entries are skipped. An empty prefix would match every
      * address, so a stray comma ({@code ",192.168"}) used to exempt every client from lockout
      * and from the remote PIN.</p>
      *
      * @param IPToCheck String the IP address to check
-     * @return boolean true if IP starts with any configured local prefix, false otherwise
+     * @return boolean true if the address matches a configured entry
      */
     static boolean ipFound(String IPToCheck) {
+        if (IPToCheck == null) {
+            return false;
+        }
         String prop = CarlosProperties.getInstance().getProperty("login_local_ip");
-        if (!StringUtils.isEmpty(prop)) {
-            String[] props = prop.split(",");
-            // Check each configured local IP prefix
-            for (String p : props) {
-                String prefix = p.trim();
-                if (!prefix.isEmpty() && IPToCheck.startsWith(prefix)) {
-                    return true;
-                }
+        if (StringUtils.isEmpty(prop)) {
+            return false;
+        }
+        byte[] candidateBytes = parseStrictIpBytes(IPToCheck.trim());
+        if (candidateBytes == null) {
+            return false;
+        }
+        for (String p : prop.split(",")) {
+            String entry = p.trim();
+            if (!entry.isEmpty() && matchesLocalIpEntry(candidateBytes, entry)) {
+                return true;
             }
         }
         return false;
+    }
+
+    private static byte[] parseStrictIpBytes(String raw) {
+        if (raw.indexOf(':') >= 0) {
+            try {
+                return InetAddress.ofLiteral(raw).getAddress();
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+        return parseIpv4Octets(raw, true);
+    }
+
+    private static byte[] parseIpv4Octets(String raw, boolean requireAllFour) {
+        String[] parts = raw.split("\\.", -1);
+        if (requireAllFour ? parts.length != 4 : parts.length > 3) {
+            return null;
+        }
+        byte[] bytes = new byte[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            int octet;
+            try {
+                octet = Integer.parseInt(parts[i]);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            if (octet < 0 || octet > 255) {
+                return null;
+            }
+            bytes[i] = (byte) octet;
+        }
+        return bytes;
+    }
+
+    private static boolean matchesLocalIpEntry(byte[] candidate, String entry) {
+        int slash = entry.indexOf('/');
+        if (slash >= 0) {
+            byte[] net = parseStrictIpBytes(entry.substring(0, slash));
+            if (net == null || net.length != candidate.length) {
+                return false;
+            }
+            int prefixBits;
+            try {
+                prefixBits = Integer.parseInt(entry.substring(slash + 1));
+            } catch (NumberFormatException e) {
+                return false;
+            }
+            return prefixBits >= 0 && prefixBits <= candidate.length * 8
+                    && matchesPrefix(candidate, net, prefixBits);
+        }
+        if (candidate.length == 16 && IPV6_GROUP_PREFIX.matcher(entry).matches()) {
+            // Complete the final colon to "::" to zero-fill the remaining groups.
+            byte[] network = InetAddress.ofLiteral(entry + ":").getAddress();
+            // The JDK normalizes an IPv4-mapped literal to four bytes.
+            return network.length == candidate.length
+                    && matchesPrefix(candidate, network, StringUtils.countMatches(entry, ':') * 16);
+        }
+        byte[] exact = parseStrictIpBytes(entry);
+        if (exact != null) {
+            return Arrays.equals(candidate, exact);
+        }
+        if (candidate.length != 4) {
+            return false;
+        }
+        String trimmed = entry.endsWith(".") ? entry.substring(0, entry.length() - 1) : entry;
+        byte[] prefix = parseIpv4Octets(trimmed, false);
+        return prefix != null && matchesPrefix(candidate, prefix, prefix.length * 8);
+    }
+
+    private static boolean matchesPrefix(byte[] candidate, byte[] network, int prefixBits) {
+        int fullBytes = prefixBits / 8;
+        for (int i = 0; i < fullBytes; i++) {
+            if (candidate[i] != network[i]) {
+                return false;
+            }
+        }
+        int remBits = prefixBits % 8;
+        if (remBits == 0) {
+            return true;
+        }
+        int mask = 0xFF << (8 - remBits);
+        return (candidate[fullBytes] & mask) == (network[fullBytes] & mask);
+    }
+
+    /**
+     * Collapses IPv6 literals to their {@code /64} network prefix so brute-force lockout buckets
+     * cannot be bypassed by rotating interface identifiers within one IPv6 subnet. IPv4 literals
+     * and non-IP identifiers are returned unchanged.
+     */
+    static String normalizeLockoutIp(String ip) {
+        if (ip == null || ip.indexOf(':') < 0) {
+            return ip;
+        }
+        byte[] b = parseStrictIpBytes(ip.trim());
+        if (b != null && b.length == 16) {
+            return String.format(Locale.ROOT, "%x:%x:%x:%x::/64",
+                    ((b[0] & 0xFF) << 8) | (b[1] & 0xFF),
+                    ((b[2] & 0xFF) << 8) | (b[3] & 0xFF),
+                    ((b[4] & 0xFF) << 8) | (b[5] & 0xFF),
+                    ((b[6] & 0xFF) << 8) | (b[7] & 0xFF));
+        }
+        return ip;
     }
 
     /**
@@ -240,12 +350,13 @@ public final class LoginCheckLogin {
 
         // Clean up expired block entries and check block status for WAN clients only
         if (bWAN) {
+            String normalizedIp = normalizeLockoutIp(ip);
             synchronized (LOCK_LIST_MONITOR) {
                 // Remove timed-out block entries
                 removeExpired(lockList, now);
 
                 // Check if this IP is blocked (status == 0 or pending slots exhausted)
-                LoginInfoBean entry = (LoginInfoBean) lockList.get(ip);
+                LoginInfoBean entry = (LoginInfoBean) lockList.get(normalizedIp);
                 if (entry != null && entry.isBlocked()) {
                     bBlock = true;
                 }
@@ -290,6 +401,7 @@ public final class LoginCheckLogin {
         if (ipFound(ip)) bWAN = false;
 
         GregorianCalendar now = new GregorianCalendar();
+        String normalizedIp = normalizeLockoutIp(ip);
         // Login2Action builds a LoginCheckLogin per request, so the synchronized modifier on
         // updateLockList() serializes nothing across requests; the shared LoginList is the only
         // usable monitor. The sweep and the status read have to be one step, or a concurrent
@@ -306,13 +418,42 @@ public final class LoginCheckLogin {
 
             // Check if this username is blocked at this address (status == 0 or pending slots exhausted); an
             // elapsed tracking window is already gone, so the next failure opens a fresh one.
-            LoginInfoBean entry = (LoginInfoBean) lockList.get(new AccountAddressKey(userName, ip));
+            LoginInfoBean entry = (LoginInfoBean) lockList.get(new AccountAddressKey(userName, normalizedIp));
             if (entry != null && entry.isBlocked()) {
                 bBlock = true;
             }
         }
 
         return bBlock;
+    }
+
+    private static Object lockoutKey(String ip, String userName, boolean useUsernameLock) {
+        String address = normalizeLockoutIp(ip);
+        return useUsernameLock ? new AccountAddressKey(userName, address) : address;
+    }
+
+    /**
+     * Whether counted failures have locked this address, or this user name at it. Unlike
+     * {@link #isBlock(String, String)} it leaves out attempts that are still being checked, so the
+     * request that holds one of them is not refused because of its own.
+     *
+     * @param ip String the client IP address
+     * @param userName String the username attempting authentication
+     * @return boolean {@code true} when locked out; always {@code false} for a LAN-exempt address
+     */
+    boolean isLockedOut(String ip, String userName) {
+        if (ipFound(ip)) {
+            return false;
+        }
+        boolean useUsernameLock = CarlosProperties.getInstance()
+                .getProperty(PROP_LOGIN_LOCK, "").trim().equals("true");
+        Object key = lockoutKey(ip, userName, useUsernameLock);
+        LoginList lockList = lockList();
+        synchronized (LOCK_LIST_MONITOR) {
+            removeExpired(lockList, new GregorianCalendar());
+            LoginInfoBean entry = (LoginInfoBean) lockList.get(key);
+            return entry != null && entry.getStatus() == 0;
+        }
     }
 
     /**
@@ -361,7 +502,7 @@ public final class LoginCheckLogin {
             maxFailedTimes = 1;
         }
 
-        Object key = useUsernameLock ? new AccountAddressKey(userName, ip) : ip;
+        Object key = lockoutKey(ip, userName, useUsernameLock);
         LoginList lockList = lockList();
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(reservationWaitMillis);
         AttemptReservation reservation = null;
@@ -372,6 +513,7 @@ public final class LoginCheckLogin {
                 removeExpired(lockList, now);
                 LoginInfoBean entry = (LoginInfoBean) lockList.get(key);
                 if (entry == null) {
+                    evictIfAtCapacity(lockList, maxLockListEntries);
                     entry = LoginInfoBean.forPendingReservation(now, maxFailedTimes, maxDuration);
                     lockList.put(key, entry);
                     reservation = new AttemptReservation(lockList, key, entry);
@@ -475,6 +617,25 @@ public final class LoginCheckLogin {
             if (entry.getPending() == 0 && entry.getTimeOutStatus(now)) {
                 lockList.remove(tracked);
             }
+        }
+    }
+
+    private static void evictIfAtCapacity(LoginList lockList, int maxEntries) {
+        if (lockList.size() < maxEntries) {
+            return;
+        }
+        Object oldestKey = null;
+        long oldestStart = Long.MAX_VALUE;
+        for (Enumeration e = lockList.keys(); e.hasMoreElements(); ) {
+            Object k = e.nextElement();
+            LoginInfoBean bean = (LoginInfoBean) lockList.get(k);
+            if (bean.getPending() == 0 && bean.getStarttime().getTimeInMillis() < oldestStart) {
+                oldestStart = bean.getStarttime().getTimeInMillis();
+                oldestKey = k;
+            }
+        }
+        if (oldestKey != null) {
+            lockList.remove(oldestKey);
         }
     }
 
@@ -662,29 +823,32 @@ public final class LoginCheckLogin {
         if (bWAN) {
             // Reachable without a preceding isBlock on the forced-password-reset path, where a
             // fresh LoginCheckLogin has not resolved the singleton yet.
+            String normalizedIp = normalizeLockoutIp(ip);
             LoginList lockList = lockList();
             GregorianCalendar now = new GregorianCalendar();
             // Same monitor as the sweep in isBlock(String): the lookup, increment and write-back
             // have to be one step, or concurrent failures read the same count and one increment
             // is lost, letting an attacker exceed login_max_failed_times.
             synchronized (LOCK_LIST_MONITOR) {
+                removeExpired(lockList, now);
                 // Create new tracking entry if first failure from this IP
-                if (lockList.get(ip) == null) {
+                if (lockList.get(normalizedIp) == null) {
+                    evictIfAtCapacity(lockList, maxLockListEntries);
                     linfo = new LoginInfoBean(now, parseIntProperty(p, PROP_MAX_FAILED_TIMES, 3),
                             parseIntProperty(p, PROP_MAX_DURATION, 10));
                 }
                 // Update existing tracking entry
                 else {
-                    linfo = (LoginInfoBean) lockList.get(ip);
+                    linfo = (LoginInfoBean) lockList.get(normalizedIp);
                     linfo.updateLoginInfoBean(now, 1);
                 }
-                lockList.put(ip, linfo);
+                lockList.put(normalizedIp, linfo);
                 // A failure recorded outside a reservation may decide a lockout for waiters.
                 LOCK_LIST_MONITOR.notifyAll();
             }
             // Read through the entry this thread just wrote: re-reading the shared list here can
             // race with an expiry sweep that has since removed it.
-            MiscUtils.getLogger().debug("{}  status: {} times: {} time: ", ip, linfo.getStatus(), linfo.getTimes());
+            MiscUtils.getLogger().debug("{}  status: {} times: {} time: ", normalizedIp, linfo.getStatus(), linfo.getTimes());
         }
     }
 
@@ -712,7 +876,7 @@ public final class LoginCheckLogin {
         if (ipFound(ip)) bWAN = false;
         // Only track WAN clients (LAN clients are exempt from brute force protection)
         if (bWAN) {
-            AccountAddressKey key = new AccountAddressKey(userName, ip);
+            AccountAddressKey key = new AccountAddressKey(userName, normalizeLockoutIp(ip));
             GregorianCalendar now = new GregorianCalendar();
             // Same monitor as the expiry sweep in isBlock(String, String). The lookup, increment
             // and write-back have to be one step: concurrent failures otherwise read the same
@@ -720,8 +884,10 @@ public final class LoginCheckLogin {
             // write would be silently resurrected.
             LoginList lockList = lockList();
             synchronized (LOCK_LIST_MONITOR) {
+                removeExpired(lockList, now);
                 // Create new tracking entry if first failure for this username at this address
                 if (lockList.get(key) == null) {
+                    evictIfAtCapacity(lockList, maxLockListEntries);
                     linfo = new LoginInfoBean(now, parseIntProperty(p, PROP_MAX_FAILED_TIMES, 3),
                             parseIntProperty(p, PROP_MAX_DURATION, 10));
                 }
@@ -756,10 +922,14 @@ public final class LoginCheckLogin {
      */
     public boolean unlock(String userName) {
         LoginList lockList = lockList();
+        String normalized = normalizeLockoutIp(userName);
         // One step under the shared monitor: two administrators unlocking the same entry at once
         // cannot both see success (and both write an unlock audit row).
         synchronized (LOCK_LIST_MONITOR) {
             boolean removed = lockList.remove(userName) != null;
+            if (!Objects.equals(normalized, userName) && lockList.remove(normalized) != null) {
+                removed = true;
+            }
             String folded = foldUserName(userName);
             for (Iterator<?> keys = lockList.keySet().iterator(); keys.hasNext(); ) {
                 if (keys.next() instanceof AccountAddressKey account && account.foldedName.equals(folded)) {

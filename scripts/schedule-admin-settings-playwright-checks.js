@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Schedule administration settings end to end. Implements coverage plan §2.3
  * `schedule-admin-settings`.
@@ -450,7 +450,15 @@ async function workflow(s) {
       await frameNavigation(admin, frame, () => frame.locator(`a[href*="dispatch=modify&id=${statusId}"]`).first().click());
       h.assert(await frame.locator('#apptStatus').inputValue() === statusCode, 'The status edit form opened another status');
       await frame.locator('#apptDesc').fill(desc);
-      await frame.locator('#apptColor').fill(color);
+      const swatch = frame.locator('#apptColorSwatch');
+      const hexField = frame.locator('#apptColor');
+      const sample = await swatch.inputValue() === '#1248ab' ? '#3469bc' : '#1248ab';
+      await swatch.fill(sample);
+      h.assert(await hexField.inputValue() === sample, 'The colour swatch did not update the hex field');
+      await hexField.fill(color);
+      await hexField.blur();
+      h.assert(await swatch.inputValue() === color.toLowerCase(), 'The swatch does not reflect the typed colour');
+      h.assert(await hexField.inputValue() === color, 'The typed hex colour changed on blur');
       await frameNavigation(admin, frame, () => frame.locator('form input[type="submit"]').click());
       await frame.locator('table.borderAll').waitFor();
     }

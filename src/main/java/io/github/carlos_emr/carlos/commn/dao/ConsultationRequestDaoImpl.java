@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -33,6 +33,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Query;
+import org.hibernate.engine.spi.EntityKey;
+import org.hibernate.engine.spi.PersistenceContext;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.persister.entity.EntityPersister;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,10 +47,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-import jakarta.persistence.Query;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationListRow;
 
-import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultantOptionDto;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationListFilterDto;
@@ -288,57 +292,6 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
         return query.getResultList();
     }
 
-    public List<Object[]> findRequests(Date timeLimit, String providerNo) {
-        StringBuilder sql = new StringBuilder("SELECT DISTINCT d.lastName, c.demographicId FROM ConsultationRequest c, Demographic d " +
-                "WHERE c.referralDate >= ?1" +
-                " AND c.demographicId = d.demographicNo");
-        if (providerNo != null) {
-            sql.append(" AND d.providerNo = ?2");
-        }
-        sql.append(" ORDER BY d.lastName");
-
-        Query query = entityManager.createQuery(sql.toString());
-        query.setParameter(1, timeLimit);
-        if (providerNo != null) {
-            query.setParameter(2, providerNo);
-        }
-        return query.getResultList();
-    }
-
-    public List<ConsultationRequest> findRequestsByDemoNo(Integer demoId, Date cutoffDate) {
-        Query query = createQuery("cr", "cr.referralDate <= ?1 AND cr.demographicId = ?2");
-        query.setParameter(1, cutoffDate);
-        query.setParameter(2, demoId);
-        return query.getResultList();
-    }
-
-    public List<ConsultationRequest> findByDemographicAndService(Integer demographicNo, String serviceName) {
-        String sql = "SELECT cr FROM ConsultationRequest cr, ConsultationServices cs WHERE cr.serviceId = cs.serviceId and cr.demographicId = ?1 and cs.serviceDesc = ?2";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demographicNo);
-        query.setParameter(2, serviceName);
-
-        return query.getResultList();
-    }
-
-    public List<ConsultationRequest> findByDemographicAndServices(Integer demographicNo, List<String> serviceNameList) {
-        String sql = "SELECT cr FROM ConsultationRequest cr, ConsultationServices cs WHERE cr.serviceId = cs.serviceId and cr.demographicId = ?1 and cs.serviceDesc IN (?2)";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demographicNo);
-        query.setParameter(2, serviceNameList);
-
-        return query.getResultList();
-    }
-
-    @NativeSql("consultationRequests")
-    public List<Integer> findNewConsultationsSinceDemoKey(String keyName) {
-
-        String sql = "select distinct dr.demographicNo from consultationRequests dr,demographic d,demographicExt e where dr.demographicNo = d.demographic_no and d.demographic_no = e.demographic_no and e.key_val=?1 and dr.lastUpdateDate > e.value";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, keyName);
-        return query.getResultList();
-    }
-
     /**
      * {@inheritDoc}
      *
@@ -464,14 +417,63 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
     @Override
     @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public ConsultationRequest lockForEdit(Integer id) {
-        ConsultationRequest current = entityManager.find(ConsultationRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
-        if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
-        return current;
+        if (id != null) {
+            detachIfManaged(id);
+        }
+        return lockRootRow(id);
     }
 
     @Override
     public ConsultationRequest lockForAttachmentSync(Integer id) {
-        return entityManager.find(ConsultationRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
+        return lockRootRow(id);
+    }
+
+    /**
+     * Locks only {@code consultationRequests} with {@code FOR UPDATE}, so eager {@code professionalSpecialists}
+     * and {@code DemographicContact} associations are not joined into the locking read. A request this
+     * transaction already holds stays the managed one: the query first writes its pending changes.
+     */
+    private ConsultationRequest lockRootRow(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        List<ConsultationRequest> rows = entityManager.createQuery(
+                        "SELECT c FROM ConsultationRequest c WHERE c.id = :id", ConsultationRequest.class)
+                .setParameter("id", id)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** Drops the loaded request, and every change to it not written yet, so that the next read sees the stored row. */
+    private void detachIfManaged(Integer id) {
+        SessionImplementor session;
+        try {
+            session = entityManager.unwrap(SessionImplementor.class);
+        } catch (PersistenceException | UnsupportedOperationException ignored) {
+            return;
+        }
+        if (session == null || session.getFactory() == null) {
+            return;
+        }
+        var metamodel = session.getFactory().getMappingMetamodel();
+        PersistenceContext persistenceContext = session.getPersistenceContextInternal();
+        if (metamodel == null || persistenceContext == null) {
+            return;
+        }
+        EntityPersister persister = metamodel.getEntityDescriptor(ConsultationRequest.class);
+        if (persister == null) {
+            return;
+        }
+        EntityKey key = session.generateEntityKey(id, persister);
+        Object proxy = persistenceContext.getProxy(key);
+        if (proxy != null) {
+            entityManager.detach(proxy);
+        }
+        Object cached = persistenceContext.getEntity(key);
+        if (cached != null) {
+            entityManager.detach(cached);
+        }
     }
 
 }

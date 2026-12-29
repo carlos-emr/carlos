@@ -21,7 +21,7 @@
     This is a simplistic emulation of Xinha and TinyMCE javascript texteditors
 
     Released under the GNU Lesser General Public License as published
-    by the Free Software Foundation; either version 2.1 of the License,
+    by the Free Software Foundation; either version 3 of the License,
     or (at your option) any later version.
 
     * * *

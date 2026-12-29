@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
@@ -22,8 +23,6 @@ package io.github.carlos_emr.carlos.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -82,7 +81,7 @@ class FormProseWafExclusionRegressionTest {
     // JSP comments go first, so a stray "<!--" inside one is not read as an HTML opener.
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
-    private static final String ENCODE_TAG = "<carlos:encode";
+    private static final String[] EMBEDDED_TAGS = {"<carlos:encode", "<fmt:message"};
     // An attribute name starts only after a non-name character (the tag's attribute text
     // begins with whitespace), so each name character is scanned once even when no "=" follows.
     private static final Pattern ATTR = Pattern.compile(
@@ -115,6 +114,18 @@ class FormProseWafExclusionRegressionTest {
         }
     }
 
+    @Test
+    @DisplayName("should preserve field names after embedded fmt:message attributes in start tags")
+    void shouldPreserveFieldName_whenEmbeddedFmtMessagePrecedesNameAttribute() {
+        String jsp = "<textarea id=\"p1_pConcern2w\" aria-label=\"<fmt:message key='form.parentalConcerns'/> 2w\" "
+                + "name=\"p1_pConcern2w\"></textarea>\n"
+                + "<input type=\"text\" placeholder=\"<fmt:message key='form.placeholder'/>\" name=\"t_obHistoryPresentHealth1\"/>";
+        List<String[]> tags = findTags(jsp);
+        assertThat(tags).hasSize(2);
+        assertThat(attrs(tags.get(0)[1])).containsEntry("name", "p1_pConcern2w");
+        assertThat(attrs(tags.get(1)[1])).containsEntry("name", "t_obHistoryPresentHealth1");
+    }
+
     /** What one JSP contributes: its save route, form_class, prose cell names, and includes. */
     private static final class PageInfo {
         String route;
@@ -136,7 +147,7 @@ class FormProseWafExclusionRegressionTest {
                 .collect(Collectors.joining("\n"));
 
         assertThat(groups).as("at least the well-known forms are covered")
-                .containsKeys(List.of("/carlos/form/formname", "Rourke2020"),
+                .containsKeys(List.of("/carlos/form/formname", "PalliativeCare"),
                         List.of("/carlos/form/formname", "DischargeSummary"),
                         List.of("/carlos/form/BCAR2020", ""));
         assertThat(actual)
@@ -249,7 +260,8 @@ class FormProseWafExclusionRegressionTest {
 
     /**
      * (kind, attribute text) of every textarea/input/form start tag, in document order. A
-     * scriptlet or an encoder tag inside the attribute list is stepped over whole, so the '>'
+     * scriptlet or an embedded self-closing JSP tag ({@code <carlos:encode .../>},
+     * {@code <fmt:message .../>}) inside the attribute list is stepped over whole, so the '>'
      * that ends the tag is the first one outside them; any other '<' is an ordinary character.
      * A tag with no closing '>' is skipped and the scan resumes after its name. A hand-written
      * scan, like the generator's: the alternation a single regex needs backtracks super-linearly.
@@ -275,9 +287,14 @@ class FormProseWafExclusionRegressionTest {
                     }
                     j = k + 2;
                 } else {
-                    int afterEncoder = text.regionMatches(true, j, ENCODE_TAG, 0, ENCODE_TAG.length())
-                            ? skipEncoderTag(text, j) : -1;
-                    j = afterEncoder > 0 ? afterEncoder : j + 1;
+                    int afterEmbedded = -1;
+                    for (String embeddedTag : EMBEDDED_TAGS) {
+                        if (text.regionMatches(true, j, embeddedTag, 0, embeddedTag.length())) {
+                            afterEmbedded = skipEmbeddedTag(text, j, embeddedTag);
+                            break;
+                        }
+                    }
+                    j = afterEmbedded > 0 ? afterEmbedded : j + 1;
                 }
             }
             if (end < 0) {
@@ -291,11 +308,12 @@ class FormProseWafExclusionRegressionTest {
     }
 
     /**
-     * Index just past the "/>" of the encoder tag opening at start, or -1 when the tag does not
-     * close that way: its body may hold a scriptlet, but no other '<' and no '>' before "/>".
+     * Index just past the "/>" of an embedded self-closing JSP tag opening at start, or -1 when
+     * the tag does not close that way: its body may hold a scriptlet, but no other '<' and no
+     * '>' before "/>".
      */
-    private static int skipEncoderTag(String text, int start) {
-        int j = start + ENCODE_TAG.length();
+    private static int skipEmbeddedTag(String text, int start, String embeddedTag) {
+        int j = start + embeddedTag.length();
         int n = text.length();
         if (j < n && (Character.isLetterOrDigit(text.charAt(j)) || text.charAt(j) == '_')) {
             return -1;
@@ -395,60 +413,34 @@ class FormProseWafExclusionRegressionTest {
         return groups;
     }
 
-    private static String render(Map<List<String>, List<String>> groups) throws IOException {
-        JsonNode inventory = new ObjectMapper().readTree(Files.readString(resolveProjectPath(
-                Path.of("scripts", "waf", "rourke-prose-rule-ids.json")), StandardCharsets.UTF_8));
-        Map<Integer, List<Integer>> rourkeRulesByLevel = new TreeMap<>();
-        List<Integer> allIds = new ArrayList<>();
-        for (int level = 1; level <= 4; level++) {
-            List<Integer> ids = new ArrayList<>();
-            inventory.get("rules_by_paranoia_level").get(String.valueOf(level))
-                    .forEach(id -> ids.add(id.intValue()));
-            rourkeRulesByLevel.put(level, ids);
-            allIds.addAll(ids);
-        }
-        assertThat(allIds).hasSize(98).doesNotHaveDuplicates();
+    private static String render(Map<List<String>, List<String>> groups) {
         StringBuilder out = new StringBuilder();
         int ruleId = FIRST_RULE_ID;
         for (Map.Entry<List<String>, List<String>> e : groups.entrySet()) {
             String route = e.getKey().get(0);
             String formClass = e.getKey().get(1);
-            boolean rourke = "Rourke2020".equals(formClass);
-            for (int level = rourke ? 1 : 0; level <= (rourke ? 4 : 0); level++) {
-                boolean keyed = !formClass.isEmpty();
-                int phase = keyed ? 2 : 1;
-                out.append("SecRule REQUEST_URI \"@rx ^").append(route).append("(?:[;?]|$)\" \\\n")
-                        .append("    \"id:").append(ruleId).append(",phase:").append(phase).append(",pass,nolog,chain\"\n")
-                        .append("    SecRule REQUEST_METHOD \"@streq POST\" \\\n");
-                String indent = keyed ? "            " : "        ";
-                if (keyed) {
-                    out.append("        \"t:none,chain\"\n")
-                            .append("        SecRule &ARGS:form_class \"@eq 1\" \"t:none,chain\"\n")
-                            .append("        SecRule ARGS:/\\A(?-i:form_class)\\z/ \"@streq ").append(formClass).append("\" \\\n");
-                    if (rourke) {
-                        out.append("            \"t:none,chain\"\n")
-                                .append("            SecRule TX:executing_paranoia_level \"@ge ").append(level).append("\" \\\n");
-                        indent += "    ";
-                    }
-                }
-                out.append(indent).append("\"t:none,\\\n");
-                List<String> ctl = new ArrayList<>();
-                for (String name : e.getValue()) {
-                    if (rourke) {
-                        for (int id : rourkeRulesByLevel.get(level)) {
-                            ctl.add(indent + "ctl:ruleRemoveTargetById=" + id + ";ARGS:" + name);
-                        }
-                    } else {
-                        for (String tag : CONTENT_ATTACK_TAGS) {
-                            ctl.add(indent + "ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:" + name);
-                        }
-                    }
-                }
-                for (int i = 0; i < ctl.size(); i++) {
-                    out.append(ctl.get(i)).append(i < ctl.size() - 1 ? ",\\\n" : "\"\n");
-                }
-                ruleId++;
+            boolean keyed = !formClass.isEmpty();
+            int phase = keyed ? 2 : 1;
+            out.append("SecRule REQUEST_URI \"@rx ^").append(route).append("(?:[;?]|$)\" \\\n")
+                    .append("    \"id:").append(ruleId).append(",phase:").append(phase).append(",pass,nolog,chain\"\n")
+                    .append("    SecRule REQUEST_METHOD \"@streq POST\" \\\n");
+            String indent = keyed ? "            " : "        ";
+            if (keyed) {
+                out.append("        \"t:none,chain\"\n")
+                        .append("        SecRule &ARGS:form_class \"@eq 1\" \"t:none,chain\"\n")
+                        .append("        SecRule ARGS:/\\A(?-i:form_class)\\z/ \"@streq ").append(formClass).append("\" \\\n");
             }
+            out.append(indent).append("\"t:none,\\\n");
+            List<String> ctl = new ArrayList<>();
+            for (String name : e.getValue()) {
+                for (String tag : CONTENT_ATTACK_TAGS) {
+                    ctl.add(indent + "ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:" + name);
+                }
+            }
+            for (int i = 0; i < ctl.size(); i++) {
+                out.append(ctl.get(i)).append(i < ctl.size() - 1 ? ",\\\n" : "\"\n");
+            }
+            ruleId++;
         }
         return out.toString().stripTrailing();
     }

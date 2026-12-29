@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -23,6 +24,8 @@ package io.github.carlos_emr.carlos.app.security;
 
 import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.UploadResult;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheet2Action;
 import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action;
@@ -39,6 +42,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -53,6 +58,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DisplayName("upload action callback validation")
@@ -181,6 +187,43 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute("flashError"))
                 .isEqualTo(PathValidationUtils.INVALID_FILENAME_MESSAGE);
         assertThat(response.getRedirectedUrl()).isEqualTo("ManageFlowsheets");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", "save failed", "refresh failed", "unverified", "success"})
+    void shouldDistinguishACommittedUploadFromARejectedWrite_whenRefreshingFlowsheets(String outcome) throws Exception {
+        String xml = "<flowsheet name='FAKE'/>";
+        Path upload = Files.writeString(tempDir.resolve("test.xml"), xml);
+        var request = (MockHttpServletRequest) ServletActionContext.getRequest();
+        request.setMethod("POST");
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.flowsheet"), eq("w"), isNull())).thenReturn(true);
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        if ("save failed".equals(outcome)) {
+            when(config.saveUpload(xml)).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+        } else {
+            when(config.saveUpload(xml)).thenReturn(switch (outcome) {
+                case "invalid" -> UploadResult.INVALID;
+                case "unverified" -> UploadResult.STORAGE_MISMATCH;
+                case "refresh failed" -> UploadResult.REFRESH_PENDING;
+                default -> UploadResult.SAVED;
+            });
+        }
+        try (var registry = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            var action = new ManageFlowsheetsUpload2Action();
+            action.withUploadedFiles(List.of(uploadedFile(upload.toFile(), "test.xml", "application/xml")));
+            assertThat(action.execute()).isEqualTo("none");
+        }
+
+        verify(config).saveUpload(xml);
+        var message = (String) request.getSession().getAttribute("flashError");
+        switch (outcome) {
+            case "invalid" -> assertThat(message).contains("invalid flowsheet definition");
+            case "save failed" -> assertThat(message).startsWith("Flowsheet upload failed");
+            case "unverified" -> assertThat(message).contains("could not be verified").doesNotContain("retry");
+            case "refresh failed" -> assertThat(message).contains("saved", "retry").doesNotContain("FAKE");
+            default -> assertThat(message).isNull();
+        }
     }
 
     private static UploadedFile uploadedFile(Object content, String originalName, String contentType) {

@@ -1,0 +1,533 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2071f6c95e90e18d22676d724d25759ae3753e88",
+  "comparisonSha256": "0efac0375e67db1baa826f13e85deedd990372486d60e3c039303c6775da4e78",
+  "baselineCommit": "4dc2c498d6dd09b196ab1ce6e6fe8b4989e7cd12",
+  "baselineSourceTree": "2071f6c95e90e18d22676d724d25759ae3753e88",
+  "baselineReportSha256": "03fa13217d5d6e7acb8084d918e4b5bf944ccb3f06f4d7a9e76a139ddb922f71",
+  "baselineLane": "Focused local Metro and Jersey contract runs through 4dc2c498d6d on Temurin 25.0.3. Compiled the selected production sources with javac -g -parameters --release 25 against the built application. The REST suite ran at 53010773671. The three SOAP classes changed subsequently were recompiled at 4dc2c498d6d and the full selected SOAP suite rerun. JUnit Platform 6.1.3 ran with JaCoCo 0.8.16. Changed-line coverage uses the Maven JaCoCo XML report for the selected production classes against the reviewed base. This is separate from the release coverage union.",
+  "baselineTestCounts": {
+    "tests": 1331,
+    "skipped": 0,
+    "failures": 0,
+    "aborted": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.web.OscarSpringContextLoaderUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsEndpointProjectionInjectionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.DynamicWSS4JEncryptionResultsUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsEnvelopeUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsTransportPolicyUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderTransportUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtWsSecurityWithoutJasyptUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.OntarioEbsContractUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest",
+    "io.github.carlos_emr.carlos.integration.mchcv.OnlineHCValidatorLifecycleUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.OlisConformanceHarnessUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.OlisPostMergeReviewFixesUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGatewayUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.soap.OlisHl7AndSoapUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapTransportIntegrationTest",
+    "io.github.carlos_emr.carlos.security.CredentialLoggingRegressionTest",
+    "io.github.carlos_emr.carlos.test.base.CarlosRestTestBaseTest",
+    "io.github.carlos_emr.carlos.test.base.CarlosSoapTestBaseTest",
+    "io.github.carlos_emr.carlos.utility.ContextStartupListenerUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProviderUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.JaxbCharacterJsonCompatibilityUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.LegacyDrugOrderWriterUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriterUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.PublishedXmlSchemaContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AbstractWsPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AllergyWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.AuthenticationInWSS4JInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AuthenticationInterceptorWiringUnitTest",
+    "io.github.carlos_emr.carlos.webserv.BookingWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.CdsDocumentWsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.DemographicWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.DocumentListContentEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.DocumentListProfileUnitTest",
+    "io.github.carlos_emr.carlos.webserv.LabUploadWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.MeasurementWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.MetroDefaultConfigurationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.MetroHttpTransportUnitTest",
+    "io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.PrescriptionWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.PreventionWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ProgramWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ProviderWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.PublishedSoapWireIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.PublishedWsdlContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleLegacySyncEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleSyncEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.SoapEndpointSwitchInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapInboundHardeningIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.SoapPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapRequestGuardInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapRequestLimitsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SystemInfoWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.WsdlModelContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.XmlWireProfileIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.XmlWireProfileSoapIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResourceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuthRequestScopeUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuthScopesServiceMapUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthAuthorizeHardeningIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFaultResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ConsultationWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ConsultationWebServiceRegressionTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.EFormServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.EFormServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.MessagingServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.OAuthRestContextIsolationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.OceanServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RestJaxbContextUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RestServiceSurfaceRegistrationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxLookupServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ScheduleServiceProxiedWriteModeEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.ExceptionMapperIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.to.RestTransferObjectDateShapeContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.AuthenticationInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfileUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.JsonDateProfileIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.RestAuthorizationExceptionMapperUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.RestBirthDateMapperConfigurationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.RestCsrfRequestFilterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.RestProviderLoggingAdviceScopeUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.SessionRestSecurityIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdviceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/OscarSpringContextLoader.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 6,
+      "sourceBlob": "9c16408363236cd04351dc9bf2f56afa1a5b2ebe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/MetroHttpsTransport.java": {
+      "lines": 90.54054054054055,
+      "instructions": 87.20930232558139,
+      "branches": 72.5,
+      "executableLines": 74,
+      "sourceBlob": "12f9b719a33df4334869d16a60bc08b61c28e56a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/ClientPasswordCallback.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "ebbf9eb949899a6f8f38ae9e80b890e1c5518608"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsDiagnostics.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 7,
+      "sourceBlob": "7e2bc3ead992c0111052357d2fee5dc36c3870e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsEnvelope.java": {
+      "lines": 92.45283018867924,
+      "instructions": 92.34167893961708,
+      "branches": 79.20792079207921,
+      "executableLines": 265,
+      "sourceBlob": "6e6c431a526f41e493dd0422f32d894963e98815"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "lines": 80.55555555555556,
+      "instructions": 81.57894736842105,
+      "branches": 83.33333333333333,
+      "executableLines": 36,
+      "sourceBlob": "b00e4609e22781c8211b100f60921142ac43ec38"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/MetroEbsClientBuilder.java": {
+      "lines": 91.84782608695652,
+      "instructions": 91.02439024390245,
+      "branches": 71.62162162162163,
+      "executableLines": 184,
+      "sourceBlob": "10a56059694fa5528fd69060a5ab9564a98f42b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java": {
+      "lines": 86.56716417910448,
+      "instructions": 85.79234972677595,
+      "branches": 97.91666666666667,
+      "executableLines": 67,
+      "sourceBlob": "d73587c2f56a0d5c0680ebf4f9e057ebb2a01eb6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/OnlineHCValidator.java": {
+      "lines": 62.5,
+      "instructions": 70.0,
+      "branches": 100.0,
+      "executableLines": 8,
+      "sourceBlob": "b62127588eb5a1064fd2c1b3ae70b14793cb3875"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisQueryGateway.java": {
+      "lines": 56.8421052631579,
+      "instructions": 56.84754521963824,
+      "branches": 33.333333333333336,
+      "executableLines": 95,
+      "sourceBlob": "fc8092769df79c822d5bd2704f90a0be02104fec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/MetroOlisSoapClient.java": {
+      "lines": 62.311557788944725,
+      "instructions": 63.38185890257559,
+      "branches": 31.944444444444443,
+      "executableLines": 199,
+      "sourceBlob": "f667802a2cc2eae9e6f33e79e2471b9dfb8f5aed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapTransport.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "97ccebe51be0dda6d92a49beda0f47133f3a5004"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/AuthenticationOutWSS4JInterceptor.java": {
+      "lines": 72.22222222222223,
+      "instructions": 83.72093023255815,
+      "branches": 66.66666666666667,
+      "executableLines": 18,
+      "sourceBlob": "63377ee5f2e3ef117a021762034f39af6350e8a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ContextStartupListener.java": {
+      "lines": 24.324324324324323,
+      "instructions": 9.62566844919786,
+      "branches": 10.0,
+      "executableLines": 37,
+      "sourceBlob": "4aacf47ade3d2020ac8a3ae87e053c12853795cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlInputFactory.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 11,
+      "sourceBlob": "f1ba64331e119f0868df2d11d7ddce77610e61bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/CompatibilityJaxbProvider.java": {
+      "lines": 86.71875,
+      "instructions": 80.466472303207,
+      "branches": 75.67567567567568,
+      "executableLines": 128,
+      "sourceBlob": "6a08d2d8b3d91a6eac8e76cdd0469d6f4fcce024"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/LegacyDrugOrderWriter.java": {
+      "lines": 70.32967032967034,
+      "instructions": 65.68848758465012,
+      "branches": 70.0,
+      "executableLines": 91,
+      "sourceBlob": "b6f43a718337f3d26e507a47d47ac0506c3b5a50"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/MoxyAppointmentOrderWriter.java": {
+      "lines": 75.45454545454545,
+      "instructions": 68.75,
+      "branches": 70.58823529411765,
+      "executableLines": 110,
+      "sourceBlob": "1dad5e9c292ac9bb230c98863cac0eba18f498dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlWireProfile.java": {
+      "lines": 94.11764705882354,
+      "instructions": 94.0,
+      "branches": 100.0,
+      "executableLines": 17,
+      "sourceBlob": "e2bacc4c4541917c3684010064f96658768169b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlWriterSupport.java": {
+      "lines": 82.0,
+      "instructions": 76.1029411764706,
+      "branches": 66.66666666666667,
+      "executableLines": 50,
+      "sourceBlob": "1b0ee8d0b8fa5ca97c656a64b614c4bfd34f7fc9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/AbstractWs.java": {
+      "lines": 86.36363636363636,
+      "instructions": 83.17757009345794,
+      "branches": 73.33333333333333,
+      "executableLines": 44,
+      "sourceBlob": "3148cde52b32a067e7b8f041d956e37606b5fd2f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentListProfile.java": {
+      "lines": 100.0,
+      "instructions": 97.02380952380952,
+      "branches": 84.61538461538461,
+      "executableLines": 34,
+      "sourceBlob": "d7646bd51ef5e758c670b2beac6f3b38b65c7aa7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentWs.java": {
+      "lines": 94.28571428571429,
+      "instructions": 94.36619718309859,
+      "branches": 50.0,
+      "executableLines": 35,
+      "sourceBlob": "e31b72d9671998a1fee99ed0f4635dc844c1789e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/LoopbackOnlyInInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 3,
+      "sourceBlob": "85bd40db6a0d413b3bc146e48a8909b90d1708b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java": {
+      "lines": 94.73684210526316,
+      "instructions": 93.79652605459057,
+      "branches": 72.72727272727273,
+      "executableLines": 76,
+      "sourceBlob": "b6e73dbafc9d347dbd9a7b651074862bd779e9a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroLegacyInputs.java": {
+      "lines": 96.15384615384616,
+      "instructions": 96.75324675324676,
+      "branches": 75.75757575757575,
+      "executableLines": 52,
+      "sourceBlob": "620d36bb29db744dea90b59deb8d06927fba060b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java": {
+      "lines": 84.61538461538461,
+      "instructions": 82.93075684380032,
+      "branches": 56.97674418604651,
+      "executableLines": 130,
+      "sourceBlob": "70ec936fc92dcc0623d60c30f86aa8409b46bd3c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "lines": 90.1639344262295,
+      "instructions": 88.60759493670886,
+      "branches": 70.0,
+      "executableLines": 122,
+      "sourceBlob": "384a97c608a759ed169f36bd33eef7a874cab72b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/OscarUsernameTokenValidator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 4,
+      "sourceBlob": "b71f90ff3a296aa59491295e458ce567dc47d98e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncHeaders.java": {
+      "lines": 85.18518518518519,
+      "instructions": 77.40916271721959,
+      "branches": 63.793103448275865,
+      "executableLines": 81,
+      "sourceBlob": "c9b80528f1237e21baf3760d764e0ec4f363843a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleWs.java": {
+      "lines": 57.47126436781609,
+      "instructions": 63.24435318275154,
+      "branches": 40.0,
+      "executableLines": 87,
+      "sourceBlob": "fc4777459fa7b41b290d24a0b59b250964e5fe46"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAttachmentSpillDirectory.java": {
+      "lines": 81.42857142857143,
+      "instructions": 81.99233716475096,
+      "branches": 70.0,
+      "executableLines": 70,
+      "sourceBlob": "59aaa9c45dc288962c285eaad51b9e24722cc28c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpointSwitchInInterceptor.java": {
+      "lines": 84.61538461538461,
+      "instructions": 83.33333333333333,
+      "branches": 73.80952380952381,
+      "executableLines": 39,
+      "sourceBlob": "daa009cf77bb562981b70a50c5cef5843bed7f0e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestBody.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 24,
+      "sourceBlob": "257702efbd74ad601c592bc3ec4a6b13a20a7b3a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestContext.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "executableLines": 29,
+      "sourceBlob": "337df249331d26a29d940d54234c16d31a8f867b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestGuardInInterceptor.java": {
+      "lines": 92.94117647058823,
+      "instructions": 94.62915601023018,
+      "branches": 77.58620689655173,
+      "executableLines": 85,
+      "sourceBlob": "9c11ed8a13734532d7a71213d072cdf0494510ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestRejection.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 6,
+      "sourceBlob": "8b13305031c3172ab20c66001bc93e7e52aea0ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServiceFaults.java": {
+      "lines": 66.66666666666667,
+      "instructions": 80.0,
+      "branches": 100.0,
+      "executableLines": 6,
+      "sourceBlob": "b2e3273a1b55edf1e04c50dc4d3b404f7747cf08"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AbstractServiceImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 1,
+      "sourceBlob": "3fd556a2188687644192a71615aa4289fc6a4b94"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 81.73076923076923,
+      "instructions": 85.88807785888078,
+      "branches": 84.78260869565217,
+      "executableLines": 104,
+      "sourceBlob": "16916a7c6ded499c14b16ca1e632f1642a734b7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 98.4375,
+      "instructions": 96.86411149825784,
+      "branches": 94.44444444444444,
+      "executableLines": 64,
+      "sourceBlob": "07a6dea1ea2b378c950fe97c679c741d341c23a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestGuardInInterceptor.java": {
+      "lines": 89.6774193548387,
+      "instructions": 89.64143426294821,
+      "branches": 71.64179104477611,
+      "executableLines": 155,
+      "sourceBlob": "90d06e1148542962ce8a57cc8cd774e8eeff25bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/AbstractServiceImpl.java": {
+      "lines": 83.33333333333333,
+      "instructions": 70.58823529411765,
+      "branches": 50.0,
+      "executableLines": 6,
+      "sourceBlob": "3e1ddb7f17ebd7ce59406da676be0eb9f6e85fcd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebService.java": {
+      "lines": 46.93877551020408,
+      "instructions": 47.71784232365145,
+      "branches": 34.375,
+      "executableLines": 49,
+      "sourceBlob": "05894f075b4e6dfbf5540a7cc13003d52e0f5976"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 99.31506849315069,
+      "instructions": 99.35483870967742,
+      "branches": 95.5223880597015,
+      "executableLines": 146,
+      "sourceBlob": "93b0b085c0c8bf86877999dde009bc09dc11d460"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/OceanService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 1,
+      "sourceBlob": "8dbf58a4e41ce1709eb082ccdc3467b884960086"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestApplication.java": {
+      "lines": 100.0,
+      "instructions": 97.76785714285714,
+      "branches": 95.0,
+      "executableLines": 41,
+      "sourceBlob": "568457e6615ded96c34c4cb83f95bf0744f8f314"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestRequestContext.java": {
+      "lines": 100.0,
+      "instructions": 93.54838709677419,
+      "branches": 83.33333333333333,
+      "executableLines": 10,
+      "sourceBlob": "91053bb1cfda5e7fd0505970f282ca302f014c2e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestRequestFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "03d2104d65371bc535058ee685350254dae1822a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestServlet.java": {
+      "lines": 87.93103448275862,
+      "instructions": 85.99221789883268,
+      "branches": 63.333333333333336,
+      "executableLines": 58,
+      "sourceBlob": "8ccd86e9463eb648bc2b63d66c01c7c8971ae12c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "lines": 98.14126394052045,
+      "instructions": 97.62269938650307,
+      "branches": 94.05405405405405,
+      "executableLines": 269,
+      "sourceBlob": "42116739aeabe781e01bfff280be03bdca5e66e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/AuthenticationInInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 28,
+      "sourceBlob": "c9eca1c6e5979a2622372c4452b54993ae9cbd76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/DemographicWriteProfile.java": {
+      "lines": 100.0,
+      "instructions": 95.83333333333333,
+      "branches": 83.33333333333333,
+      "executableLines": 18,
+      "sourceBlob": "68291ffe60600497d5298a4b2339c9f3ea54db2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/DemographicWriteProfileResponseFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 4,
+      "sourceBlob": "d979da8036b4721fd71f44e535eeeaf5c7677aad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/JsonDateProfile.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 16,
+      "sourceBlob": "f62ac1186859610175439ecb711fa2b7fa1fadc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/JsonDateProfileInInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 90.2439024390244,
+      "branches": 83.33333333333333,
+      "executableLines": 9,
+      "sourceBlob": "425ab7239d66ea558b1d60f3bb82e760fd3d8108"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/JsonDateProfileOutInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 3,
+      "sourceBlob": "c05502e00f2b021749a563eb4a609f12355fab81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestCsrfRequestFilter.java": {
+      "lines": 84.88372093023256,
+      "instructions": 86.79525222551929,
+      "branches": 66.83673469387755,
+      "executableLines": 172,
+      "sourceBlob": "0771b51e9cb95d7448386f7b0df6e5dfcbcc4045"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/WebServiceLoggingAdvice.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "executableLines": 29,
+      "sourceBlob": "4adf038c99c6ec6de255022ee919a87067ac7d69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/DocumentTransfer.java": {
+      "lines": 91.66666666666667,
+      "instructions": 89.36170212765957,
+      "branches": 100.0,
+      "executableLines": 12,
+      "sourceBlob": "08fc84f6a45b1bd6736d01cacc67a17b1403d3b6"
+    }
+  }
+}

@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -70,6 +72,19 @@ public final class EncryptionUtils {
      *                   - If there is an issue with the encryption process itself, such as invalid key or data.
      **/
     public static byte[] encrypt(byte[] input) throws Exception {
+        return encrypt(input, null);
+    }
+
+    /**
+     * Encrypts the given byte array using AES/GCM/NoPadding with optional Additional Authenticated
+     * Data (AAD) for domain separation across persisted secret tables.
+     *
+     * @param input byte[] plaintext bytes to encrypt
+     * @param aad   byte[] optional associated authenticated data (nullable)
+     * @return byte[] IV-prefixed AES-GCM ciphertext
+     * @throws Exception if the secret key is uninitialized or encryption fails
+     */
+    public static byte[] encrypt(byte[] input, byte[] aad) throws Exception {
         if (Objects.isNull(SECRET_KEY_SPEC)) {
             throw new IllegalStateException("Secret key not found in CarlosProperties.");
         }
@@ -81,6 +96,9 @@ public final class EncryptionUtils {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         GCMParameterSpec gcmSpec = new GCMParameterSpec(128, iv);
         cipher.init(Cipher.ENCRYPT_MODE, SECRET_KEY_SPEC, gcmSpec);
+        if (aad != null && aad.length > 0) {
+            cipher.updateAAD(aad);
+        }
 
         byte[] encryptedBytes = cipher.doFinal(input);
 
@@ -108,6 +126,19 @@ public final class EncryptionUtils {
      *                   - If there is an issue with the decryption process itself, such as an authentication failure (indicating data corruption).
      **/
     public static byte[] decrypt(byte[] cipherBytes) throws Exception {
+        return decrypt(cipherBytes, null);
+    }
+
+    /**
+     * Decrypts the given byte array using AES/GCM/NoPadding with optional Additional Authenticated
+     * Data (AAD) verification.
+     *
+     * @param cipherBytes byte[] IV-prefixed AES-GCM ciphertext
+     * @param aad         byte[] optional associated authenticated data (must match encryption AAD)
+     * @return byte[] decrypted plaintext bytes
+     * @throws Exception if the secret key is uninitialized, ciphertext is malformed, or GCM tag verification fails
+     */
+    public static byte[] decrypt(byte[] cipherBytes, byte[] aad) throws Exception {
         if (Objects.isNull(SECRET_KEY_SPEC)) {
             throw new IllegalStateException("Secret key not found in CarlosProperties.");
         }
@@ -122,6 +153,9 @@ public final class EncryptionUtils {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         GCMParameterSpec gcmSpec = new GCMParameterSpec(128, iv);
         cipher.init(Cipher.DECRYPT_MODE, SECRET_KEY_SPEC, gcmSpec);
+        if (aad != null && aad.length > 0) {
+            cipher.updateAAD(aad);
+        }
 
         return cipher.doFinal(encryptedBytes);
     }

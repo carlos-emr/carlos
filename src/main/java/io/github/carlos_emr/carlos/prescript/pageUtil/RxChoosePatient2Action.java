@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -50,6 +51,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 
 public final class RxChoosePatient2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -136,29 +138,13 @@ public final class RxChoosePatient2Action extends ActionSupport {
 
             // set the profile view
             UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_PROFILE_VIEW);
-            if (prop != null) {
-                try {
-                    String propValue = prop.getValue();
-
-                    HashMap hm = new HashMap();
-                    // the order of strings in this array is important, because of removing string from propValue if it contains the string.
-                    String[] va = {"show_current", "show_all", "longterm_acute_inactive_external", "inactive", "active", "all", "longterm_acute", };
-                    for (int i = 0; i < va.length; i++) {
-                        if (propValue.contains(va[i])) {
-                            propValue = propValue.replace(va[i], "");
-                            hm.put(va[i].trim(), true);
-                        } else {
-                            hm.put(va[i].trim(), false);
-                        }
-                    }
-
-                    // nosemgrep: tainted-session-from-http-request -- hm is derived from DAO-sourced UserProperty, not raw user input
-                    request.getSession().setAttribute("profileViewSpec", hm);
-                } catch (Exception e) {
-                    MiscUtils.getLogger().error("Error", e);
-                }
-
+            List<String> shown = RxProfileViews.shown(prop == null ? null : prop.getValue());
+            HashMap<String, Boolean> profileViewSpec = new HashMap<>();
+            for (String view : RxProfileViews.ALL) {
+                profileViewSpec.put(view, shown.contains(view));
             }
+            // nosemgrep: tainted-session-from-http-request -- holds only the constant view names and true/false
+            request.getSession().setAttribute("profileViewSpec", profileViewSpec);
 
             // The patient record is no longer parked in the session (it followed the last chart
             // opened); Rx pages load it per request through RxSessionBeanResolver.resolvePatient.

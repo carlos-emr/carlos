@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingImportedFiles.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 53,
+    "lines": 90.57,
+    "instructions": 94.29,
+    "branches": 77.78,
+    "sourceBlob": "e8722ed3fc6ecce28ac254e91041b83ae5d065ed"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

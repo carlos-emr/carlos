@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Ubuntu 26.04 — the platform carlos-emr targets, and the reason this
 # harness exists: the development container runs Python 3.11 while the
 # package ships against 3.14. That gap hid a real defect. The archive

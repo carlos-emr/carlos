@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package documentation only (Javadoc, no annotations): it has no executable Java bytecode. The services it documents are exercised by the package's unit tests.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateServiceUnitTest.java"
+    ]
+  },
+  "sourceBlob": "e511a25289ec5ec21281b43d1dbcf484bd3eb9ef",
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

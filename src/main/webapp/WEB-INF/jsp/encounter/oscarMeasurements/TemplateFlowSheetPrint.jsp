@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -58,8 +58,6 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.Prevention" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
@@ -127,6 +125,11 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
     if (request.getParameter("printView") != null) {
         printView = true;
     }
+    // The view chosen for the page also decides what its printed sheet shows.
+    String view = request.getParameter("show");
+    boolean lastOnly = "lastOnly".equals(view);
+    boolean outOfRange = "outOfRange".equals(view);
+
     String[] elesToPrint = request.getParameterValues("printHP");
 
     //For List of measurements Selected Put how they are to be printed
@@ -173,21 +176,22 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
             temp, customizationProvider, customizationPatient, customizations);
 
     MeasurementInfo mi = new MeasurementInfo(demographic_no);
-    List<String> measurementLs = mFlowsheet.getVisibleMeasurementList();
-    ArrayList<String> measurements = new ArrayList(measurementLs);
     long startTimeToGetM = System.currentTimeMillis();
 
     // Decision support reads every item, hidden ones included: a ds_rules file and the item
     // recommendations still cover an item a customization hides, and without its readings an
     // up-to-date hidden item would be reported as never recorded (#4433). Display uses the
-    // visible list.
+    // displayed list.
     mi.getMeasurements(new ArrayList<String>(mFlowsheet.getMeasurementList()));
+    mi.getPreventions(LoggedInInfo.getLoggedInInfoFromSession(request), mFlowsheet);
 
     try {
         mFlowsheet.getMessages(mi);
     } catch (Exception e) {
         //do nothing
     }
+    // Which rows apply to this patient is only known once the rules have run.
+    List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi);
     ArrayList recList = mi.getList();
 
     mFlowsheet.sortToCurrentOrder(recList);
@@ -501,6 +505,9 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
         <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="template" value="<carlos:encode value='<%= temp %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="printView" value="true"/>
+        <% if (lastOnly || outOfRange) { %>
+        <input type="hidden" name="show" value="<carlos:encode value='<%= view %>' context="htmlAttribute"/>"/>
+        <% } %>
 
         <div id="wrapper-header">
 
@@ -525,6 +532,15 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
 
             <div class="card card-body bg-body-tertiary" style="padding-bottom:0px;margin-bottom:0px;">
                 <h3><oscar:nameage demographicNo="<%=demographic_no%>"/></h3>
+                <% if (printView && (lastOnly || outOfRange)) {
+                    boolean ownChoice = forPrint.values().stream().anyMatch(choice -> !"all".equals(choice)); %>
+                <%-- A value the view leaves out must not read as one that was never recorded. --%>
+                <p id="print-view"><fmt:setBundle basename="oscarResources"/>
+                    <% if (outOfRange) { %><fmt:message key="encounter.templateflowsheet.printOutOfRange"/>
+                    <% if (ownChoice) { %><fmt:message key="encounter.templateflowsheet.printOwnChoiceToo"/><% } %><% } else { %>
+                    <fmt:message key="encounter.templateflowsheet.printLastOnly"/>
+                    <% if (ownChoice) { %><fmt:message key="encounter.templateflowsheet.printOwnChoice"/><% } %><% } %></p>
+                <% } %>
             </div>
 
             <!-- VIEW CONTROL -->
@@ -589,10 +605,10 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
             <div class="card card-body bg-body-tertiary" id="mtype-list">
 
                 <%
-                    EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
                     long startTimeToLoopAndPrint = System.currentTimeMillis();
                     boolean setToPrint;
-                    for (String measure : measurements) {
+                    for (MeasurementFlowSheet.DisplayedItem displayed : measurements) {
+                        String measure = displayed.id();
                         Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(measure);
                         FlowSheetItem item = mFlowsheet.getFlowSheetItem(measure);
                         setToPrint = phandout.contains(measure);
@@ -603,14 +619,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                         }
 
                         if (h2.get("measurement_type") != null) {
-                            Hashtable h = new Hashtable();
-                            EctMeasurementTypesBean mtypeBean = mType.getMeasurementType(measure);//mFlowsheet.getMeasurementInfo(measure);
-
-                            if (mtypeBean != null) {
-                                h.put("name", mtypeBean.getTypeDisplayName());
-                                h.put("desc", mtypeBean.getTypeDesc());
-                            }
-                            String prevName = (String) h.get("name");
+                            String rowHeading = displayed.rowHeading(item);
                             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
                             String extraColour = "";
                             if (mi.hasRecommendation(measure)) {
@@ -644,7 +653,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     <div class="headPrevention">
 
                         <p>
-                            <span style=""><carlos:encode value='<%= item.getDisplayName() %>' context="html"/></span>
+                            <span style=""><carlos:encode value='<%= rowHeading %>' context="html"/></span>
                             <br/>
 
                         </p>
@@ -692,7 +701,6 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     <div class="inner">
                         <% int k = 0;
                             for (EctMeasurementsDataBean mdb : alist) {
-                                k++;
                                 mFlowsheet.runRulesForMeasurement(LoggedInInfo.getLoggedInInfoFromSession(request), mdb);
                                 Hashtable hdata = new Hashtable();//(Hashtable) alist.get(k);
                                 hdata.put("age", mdb.getDataField());
@@ -715,7 +723,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 }
 
 
-                                if (request.getParameter("show") != null && request.getParameter("show").equals("lastOnly")) {
+                                if (lastOnly) {
                                     num = 1;
                                 }
 
@@ -724,6 +732,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                     if (oj instanceof Integer) {
                                         num = (Integer) oj;
                                     } else if (oj instanceof Hashtable) {
+                                        num = alist.size(); // The period chosen for the item replaces Last Only.
                                         Hashtable dates = (Hashtable) oj;
                                         Date sdate = (Date) dates.get("sdate");
                                         Date edate = (Date) dates.get("edate");
@@ -732,10 +741,6 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                             hider = "style=\"display:none\"";
                                         }
                                     }
-                                }
-
-                                if (k > num) {
-                                    hider = "style=\"display:none;\"";
                                 }
 
                                 String indColour = "";
@@ -748,7 +753,11 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                     }
                                 }
 
-                                if ("outOfRange".equals(request.getParameter("show")) && !flagged) {
+                                if (outOfRange && !flagged) {
+                                    hider = "style=\"display:none;\"";
+                                }
+                                // Only a value that is still shown uses up the number to show.
+                                if (hider.isEmpty() && ++k > num) {
                                     hider = "style=\"display:none;\"";
                                 }
 
@@ -835,7 +844,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                             }
 
 
-                            if (request.getParameter("show") != null && request.getParameter("show").equals("lastOnly")) {
+                            if (lastOnly) {
                                 num = 1;
                             }
 
@@ -854,7 +863,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 }
                             }
 
-                            if (k > num) {
+                            if (k >= num) {
                                 hider = "style=\"display:none;\"";
                             }
                             Object preventionDateInfo = hdata.get("prevention_date_info");
@@ -866,7 +875,8 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     <div class="preventionProcedure" <%=hider%>
                          onclick="javascript:popup(465,635,'<%= request.getContextPath() %>/prevention/ViewAddPreventionData?id=<%=SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(String.valueOf(hdata.get("id"))))%>&amp;demographic_no=<%= SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(demographic_no)) %>','addPreventionData')">
                         <p <%=r(hdata.get("refused"))%>
-                                data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]">
+                                data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>"
+                                data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>">
                             Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
                             <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
                             <%if (comb) {%>
@@ -889,6 +899,11 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     for (FlowSheetDrug fsd : atcCodes) {
                         arr = prescriptData.getPrescriptionScriptsByPatientATC(Integer.parseInt(demographic_no), fsd.getAtcCode());
                         if (arr == null || arr.length == 0) continue;
+                        if (lastOnly) {
+                            // They come in the order of the medication page, where an older one can stand first.
+                            Arrays.sort(arr, Comparator.comparing(RxPrescriptionData.Prescription::getRxDate,
+                                    Comparator.nullsLast(Comparator.reverseOrder())));
+                        }
                         String measure = fsd.getAtcCode();
                         String hidden = "";
                         if (forPrint.get(measure) == null && printView) {
@@ -930,7 +945,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                             }
 
 
-                            if (request.getParameter("show") != null && request.getParameter("show").equals("lastOnly")) {
+                            if (lastOnly) {
                                 num = 1;
                             }
 
@@ -949,7 +964,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 }
                             }
 
-                            if (k > num) {
+                            if (k >= num) {
                                 hider = "style=\"display:none;\"";
                             }
 
@@ -957,8 +972,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     %>
                     <div class="preventionProcedure" <%=hider%>
                          onclick="javascript:popup(465,635,'','addPreventionData')">
-                        <p <%=""/*r(hdata.get("refused"))*/%>
-                                data-boxover="fade=[on] header=[<%=""/*hdata.get("age")*/%> -- Date:<%=""/*hdata.get("prevention_date")*/%>] body=[<%=""/*com*/%>]"><carlos:encode value='<%= pres.getBrandName() %>' context="html"/>
+                        <p><carlos:encode value='<%= pres.getBrandName() %>' context="html"/>
                             <br/>
                             Date: <carlos:encode value='<%= String.valueOf(pres.getRxDate()) %>' context="html"/>
                                 <%-- if (comb) {%>
@@ -1124,10 +1138,10 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
             $('#select-all-chk').on("click", function () {
 
                 if ($('#select-all-chk').is(':checked')) {
-                    $("[id^=printHP]").attr("checked", "checked");
+                    $("[id^=printHP]").prop("checked", true);
                     $("[id^=refine-results-]").show();
                 } else {
-                    $("[id^=printHP]").removeAttr('checked');
+                    $("[id^=printHP]").prop("checked", false);
                     $("[id^=refine-results-]").hide();
                 }
 
@@ -1237,7 +1251,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
     </script>
 
 
-    <script src="<%=request.getContextPath()%>/share/javascript/boxover.js"></script>
+    <script src="<%=request.getContextPath()%>/share/javascript/carlos-tooltip.js"></script>
 </body>
 </html>
 <%!
@@ -1271,15 +1285,4 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
         String trimmed = colour.trim();
         return trimmed.matches("#[0-9A-Fa-f]{3,8}|[A-Za-z]{1,32}") ? trimmed : "";
     }
-
-    String wrapWithSpanIfNotNull(String s, String colour) {
-        String ret = "";
-        if (s != null) {
-            String safeColour = cssColour(colour);
-            String styleAttr = safeColour.isEmpty() ? "" : " style='color:" + SafeEncode.forHtmlAttribute(safeColour) + "'";
-            ret = "<span" + styleAttr + ">" + SafeEncode.forHtmlContent(s) + "</span> <br/>";
-        }
-        return ret;
-    }
-
 %>

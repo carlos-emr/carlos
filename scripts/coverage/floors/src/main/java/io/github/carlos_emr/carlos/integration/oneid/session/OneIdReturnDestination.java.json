@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/OneIdReturnDestination.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 86.96,
+    "instructions": 93.44,
+    "branches": 62.5,
+    "sourceBlob": "dcab9f0de700ae5dc1ab0a06211a1900459b1024"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

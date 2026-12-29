@@ -1,0 +1,5 @@
+# batch=batch-11a
+# cleanBaseManifestSha256=21fa55ae91ee2ff589cea39d1580064201ef733cf233d0923a69a3b87ca7d6f7
+# cleanBaseSha=01d94e4ffd22039420d3772879011042eefddb1a
+71788640eacc55c0886e034806afe860d97aaa45afb3e0ba5460dc75d67ba7ea  cleanroom-specs/batch-11a-spec.md
+4651e8dd7f5ab41b3e63fc045d77e73c71367c686951b90eff72fd71fe75744c  src/test/java/io/github/carlos_emr/carlos/cleanroom/track2/Batch11aCharacterizationTest.java

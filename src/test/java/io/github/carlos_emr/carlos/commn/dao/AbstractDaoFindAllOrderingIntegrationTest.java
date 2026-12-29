@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -197,7 +198,7 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
 
             // When
             List<String> visited = traverse(dao, row -> {
-                Integer attachmentId = row.geteReferAttachment().getId();
+                Integer attachmentId = row.getEReferAttachment().getId();
                 String owner = attachmentId.equals(firstId) ? "first" : attachmentId.equals(secondId) ? "second" : "other";
                 return owner + "/" + row.getLabId() + "/" + row.getLabType();
             });
@@ -210,37 +211,79 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
             assertThat(visited).doesNotHaveDuplicates();
         }
 
-        @org.junit.jupiter.params.ParameterizedTest
-        @org.junit.jupiter.params.provider.ValueSource(longs = {0L, 60000L})
-        void shouldConsumeBatchesOnceInQueueOrder_whenAppendingToNewest(long interval) {
+        @Test
+        void shouldStopReturningTheLockedBatch_afterArchive() {
             var previous = persistAttachment(971398);
-            entityManager.persist(new EReferAttachmentData(previous, 98018, "DOC"));
             var row = persistAttachment(971398);
-            row.setCreated(new java.util.Date(previous.getCreated().getTime() + interval));
+            row.setCreated(previous.getCreated());
             entityManager.flush();
             entityManager.clear();
-            var dao = new EReferAttachmentDaoImpl();
+            var dao = new JpaEReferAttachmentDao();
             org.springframework.test.util.ReflectionTestUtils.setField(dao, "entityManager", entityManager);
             var start = new java.util.Date(0L);
             assertThat(dao.getRecentByDemographic(971398, start).getId()).isEqualTo(row.getId());
             dao.appendRecent(971398, start, 98019, "DOC");
             entityManager.flush();
             entityManager.clear();
-            var locked = dao.lockOldestByDemographic(971398, start);
-            assertThat(locked.getAttachments()).extracting(EReferAttachmentData::getLabId).containsExactly(98018);
-            assertThat(locked.getId()).isEqualTo(previous.getId());
+            var locked = dao.lockRecentByDemographic(971398, start);
+            assertThat(locked.getAttachments()).hasSize(1);
+            assertThat(locked.getId()).isEqualTo(row.getId());
             locked.setArchived(true);
             entityManager.flush();
-            var remaining = dao.lockOldestByDemographic(971398, start);
-            assertThat(remaining.getId()).isEqualTo(row.getId());
-            assertThat(remaining.getAttachments()).extracting(EReferAttachmentData::getLabId).containsExactly(98019);
+            var remaining = dao.lockRecentByDemographic(971398, start);
+            assertThat(remaining.getId()).isEqualTo(previous.getId());
+            assertThat(remaining.getAttachments()).isEmpty();
             remaining.setArchived(true);
             entityManager.flush();
-            assertThat(dao.lockOldestByDemographic(971398, start)).isNull();
+            assertThat(dao.lockRecentByDemographic(971398, start)).isNull();
             dao.appendRecent(971398, start, 98020, "DOC");
             entityManager.flush();
             entityManager.clear();
             assertThat(dao.getRecentByDemographic(971398, start).getAttachments()).hasSize(1);
+        }
+
+        @Test
+        void shouldLockTheOldestWaitingBatch_whenOthersFollowIt() {
+            var expired = persistAttachment(971399);
+            expired.setCreated(new java.util.Date(System.currentTimeMillis() - 7_200_000L));
+            var second = persistAttachment(971399);
+            var first = persistAttachment(971399);
+            first.setCreated(new java.util.Date(second.getCreated().getTime() - 60_000L));
+            var twin = persistAttachment(971399);
+            twin.setCreated(second.getCreated());
+            var otherPatient = persistAttachment(971400);
+            otherPatient.setCreated(first.getCreated());
+            entityManager.persist(new EReferAttachmentData(first, 98021, "D"));
+            entityManager.flush();
+            entityManager.clear();
+            var dao = new JpaEReferAttachmentDao();
+            org.springframework.test.util.ReflectionTestUtils.setField(dao, "entityManager", entityManager);
+            var hourAgo = new java.util.Date(System.currentTimeMillis() - 3_600_000L);
+            for (var expected : List.of(first, second, twin)) {
+                var locked = dao.lockOldestByDemographic(971399, hourAgo);
+                assertThat(locked.getId()).isEqualTo(expected.getId());
+                assertThat(locked.getAttachments()).hasSize(expected == first ? 1 : 0);
+                locked.setArchived(true);
+                entityManager.flush();
+            }
+            assertThat(dao.lockOldestByDemographic(971399, hourAgo)).isNull();
+            assertThat(dao.lockOldestByDemographic(971400, hourAgo).getId()).isEqualTo(otherPatient.getId());
+        }
+
+        @Test
+        void shouldArchiveOnlyTheWaitingBatches_ofThePatient() {
+            var expired = persistAttachment(971401);
+            expired.setCreated(new java.util.Date(System.currentTimeMillis() - 7_200_000L));
+            persistAttachment(971401);
+            persistAttachment(971401);
+            var otherPatient = persistAttachment(971402);
+            entityManager.flush();
+            entityManager.clear();
+            var dao = new JpaEReferAttachmentDao();
+            org.springframework.test.util.ReflectionTestUtils.setField(dao, "entityManager", entityManager);
+            assertThat(dao.archiveWaiting(971401, new java.util.Date(System.currentTimeMillis() - 3_600_000L))).isEqualTo(2);
+            assertThat(dao.getRecentByDemographic(971401, new java.util.Date(0L)).getId()).isEqualTo(expired.getId());
+            assertThat(dao.getRecentByDemographic(971402, new java.util.Date(0L)).getId()).isEqualTo(otherPatient.getId());
         }
 
         private EReferAttachment persistAttachment(int demographicNo) {

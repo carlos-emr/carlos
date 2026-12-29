@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Rx entry actions that must stop before clinical writes: empty Save Only /
 // Save And Print; declining the Custom Drug / Note warning preserves the draft.
 const h=require('./lib/playwright-harness');

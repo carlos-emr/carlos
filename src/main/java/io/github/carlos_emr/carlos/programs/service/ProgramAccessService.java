@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -129,26 +129,34 @@ public class ProgramAccessService {
     }
 
     public Set<String> getSiteCoProviderNos(String callerProviderNo) {
+        return siteRoster(callerProviderNo).providerNos();
+    }
+
+    private record SiteRoster(Set<Integer> siteIds, Set<String> providerNos) {
+        private static final SiteRoster EMPTY = new SiteRoster(Set.of(), Set.of());
+    }
+
+    private SiteRoster siteRoster(String callerProviderNo) {
         if (StringUtils.isBlank(callerProviderNo)) {
-            return Collections.emptySet();
+            return SiteRoster.EMPTY;
         }
-        Set<Integer> activeSiteIds = getProviderSiteIds(callerProviderNo);
-        if (activeSiteIds.isEmpty()) {
-            return Collections.emptySet();
+        // A cached site list followed by a fresh roster can combine memberships
+        // that never overlapped. Resolve both sides of the relationship together.
+        List<ProviderSite> links = providerSiteDao.findLinksAtSharedActiveSites(callerProviderNo);
+        if (links.isEmpty()) {
+            return SiteRoster.EMPTY;
         }
-        Set<String> result = new LinkedHashSet<>();
-        result.add(callerProviderNo.trim());
-        for (Integer siteId : activeSiteIds) {
-            List<ProviderSite> siteLinks = providerSiteDao.findBySiteId(siteId);
-            if (siteLinks != null) {
-                for (ProviderSite link : siteLinks) {
-                    if (link != null && link.getId() != null && StringUtils.isNotBlank(link.getId().getProviderNo())) {
-                        result.add(link.getId().getProviderNo().trim());
-                    }
-                }
+        Set<Integer> siteIds = new LinkedHashSet<>();
+        Set<String> providerNos = new LinkedHashSet<>();
+        providerNos.add(callerProviderNo.trim());
+        for (ProviderSite link : links) {
+            siteIds.add(link.getId().getSiteId());
+            String number = StringUtils.trimToNull(link.getId().getProviderNo());
+            if (number != null) {
+                providerNos.add(number);
             }
         }
-        return result;
+        return new SiteRoster(siteIds, providerNos);
     }
 
     public List<Site> getSelectableSites(LoggedInInfo loggedInInfo) {
@@ -180,10 +188,6 @@ public class ProgramAccessService {
         }
         if (!isSiteRestricted(loggedInInfo)) {
             return allActive;
-        }
-        Set<Integer> allowedSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
-        if (allowedSites.isEmpty()) {
-            return Collections.emptyList();
         }
         Set<String> coProviders = getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo());
         if (coProviders.isEmpty()) {
@@ -224,10 +228,7 @@ public class ProgramAccessService {
             }
         }
         if (isSiteRestricted(loggedInInfo)) {
-            Set<Integer> allowedSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
-            Set<String> coProviders = allowedSites.isEmpty()
-                    ? Collections.emptySet()
-                    : getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo());
+            Set<String> coProviders = getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo());
             if (!coProviders.contains(cleaned)) {
                 throw new SecurityException("Selected provider is outside authorized site scope.");
             }
@@ -281,14 +282,20 @@ public class ProgramAccessService {
     }
 
     public boolean isProgramWithinClinicalSiteScope(LoggedInInfo loggedInInfo, Integer programSiteId) {
-        if (!isSiteRestricted(loggedInInfo)) {
-            return true;
+        return clinicalSiteScope(loggedInInfo).allows(programSiteId);
+    }
+
+    /** Resolve the caller's memberships once for a list of clinical programs. */
+    ClinicalSiteScope clinicalSiteScope(LoggedInInfo loggedInInfo) {
+        boolean restricted = isSiteRestricted(loggedInInfo);
+        return new ClinicalSiteScope(restricted,
+                restricted ? getProviderSiteIds(loggedInInfo.getLoggedInProviderNo()) : Set.of());
+    }
+
+    record ClinicalSiteScope(boolean restricted, Set<Integer> allowedSites) {
+        boolean allows(Integer siteId) {
+            return !restricted || (!allowedSites.isEmpty() && (siteId == null || allowedSites.contains(siteId)));
         }
-        Set<Integer> allowedSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
-        if (allowedSites.isEmpty()) {
-            return false;
-        }
-        return programSiteId == null || allowedSites.contains(programSiteId);
     }
 
     public boolean canAccessProgramQueue(LoggedInInfo loggedInInfo, ClinicalProgram program) {
@@ -350,13 +357,9 @@ public class ProgramAccessService {
             Collection<Integer> demographicNos,
             String requiredProgramRight,
             boolean requireClinicalPrivileges) {
-        boolean siteRestricted = isSiteRestricted(loggedInInfo);
-        Set<Integer> allowedSites = siteRestricted
-                ? getProviderSiteIds(loggedInInfo.getLoggedInProviderNo())
-                : Collections.emptySet();
-        Set<String> coProviders = siteRestricted && !allowedSites.isEmpty()
-                ? getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo())
-                : Collections.emptySet();
+        boolean restricted = isSiteRestricted(loggedInInfo);
+        SiteRoster roster = restricted ? siteRoster(loggedInInfo.getLoggedInProviderNo()) : SiteRoster.EMPTY;
+        ClinicalSiteScope siteScope = new ClinicalSiteScope(restricted, roster.siteIds());
         String effectiveRight = StringUtils.isBlank(requiredProgramRight) ? "r" : requiredProgramRight;
 
         SecurityInfoManager.PrivilegeSnapshot snapshot = null;
@@ -381,9 +384,8 @@ public class ProgramAccessService {
                 loggedInInfo,
                 securityInfoManager,
                 snapshot,
-                siteRestricted,
-                allowedSites,
-                coProviders,
+                siteScope,
+                roster.providerNos(),
                 effectiveRight,
                 requireClinicalPrivileges);
     }
@@ -413,16 +415,14 @@ public class ProgramAccessService {
             return false;
         }
         if (isSiteRestricted(loggedInInfo)) {
-            Set<Integer> allowedSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
-            if (allowedSites.isEmpty()) {
-                return false;
-            }
             if (demographic == null || StringUtils.isBlank(demographic.getProviderNo())) {
                 return false;
             }
-            Set<String> coProviders = siteCoProviders != null
-                    ? siteCoProviders
-                    : getSiteCoProviderNos(loggedInInfo.getLoggedInProviderNo());
+            String caller = loggedInInfo.getLoggedInProviderNo();
+            if (siteCoProviders != null && getProviderSiteIds(caller).isEmpty()) {
+                return false;
+            }
+            Set<String> coProviders = siteCoProviders != null ? siteCoProviders : getSiteCoProviderNos(caller);
             return coProviders.contains(demographic.getProviderNo().trim());
         }
         return true;
@@ -438,8 +438,7 @@ public class ProgramAccessService {
         private final LoggedInInfo loggedInInfo;
         private final SecurityInfoManager securityInfoManager;
         private final SecurityInfoManager.PrivilegeSnapshot snapshot;
-        private final boolean siteRestricted;
-        private final Set<Integer> allowedSites;
+        private final ClinicalSiteScope siteScope;
         private final Set<String> siteCoProviders;
         private final String requiredProgramRight;
         private final boolean requireClinicalPrivileges;
@@ -448,19 +447,21 @@ public class ProgramAccessService {
                 LoggedInInfo loggedInInfo,
                 SecurityInfoManager securityInfoManager,
                 SecurityInfoManager.PrivilegeSnapshot snapshot,
-                boolean siteRestricted,
-                Set<Integer> allowedSites,
+                ClinicalSiteScope siteScope,
                 Set<String> siteCoProviders,
                 String requiredProgramRight,
                 boolean requireClinicalPrivileges) {
             this.loggedInInfo = loggedInInfo;
             this.securityInfoManager = securityInfoManager;
             this.snapshot = snapshot;
-            this.siteRestricted = siteRestricted;
-            this.allowedSites = allowedSites;
+            this.siteScope = siteScope;
             this.siteCoProviders = siteCoProviders;
             this.requiredProgramRight = requiredProgramRight;
             this.requireClinicalPrivileges = requireClinicalPrivileges;
+        }
+
+        boolean allowsProgramSite(Integer siteId) {
+            return siteScope.allows(siteId);
         }
 
         public boolean canAccess(Integer demographicNo, Demographic demographic) {
@@ -483,8 +484,8 @@ public class ProgramAccessService {
             if (!allowed) {
                 return false;
             }
-            if (siteRestricted) {
-                if (allowedSites.isEmpty() || demographic == null || StringUtils.isBlank(demographic.getProviderNo())) {
+            if (siteScope.restricted()) {
+                if (siteScope.allowedSites().isEmpty() || demographic == null || StringUtils.isBlank(demographic.getProviderNo())) {
                     return false;
                 }
                 return siteCoProviders.contains(demographic.getProviderNo().trim());

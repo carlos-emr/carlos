@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/model/BillActivity.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 61,
     "lines": 100.0,
     "instructions": 98.71794871794872,
     "branches": 78.57142857142857,
-    "sourceBlob": "2fa119f18a73fa3d63eddba484dc80949c05cabf"
+    "sourceBlob": "f401725b05454098b8507af746a519ceb05a8786"
   },
-  "evidenceSha256": "c7d931b1988d6346088c89e7ddee21aff36548a234373658a33ec1c0e2ef9d43"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

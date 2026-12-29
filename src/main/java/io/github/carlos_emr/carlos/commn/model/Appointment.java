@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -28,6 +28,7 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import io.github.carlos_emr.carlos.commn.model.converter.AppointmentBookingSourceConverter;
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 import jakarta.persistence.*;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
@@ -37,6 +38,7 @@ import java.util.Comparator;
 import java.util.Date;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "appointment")
 public class Appointment extends AbstractModel<Integer> implements Serializable, DemographicData {
 
@@ -122,6 +124,17 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     @Convert(converter = AppointmentBookingSourceConverter.class)
     private BookingSource bookingSource;
 
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "bookingSource", length = 32, insertable = false, updatable = false)
+    private String recordedBookingSource;
+
+    String bookingSourceForArchive() {
+        var converter = new AppointmentBookingSourceConverter();
+        return converter.convertToEntityAttribute(recordedBookingSource) == bookingSource
+                ? recordedBookingSource : converter.convertToDatabaseColumn(bookingSource);
+    }
+
     private Integer reasonCode;
 
     public Integer getReasonCode() {
@@ -153,7 +166,7 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     }
 
     public void setStartTime(Date startTime) {
-        this.startTime = startTime;
+        this.startTime = TimeOfDay.of(startTime);
     }
 
     public Date getEndTime() {
@@ -161,7 +174,7 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     }
 
     public void setEndTime(Date endTime) {
-        this.endTime = endTime;
+        this.endTime = TimeOfDay.of(endTime);
     }
 
     public String getDuration() {

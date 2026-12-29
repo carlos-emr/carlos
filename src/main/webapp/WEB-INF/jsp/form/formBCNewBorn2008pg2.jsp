@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.        
     This program is free software; you can redistribute it and/or               
     modify it under the terms of the GNU General Public License                 
-    as published by the Free Software Foundation; either version 2              
+    as published by the Free Software Foundation; either version 3              
     of the License, or (at your option) any later version.                      
                                                                                 
     This program is distributed in the hope that it will be useful,             
@@ -99,6 +99,7 @@
 
         <title><fmt:message key='form.bcnewborn.title2008Page2'/></title>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
 
         <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/bcArStyle.css">
         <!-- calendar stylesheet -->
@@ -475,9 +476,9 @@
 
                 <td align="right"></td>
                 <td align="right"><b><fmt:message key="form.bcnewborn.edit"/>:</b>
-                    <a href="form/formBCNewBorn2008pg1?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Part
+                    <a href="form/formBCNewBorn2008pg1?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">
                         <fmt:message key="form.bcnewborn.part1"/><font size=-2></font></a> |
-                    <fmt:message key="form.bcnewborn.part2"/> | <a
+                    <fmt:message key="form.bcnewborn.part2"/> <span class="small8">(pg.1)</span> | <a
                             href="form/formBCNewBorn2008pg3?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>"><fmt:message key="form.bcnewborn.part2"/>
                         <font size=-2>(pg.2)</font></a></td>
                 <%
@@ -1009,7 +1010,7 @@
                             <input type="text" name="Section15NeurologicalComment"
                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section15NeurologicalComment", "")) %>"
                                    @oscar.formDB/><br>
-                            <fmt:message key="form.bcnewborn.other"/>
+                            <fmt:message key="form.bcnewborn.examOther"/>
                             <input type="checkbox"
                                    name="Section15OtherNormal" <%= props.getProperty("Section15OtherNormal", "") %>
                                    @oscar.formDB dbType="tinyint(1)"/>
@@ -1028,8 +1029,8 @@
                             <input type="text" name="Date" id="Date" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Date", "")) %>"
                                    @oscar.formDB dbType="date"/><img src="<%= request.getContextPath() %>/images/cal.gif" id="Date_cal"><br>dd/mm/yyyy
                         </td>
-                        <td><fmt:message key='form.bcnewborn.signature'/><br><input type="text" name="Section9Signature"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section9Signature", "")) %>" @oscar.formDB/><br>
+                        <td><fmt:message key='form.bcnewborn.signature'/><br><input type="text" name="SIGNATURE"
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SIGNATURE", "")) %>" @oscar.formDB/><br>
                             <fmt:message key='form.bcnewborn.mdRm'/>
                         </td>
                     </tr>
@@ -1127,7 +1128,7 @@
                                    @oscar.formDB dbType="tinyint(1)"/> <fmt:message key="form.bcnewborn.otherConsultant"/><br>
                             <input type="checkbox"
                                    name="Section18PublicHealthNurse" <%= props.getProperty("Section18PublicHealthNurse", "") %>
-                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key="form.bcnewborn.communityHealthNurse"/><br>
+                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key="form.bcnewborn.publicHealthNurse"/><br>
                             <input type="checkbox"
                                    name="Section18MinistryforChildern" <%= props.getProperty("Section18MinistryforChildern", "") %>
                                    @oscar.formDB dbType="tinyint(1)"/> <fmt:message key="form.bcnewborn.ministryFor"/> <br>

@@ -1,0 +1,6 @@
+# batch=batch-2-r22
+# batchCommit=7003a7c6ae22ed79a5e7aa53ee887a6724c6937c
+# cleanBaseManifestSha256=d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd
+# cleanBaseSha=ba1e98959a7a7ff63904721d2eadc57b475400af
+5e054ceb477f7df746617104e979a64723076a3427025bdf0caf715339f0987a  src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java
+ae207e7529d5d83f1f0debc6fc076bdae052f3d555a88fcb225ade7268e063f9  src/test/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoMatchingAndLabelIntegrationTest.java

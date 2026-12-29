@@ -1,3 +1,27 @@
+<%--
+    Copyright (c) 2025. Magenta Health. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for
+    Magenta Health
+    Toronto, Ontario, Canada
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+--%>
 <%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 
@@ -90,17 +114,16 @@
                         <input type="checkbox" name="flaggedLabs" value="${labResult.segmentID}:${labResult.labType}" ${disabled}>
                     </td>
                     <td>
-                        <c:set var="labRead" value="*"/>
-                        <c:if test="${labResult.hasRead(currentUser)}"><c:set var="labRead" value=""/></c:if>
                         <a href="javascript:void(0);"
                         onclick="reportWindow('${carlos:forJavaScript(labLinks[loopStatus.index])}', window.innerHeight, window.innerWidth); return false;">
-                            <carlos:encode value='${labRead}${labResult.patientName}' context="html"/>
+                            <carlos:encode value='${unreadMarkers[loopStatus.index]}${labResult.patientName}' context="html"/>
                         </a>
                     </td>
                     <td>${carlos:forHtml(labResult.sex)}</td>
                     <td><c:if test="${labResult.resultStatus == 'A'}"><fmt:message key="inboxhub.list.abnormal"/></c:if></td>
                     <td>${carlos:forHtml(labResult.label == 'null' ? '' : labResult.label)}</td>
-                    <td>${carlos:forHtml(labResult.dateTime)}${labResult.document ? ' / ' : ''}${carlos:forHtml(labResult.document ? labResult.lastUpdateDate : '')}</td>
+                    <%-- The table sorts by data-order: a hospital report can show a year alone or no date. --%>
+                    <td data-order="${carlos:forHtmlAttribute(labResult.dateTimeOrder)}">${carlos:forHtml(labResult.dateTime)}${labResult.document ? ' / ' : ''}${carlos:forHtml(labResult.document ? labResult.lastUpdateDate : '')}</td>
                     <td>${carlos:forHtml(labResult.requestingClient)}</td>
                     <td>${carlos:forHtml(labResult.document ? labResult.discipline : labResult.disciplineDisplayString)}</td>
                     <td>${carlos:forHtml(labResult.reportStatus)}</td>

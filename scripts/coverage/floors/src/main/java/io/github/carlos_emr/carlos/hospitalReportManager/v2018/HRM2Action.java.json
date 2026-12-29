@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/v2018/HRM2Action.java"
+}

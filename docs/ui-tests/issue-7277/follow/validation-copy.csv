@@ -1,0 +1,6 @@
+suite,id,scope,result,metric,expected,observed,detail
+"copy","copy-ASTH","copy","review","visible length warning","[""FEV1 (before puff) cannot be more than 255 characters""]","[""<li>FEV1 (before puff) cannot be more than 255 characters</li>""]","FEV1BF"
+"copy","copy-COPD","copy","review","visible length warning","[""FVC (before puff) cannot be more than 255 characters""]","[""<li>FVC (before puff) cannot be more than 255 characters</li>""]","FVCBF"
+"copy","copy-chf","copy","review","visible length warning","[""EGFR cannot be more than 255 characters""]","[""<li>EGFR cannot be more than 255 characters</li>""]","EGFR"
+"copy","copy-diab2","copy","review","visible length warning","[""A1C cannot be more than 255 characters""]","[""<li>A1C cannot be more than 255 characters</li>""]","A1C"
+"copy","copy-hyptension","copy","review","visible length warning","[""BP cannot be more than 255 characters""]","[""<li>BP cannot be more than 255 characters</li>""]","BP"

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -52,7 +52,7 @@
 
     int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
     int formId = Integer.parseInt(request.getParameter("formId")); // If <= 0, it means a new form is created, otherwise its an old form that is being editted
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
+    String provNo = (String) session.getAttribute("user");
     FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
     java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
     FrmConsultantRecord rec1 = new FrmConsultantRecord();
@@ -67,7 +67,7 @@
     }
 
     props.setProperty("formId", "" + formId);
-    props.setProperty("provNo", "" + provNo);
+    props.setProperty("provNo", provNo);
     int i, k;
     String doctor, bill;
     String project_home = request.getContextPath().substring(1);
@@ -92,7 +92,7 @@
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
-        <input type="hidden" name="provider_no" value="<%=provNo%>"/>
+        <input type="hidden" name="provider_no" value="<carlos:encode value='<%= provNo %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="submit" value="exit"/>
         <input type="hidden" name="billingreferral_no" value="<carlos:encode value='<%= props.getProperty("billingreferral_no", "") %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="doc_name" value="<carlos:encode value='<%= props.getProperty("doc_name", "") %>' context="htmlAttribute"/>"/>

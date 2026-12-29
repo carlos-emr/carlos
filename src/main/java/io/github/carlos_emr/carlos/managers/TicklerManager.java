@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,9 +31,9 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import java.io.IOException;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Predicate;
 
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -183,7 +183,7 @@ public interface TicklerManager {
      * @param renderedStatus Tickler.STATUS the status the caller's page showed for the task, or {@code null} when unknown
      * @param status Tickler.STATUS the status to set
      * @return StatusChange what was done; {@link StatusChange#STALE} means the task was left as it is
-     * @throws jakarta.ws.rs.NotFoundException when there is no such tickler
+     * @throws io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException when there is no such tickler
      * @since 2026-11-12
      */
     default StatusChange updateStatusIfCurrent(LoggedInInfo loggedInInfo, Integer ticklerId, String provider,
@@ -206,8 +206,6 @@ public interface TicklerManager {
     default Tickler getTicklerForUpdate(LoggedInInfo loggedInInfo, Integer id) {
         throw new UnsupportedOperationException("Tickler edit locking is not implemented");
     }
-
-    public void sendNotification(LoggedInInfo loggedInInfo, Tickler t) throws IOException;
 
     public void completeTickler(LoggedInInfo loggedInInfo, Integer tickler_id, String provider);
 
@@ -236,11 +234,7 @@ public interface TicklerManager {
 
     public CustomFilter getCustomFilterById(Integer id);
 
-    public void saveCustomFilter(CustomFilter filter);
-
     public void deleteCustomFilter(String name);
-
-    public void deleteCustomFilterById(Integer id);
 
     public void addTickler(String demographic_no, String message, Tickler.STATUS status, String service_date,
                            String creator, Tickler.PRIORITY priority, String task_assigned_to);
@@ -251,6 +245,19 @@ public interface TicklerManager {
 
     public void resolveTicklers(LoggedInInfo loggedInInfo, String providerNo, List<String> cdmPatientNos,
                                 String remString);
+
+    /**
+     * Marks Deleted the active ticklers of these patients whose text contains {@code remString}, except those that
+     * {@code keep} accepts.
+     *
+     * @param loggedInInfo LoggedInInfo the acting user
+     * @param providerNo String the provider recording the status changes
+     * @param demographicNos List of String the patients
+     * @param remString String a part of the text of the ticklers in question
+     * @param keep Predicate the ticklers to leave alone
+     */
+    void resolveTicklersExcept(LoggedInInfo loggedInInfo, String providerNo, List<String> demographicNos,
+                               String remString, Predicate<Tickler> keep);
 
     public List<Tickler> listTicklers(LoggedInInfo loggedInInfo, Integer demographicNo, Date beginDate, Date endDate);
 

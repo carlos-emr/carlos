@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/PhotoWidgetType.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.23529411764706,
+    "executableLines": 34,
+    "lines": 88.24,
     "instructions": 88.73239436619718,
-    "branches": 91.66666666666667,
-    "sourceBlob": "dac419475ef84e279ee6ae9506afe6a80d2f40a4"
+    "branches": 91.67,
+    "sourceBlob": "f30800521ac2cdc850717845e09086866046dd1b"
   },
-  "evidenceSha256": "ca8f9f3ff95a1429bb917f356ae1f4a4c1a77f3ae5adac80db38d0bde1034c5b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

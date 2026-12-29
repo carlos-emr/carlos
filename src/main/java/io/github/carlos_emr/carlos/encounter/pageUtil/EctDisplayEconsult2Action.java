@@ -1,162 +1,233 @@
 /**
- * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
  * of the License, or (at your option) any later version.
- * <p>
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- * <p>
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
- * <p>
- * This software was written for the
- * Department of Family Medicine
- * McMaster University
- * Hamilton
- * Ontario, Canada
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.DateUtils;
+import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.CarlosProperties;
-
 import jakarta.servlet.http.HttpServletRequest;
-import java.io.File;
-import java.text.SimpleDateFormat;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
+/**
+ * Clean-room encounter left-navigation tile mapped to {@code encounter/displayEconsultation}
+ * displaying imported eConsult documents for the active patient chart.
+ *
+ * <p>Enforces {@code _con r} privilege, retrieves eConsult documents via
+ * {@link ConsultationManager#getEconsultDocuments(LoggedInInfo, int)}, and encodes every
+ * rendered title through {@link SafeEncode#forHtmlContent(String)} after truncation so HTML
+ * entities can never be split or bypassed.</p>
+ *
+ * <p>Every chart asks for this tile. Its links open {@code /econsult}, so they are offered only when
+ * the launch is configured; without them and without a report the chart goes without the tile
+ * ({@link #isLeftOutWhenUnused()}). The Documents boxes leave eConsult documents to it only for a
+ * reader it lists them to ({@link #listsReports}).</p>
+ *
+ * @since 2026-12-21
+ */
 public class EctDisplayEconsult2Action extends EctDisplayAction {
 
-    private final String cmd = "eConsult";
-    private final String backendEconsultUrl = CarlosProperties.getInstance().getProperty("backendEconsultUrl");
-    private final transient ConsultationManager consultationManager;
+    private static final String CMD = "eConsult";
 
-    /**
-     * Constructs an {@code EctDisplayEconsult2Action} resolving collaborators via {@link SpringUtils}.
-     */
+    private transient ConsultationManager consultationManager;
+
     public EctDisplayEconsult2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(ConsultationManager.class));
     }
 
-    /**
-     * Constructs an {@code EctDisplayEconsult2Action} with explicit collaborator dependencies.
-     *
-     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
-     * @param consultationManager ConsultationManager for eConsult lookups
-     */
-    public EctDisplayEconsult2Action(SecurityInfoManager securityInfoManager,
+    public EctDisplayEconsult2Action(
+            SecurityInfoManager securityInfoManager,
             ConsultationManager consultationManager) {
         super(securityInfoManager);
         this.consultationManager = consultationManager;
     }
 
+    @Override
+    public String getCmd() {
+        return CMD;
+    }
+
+    @Override
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+        LoggedInInfo loggedInInfo = getLoggedInInfo(request);
+        if (loggedInInfo == null || bean == null || securityInfoManager == null) {
+            return false;
+        }
+        String rawDemo = bean.getDemographicNo();
+        if (rawDemo == null || rawDemo.isBlank()) {
+            rawDemo = bean.demographicNo;
+        }
+        int demoNo = parsePositiveInt(rawDemo);
+        if (demoNo <= 0) {
+            return false;
+        }
+        if (!securityInfoManager.hasPrivilege(
+                loggedInInfo, "_con", SecurityInfoManager.READ, String.valueOf(demoNo))
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demoNo)) {
+            return false;
+        }
+
+        String contextPath = request.getContextPath() != null ? request.getContextPath() : "";
+        dao.setLeftHeading(resolveHeading());
+        if (isLaunchConfigured()) {
+            dao.setLeftPopup(700, 960, "eConsult" + demoNo, contextPath + "/econsult?demographicNo=" + demoNo);
+            dao.setRightPopup(700, 960, "newEconsult" + demoNo, contextPath + "/econsult?demographicNo=" + demoNo);
+            dao.setRightHeadingID(CMD);
+        }
+
+        ConsultationManager manager = resolveConsultationManager();
+        if (manager == null || !canReadReports(securityInfoManager, loggedInInfo, rawDemo)) {
+            return true;
+        }
+
+        for (Document doc : newestFirst(manager.getEconsultDocuments(loggedInInfo, demoNo))) {
+            NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
+            String rawDesc = reportTitle(doc);
+            Date obsDate = reportDate(doc);
+            String dateLabel = obsDate != null ? DateUtils.formatDate(obsDate, request.getLocale()) : "";
+
+            String docUrl = "popupPage(700, 960, 'eConsultDoc" + doc.getDocumentNo() + "', '"
+                    + contextPath + "/documentManager/ManageDocument?method=display&doc_no="
+                    + doc.getDocumentNo() + "'); return false;";
+            item.setURL(docUrl);
+            item.setDate(obsDate);
+            item.setLinkTitle(dateLabel.isEmpty() ? rawDesc : rawDesc + " (" + dateLabel + ")");
+            item.setTitle(SafeEncode.forHtmlContent(
+                    StringUtils.maxLenString(rawDesc, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));
+            dao.addItem(item);
+        }
+        return true;
+    }
+
+    @Override
+    protected boolean isLeftOutWhenUnused() {
+        return true;
+    }
+
     /**
-     * Generates the eConsult module in the eChart, making it so that when the user clicks on the title it takes them to the demographic's eConsults, when they click the
-     * + in the header then it opens a new eConsult, and listing out the eConsults in the eChart
+     * Whether the reader finds the patient's eConsult reports in this tile (and in ChartSpace's
+     * eConsult block): the rights of {@link #canReadReports} and the chart's own gate for the module,
+     * {@code _econsult}. When not, the Documents boxes list them.
      *
-     * @param bean     Current session information
-     * @param request  Current request
-     * @param Dao      View DAO responsible for rendering encounter
-     * @return false for a denied patient or missing read access
+     * @param security      SecurityInfoManager resolving the reader's rights
+     * @param reader        LoggedInInfo the signed-in user
+     * @param demographicNo String the patient
+     * @return boolean {@code true} when the reports are listed here for this reader
      */
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public static boolean listsReports(SecurityInfoManager security, LoggedInInfo reader, String demographicNo) {
+        return canReadReports(security, reader, demographicNo)
+                && canReadModuleObject(security, reader, "_econsult", demographicNo);
+    }
 
-        // hide the econsult option if it is not available.
-        if (backendEconsultUrl == null || backendEconsultUrl.equals("")) {
-            return true;
-        } else {
+    /**
+     * Whether the reader may list and open the patient's eConsult reports. The rights without a patient
+     * are those the managers and the document viewer ask for.
+     *
+     * @param security      SecurityInfoManager resolving the reader's rights
+     * @param reader        LoggedInInfo the signed-in user
+     * @param demographicNo String the patient
+     * @return boolean {@code true} when every right is held and the patient's record is open to the reader
+     */
+    public static boolean canReadReports(SecurityInfoManager security, LoggedInInfo reader, String demographicNo) {
+        int patient = parsePositiveInt(demographicNo);
+        return patient > 0
+                && security.hasPrivilege(reader, "_con", SecurityInfoManager.READ, String.valueOf(patient))
+                && security.hasPrivilege(reader, "_con", SecurityInfoManager.READ, null)
+                && security.hasPrivilege(reader, "_newCasemgmt.documents", SecurityInfoManager.READ, null)
+                && security.hasPrivilege(reader, "_edoc", SecurityInfoManager.READ, null)
+                && security.isAllowedAccessToPatientRecord(reader, patient);
+    }
 
-            String demographicNo = bean.getDemographicNo();
-            SimpleDateFormat dateFormatter = new SimpleDateFormat("dd-MMM-yyyy");
-            LoggedInInfo loggedInInfo = getLoggedInInfo(request);
+    /**
+     * @param reports the patient's eConsult documents, or {@code null}
+     * @return the numbered ones by {@link #reportDate}, newest first and undated last
+     */
+    public static List<Document> newestFirst(List<Document> reports) {
+        return reports == null ? List.of() : reports.stream()
+                .filter(report -> report != null && report.getDocumentNo() != null)
+                .sorted(Comparator.comparing(EctDisplayEconsult2Action::reportDate,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+    }
 
-            //set left hand module heading and link 
-            if (loggedInInfo == null || demographicNo == null || !demographicNo.matches("[1-9][0-9]{0,9}")
-                    || !securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", demographicNo)
-                    || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.parseInt(demographicNo))) {
-                return false;
-            }
-            Dao.setLeftHeading(cmd);
-            StringBuilder eConsultDisplayUrl = new StringBuilder(String.format("..%1$s%2$s", File.separator, "econsult"));
-            eConsultDisplayUrl.append(String.format("?%1$s=%2$s", "demographicNo", demographicNo));
-            eConsultDisplayUrl.append(String.format("&%1$s=%2$s", "method", "frontend"));
-            StringBuilder createNewEconsultUrl = new StringBuilder(eConsultDisplayUrl.toString());
-            eConsultDisplayUrl.append(String.format("&%1$s=%2$s", "task", "patientSummary"));
-            Dao.setLeftPopup(700, 960, cmd, eConsultDisplayUrl.toString());
+    /** @return the report's observation date, else the date it was stored, else {@code null} */
+    public static Date reportDate(Document report) {
+        return report.getObservationdate() != null ? report.getObservationdate() : report.getUpdatedatetime();
+    }
 
-            //set the right hand heading link
-            createNewEconsultUrl.append(String.format("&%1$s=%2$s", "task", "draft"));
-            Dao.setRightPopup(700, 960, "new " + cmd + demographicNo, createNewEconsultUrl.toString());
-            Dao.setRightHeadingID(cmd);
+    /** @return the report's stored description as plain text, or "eConsult" for a blank one */
+    public static String reportTitle(Document report) {
+        return report.getDocdesc() == null || report.getDocdesc().isBlank() ? "eConsult" : report.getDocdesc().trim();
+    }
 
-            // build a list of completed eConsult PDF's to be displayed under the heading.
-            List<Document> econsults = consultationManager.getEconsultDocuments(loggedInInfo, Integer.parseInt(demographicNo));
-            String documentDateString;
-            String title = "";
-            String url;
-            int hash = 0;
-            StringBuilder eConsultDocumentUrl = null;
-            int documentId = 0;
-            String user = loggedInInfo.getLoggedInProviderNo();
-            Date documentDate = null;
-
-            for (Document econsult : econsults) {
-                hash = Math.abs(cmd.hashCode());
-                documentId = econsult.getId();
-                documentDate = econsult.getContentdatetime();
-                documentDateString = documentDate == null ? "" : dateFormatter.format(documentDate);
-
-                NavBarDisplayDAO.Item item = new NavBarDisplayDAO.Item();
-
-                // set the right side date column 
-                item.setDate(documentDate);
-
-                // set the href path to the actual document.
-                eConsultDocumentUrl = new StringBuilder(request.getContextPath());
-                eConsultDocumentUrl.append(String.format("%1$s%2$s%3$s%4$s", File.separator, "documentManager", File.separator, "ManageDocument"));
-                eConsultDocumentUrl.append(String.format("%1$s%2$s=%3$s", "?", "method", "display"));
-                eConsultDocumentUrl.append(String.format("%1$s%2$s=%3$s", "&", "doc_no", documentId));
-                eConsultDocumentUrl.append("&providerNo=").append(SafeEncode.forUriComponent(user));
-                url = String.format("popupPage(700,800,'%1$s','%2$s');return false;", hash, eConsultDocumentUrl);
-                item.setURL(url);
-
-                // set visible title for a link to the actual document
-                title = java.util.Objects.toString(econsult.getDocdesc(), "");
-                item.setTitle(SafeEncode.forHtmlContent(title));
-
-                // Set the link title attribute. This is displayed when the mouse hovers over the link 
-                title += " " + documentDateString;
-                item.setLinkTitle(title);
-
-                Dao.addItem(item);
-            }
-
-            return true;
+    /** The launch state is a convenience here: when it cannot be read, the reports are still listed. */
+    private static boolean isLaunchConfigured() {
+        try {
+            ContextualLaunchService launch = SpringUtils.getBean(ContextualLaunchService.class);
+            return launch != null && launch.isEnabled();
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().warn("eConsult launch state could not be read; the chart offers no launch link: {}",
+                    LogSafe.exceptionTrace(e));
+            return false;
         }
     }
 
-    public String getCmd() {
-        return cmd;
+    private ConsultationManager resolveConsultationManager() {
+        if (this.consultationManager == null) {
+            this.consultationManager = SpringUtils.getBean(ConsultationManager.class);
+        }
+        return this.consultationManager;
     }
 
+    private String resolveHeading() {
+        String key = "encounter.LeftNavBar.eConsult";
+        try {
+            String text = getText(key);
+            return (text == null || text.isBlank() || key.equals(text)) ? "eConsult" : text;
+        } catch (RuntimeException ignored) {
+            return "eConsult";
+        }
+    }
+
+    private static int parsePositiveInt(String raw) {
+        if (raw == null || raw.isBlank() || !raw.trim().matches("^[0-9]{1,9}$")) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/ViewFetchHrmReports2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 80.0,
+    "instructions": 81.98198198198199,
+    "branches": 71.7948717948718,
+    "sourceBlob": "0b100eee9357068a532d27c87e70875d7f6feb90"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

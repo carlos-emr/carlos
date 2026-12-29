@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -257,6 +257,23 @@ class DocumentAttachmentManagerImplLabsNotIncludedUnitTest extends CarlosUnitTes
                 io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE))
                 .isInstanceOf(List.class);
         verifyNoMoreInteractions(labManager);
+    }
+
+    /** The preview and the fax: a deleted document and an eForm that no longer exists are still attached. */
+    @Test
+    void shouldDiscloseAMissingDocumentAndEForm_whenBuildingPreviewOrFaxPacket() throws Exception {
+        listAttachedLabs();
+        for (String type : List.of("D", "E")) {
+            when(consultationManager.getAttachedDocumentsByType(loggedInInfo, REQUEST, type))
+                    .thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.ConsultDocs(REQUEST, 701, type, "999998")));
+        }
+
+        manager.renderConsultationFormWithAttachments(request, new MockHttpServletResponse());
+
+        assertThat(packet.get()).hasSize(2);
+        assertThat(pdfText(noticeBytes.get()).replaceAll("\\s+", " ")).contains("Attachments not included",
+                "An attached document is unavailable or cannot be printed, and has not been included.",
+                "An attached eForm is unavailable and has not been included.").doesNotContain("701");
     }
 
     @Test

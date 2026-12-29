@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -91,8 +91,8 @@
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.Misc" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 
 <%
     Boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
@@ -144,6 +144,7 @@
     DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
     OscarLogDao oscarLogDao = (OscarLogDao) SpringUtils.getBean(OscarLogDao.class);
     String providerNo = loggedInInfo.getLoggedInProviderNo();
+    ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
     boolean outOfDomain = true;
 
 %>
@@ -545,7 +546,7 @@
                     </td>
                     <td class="dob"><carlos:encode value='<%= demo.getYearOfBirth() + "-" + demo.getMonthOfBirth() + "-" + demo.getDateOfBirth() %>' context="html"/>
                     </td>
-                    <td class="doctor"><carlos:encode value='<%= providerBean.getProperty(demo.getProviderNo() == null ? "" : demo.getProviderNo()) == null ? "" : providerBean.getProperty(demo.getProviderNo()) %>' context="html"/>
+                    <td class="doctor"><carlos:encode value='<%= recordedNames.label(demo.getProviderNo()) %>' context="html"/>
                     </td>
                 </tr>
 

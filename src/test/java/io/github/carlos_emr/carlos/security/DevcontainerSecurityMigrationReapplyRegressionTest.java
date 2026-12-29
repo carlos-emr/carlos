@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -121,7 +122,12 @@ class DevcontainerSecurityMigrationReapplyRegressionTest {
                             p -> {
                                 String sql = read(p);
                                 if (SECURITY_TABLES.matcher(sql).find()) {
-                                    for (String statement : sql.split(";")) {
+                                    String[] statements = sql.split(";");
+                                    for (int i = 0; i < statements.length; i++) {
+                                        String statement = statements[i];
+                                        if (i > 0 && guardedSmartObjectInsert(statements[i - 1], statement)) {
+                                            continue;
+                                        }
                                         if (PLAIN_INSERT.matcher(statement).find()) {
                                             assertThat(statement)
                                                     .as(
@@ -142,6 +148,20 @@ class DevcontainerSecurityMigrationReapplyRegressionTest {
                                 }
                             });
         }
+    }
+
+    // The grant also needs to know whether this object existed before the insert.
+    // Accept the saved predicate only for the same object in the immediately following statement.
+    private static boolean guardedSmartObjectInsert(String previous, String statement) {
+        if (!statement.contains("@smart_new_admin_object")) {
+            return false;
+        }
+        String predicate = previous.replaceAll("(?m)^\\s*--.*$", "").strip().replaceAll("\\s+", " ");
+        return predicate.equals("SET @smart_new_admin_object = NOT EXISTS ( "
+                        + "SELECT 1 FROM secObjectName WHERE objectName = '_admin.smart' )")
+                && statement.strip().replaceAll("\\s+", " ").matches(
+                        "INSERT INTO secObjectName \\(objectName, description, orgapplicable\\) "
+                                + "SELECT '_admin\\.smart', '[^']+', '0' WHERE @smart_new_admin_object");
     }
 
     private static String read(Path p) {

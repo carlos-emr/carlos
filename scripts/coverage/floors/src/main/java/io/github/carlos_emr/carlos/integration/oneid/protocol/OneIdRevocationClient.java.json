@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/protocol/OneIdRevocationClient.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 75.0,
+    "instructions": 81.54,
+    "branches": 27.78,
+    "sourceBlob": "eb9c5a408411c6e1b196bb1b2d249ea646a0bbe9"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

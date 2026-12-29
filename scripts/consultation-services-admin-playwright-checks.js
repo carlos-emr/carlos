@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §3.3 consultation-services-admin. User path: Schedule ▸ Consultations ▸
 // "Consultation configuration" popup (EctConTitlebar menu) ▸ Add Service / Show All Services /
 // Delete Services / Show All Institutions / Enable Consultation Request/Response, plus
@@ -222,7 +222,7 @@ async function workflow(s) {
     const remove = async (view, box, what) => {
       await menu(view);
       await config.locator(box).check();
-      const dialogs = await h.withExpectedDialogs(config, () => clickAndAwaitReload(config, config.locator('input[name="delete"]')));
+      const dialogs = await h.withExpectedDialogs(config, () => clickAndAwaitReload(config, config.locator('button[name="delete"]')));
       h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `Deleting the ${what} bypassed its confirmation`);
     };
     await remove('ViewEditSpecialists', `input[name="specialists"][value="${specId}"]`, 'consultant');

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -211,13 +211,6 @@ public record BillingMoney(BigDecimal amount, Currency currency) implements Comp
 
     public static String format(BigDecimal amount) {
         return amount.setScale(MONEY_SCALE, RoundingMode.HALF_UP).toPlainString();
-    }
-
-    private static BigDecimal decimal(String raw) {
-        if (raw == null || raw.trim().isEmpty()) {
-            throw new BillingValidationException("BillingMoney: amount is null or blank");
-        }
-        return new BigDecimal(raw.trim());
     }
 
     /**

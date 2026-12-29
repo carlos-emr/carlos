@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -78,9 +78,7 @@
         <meta charset="UTF-8">
 
         <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.theme-1.14.2.min.css"/>
-        <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.structure-1.14.2.min.css"/>
+              href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui-1.14.2.min.css"/>
         <link href="${pageContext.servletContext.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css"/>
         <link type="text/css" media="all" href="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"
               rel="stylesheet">
@@ -324,6 +322,9 @@
             </fieldset>
 
             <h2 class="h5">Results</h2>
+            <c:if test="${dxReportUnknownGroup}">
+            <div class="alert alert-warning" role="alert"><fmt:message key="oscarReport.oscarReportDxReg.groupNotFound"/></div>
+            </c:if>
             <div class="table-responsive mb-3">
                 <table class="table table-striped table-hover table-sm w-100" id="listview">
 <thead><tr>

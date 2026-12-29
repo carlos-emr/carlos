@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/MdsMSHDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 35.29,
+    "instructions": 29.69,
+    "branches": 100.0,
+    "sourceBlob": "fd0afec5425bf1e982a4b0e487321dd17bb7beae"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -67,6 +67,30 @@ the resulting main commit. After `main` advances to a newer train, later patches
 for an older supported train are tagged at the exact head of that train's
 `release/YYYY.MM` branch.
 
+### Changes of main that a back-merge left out
+
+A back-merge can record `main` as merged and still keep the release version of some
+files. #7462 did this on purpose, so that code removed for its licence does not come
+back. Git then reads every difference as a deliberate removal. A later merge of `main`
+does not bring the changes back, and promoting the branch deletes them from `main`
+without a conflict. Clinics would lose fixes that they already have.
+
+`docs/testing/release-2026.08-main-changes.json` lists what #7462 left out. **It blocks
+promotion** until this command, run in a full clone, reports that nothing is missing:
+
+```bash
+python3 scripts/ci/check_main_changes.py
+```
+
+- To restore an entry, bring its behaviour back on the release branch with a test. Then
+  set its `status` to `restored` and name the test files in `tests`, in the same change.
+- Do not copy the files of `main`. Several of them contain code that was removed because
+  it is GPL-2.0-only; that code stays removed, here and on `main`.
+- `settled` gives, for each remaining path, the reason why nothing is lost.
+- When a later back-merge also keeps release versions, add what it leaves out: set
+  `merge` to that merge commit once the entries of the earlier one are restored. The
+  command names every path that the record does not cover.
+
 ## Forward and back merges
 
 Fixes move forward by merge so Git retains their ancestry:
@@ -143,7 +167,9 @@ First choose the publication target:
 
 Then:
 
-1. Freeze merges into the release source branch.
+1. Freeze merges into the release source branch. For a promotion to `main`, run
+   `python3 scripts/ci/check_main_changes.py` and stop if it reports a missing change
+   (see [Changes of main that a back-merge left out](#changes-of-main-that-a-back-merge-left-out)).
 2. On the preparation branch, change the Maven project version from the planned
    snapshot to the exact release and change `project.scm.tag` from `HEAD` to the
    same exact value.
@@ -263,6 +289,15 @@ Each GitHub release contains:
   pin is the version a release SHIPS; `carlos-emr`'s `Depends: carlos-ctl
   (>= ...)` in `debian/control` is the oldest CLI its maintainer scripts can
   run with, and is raised only when they start using a new verb or flag.
+
+The release WAR, SBOM and DrugRef builds accept a file from a Maven repository
+only if its SHA-512 is on the committed list (`.mvn/checksums/`,
+`debian/drugref-maven-checksums/`); see `docs/maven-trusted-checksums.md`. A
+pull request that bumps a dependency or plugin records the list again, so the
+release never meets an unlisted artifact. Those builds run Maven through
+`scripts/release-maven/mvn`, which waits out a Maven Central 429 for up to 10
+minutes and then continues through the Google Cloud mirror under the same list;
+if downloads are still refused after 25 minutes, re-run the failed job.
 
 GitHub source archives supplement but do not replace the compiled WAR. Verify a
 download before deployment:

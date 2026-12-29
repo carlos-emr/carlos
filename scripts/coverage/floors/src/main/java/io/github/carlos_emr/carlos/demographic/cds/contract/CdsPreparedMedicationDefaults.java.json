@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedMedicationDefaults.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
+    "executableLines": 45,
     "lines": 100.0,
-    "sourceBlob": "3d9c9f76ec23afbf67ac72adc657a560a0d31810"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "314eae86fa1dbabf367e77b095f5147589e07d38"
   },
-  "evidenceSha256": "44187ddaaa7bdb727d4147670f47f6c1c01bca3362d41367233d51a1c6581b16"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/TicklerBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.96969696969697,
-    "instructions": 96.875,
+    "executableLines": 33,
+    "lines": 96.97,
+    "instructions": 96.88,
     "branches": 80.0,
-    "sourceBlob": "8acff46b4155b642d50cd6fea252e8bddfe0d90d"
+    "sourceBlob": "d01e34e89d382320691d143d2409175eb2f311ee"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

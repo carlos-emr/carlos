@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "179fe811e8cbb6df3ceeeea2fecc52a62cd90884",
+  "comparisonSha256": "b3ace700e54c8bd2b6c4499257d2690d6f4a93d826939ced1e6cda41957daacf",
+  "baselineCommit": "6dbf0db40d6d84fd1d11a937f5e17173b44ec82b",
+  "baselineSourceTree": "179fe811e8cbb6df3ceeeea2fecc52a62cd90884",
+  "baselineReportSha256": "58e43e0061e3ccad7d47856b8a9d3586a0498f5179d65f460dcd2c2dc4fc885d",
+  "baselineLane": "Java 25 and JaCoCo 0.8.16, typed form reads and Hibernate mutation tests with migrated ON and BC MariaDB 11.8 schemas. Prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/ContinuedStore.java": {
+      "lines": 94.73684210526316,
+      "instructions": 95.34883720930233,
+      "branches": 89.58333333333333,
+      "missedLines": [
+        78,
+        79,
+        80,
+        88,
+        89
+      ],
+      "missedBranchLines": [
+        58,
+        148,
+        176,
+        205,
+        233
+      ],
+      "executableLines": 95,
+      "sourceBlob": "d2798ca6f22be101ad0d0d92a603efa1f00ae623"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/FormPersistence.java": {
+      "lines": 100.0,
+      "instructions": 97.45454545454545,
+      "branches": 86.36363636363636,
+      "missedLines": [],
+      "missedBranchLines": [
+        119,
+        133,
+        134
+      ],
+      "executableLines": 43,
+      "sourceBlob": "9f08f7a2aa6a778b8d44620473e5a00831da9a44"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedRowPersister.java": {
+      "lines": 98.55491329479769,
+      "instructions": 96.13075383589059,
+      "branches": 89.02743142144638,
+      "missedLines": [
+        213,
+        376,
+        377,
+        578,
+        579
+      ],
+      "missedBranchLines": [
+        179,
+        194,
+        201,
+        209,
+        212,
+        229,
+        243,
+        276,
+        282,
+        285,
+        288,
+        301,
+        309,
+        315,
+        326,
+        338,
+        341,
+        342,
+        343,
+        395,
+        405,
+        502,
+        510,
+        534,
+        539,
+        543,
+        554,
+        573,
+        586,
+        594,
+        595
+      ],
+      "executableLines": 346,
+      "sourceBlob": "c031713b2c3038f1582b2b859007b3382f3354f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedStore.java": {
+      "lines": 94.73684210526316,
+      "instructions": 91.6030534351145,
+      "branches": 80.89887640449439,
+      "missedLines": [
+        87,
+        102,
+        103,
+        137,
+        138,
+        270,
+        271,
+        272
+      ],
+      "missedBranchLines": [
+        84,
+        86,
+        109,
+        172,
+        173,
+        175,
+        187,
+        218,
+        225,
+        246,
+        271,
+        296,
+        297,
+        299,
+        300,
+        312,
+        314,
+        317,
+        318,
+        321,
+        328,
+        331,
+        333,
+        338,
+        345
+      ],
+      "executableLines": 152,
+      "sourceBlob": "ba7d98c56ab23fb9e668cd7abc17047cb3a88d97"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

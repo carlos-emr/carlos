@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -43,20 +43,6 @@ public class SecurityArchiveDaoImpl extends AbstractDaoImpl<SecurityArchive> imp
 
     public SecurityArchiveDaoImpl() {
         super(SecurityArchive.class);
-    }
-
-    @Override
-    public List<SecurityArchive> findBySecurityNo(Integer securityNo) {
-
-        String sqlCommand = "select x from SecurityArchive x where x.securityNo=?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, securityNo);
-
-        @SuppressWarnings("unchecked")
-        List<SecurityArchive> results = query.getResultList();
-
-        return results;
     }
 
     @Override

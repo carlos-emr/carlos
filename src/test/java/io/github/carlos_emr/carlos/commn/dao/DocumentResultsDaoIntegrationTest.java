@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -108,6 +109,35 @@ public class DocumentResultsDaoIntegrationTest extends CarlosTestBase {
         return doc.getDocumentNo();
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldReadOnlyAccessMetadataForLiveInboxDocuments() {
+        int live = routeDocument("Test", "Live");
+        int deleted = routeDocument("Test", "Deleted");
+        var stored = entityManager.find(Document.class, live);
+        stored.setProgramId(4);
+        stored.setRestrictToProgram(true);
+        stored.setDocxml("<test/>");
+        entityManager.find(Document.class, deleted).setStatus('D');
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(documentResultsDao.findInboxAccess(List.of(live, deleted)))
+                .containsExactly(new DocumentResultsDao.InboxDocument(live, 4, true));
+        assertThat(documentResultsDao.findInboxAccess(List.of())).isEmpty();
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldMatchDirectDelivery_whenProviderAndDocumentFiltersOverlap() {
+        int one = routeDocument("Test", "First");
+        int two = routeDocument("Test", "Second");
+        assertThat(documentResultsDao.findSentToProvider(List.of(one, one, two), " " + PROVIDER_NO))
+                .containsExactlyInAnyOrder(one, two);
+        assertThat(documentResultsDao.findSentToProvider(List.of(two), PROVIDER_NO)).containsExactly(two);
+        assertThat(documentResultsDao.findSentToProvider(List.of(one), "other")).isEmpty();
+        assertThat(documentResultsDao.findSentToProvider(List.of(), PROVIDER_NO)).isEmpty();
+        assertThat(documentResultsDao.findSentToProvider(List.of(one), null)).isEmpty();
+        assertThat(documentResultsDao.findSentToProvider(List.of(one), "  ")).isEmpty();
+    }
+
     /** Runs the named builder for the test provider, for any patient, over New routing rows. */
     private List<LabResultData> build(String builder) {
         return switch (builder) {
@@ -145,5 +175,71 @@ public class DocumentResultsDaoIntegrationTest extends CarlosTestBase {
                         tuple(String.valueOf(undescribed), null, "consult"),
                         tuple(String.valueOf(whitespaceDescription), null, "consult"),
                         tuple(String.valueOf(literalDescription), "  FAKE <report> & follow-up  ", "consult"));
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("should batch-load demographics and honor all status and provider predicate branches")
+    void shouldBatchLoadDemographicsAndHonorPredicates_acrossDocumentResultBuilders() {
+        io.github.carlos_emr.carlos.commn.model.Demographic demo = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        demo.setFirstName("FAKE-Jamie");
+        demo.setLastName("FAKE-Patient");
+        demo.setHin("1234567890");
+        demo.setSex("F");
+        demo.setPatientStatus("AC");
+        entityManager.persist(demo);
+        entityManager.flush();
+
+        int matchedDoc = routeDocument("lab", "FAKE matched doc");
+        int unmatchedDoc = routeDocument("lab", "FAKE unmatched doc");
+
+        io.github.carlos_emr.carlos.commn.model.CtlDocument linked = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        linked.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", demo.getDemographicNo(), matchedDoc));
+        linked.setStatus("A");
+        entityManager.persist(linked);
+
+        io.github.carlos_emr.carlos.commn.model.CtlDocument unassignedLink = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        unassignedLink.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", -1, unmatchedDoc));
+        unassignedLink.setStatus("A");
+        entityManager.persist(unassignedLink);
+
+        // Second routing row for matchedDoc exercises duplicate documentNo deduplication in batch lookup
+        ProviderLabRoutingModel secondRoute = new ProviderLabRoutingModel();
+        secondRoute.setProviderNo("0");
+        secondRoute.setLabNo(matchedDoc);
+        secondRoute.setLabType("DOC");
+        secondRoute.setStatus("N");
+        secondRoute.setTimestamp(new Date());
+        entityManager.persist(secondRoute);
+        entityManager.flush();
+
+        // Status branches: empty, single literal, '%', '_', '\\', ' ', multi-char
+        for (String status : List.of("", "N", "%", "_", "\\", " ", "NF")) {
+            List<LabResultData> allRows = documentResultsDao.populateDocumentResultsDataOfAllProviders(PROVIDER_NO, null, status);
+            List<LabResultData> linkedRows = documentResultsDao.populateDocumentResultsDataLinkToProvider(PROVIDER_NO, null, status);
+            List<LabResultData> providerRows = documentResultsDao.populateDocumentResultsData(PROVIDER_NO, null, status);
+            if (status.isEmpty() || "N".equals(status) || "%".equals(status) || "_".equals(status)) {
+                assertThat(allRows).anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID)
+                        && r.isMatchedToPatient
+                        && "FAKE-Patient, FAKE-Jamie".equals(r.patientName));
+                assertThat(linkedRows).anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID) && r.isMatchedToPatient);
+                assertThat(providerRows).anyMatch(r -> String.valueOf(unmatchedDoc).equals(r.segmentID) && !r.isMatchedToPatient);
+            } else {
+                assertThat(allRows).noneMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+            }
+        }
+
+        // Provider branches in populateDocumentResultsData: empty, exact, '%', '_', '\\', trailing space, and empty result set
+        assertThat(documentResultsDao.populateDocumentResultsData("", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData("999%", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData("999_02", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData("999\\02", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData(PROVIDER_NO + " ", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData("777777", null, "Z")).isEmpty();
+        assertThat(documentResultsDao.populateDocumentResultsData(PROVIDER_NO, "123", "N")).isEmpty();
     }
 }

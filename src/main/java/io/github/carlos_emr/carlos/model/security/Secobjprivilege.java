@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -166,6 +166,27 @@ public class Secobjprivilege implements java.io.Serializable {
                 + (getObjectname_code() == null ? 0 : this.getObjectname_code()
                 .hashCode());
         return result;
+    }
+
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Secobjprivilege entity to copy, may be {@code null}
+     * @return Secobjprivilege detached copy, or {@code null}
+     */
+    public static Secobjprivilege copyOf(Secobjprivilege source) {
+        if (source == null) {
+            return null;
+        }
+        Secobjprivilege copy = new Secobjprivilege();
+        copy.roleusergroup = source.roleusergroup;
+        copy.priority = source.priority;
+        copy.providerNo = source.providerNo;
+        copy.privilege_code = source.privilege_code;
+        copy.privilege_desc = source.privilege_desc;
+        copy.objectname_code = source.objectname_code;
+        copy.objectname_desc = source.objectname_desc;
+        return copy;
     }
 
     public static class JpaId implements java.io.Serializable {

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -318,6 +319,30 @@
     }
   }
 
+  /**
+   * The versions of the stored layouts the chart's layout is based on (chartLayoutVersions): what
+   * the editor opened from it sends back with a save, so that a save of what the chart shows is
+   * checked against the version it was made from, not against a layout loaded afterwards. Null when
+   * the chart cannot say (closed, or an older page).
+   */
+  function versionsOfChart(opener) {
+    try {
+      var chart = opener && !opener.closed && opener.ChartSpace;
+      var json = chart && typeof chart.chartLayoutVersions === 'function' ? chart.chartLayoutVersions() : null;
+      return validVersions(typeof json === 'string' ? JSON.parse(json) : null);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** A copy of {provider, clinic} versions when both are strings, else null. */
+  function validVersions(value) {
+    if (!value || typeof value !== 'object' || typeof value.provider !== 'string' || typeof value.clinic !== 'string') {
+      return null;
+    }
+    return { provider: value.provider, clinic: value.clinic };
+  }
+
   function init(options) {
     var doc = root.document;
     var cs = root.ChartSpace;
@@ -344,10 +369,16 @@
     // Opened from a chart, it edits what that chart shows, and that chart only, until saved.
     var template = options.template && typeof options.template === 'object' ? options.template : null;
     var temporary = false;
+    // The versions of the stored layouts serverLayout is based on (see versionsOfChart).
+    var layoutVersions = validVersions(options.layoutVersions);
     if (template && template.from === 'echart') {
       var shown = layoutOfChart(root.opener);
       if (shown) {
         serverLayout = shown;
+        // The editor edits what the chart shows, so its writes are based on the chart's versions.
+        // The template's own, of the freshly loaded saved layout, are what Discard goes back to.
+        options.savedLayoutVersions = options.layoutVersions;
+        options.layoutVersions = versionsOfChart(root.opener) || {};
       }
     } else if (!template) {
       var kept = readTemporary();
@@ -355,6 +386,9 @@
         serverLayout = kept.layout;
         // Issued when the template editor checked it; a layout kept without keys reads as changed.
         serverKeys = kept.widgetKeys;
+        // Based on the versions the editor had when it checked it; one kept without them is based
+        // on none, so a save of it is refused rather than overwrite a layout saved since.
+        layoutVersions = validVersions(kept.versions) || {};
         temporary = true;
       } else if (kept) {
         // Another patient's chart opened in this window: its unsaved layout is gone.
@@ -405,7 +439,18 @@
     if (typeof cs.setWidgetKeys === 'function') {
       cs.setWidgetKeys(builtKeys);
     }
-    var layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+    var showRxLinks = typeof options.carlosRx === 'boolean' && options.demographicNo && !template;
+    function chartLayout() {
+      var view = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+      if (showRxLinks) {
+        // An empty list still has a first prescription or allergy to add. Respect explicit tuck/off.
+        ['medications', 'allergies'].forEach(function (id) {
+          if (view.modes[id] === 'auto') view.modes[id] = 'always';
+        });
+      }
+      return view;
+    }
+    var layout = chartLayout();
     var layoutEl = doc.getElementById('cs-layout');
     // Off blocks load too: one that turns out to hold data is shown in the hidden
     // panel, because patient data is never hidden silently.
@@ -434,6 +479,7 @@
     var bodies = {};
     var counts = {};
     var mores = {};
+    var rxLinks = new Map();
     var expandOnHover = options.expandOnHover !== false;
     if (expandOnHover) {
       doc.body.className = (doc.body.className ? doc.body.className + ' ' : '') + 'cs-hover-expand';
@@ -465,6 +511,21 @@
       var head = el('div', 'cs-block-head');
       boxes[id] = box;
       head.appendChild(el('h3', 'cs-block-title', titles[id] || ''));
+      if (showRxLinks && (id === 'medications' || id === 'allergies')) {
+        var label = options.carlosRx ? 'CARLOS Rx' : 'Rx';
+        var link = el('a', 'cs-rx-link text-reset text-nowrap text-decoration-underline', label);
+        var paths = options.carlosRx
+          ? {medications: '/carlosrx/prescribe', allergies: '/carlosrx/allergies'}
+          : {medications: '/rx/choosePatient', allergies: '/rx/showAllergy'};
+        var path = paths[id];
+        link.setAttribute('href', options.contextPath + path + '?demographicNo=' + encodeURIComponent(options.demographicNo)
+            + (options.chartContext ? '&chartContext=' + encodeURIComponent(options.chartContext) : ''));
+        link.setAttribute('target', '_blank');
+        // Only these fixed same-origin Rx routes need the opener to paste into the active note.
+        link.setAttribute('rel', 'opener');
+        link.setAttribute('aria-label', (titles[id] || '') + ' — ' + label);
+        rxLinks.set(id, {head: head, link: link});
+      }
       var count = el('span', 'cs-block-count');
       count.hidden = true;
       head.appendChild(count);
@@ -1080,9 +1141,7 @@
     function updateToggle(parts) {
       var count = parts.hidden.length;
       var hasData = parts.hiddenHasData;
-      var unavailable = parts.hidden.some(function (id) {
-        return statuses[id] === 'ERROR' || statuses[id] === 'NO_ACCESS';
-      });
+      var unavailable = parts.hiddenHasError;
       toggle.setAttribute('data-has-data', hasData ? 'true' : 'false');
       toggle.textContent = (i18n.btnHidden || '') + ' (' + count + ')';
       if (hasData) {
@@ -1117,8 +1176,13 @@
       if (!chips) {
         return;
       }
+      // Boxes that could not be read (failed, or no access) first, then those with data: neither
+      // may pass for an empty box.
+      var rank = function (id) {
+        return statuses[id] === 'ERROR' || statuses[id] === 'NO_ACCESS' ? 2 : statuses[id] === 'OK' ? 1 : 0;
+      };
       var ordered = parts.hidden.slice().sort(function (a, b) {
-        return (statuses[b] === 'OK') - (statuses[a] === 'OK');
+        return rank(b) - rank(a);
       });
       // Chips are kept and updated, not rebuilt, so one being dragged is never replaced.
       ordered.forEach(function (id) {
@@ -1133,13 +1197,26 @@
             chip.setAttribute('draggable', 'true');
           }
         }
-        var label = (titles[id] || '') + (n ? ' ' + n : '');
+        var failed = statuses[id] === 'ERROR' || statuses[id] === 'NO_ACCESS';
+        var why = statuses[id] === 'NO_ACCESS' ? (i18n.msgNoAccess || '') : (i18n.msgError || '');
+        var label = (titles[id] || '') + (n ? ' ' + n : '') + (failed ? ' !' + statuses[id] : '');
         if (chip.getAttribute('data-label') !== label) {
           chip.setAttribute('data-label', label);
-          chip.className = 'cs-chip' + (n ? ' has-data' : '');
+          chip.className = 'cs-chip' + (n ? ' has-data' : '') + (failed ? ' has-error' : '');
           chip.textContent = titles[id] || '';
           if (n) {
             chip.appendChild(el('span', 'cs-chip-n', String(n)));
+          }
+          if (failed) {
+            // Not an empty box: its data could not be read, which the chip says in words too.
+            var mark = el('span', 'cs-chip-error', '\u26A0');
+            mark.setAttribute('aria-hidden', 'true');
+            chip.appendChild(mark);
+            chip.setAttribute('title', why);
+            chip.setAttribute('aria-label', (titles[id] || '') + ': ' + why);
+          } else {
+            chip.removeAttribute('title');
+            chip.removeAttribute('aria-label');
           }
         }
       });
@@ -1221,6 +1298,15 @@
     // With several blocks, the last one to settle overwrites the message.
     function settle(id, state, count) {
       statuses[id] = state;
+      var rx = rxLinks.get(id);
+      if (rx) {
+        // Attach only after this patient's block read succeeds, including on refresh.
+        if (state === 'OK' || state === 'EMPTY') {
+          if (!rx.link.parentNode) rx.head.appendChild(rx.link);
+        } else {
+          rx.link.remove();
+        }
+      }
       if (state === 'CHANGED') {
         changed();
       }
@@ -1236,7 +1322,8 @@
       }
       // An off block that stays out of the page (no data) is not announced.
       if (announcer && cards[id].parentNode) {
-        announcer.textContent = fmt(i18n[ANNOUNCE[state]], [titles[id] || '', count]);
+        var message = rx && state === 'EMPTY' && cards[id].parentNode !== regions.hidden ? 'announceLoaded' : ANNOUNCE[state];
+        announcer.textContent = fmt(i18n[message], [titles[id] || '', count]);
       }
     }
 
@@ -1246,7 +1333,7 @@
      */
     function relayout(next) {
       serverLayout = next || {};
-      layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+      layout = chartLayout();
       ids.forEach(styleBox);
       applyHeader();
       applySizes();
@@ -1419,13 +1506,17 @@
      * @param {boolean} saved whether it is the provider's saved layout
      * @param {string} [keysJson] for a layout for this chart only, the keys the server issued with
      *        its widgets when it checked it, as JSON: the boxes built from it after a reload read by them
+     * @param {string} [versionsJson] the versions of the stored layouts it is based on, as JSON
+     *        ({provider, clinic}); the next editor this chart opens saves against them
      */
-    function applyLayout(json, saved, keysJson) {
+    function applyLayout(json, saved, keysJson, versionsJson) {
       var next;
       var keys = null;
+      var versions = null;
       try {
         next = JSON.parse(json);
         keys = typeof keysJson === 'string' ? JSON.parse(keysJson) : null;
+        versions = typeof versionsJson === 'string' ? validVersions(JSON.parse(versionsJson)) : null;
       } catch (e) {
         return;
       }
@@ -1433,8 +1524,10 @@
         return;
       }
       temporary = !saved;
+      // An editor that sends no versions leaves none: its layout's basis is unknown.
+      layoutVersions = versions || {};
       writeTemporary(saved ? null : { demographicNo: String(options.demographicNo || ''), layout: next,
-        widgetKeys: keys && typeof keys === 'object' ? keys : {} });
+        widgetKeys: keys && typeof keys === 'object' ? keys : {}, versions: layoutVersions });
       if (doc.body && next.preset) {
         doc.body.setAttribute('data-preset', String(next.preset));
       }
@@ -1474,6 +1567,20 @@
       var frame = doc.getElementById('cs-notes-frame');
       var notes = frame && frame.contentDocument && frame.contentWindow;
       return !notes || typeof notes.prepareToLeaveEncounter !== 'function' || notes.prepareToLeaveEncounter();
+    }
+
+    // A separate server append would advance the session's note ID behind the live editor.
+    // Check the current frame at paste time, including after a save or a fax retry.
+    if (showRxLinks) {
+      cs.pasteRxToEncounter = function (text, matchesChart) {
+        var frame = doc.getElementById('cs-notes-frame');
+        var notes = frame && frame.contentDocument && frame.contentWindow;
+        if (!notes || typeof notes.pasteToEncounterNote !== 'function' ||
+            !matchesChart(notes.document.forms.caseManagementEntryForm)) {
+          return false;
+        }
+        return notes.pasteToEncounterNote(text, null, null, null, true);
+      };
     }
 
     var legacyLink = doc.getElementById('cs-legacy-link');
@@ -1525,12 +1632,33 @@
       cs.chartLayout = function () {
         return JSON.stringify(serverLayout);
       };
+      // The versions that layout is based on: the page's own, or those the editor sent with it.
+      cs.chartLayoutVersions = function () {
+        return JSON.stringify(layoutVersions || {});
+      };
       // Whether that layout is the provider's saved one, not one changed for this chart alone: a
       // change to the saved layout made in the editor (a clinic reset) is shown here only then.
       cs.chartShowsSaved = function () {
         return !temporary;
       };
       cs.applyLayout = applyLayout;
+      // After the editor's own clinic save or reset: the clinic version that layout now stands on,
+      // which the next editor opened from here sends. The layout itself stays as it is, and so does
+      // a basis this chart does not know (it stays unknown: its saves are refused as stale).
+      cs.adoptClinicVersion = function (version) {
+        var known = validVersions(layoutVersions);
+        if (typeof version !== 'string' || !known) {
+          return;
+        }
+        layoutVersions = { provider: known.provider, clinic: version };
+        if (temporary) {
+          var kept = readTemporary();
+          if (kept && kept.demographicNo === String(options.demographicNo || '')) {
+            kept.versions = layoutVersions;
+            writeTemporary(kept);
+          }
+        }
+      };
     } else if (options.canEdit) {
       startEditor(editorPage);
     }
@@ -1723,8 +1851,15 @@
         if (!link && n.tagName === 'A' && n.getAttribute('target') === '_blank') {
           link = n;
         }
-        if (link && n.getAttribute && n.getAttribute('data-block') && own(cards, n.getAttribute('data-block'))) {
-          followedFrom[n.getAttribute('data-block')] = true;
+        var id = n.getAttribute && n.getAttribute('data-block');
+        if (link && id && own(cards, id)) {
+          // Both Rx entry points let the provider edit medications and allergies in the same tab.
+          var rx = rxLinks.get(id);
+          if (rx && rx.link === link) {
+            rxLinks.forEach(function (_, block) { followedFrom[block] = true; });
+          } else {
+            followedFrom[id] = true;
+          }
           return;
         }
       }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmIngestionPipelineService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 423,
+    "lines": 92.43498817966903,
+    "instructions": 93.39865910263022,
+    "branches": 78.14814814814815,
+    "sourceBlob": "624418a6924cbf1cbf5d8300cbe196446f01ad47"
+  },
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+}

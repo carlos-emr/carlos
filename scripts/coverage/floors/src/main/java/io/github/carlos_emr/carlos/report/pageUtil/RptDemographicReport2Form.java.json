@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDemographicReport2Form.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 106,
+    "lines": 63.21,
+    "instructions": 60.94,
+    "branches": 59.09,
+    "sourceBlob": "e125b9435700c168b9491a346500e2ebca32f662"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

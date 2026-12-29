@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -93,10 +93,8 @@ public class CustomInterfaceTag extends TagSupport {
                 if (getSection() != null && getSection().length() > 0) {
                     String scriptPath = "/js/custom/" + customJs + "/" + getSection() + ".js";
 
-                    // Skip emitting the <script> tag when the theme has no file for this
-                    // section. This prevents 404s and MIME-type console errors for theme/
-                    // section combinations that are not provided (e.g. the default theme
-                    // ships only billing.js). See GitHub issue: 404 on main.js from admin.
+                    // Skip missing theme scripts to prevent 404s and MIME-type errors
+                    // when a theme provides scripts for only some sections.
                     if (!scriptResourceExists(servletContext, scriptPath)) {
                         logger.debug("Skipping <oscar:customInterface> script tag; resource not found");
                         return SKIP_BODY;

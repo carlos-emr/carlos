@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #5050 (BC installs only): BC-AR 2007 and BC-AR 2012 show the Edinburgh Postnatal Depression Scale in its
  * published wording: the original English (Cox, Holden & Sagovsky 1987) and, for a French-speaking clinician, the
@@ -34,6 +34,7 @@ const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { ENGLISH, FRENCH, FORWARD_SCORED, FRENCH_FOLLOW_UP } = require('./lib/epds-wording');
+const { savedFormAddress } = require('./lib/saved-form-link');
 
 const NAME = 'form-bc-epds-wording';
 const FORMS = [
@@ -214,7 +215,7 @@ async function workflow(s) {
       await refreshed.goto(chart.url(), { waitUntil: 'domcontentloaded' });
       await waitForNavbars(refreshed, 20000);
       chart = refreshed;
-      const opener = `a[onclick*="/form/forwardshortcutname?formname=${name}&"]`;
+      const opener = `a[onclick*="${savedFormAddress(sql, form.table)}"]`;
       const saved = chart.locator('#leftNavBar li, #rightNavBar li').filter({ has: chart.locator(opener) });
       await saved.first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
       h.assert(await saved.count() === 1, `the chart should list the saved ${form.title} once (listed ${await saved.count()} times)`);

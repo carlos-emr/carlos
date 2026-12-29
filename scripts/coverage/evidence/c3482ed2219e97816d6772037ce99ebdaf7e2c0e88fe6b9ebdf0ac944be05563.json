@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d9d6d3e81549780519b60c3c309ab4df379c4153",
+  "comparisonSha256": "d479d805f7cf52f75749597b78706f18c5f132b6a106e9cbcb1850f779fea570",
+  "baselineCommit": "abb8a9a1c2011fe2789675fd72928fb3f7aeef82",
+  "baselineSourceTree": "d9d6d3e81549780519b60c3c309ab4df379c4153",
+  "baselineReportSha256": "b56d5a3580cc035e4f53b41d8fbd1f695023fdb2d0c61fff4d6e24647f9e31fe",
+  "baselineLane": "Batch 9.0b ONE ID/Gateway/CMS/DHDR focused OpenJDK 25 H2 JaCoCo run (4,683 unit + 141 DAO integration tests, 0 failures)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java": {
+      "executableLines": 158,
+      "lines": 96.84,
+      "instructions": 98.79,
+      "branches": 83.33,
+      "sourceBlob": "2f9e5607ee662d729aea726ec1b340d0c2f38b1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java": {
+      "executableLines": 124,
+      "lines": 99.19,
+      "instructions": 98.44,
+      "branches": 92.86,
+      "sourceBlob": "2127ef11ae3dc52cd809bb34ae3ddc8d668bd827"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java": {
+      "executableLines": 90,
+      "lines": 77.78,
+      "instructions": 78.79,
+      "branches": 63.41,
+      "sourceBlob": "08155da70a4ab9c72011e97ce8bf5c0f7cc8dbb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+      "executableLines": 37,
+      "lines": 54.05,
+      "instructions": 43.79,
+      "branches": 30.0,
+      "sourceBlob": "238428215fabf12fdd166fec6ecf364f327b397d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/CsrfGuardScriptInjectionFilter.java": {
+      "executableLines": 452,
+      "lines": 92.48,
+      "instructions": 92.88,
+      "branches": 84.55,
+      "sourceBlob": "6315bf39005971a1adf9e7b5d0396d63b137d961"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 225,
+      "lines": 94.67,
+      "instructions": 98.49,
+      "branches": 78.57,
+      "sourceBlob": "2bb4dc1d4c1c3da0bd7118236e0d5aade24faab8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
+      "executableLines": 295,
+      "lines": 92.2,
+      "instructions": 93.77,
+      "branches": 82.56,
+      "sourceBlob": "f801a8d484cf19e213943c916f13cfb7c8f85ffd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
+      "executableLines": 5,
+      "lines": 20.0,
+      "instructions": 60.0,
+      "branches": 0.0,
+      "sourceBlob": "f0a80b0e31f34be424ce45b98b64aad99fae9b9a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 1324,
+      "lines": 48.19,
+      "instructions": 46.84,
+      "branches": 45.38,
+      "sourceBlob": "336dd3019c2277c583d82f3985dd6b130fb535d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogConst.java": {
+      "executableLines": 1,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "140daa38c93965743cbaa021f220f05d4e4d4520"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "executableLines": 767,
+      "lines": 88.53,
+      "instructions": 89.19,
+      "branches": 77.07,
+      "sourceBlob": "7558e7369b0112dcb2815685554de883a956162c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Logout2Action.java": {
+      "executableLines": 83,
+      "lines": 72.29,
+      "instructions": 71.52,
+      "branches": 64.58,
+      "sourceBlob": "699b68cec402c67cc48c37f3c6acc4883c73d1e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 213,
+      "lines": 91.55,
+      "instructions": 95.21,
+      "branches": 77.33,
+      "sourceBlob": "a374cccf0ca5bc523264910b68c44e0cb3f02197"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "executableLines": 200,
+      "lines": 90.0,
+      "instructions": 94.66,
+      "branches": 84.67,
+      "sourceBlob": "9ef186e9d9744416b5dcd84915c9fb7079ff8bf5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "executableLines": 254,
+      "lines": 92.13,
+      "instructions": 88.22,
+      "branches": 62.24,
+      "sourceBlob": "8cf7057b3f2557e265760f82e9f352f41923d792"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "executableLines": 132,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "618383f69115389dda2df608aee48f9b95012ac0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInUserFilter.java": {
+      "executableLines": 31,
+      "lines": 87.1,
+      "instructions": 91.07,
+      "branches": 71.43,
+      "sourceBlob": "444e8aa85a823d7deb31b6bc81579686353dceb7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SessionConstants.java": {
+      "executableLines": 1,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "94b603a8a6214559f34f2bf7074f3ebb437092ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "executableLines": 177,
+      "lines": 88.7,
+      "instructions": 91.91,
+      "branches": 84.25,
+      "sourceBlob": "a11bf2e4dac820c2dd4e41dfb3495e0655e02efc"
+    }
+  }
+}

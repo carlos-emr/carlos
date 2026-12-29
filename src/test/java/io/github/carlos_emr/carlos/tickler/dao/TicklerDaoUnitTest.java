@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -26,10 +26,13 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerUpdate;
 import io.github.carlos_emr.carlos.tickler.TicklerUnitTestBase;
 
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -144,5 +147,32 @@ public class TicklerDaoUnitTest extends TicklerUnitTestBase {
         verify(mockTickler).getUpdates();
         // The DAO calls .size() to force eager loading
         assertThat(mockUpdates.size()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("should lock via pessimistic write find and then refresh with pessimistic write")
+    void shouldLockAndRefreshWithPessimisticWrite_whenLockingForAttachmentSync() {
+        Tickler tickler = new Tickler();
+        when(mockEntityManager.find(Tickler.class, 42, LockModeType.PESSIMISTIC_WRITE)).thenReturn(tickler);
+
+        Tickler result = ticklerDao.lockForAttachmentSync(42);
+
+        assertThat(result).isSameAs(tickler);
+        InOrder order = inOrder(mockEntityManager);
+        order.verify(mockEntityManager).find(Tickler.class, 42, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(mockEntityManager).refresh(tickler, LockModeType.PESSIMISTIC_WRITE);
+        verify(mockEntityManager, never()).find(Tickler.class, 42);
+    }
+
+    @Test
+    @DisplayName("should return null when tickler disappears before locked refresh")
+    void shouldReturnNull_whenTicklerDeletedBeforeRefresh() {
+        Tickler tickler = new Tickler();
+        when(mockEntityManager.find(Tickler.class, 42, LockModeType.PESSIMISTIC_WRITE)).thenReturn(tickler);
+        doThrow(new EntityNotFoundException("deleted")).when(mockEntityManager)
+                .refresh(tickler, LockModeType.PESSIMISTIC_WRITE);
+
+        assertThat(ticklerDao.lockForAttachmentSync(42)).isNull();
+        assertThat(ticklerDao.lockForAttachmentSync(null)).isNull();
     }
 }

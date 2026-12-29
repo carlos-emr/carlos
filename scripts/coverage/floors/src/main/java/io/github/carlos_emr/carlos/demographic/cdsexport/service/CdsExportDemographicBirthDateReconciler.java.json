@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicBirthDateReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 97,
+    "lines": 95.87628865979381,
+    "instructions": 94.11764705882354,
+    "branches": 69.81132075471699,
+    "sourceBlob": "a24bee1baf81994ca98616a81dc738c7764713ee"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

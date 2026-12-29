@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import io.github.carlos_emr.CarlosProperties;
+import ca.ontario.health.ebs.EbsFault;
+import io.github.carlos_emr.carlos.integration.mchcv.HCValidationFactory;
 import io.github.carlos_emr.carlos.integration.mchcv.HCValidationResult;
 import io.github.carlos_emr.carlos.integration.mchcv.HCValidator;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -53,6 +55,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -147,6 +150,49 @@ class PatientDetailStatusServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isNotNull();
         assertThat(result.getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+    }
+
+    @Test
+    @DisplayName("should not call the card invalid when the Ministry's service did not check it")
+    @Tag("read")
+    void shouldNotCallTheCardInvalid_whenTheServiceDidNotCheckIt() {
+        EbsFault refused = new EbsFault();
+        refused.setCode("EHCAU0015");
+        refused.setMessage("Expired credentials");
+        HCValidationResult fault = new HCValidationResult();
+        fault.setEbsFault(refused);
+        HCValidator validator = mock(HCValidator.class);
+        when(validator.validate("1234567890", "AB")).thenReturn(fault);
+
+        HCValidationResult result = validateWith(validator);
+
+        assertThat(result.getResponseDescription()).isEqualTo("Health card could not be checked");
+        assertThat(result.getEbsFaultCode()).isEqualTo("EHCAU0015");
+    }
+
+    @Test
+    @DisplayName("should still answer when the check fails")
+    @Tag("read")
+    void shouldSayTheCardWasNotChecked_whenTheCheckFails() {
+        HCValidator validator = mock(HCValidator.class);
+        when(validator.validate("1234567890", "AB")).thenThrow(new IllegalStateException("FAKE failure"));
+
+        HCValidationResult result = validateWith(validator);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getResponseCode()).isNull();
+        assertThat(result.getResponseDescription()).isEqualTo("Health card could not be checked");
+    }
+
+    private HCValidationResult validateWith(HCValidator validator) {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(true);
+        ValidateHCRequestTo1 request = new ValidateHCRequestTo1();
+        request.setHin("1234567890");
+        request.setVer("AB");
+        try (var factory = mockStatic(HCValidationFactory.class)) {
+            factory.when(HCValidationFactory::getHCValidator).thenReturn(validator);
+            return service.validateHC(request);
+        }
     }
 
     @Test

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/consultations/ConsultationResponseSearchFilter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 83.64,
+    "instructions": 90.45,
+    "branches": 100.0,
+    "sourceBlob": "0922026ecd2f994245a1cbdb6208cd18491c4cb0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -39,6 +39,18 @@ import io.github.carlos_emr.carlos.commn.model.OscarLog;
 public interface OscarLogDao extends AbstractDao<OscarLog> {
 
     /**
+     * A row failed inside the transactional method, before commit was attempted.
+     * Other exceptions from the transaction proxy may follow a successful commit.
+     */
+    final class BatchInsertException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        BatchInsertException(RuntimeException cause) {
+            super("Audit batch insert failed before commit", cause);
+        }
+    }
+
+    /**
      * Inserts an audit entry in a transaction of its own, which commits before this method returns.
      *
      * <p>Unlike {@link #persist}, which joins a transaction the caller has open, the entry does not
@@ -52,6 +64,25 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
      * @since 2026-11-12
      */
     void persistInNewTransaction(OscarLog oscarLog);
+
+    /**
+     * Persists a batch of audit entries in the caller's transaction, collapsing N DAO round-trips
+     * into a single unit of work.
+     *
+     * @param oscarLogs List&lt;OscarLog&gt; the entries to persist
+     * @since 2026-12-25
+     */
+    void persistBatch(List<OscarLog> oscarLogs);
+
+    /**
+     * Persists a batch of audit entries in a single {@code REQUIRES_NEW} transaction, collapsing N
+     * independent connection checkouts and commit fsyncs into one (preserving #6995 read-only
+     * transaction safety).
+     *
+     * @param oscarLogs List&lt;OscarLog&gt; the entries to persist
+     * @since 2026-12-25
+     */
+    void persistBatchInNewTransaction(List<OscarLog> oscarLogs);
 
     public List<OscarLog> findByDemographicId(Integer demographicId);
 
@@ -73,8 +104,6 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
     public List<OscarLog> findByActionAndData(String action, String data);
 
     public List<OscarLog> findByAction(String action, int start, int length, String orderBy, String orderByDirection);
-
-    public List<OscarLog> findByActionContentAndDemographicId(String action, String content, Integer demographicId);
 
     public List<Integer> getDemographicIdsOpenedSinceTime(Date value);
 
@@ -119,9 +148,8 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
      *
      * @param startDate Date inclusive lower bound for the log timestamp
      * @param endDateExclusive Date exclusive upper bound, normally midnight after the selected end date
-     * @param content String raw SQL LIKE parameter for the content column, bound exactly as supplied by the caller;
-     *                plain values such as {@code admin} and {@code login} therefore behave as exact matches,
-     *                while callers may pass wildcards such as {@code %}
+     * @param content String {@code %} or {@code null} for every entry, including the many that store no content;
+     *                any other value is a SQL LIKE pattern, so {@code admin} and {@code login} are exact matches
      * @param providerNo String specific provider number to filter by, or {@code null} for all providers
      * @param siteProviderNos List<String> provider numbers allowed by site-access privacy, or {@code null} when unrestricted;
      *                        an empty list short-circuits to an empty result (fail-closed for site-restricted users)
@@ -129,7 +157,5 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
      */
     public List<OscarLog> findForReport(Date startDate, Date endDateExclusive, String content, String providerNo,
                                         List<String> siteProviderNos);
-
-    public int purgeLogEntries(Date maxDateToRemove);
 
 }

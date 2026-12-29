@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c4e71fa4f8a500c4c4634970adc54674cb12427d",
+  "comparisonSha256": "6a13143bf709e1364906928ca3d640006c2db2999ce63abd53b0c1454a965626",
+  "baselineCommit": "f6c94ffa7fd8eaa6b3448df28f4756ba5df27c84",
+  "baselineSourceTree": "c4e71fa4f8a500c4c4634970adc54674cb12427d",
+  "baselineReportSha256": "e582ee3fefaee2bc04f91ea384f6677c809c74485cbc5b2ce041030138149adc",
+  "baselineLane": "Java 25 and JaCoCo 0.8.16, focused Hibernate form and CLI tests with H2 and migrated ON and BC MariaDB 11.8 schemas. Prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 13,
+      "sourceBlob": "68a9b33d38c2cf37ff267120bfed217cf81ca654"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistory.java": {
+      "lines": 100.0,
+      "instructions": 99.90689013035382,
+      "branches": 99.04761904761905,
+      "missedLines": [],
+      "missedBranchLines": [
+        78,
+        239
+      ],
+      "executableLines": 174,
+      "sourceBlob": "1b3988e0bf17524630c1316368bef30dbf7f01fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/DraftDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 38,
+      "sourceBlob": "7ab8bf5ff76771937e74d0258ac5f5455fafeb13"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

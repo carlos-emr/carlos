@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptSelectCDMReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 100.0,
+    "instructions": 93.93939393939394,
+    "branches": 50.0,
+    "sourceBlob": "e0080c451c16ed5680d7169c78cc5fe7e3685e94"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

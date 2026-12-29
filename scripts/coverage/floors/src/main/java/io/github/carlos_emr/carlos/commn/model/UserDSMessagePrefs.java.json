@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/UserDSMessagePrefs.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 69.57,
+    "instructions": 67.31,
+    "branches": 100.0,
+    "sourceBlob": "70f9b8e8e54e3655b311ebeeb259cd5560158b3f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

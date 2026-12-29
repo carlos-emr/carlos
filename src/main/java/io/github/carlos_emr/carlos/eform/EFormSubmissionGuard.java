@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -43,9 +43,14 @@ public final class EFormSubmissionGuard {
     private static final int MAX_PENDING = 64;
 
     /** Server-side origin of a saved form. No attachment metadata belongs in the browser token. */
-    public record CopySource(int fdid, Set<String> visibleLabs) implements Serializable {
+    public record CopySource(int fdid, Set<String> visibleLabs, Set<String> visibleForms) implements Serializable {
         public CopySource {
             visibleLabs = Set.copyOf(visibleLabs);
+            visibleForms = visibleForms == null ? Set.of() : Set.copyOf(visibleForms);
+        }
+
+        public CopySource(int fdid, Set<String> visibleLabs) {
+            this(fdid, visibleLabs, Set.of());
         }
     }
 

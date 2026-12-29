@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/config/SmartFeatureAvailability.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 66.67,
+    "instructions": 72.22222222222223,
+    "branches": 50.0,
+    "sourceBlob": "bf92fb9b6f79f3803145ec86821bc4ab417459b5"
+  },
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
+}

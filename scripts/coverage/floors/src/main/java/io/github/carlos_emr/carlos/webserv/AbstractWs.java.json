@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/AbstractWs.java",
   "kind": "floor",
   "floor": {
-    "lines": 87.8048780487805,
-    "instructions": 85.5,
-    "branches": 75.0,
-    "sourceBlob": "5434fc8b99bcaf0950eb54c1648878c580d5b596"
+    "executableLines": 50,
+    "lines": 96.0,
+    "instructions": 96.53679653679653,
+    "branches": 86.66666666666667,
+    "sourceBlob": "8d99799d9b8dfc62924a0b4a200c1e4e85863f5c"
   },
-  "evidenceSha256": "24dbe7f7200a384911a8e2096e535f89ffda2925d524170a1c28cb4a98c911e4"
+  "evidenceSha256": "71c45330de5ec5720286f2e4e8c0a97f1579730889d585d67bf2a0cd440ddb0d"
 }

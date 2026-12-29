@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/FavoritesPrivilege.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 53.85,
+    "instructions": 54.84,
+    "branches": 100.0,
+    "sourceBlob": "3c4bd16551d036255b220acfa30ad5811b4a2438"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

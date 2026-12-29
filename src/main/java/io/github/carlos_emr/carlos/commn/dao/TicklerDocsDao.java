@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -94,6 +94,16 @@ public interface TicklerDocsDao extends AbstractDao<TicklerDocs> {
      * @return List&lt;TicklerDocs&gt; matching rows ordered by id, empty when none
      */
     List<TicklerDocs> findByDocument(Integer documentNo, String docType);
+
+    /**
+     * Checks under lock whether the saved eForm still has its automatic follow-up on this tickler.
+     * Call after locking the parent tickler, in the same transaction as the attachment change.
+     *
+     * @param ticklerId the locked tickler
+     * @param fdid the saved eForm that was opened
+     * @return true if the automatic link is still live
+     */
+    boolean hasAutomaticFollowUpForUpdate(int ticklerId, int fdid);
 
     /**
      * Reverse finder for labs. Lab numbers are only unique within a lab source, so the

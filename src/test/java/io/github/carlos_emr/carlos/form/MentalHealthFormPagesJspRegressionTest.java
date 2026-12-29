@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -160,8 +161,7 @@ class MentalHealthFormPagesJspRegressionTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp", "formrourke2006p1.jsp",
-            "formrourke2006p2.jsp", "formrourke2006p3.jsp", "formrourke2006p4.jsp"})
+    @ValueSource(strings = {"formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp"})
     @DisplayName("should quote the hidden c_lastVisited so the page posts its name without a slash")
     void shouldQuoteLastVisited_onEveryPage(String name) throws IOException {
         String page = jsp(name);
@@ -174,8 +174,7 @@ class MentalHealthFormPagesJspRegressionTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-            "formmentalhealth.jsp|LastVisitedPageResolver.resolve(props.getProperty(\"c_lastVisited\"), \"referral\", \"assessment\", \"outcome\")",
-            "formrourke2006.jsp|LastVisitedPageResolver.resolve(props.getProperty(\"c_lastVisited\"), \"p1\", \"p2\", \"p3\", \"p4\")"})
+            "formmentalhealth.jsp|LastVisitedPageResolver.resolve(props.getProperty(\"c_lastVisited\"), \"referral\", \"assessment\", \"outcome\")"})
     @DisplayName("should reopen a saved record on a page the form has")
     void shouldResolveStoredPage_beforeIncludingIt(String name, String resolution) throws IOException {
         String page = jsp(name);
@@ -207,6 +206,17 @@ class MentalHealthFormPagesJspRegressionTest {
     void shouldTitleForm_afterItself(String number, String name) throws IOException {
         assertThat(jsp(name)).doesNotContain("Laboratory Requisition")
                 .contains("<title><fmt:message key=\"form.mentalHealthForm" + number + ".title\"/></title>");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"formMentalHealthForm1.jsp", "formMentalHealthForm14.jsp", "formMentalHealthForm42.jsp"})
+    @DisplayName("should post the version opened by the Mental Health Act form")
+    void shouldPostSourceVersion_whenSavingMentalHealthActForm(String name) throws IOException {
+        // These tables expose lowercase id. Reading ID from the record used to post zero on every edit.
+        String page = jsp(name).replaceAll("\\s+", " ");
+        assertThat(page).contains("<input type=\"hidden\" name=\"formId\" "
+                + "value=\"<carlos:encode value='<%= String.valueOf(formId) %>' context=\"htmlAttribute\"/>\"/>")
+                .doesNotContain("name=\"ID\"");
     }
 
     @ParameterizedTest(name = "{0}")

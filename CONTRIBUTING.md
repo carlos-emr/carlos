@@ -482,6 +482,6 @@ conversation.
 
 ## License
 
-CARLOS as a project is licensed under GPL-2.0. Refer to individual file headers for
+CARLOS as a project is licensed under GPL-2.0-or-later. Refer to individual file headers for
 further license and copyright information. See [COPYING.md](COPYING.md) for the full
 license text and [NOTICE.md](NOTICE.md) for project attribution.

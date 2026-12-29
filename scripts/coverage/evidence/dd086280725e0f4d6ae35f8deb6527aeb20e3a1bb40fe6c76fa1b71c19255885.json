@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f565ffc00c0bdaa7c0e6f072d09f4d7bfd9f8593",
+  "comparisonSha256": "5139e8b8ae9894b17ae0948fe34b2ed7111029f3fc82fe9321bfc49281a4214a",
+  "baselineCommit": "7b4a87cf94db836ec1b1a0883a335f9c0f8c0f97",
+  "baselineSourceTree": "f565ffc00c0bdaa7c0e6f072d09f4d7bfd9f8593",
+  "baselineReportSha256": "0efc6aebeb4c5d990fac5920442f93c0a170bbd8cd4a35acb21fb5df397f4e5e",
+  "baselineLane": "JDK 25 Rx unique prescription and REST summary, 93 tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "executableLines": 252,
+      "lines": 1.9841269841269842,
+      "instructions": 6.745098039215686,
+      "branches": 0.0,
+      "sourceBlob": "c7c03354acc6ed313b1149992cb5a13e10818368"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 46,
+      "lines": 100.0,
+      "instructions": 99.375,
+      "branches": 86.0,
+      "sourceBlob": "789e279e9f065205b01f4f61532bb5ff4f97b34e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": {
+      "executableLines": 32,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "ab5fd0f727fb380856f6aabd0e8975a2843974a0"
+    }
+  }
+}

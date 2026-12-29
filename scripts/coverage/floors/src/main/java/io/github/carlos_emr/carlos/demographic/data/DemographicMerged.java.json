@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMerged.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 70,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c0ef6974eeaf62453d0c995d9d0aa6943238e970"
+    "sourceBlob": "5c35a5b7c31afdb8138d7596023260a9118f0048"
   },
-  "evidenceSha256": "dce00e60e60076614a0724d6daddb0694e11299f5c7bfda7904552e61ac3ffd4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/RaDescriptionFileParser.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 194,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ab71e85a9b96d083ed9f8fa9d7340d01f4f4a27b"
+    "sourceBlob": "ff0755e7b993bbd74b5420a9fa9adc48bbd15ad4"
   },
-  "evidenceSha256": "1506c4a15d649c61428b8469f92bc90153d1afb341dd4b6106206b52c648741a"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

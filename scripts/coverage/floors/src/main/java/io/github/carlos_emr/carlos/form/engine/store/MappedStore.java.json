@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedStore.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.73684210526316,
+    "instructions": 91.61469161469161,
+    "branches": 80.89887640449439,
+    "missedLines": [
+      87,
+      102,
+      103,
+      137,
+      138,
+      270,
+      271,
+      272
+    ],
+    "missedBranchLines": [
+      84,
+      86,
+      109,
+      172,
+      173,
+      175,
+      187,
+      218,
+      225,
+      246,
+      271,
+      296,
+      297,
+      299,
+      300,
+      312,
+      314,
+      317,
+      318,
+      321,
+      328,
+      331,
+      333,
+      338,
+      345
+    ],
+    "executableLines": 152,
+    "sourceBlob": "ba7d98c56ab23fb9e668cd7abc17047cb3a88d97"
+  },
+  "evidenceSha256": "19b04bf02117e4354c7594885bbe87ffc6c0bf57bcf53754826e11c7b04220f0"
+}

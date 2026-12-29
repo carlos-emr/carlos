@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanAdjCodesDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 40.0,
+    "instructions": 23.53,
+    "branches": 100.0,
+    "sourceBlob": "f73fc272d8aafcb58e415eb52e4d4a309aad371d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

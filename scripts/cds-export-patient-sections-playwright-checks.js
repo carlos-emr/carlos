@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * CDS (EMR Data Migration) export of one patient, five sections at once: Allergies and Adverse Reactions,
  * Medications and Treatments, Immunizations, Appointments and Care Elements. cds-export-lab-documents ticks

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/resources/constants/FhirDestination.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 87.5,
+    "instructions": 89.29,
+    "branches": 100.0,
+    "sourceBlob": "cbc559422390fbb7bae37106691c70015a434e75"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

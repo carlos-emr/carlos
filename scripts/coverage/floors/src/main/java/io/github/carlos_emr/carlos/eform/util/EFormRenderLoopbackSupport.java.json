@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderLoopbackSupport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 72,
+    "lines": 79.17,
+    "instructions": 86.19,
+    "branches": 67.74,
+    "sourceBlob": "4b4ffeca6ec5d15c69b9f81a3dd711ac577ed0aa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

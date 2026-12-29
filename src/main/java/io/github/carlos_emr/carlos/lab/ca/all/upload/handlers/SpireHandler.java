@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -37,24 +37,19 @@
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 public class SpireHandler implements MessageHandler {
 
     Logger logger = MiscUtils.getLogger();
-    Hl7TextInfoDao hl7TextInfoDao = (Hl7TextInfoDao) SpringUtils.getBean(Hl7TextInfoDao.class);
 
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
 
@@ -63,7 +58,7 @@ public class SpireHandler implements MessageHandler {
             ArrayList<String> messages = Utilities.separateMessages(fileName);
             for (i = 0; i < messages.size(); i++) {
                 String msg = messages.get(i);
-                if (isDuplicate(loggedInInfo, msg)) {
+                if (RepeatedLabReport.isStored(loggedInInfo, "Spire", msg)) {
                     // A duplicate is skipped, not the rest of the file (#7002): the messages
                     // after it are other results and still have to be filed.
                     continue;
@@ -73,42 +68,10 @@ public class SpireHandler implements MessageHandler {
             }
         } catch (Exception e) {
             MessageUploader.clean(fileId);
-            logger.error("Could not upload message: ", e);
-            MiscUtils.getLogger().error("Error", e);
+            logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }
         return ("success");
 
     }
-
-    private boolean isDuplicate(LoggedInInfo loggedInInfo, String msg) {
-        //OLIS requirements - need to see if this is a duplicate
-        io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler h = Factory.getHandler("Spire", msg);
-        //if final
-        if (h.getOrderStatus().equals("CM")) {
-            String acc = h.getAccessionNum().substring(3);
-            //do we have this?
-            List<Hl7TextInfo> dupResults = hl7TextInfoDao.searchByAccessionNumber(acc);
-            for (Hl7TextInfo dupResult : dupResults) {
-                if (("Spire" + dupResult.getAccessionNumber()).equals(acc)) {
-                    //if(h.getHealthNum().equals(dupResult.getHealthNumber())) {
-                    OscarAuditLogger.getInstance().log(loggedInInfo, "Lab", "Skip", "Duplicate lab skipped - accession " + acc + "\n" + msg);
-                    return true;
-                    //}
-
-                }
-                if (dupResult.getAccessionNumber().indexOf("-") != -1) {
-                    if (dupResult.getAccessionNumber().substring(0, dupResult.getAccessionNumber().indexOf("-")).equals(acc)) {
-                        //olis1 match
-                        //if(h.getHealthNum().equals(dupResult.getHealthNumber())) {
-                        OscarAuditLogger.getInstance().log(loggedInInfo, "Lab", "Skip", "Duplicate lab skipped - accession " + acc + "\n" + msg);
-                        return true;
-                        //}
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
 }

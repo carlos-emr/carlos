@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/gate/FormShortcutRouteResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 108,
+    "lines": 88.89,
+    "instructions": 90.87,
+    "branches": 78.85,
+    "sourceBlob": "63028217d66ef4516a3526a1489f60a3d028107b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

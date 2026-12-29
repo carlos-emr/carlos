@@ -98,6 +98,7 @@ rather than configuration.
 | Endpoint | Class/File | Purpose |
 |----------|-----------|---------|
 | `eform/rtlPreventions` (+ `.do` alias) | `RtlPreventions2Action` | Returns OWASP-encoded prevention data (replaces SQL injection vulnerability) |
+| `eform/searchLetterAddressee` | `LetterAddresseeSearch2Action` | Finds consultants for the addressee box (`consultantSearch()`). Needs `_con` read; returns name, address and fax number only |
 | `eform/efmformrtl_templates.jsp` | JSP | Returns `<option>` elements for the template dropdown |
 | `eform/attachEform.jsp` | JSP | Popup UI for attaching documents to the letter |
 | `eform/displayAttachedFiles.jsp` | JSP | AJAX endpoint returning attached file list HTML |
@@ -337,11 +338,40 @@ The same AP keys are listed on the `stamp` and `_ClosingSalutation` cache mappin
 whose stored `form_html` predates those inputs — a clinic that customized the Rich Text Letter row,
 or one that has not run the migration — still resolves them over APCache.
 
+**Name and credential.** The closing names whoever the stamp signs as, and writes a credential only
+when the provider record says which one that person holds. The AP keys `current_user_credentials` and
+`doctor_credentials` derive it from the College Type on the provider's Administration page:
+
+| College Type | Credential |
+|---|---|
+| CPSO, CPSBC, for a provider of type doctor or resident | MD |
+| CNORNP / CNORN / CNORPN | NP / RN / RPN |
+| CMO, CMBC | RM |
+| any other College, or none recorded | none |
+
+A physician whose letters should end with ", MD" therefore needs the College Type in the provider
+record. A clinic that replaces the bundled AP file with its own (`eform_databaseap_config`) must copy
+both keys into it: without them the closing has no credential and the page reports the two fields.
+For other forms, `current_user_fname_lname_credentials` gives the signed-in user's name with the same
+credential, or the name alone.
+
+A letter template that names the main provider without the closing uses
+`##_ProviderNameWithCredential##`, as `release/Document/carlos/eform/images/MissedAppointment.rtl`
+does: the name, with the credential when there is one. Do not put `##doctor_credentials##` into a
+template, because the editor asks the clinician for a field that is empty. A clinic's own template
+that has ", MD" typed after a name keeps it until the clinic changes the template.
+
 **Fallbacks.** `Start()` probes the per-provider file once at load. If it is absent, `pickStamp()`
 falls back to `stamps.js` (a clinic-authored `ImgArray` of `"doctor|SignatureFile.png"` pairs in
 the eForm images directory, matched against `current_user` first and then the MRP) and finally to a
 single shared `stamp.png`. Those two were the *only* sources before 2026.09, which is why a
 multi-provider clinic without a `stamps.js` signed every letter with the same image.
+
+A picture that cannot be loaded never stays in a new letter. `bindStampFallbacks()` watches each
+stamp after it is inserted, by a sidebar button or by a letter template: a missing provider file is
+replaced once by the clinic's picture, and when that is missing too the picture is taken out and a
+message above the editor says that the signature stamp is missing. A saved letter is not changed
+when it is opened again.
 
 **Checks.** `scripts/rtl-signature-stamp.test.js` executes the stamp functions out of the real asset,
 pins the Flyway V1.0.41 `UPDATE` to the `updates/` script, and pins that the `stamp` and
@@ -349,7 +379,8 @@ pins the Flyway V1.0.41 `UPDATE` to the `updates/` script, and pins that the `st
 the "could not be filled in" banner; the legacy `stamp_name` key did, on every Stamp click).
 `scripts/eform-rtl-signature-stamp-playwright-checks.js` drives Stamp and Closing Salutation in a
 browser against a running install and needs a `consult_sig_<provider_no>.png` for the signer in
-the eForm images directory.
+the eForm images directory. `scripts/rtl-letter-editor.test.js` runs the whole editor in a browser
+without a server and covers the missing-picture cases.
 
 ---
 

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Unit tests for scripts/deb-server-log-phi-scan.sh, driven through --input (the journal) and
 // --catalina-dir (Tomcat's own logs) so no journal is needed. Every fixture line is fictitious.
 //

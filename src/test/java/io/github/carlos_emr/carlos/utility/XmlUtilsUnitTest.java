@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -33,6 +34,7 @@ import org.xml.sax.SAXException;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.stream.StreamSource;
 import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
@@ -60,26 +62,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class XmlUtilsUnitTest {
 
     @Test
-    void shouldUseSaxonTransformerFactory_forSecureTransformerFactory() {
-        assertThat(XmlUtils.createSecureTransformerFactory().getClass().getName())
-                .isEqualTo("net.sf.saxon.TransformerFactoryImpl");
-        assertThat(net.sf.saxon.Version.getProductVersion()).isEqualTo("11.6");
-    }
-
-    @Test
-    // Keep explicit escapes and String equality: every indentation space and final newline is contractual.
-    @SuppressWarnings({"java:S5838", "java:S6126"})
-    void shouldSerializeIdentityTransform_withSaxonIndentation() throws Exception {
-        var transformer = XmlUtils.createSecureTransformerFactory().newTransformer();
-        transformer.setOutputProperty(javax.xml.transform.OutputKeys.INDENT, "yes");
-        transformer.setOutputProperty(javax.xml.transform.OutputKeys.OMIT_XML_DECLARATION, "yes");
-        var output = new java.io.StringWriter();
-        transformer.transform(new javax.xml.transform.dom.DOMSource(createTestDocument()),
-                new javax.xml.transform.stream.StreamResult(output));
-        assertThat(output.toString()).isEqualTo("<root>\n"
-                + "   <child id=\"1\" name=\"test\">Hello</child>\n"
-                + "   <child id=\"2\">World</child>\n"
-                + "</root>\n");
+    void shouldUseTheJdkTransformer_withExternalAccessDisabled() {
+        TransformerFactory factory = XmlUtils.createSecureTransformerFactory();
+        assertThat(factory.getClass()).isEqualTo(TransformerFactory.newDefaultInstance().getClass());
+        assertThat(factory.getAttribute(XMLConstants.ACCESS_EXTERNAL_DTD)).isEqualTo("");
+        assertThat(factory.getAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET)).isEqualTo("");
     }
 
     @Test
@@ -244,6 +231,77 @@ class XmlUtilsUnitTest {
             XmlUtils.appendChildToRoot(doc, "name", "John");
             String text = XmlUtils.getChildNodeTextContents(doc.getDocumentElement(), "name");
             assertThat(text).isEqualTo("John");
+        }
+    }
+
+    @Nested
+    @DisplayName("Java 25 DOM Load and Save serialization")
+    class DomSerialization {
+        private static final String DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+        private static final String CONTENT = "<value unit=\"µg\">Café &amp; thé <![CDATA[<5]]></value><!--ok-->";
+        private static final String REPORT =
+                "<report xmlns:x=\"urn:test\"><x:result>" + CONTENT + "</x:result></report>";
+
+        private Document report() throws Exception {
+            DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
+            factory.setNamespaceAware(true);
+            return factory.newDocumentBuilder()
+                    .parse(new ByteArrayInputStream(REPORT.getBytes(StandardCharsets.UTF_8)));
+        }
+
+        private Node result() throws Exception {
+            // DOM LS can add the inherited namespace declaration to the serialized element.
+            return report().getDocumentElement().getFirstChild();
+        }
+
+        @Test
+        void shouldPreserveUtf8Bytes_whenSerializingDocument() throws Exception {
+            String formatted = DECLARATION + """
+                    <report xmlns:x="urn:test">
+                        <x:result>
+                            <value unit="µg">Café &amp; thé <![CDATA[<5]]></value>
+                            <!--ok-->
+                        </x:result>
+                    </report>
+                    """;
+            assertThat(XmlUtils.toBytes(report(), false))
+                    .isEqualTo((DECLARATION + REPORT).getBytes(StandardCharsets.UTF_8));
+            assertThat(XmlUtils.toBytes(report(), true)).isEqualTo(formatted.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldPreserveUtf8BytesAndInheritedNamespace_whenSerializingElement() throws Exception {
+            String compact = DECLARATION + "<x:result xmlns:x=\"urn:test\">" + CONTENT + "</x:result>";
+            String formatted = DECLARATION + """
+                    <x:result xmlns:x="urn:test">
+                        <value unit="µg">Café &amp; thé <![CDATA[<5]]></value>
+                        <!--ok-->
+                    </x:result>
+                    """;
+            assertThat(XmlUtils.toBytes(result(), false)).isEqualTo(compact.getBytes(StandardCharsets.UTF_8));
+            assertThat(XmlUtils.toBytes(result(), true)).isEqualTo(formatted.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldPreserveCompactAndFormattedXml_whenHapiSerializesHl7() {
+            Document message = ca.uhn.hl7v2.util.XMLUtils.emptyDocument("ORU_R01");
+            String namespace = message.getDocumentElement().getNamespaceURI();
+            Element observation = message.createElementNS(namespace, "OBX");
+            Element value = message.createElementNS(namespace, "OBX.5");
+            value.setTextContent("Élevé & <5 µg");
+            observation.appendChild(value);
+            message.getDocumentElement().appendChild(observation);
+
+            assertThat(ca.uhn.hl7v2.util.XMLUtils.serialize(message, false)).isEqualTo(DECLARATION
+                    + "<ORU_R01 xmlns=\"urn:hl7-org:v2xml\">"
+                    + "<OBX><OBX.5>Élevé &amp; &lt;5 µg</OBX.5></OBX></ORU_R01>");
+            assertThat(ca.uhn.hl7v2.util.XMLUtils.serialize(message, true)).isEqualTo(DECLARATION + """
+                    <ORU_R01 xmlns="urn:hl7-org:v2xml">
+                        <OBX>
+                            <OBX.5>Élevé &amp; &lt;5 µg</OBX.5>
+                        </OBX>
+                    </ORU_R01>
+                    """);
         }
     }
 

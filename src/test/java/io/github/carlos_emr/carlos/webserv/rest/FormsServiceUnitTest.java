@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -89,7 +90,7 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
         loggedInInfo.setIp("127.0.0.1");
 
         final LoggedInInfo capturedInfo = loggedInInfo;
-        service = new FormsService() {
+        service = new FormsService(mockFormsManager, mock(FormHistory.class)) {
             @Override
             protected LoggedInInfo getLoggedInInfo() {
                 return capturedInfo;
@@ -103,7 +104,6 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
             }
         };
 
-        ReflectionTestUtils.setField(service, "formsManager", mockFormsManager);
         ReflectionTestUtils.setField(service, "securityInfoManager", mockSecurityInfoManager);
         org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
                 any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
@@ -115,9 +115,9 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(ints = {0, -1})
     void shouldRefuseNonPositivePatientsBeforeReadingForms(int patient) {
         assertThatThrownBy(() -> service.getFormsForHeading(patient, "Completed"))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         assertThatThrownBy(() -> service.getCompletedFormNames(patient))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
     }
 
     @Test

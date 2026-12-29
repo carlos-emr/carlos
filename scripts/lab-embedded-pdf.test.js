@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Pins the #3977 response contract that lab-embedded-pdf-playwright-checks.js asserts on a
 // live deployment, so a weakened assertion fails here without one.
 const test = require('node:test');

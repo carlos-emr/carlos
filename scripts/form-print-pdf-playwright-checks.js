@@ -2,10 +2,10 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors.
  * Modifications by CARLOS Contributors, 2026.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
- * You may redistribute it and/or modify it under version 2 of the License,
+ * This software is published under the GNU Affero General Public License.
+ * You may redistribute it and/or modify it under version 3 of the License,
  * or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -13,8 +13,8 @@
  */
 
 /*
- * Browser regression check for Print Pdf on an encounter form: does the button
- * a clinician presses actually return a PDF?
+ * Verify that Print Pdf on an original encounter form saves the order once
+ * and explains why the clinician must print from the packaged form.
  *
  * WHY THIS CHECK EXISTS (issue #3735). Printing a lab requisition from the
  * chart answered an error page instead of the form. Three separate breaks sat
@@ -35,10 +35,9 @@
  *      as REQUEST and struts.action.extension is empty, so that path was
  *      resolved as an action and answered 404 before reaching the servlet.
  *
- * WHY IT READS THE RESPONSE RATHER THAN THE PAGE. A PDF delivered to a popup
- * leaves an empty DOM, and so does an error page that has been sanitized. Only
- * the response tells them apart, so the check asserts the status and the
- * Content-Type of the POST the button makes, not what the window looks like.
+ * The original form must return the CARLOS refusal (HTTP 422) even if the clinic
+ * has a local PDF and layout. Check the POST response across the form and its
+ * popup so an empty window or a generic error cannot pass for that refusal.
  *
  * WHY A LAB REQUISITION. It is the form the issue was reported against, and it
  * is one of the seven that send the lowercase token, so it exercises all three
@@ -53,7 +52,7 @@
  * WHAT IT WRITES, AND REMOVES. Print Pdf saves the form first (that is the
  * behaviour, not a side effect of the check), so a row lands in the form's own
  * table, and opening the chart takes a note lock. Both are removed afterwards
- * through MYSQL_*: the form row by the id the run observed, the lock by THIS
+ * through MYSQL_*: the form row by its unique marker, the lock by THIS
  * browser session's id, so another session's lock on the same patient is left
  * alone. Cleanup runs through runCheck()'s cleanup hook: a delete that fails is
  * a FAIL whatever the assertions said.
@@ -81,6 +80,7 @@ const {
   runCheck,
 } = require('./lib/playwright-harness');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
+const { assertPageNotInstalled } = require('./lib/form-print-refusal');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 
 /** The action every encounter form posts to, whatever the button. */
@@ -112,13 +112,8 @@ const FORM_TABLES = {
 const STAMP_FIELD = 'aci';
 
 /**
- * The client reference as FrmLabReq07Record renders it, capturing the record id it carries.
- *
- * `encounter.form.labreq.clientreference` in the English bundle, then the id. The label is part of
- * the pattern because a bare number would also match a postal code or a phone number elsewhere on
- * the form; the id is a capture rather than interpolated into the pattern, so this stays one fixed
- * literal and no regular expression is ever built from a value (Semgrep
- * `detect-non-literal-regexp`, and the ReDoS class it guards against).
+ * The PDF text tests use the static Unicode fixture to check its lab reference.
+ * The original form never generates this document in the browser check.
  */
 const CLIENT_REFERENCE = /Client Reference No\.\s*:\s*(\d+)/;
 
@@ -159,7 +154,7 @@ async function cleanup() {
     // IDENTIFIED BY THE STAMP THIS RUN TYPED, not by an id range or a snapshot difference: both of
     // those also match a row a clinician or a concurrent check saved for the same patient while
     // this one was running. Resolved in the cleanup hook rather than at the end of the run because
-    // Print saves the record before it renders, so an assertion that fails after the POST would
+    // Print saves the record before the refusal, so an assertion that fails after the POST would
     // otherwise leave the row behind.
     // EXACT MATCH, NOT LIKE. The stamp contains underscores and `_` is a single-character
     // wildcard in LIKE, so `LIKE 'PW_FORM_PRINT_17..._ab12...%'` also matches a clinician's note that
@@ -214,9 +209,7 @@ async function formMenuUrl(chartPage, formName, which = 'blank') {
         // /form/forwardshortcutname?...&formId=latest, a blank one to the form route with
         // formId=0. They are not interchangeable -- pressing Print on a started form UPDATES
         // whatever record is newest, so the default ('blank') is what keeps this check to a row
-        // it created itself, and it is also why undecorating the label above is safe. The
-        // 'started' entry is asked for only after this run has saved its own row, so "newest"
-        // is that row.
+        // it created itself.
         // ONE PASS OVER THE SOURCE, both spellings in the same alternation. The JSP escapes the
         // ampersands twice over -- once for the JavaScript string literal (\x26) and once for
         // the HTML attribute (&amp;) -- and decoding them in two chained replaces would rescan
@@ -238,38 +231,7 @@ async function formMenuUrl(chartPage, formName, which = 'blank') {
   }, [formName, which]);
 }
 
-/**
- * Open a form at `url`, press Print, and return the text of the PDF that came back.
- *
- * Used for the control print only: the main flow stamps the form before printing and asserts a
- * good deal more about the answer, and is written out inline for that reason.
- */
-async function printAndRead(context, config, url, { timeout, posts, pdfBodies }) {
-  const before = pdfBodies.length;
-  const page = await context.newPage();
-  try {
-    await page.goto(new URL(url, config.baseUrl).toString(), { waitUntil: 'domcontentloaded', timeout }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- the URL comes from the application's own rendered Forms menu, resolved against the validated base URL
-    await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
-    const printButton = page.locator('input[value*="Print" i], button:has-text("Print"), a:has-text("Print")').first();
-    if (await printButton.count() === 0) return '';
-    const postsBefore = posts.length;
-    await printButton.click({ timeout }).catch(() => {});
-    // Wait on the answer rather than a clock, for the same reason the main flow does.
-    const deadline = Date.now() + timeout;
-    while (pdfBodies.length === before && posts.length === postsBefore && Date.now() < deadline) {
-      await page.waitForTimeout(250);
-    }
-    while (pdfBodies.length === before && Date.now() < deadline) {
-      await page.waitForTimeout(250);
-    }
-    return pdfBodies.slice(before).map((body) => pdfText(body)).join('\n');
-  } finally {
-    await page.close().catch(() => {});
-  }
-}
-
 async function main() {
-  require('./lib/export-content-helpers').requirePoppler('pdftotext');
   const config = readConfig({ require: ['MYSQL_PASSWORD'] });
   const searchTerm = process.env.FORM_PRINT_SEARCH || 'FAKE-';
   const preferredDemographicNo = process.env.FORM_PRINT_DEMOGRAPHIC_NO || '2';
@@ -334,40 +296,7 @@ async function main() {
     // other's row -- the concurrency the marker exists to be safe under.
     fixture.stamp = `PW_FORM_PRINT_${Date.now()}_${require('crypto').randomBytes(6).toString('hex')}`;
 
-    // Every response the form window and its popups make for this action, with
-    // the status and content type each answered.
-    const posts = [];
-    const record = (response) => {
-      if (FORM_POST.test(response.url()) && response.request().method() === 'POST') {
-        posts.push({
-          status: response.status(),
-          contentType: (response.headers()['content-type'] || '').toLowerCase(),
-        });
-      }
-    };
-
-    // The bytes the server sent, which the response listener above cannot give.
-    //
-    // WHY A ROUTE AND NOT response.body(). A PDF navigation is handed to Chromium's built-in
-    // viewer, and by the time the response object is readable its body is the viewer's own
-    // wrapper markup ("<embed ... type='application/pdf' src='about:blank'>", ~345 bytes) --
-    // never the document. Routing the request instead lets the check read the real response
-    // and then hand that same response to the renderer, so the flow is still the one a
-    // clinician drives and exactly one form row is saved.
-    const pdfBodies = [];
-    await context.route(FORM_POST, async (route) => {
-      let answer;
-      try {
-        answer = await route.fetch();
-      } catch { await route.continue().catch(() => {}); return; }
-      const buffer = await answer.body().catch(() => null);
-      if (buffer) pdfBodies.push(buffer);
-      await route.fulfill({ response: answer, body: buffer || undefined }).catch(() => {});
-    });
-    context.on('page', (page) => page.on('response', record));
-
     const formPage = await context.newPage();
-    formPage.on('response', record);
     await formPage.goto(new URL(menuUrl, config.baseUrl).toString(), { waitUntil: 'domcontentloaded', timeout }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- the URL comes from the application's own rendered Forms menu, resolved against the validated base URL
     await formPage.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
 
@@ -381,103 +310,30 @@ async function main() {
     const printButton = formPage.locator('input[value*="Print" i], button:has-text("Print"), a:has-text("Print")').first();
     assert(await printButton.count() > 0,
       `${formName} renders no Print button, so there is nothing for this check to press`);
-    // WAIT FOR THE ANSWER, NOT A CLOCK. The print opens a window and the PDF is generated
-    // server-side, so a fixed sleep reports "posted nothing" on a slow render while the request is
-    // still in flight -- and leaves the check's own step timeout unused.
-    const answered = new Promise((resolve) => {
-      const done = () => resolve();
-      if (posts.length) { done(); return; }
-      const poll = setInterval(() => {
-        if (posts.length) { clearInterval(poll); done(); }
-      }, 250);
-      setTimeout(() => { clearInterval(poll); done(); }, timeout);
+    // Listen on the context because the form can target a popup. Observe the actual
+    // response without intercepting or replaying a POST that writes to the chart.
+    const posts = new Set();
+    context.on('request', request => {
+      if (request.method() === 'POST' && FORM_POST.test(request.url())) posts.add(request);
     });
-    await printButton.click({ timeout });
-    await answered;
+    const [response] = await Promise.all([
+      context.waitForEvent('response', { predicate: answer => posts.has(answer.request()), timeout }),
+      printButton.click({ timeout }),
+    ]);
+    assertPageNotInstalled({
+      status: response.status(), headers: response.headers(), body: await response.body(),
+    }, 'Print Pdf');
+    assert(posts.size === 1, `Print made ${posts.size} requests, expected one`);
 
-    assert(posts.length > 0,
-      `pressing Print posted no answer within ${timeout}ms, so the print path was never exercised`);
-    const failed = posts.filter((post) => post.status >= 400);
-    assert(failed.length === 0,
-      `Print answered HTTP ${(failed[0] || {}).status} instead of a PDF. A 500 is the submit token `
-      + 'resolving to "failure", a 404 is /form/createpdf being routed as a Struts action (issue #3735)');
-    const pdfs = posts.filter((post) => post.contentType.includes('application/pdf'));
-    assert(pdfs.length > 0,
-      `Print answered ${JSON.stringify(posts.map((post) => post.contentType))} rather than application/pdf; `
-      + 'the request succeeded but what came back is not the form');
-
-    // THE PAGE, NOT JUST THE ENVELOPE. The print forwards to /form/createpdf with its own
-    // query string, and a forward's query string is AGGREGATED with the request's parameters
-    // (Servlet spec, "Query String") rather than replacing them -- but nothing in a status
-    // line says so. If __cfgfile or __template were lost on the way, FrmPDFServlet would
-    // still answer 200 application/pdf and simply draw nothing. Asserting the text this run
-    // typed is what tells a real requisition from an empty one.
-    const drawn = pdfBodies.map((body) => pdfText(body)).join('\n');
-    assert(drawn.includes(fixture.stamp),
-      'the PDF came back but carries none of the text this run typed into the form, so the print '
-      + 'lost the parameters that place the fields (__cfgfile/__template) on the way to the servlet');
-
-    // Print saves the record before it renders, so the stamped row must exist.
-    const savedIds = sql.rows(
+    const savedRows = sql.rows(
       `SELECT ID FROM ${table} WHERE ${STAMP_FIELD} = '${fixture.stamp}' `
       + `AND demographic_no = ${sqlNumber(fixture.demographicNo, 'the patient key')}`,
-    ).map((row) => row[0]);
-    assert(savedIds.length > 0,
-      'Print returned a PDF but saved no form row, so the record it printed was never stored');
-
-    // THE ID THE SAVE PRODUCED, PROVEN ON THE PAGE. The page posts formId=0 for a brand-new
-    // record; only the forwarded ?formId=${savedFormId} tells FrmPDFServlet which row was just
-    // written. FrmLabReq07Record fills clientRefNo as "<label>:<id>" and only on the branch that
-    // loads an existing id, and labReqPrint07.txt places it, so that number appearing on the page
-    // is end-to-end evidence the saved id reached the servlet. With the stale 0 the field is
-    // simply absent. Restricted to Lab Req 2007 because it is the form that carries the field.
-    // THE SAVED ID, PROVEN ON THE PAGE.
-    //
-    // The page posts formId=0 for a brand-new record; only the forwarded ?formId=${savedFormId}
-    // tells FrmPDFServlet which row was just written. Nothing else on the document can show
-    // that: every other value also arrives as a POST parameter and FrmPDFServlet overlays those
-    // on top of whichever record it loaded, so a print of the wrong record still looks right.
-    // clientRefNo is the exception -- FrmLabReq07Record sets it only on the branch that loads an
-    // existing id, and it holds that id verbatim.
-    //
-    // WHY THE SECOND PRINT. clientRefNo is also gated on use_lab_clientreference, which defaults
-    // to true in code but ships false on the deb, so "no client reference on the page" is
-    // ambiguous: either the setting is off, or the id never arrived. Printing the STARTED form
-    // entry settles it. That path carries the id in its own menu URL (formId=latest) and so does
-    // not depend on this PR's forward at all: if the reference appears there, the setting is on
-    // and its absence from the first print is the regression; if it appears in neither, the
-    // setting is off and this half genuinely cannot be exercised here. The second print reprints
-    // the row the first one saved -- this run's own -- so it writes nothing new to the chart.
-    const reference = CLIENT_REFERENCE.exec(drawn);
-    if (reference) {
-      assert(reference[1] === String(savedIds[0]),
-        `the PDF shows client reference ${reference[1]}, not row ${savedIds[0]} that Print had just `
-        + 'saved, so FrmPDFServlet rendered some other record');
-    } else {
-      // RELOAD THE CHART FIRST. Its Forms menu was rendered before this run saved anything, so on
-      // a patient with no earlier requisition it offers no started entry at all -- and a control
-      // print that never happens makes the assertion below vacuous in exactly the case it exists
-      // for. After the reload the row this run just saved is the newest, so formId=latest is it.
-      await chartPage.reload({ waitUntil: 'domcontentloaded', timeout });
-      await chartPage.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
-      const startedUrl = await formMenuUrl(chartPage, formName, 'started');
-      assert(startedUrl,
-        `the chart offers no started ${formName} even though Print has just saved one, so the `
-        + 'control print that tells "the setting is off" from "the saved id never arrived" cannot '
-        + 'be made -- and without it this check would pass over the regression it is here for');
-      const control = await printAndRead(context, config, startedUrl, { timeout, posts, pdfBodies });
-      assert(!CLIENT_REFERENCE.test(control),
-        'reprinting the saved record shows a client reference while printing it the first time '
-        + 'did not, so the id the save produced never reached FrmPDFServlet and the first print '
-        + 'rendered the new-form defaults (issue #3735)');
-      console.log('  (no client reference on either print -- use_lab_clientreference is off on '
-        + 'this deployment, so the saved-id half cannot be exercised here)');
-    }
-
-    console.log(`  ${formName}: Print answered 200 application/pdf carrying the saved record`);
+    );
+    assert(savedRows.length === 1, `Print saved ${savedRows.length} rows, expected one`);
+    console.log(`  ${formName}: Print saved the order and reported that the printed page is unavailable`);
     await formPage.close().catch(() => {});
     await chartPage.close().catch(() => {});
-    return { posts: posts.length };
+    return { posts: posts.size };
   } finally {
     if (browser) await browser.close().catch(() => {});
   }

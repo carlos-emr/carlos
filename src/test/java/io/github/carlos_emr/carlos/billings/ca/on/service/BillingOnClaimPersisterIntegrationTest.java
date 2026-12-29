@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -264,8 +265,10 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
                 assertThat(extDao.getClaimExtItem(billingNo, null, BillingONExtDao.KEY_PAY_METHOD).getValue()).isEqualTo("2");
                 assertThat(extDao.getClaimExtItem(billingNo, null, "remitTo").getValue()).isEqualTo("FAKE Later Remit Address");
                 assertThat(extDao.getClaimExtItem(billingNo, null, "billTo").getValue()).isEqualTo("FAKE Preserved Payer");
-                assertThat(extDao.findByBillingNoAndPaymentNo(billingNo, payments[0])).isEmpty();
-                assertThat(extValues(extDao.findByBillingNoAndPaymentNo(billingNo, payments[1])))
+                List<BillingONExt> rows = extDao.getClaimExtItems(billingNo);
+                assertThat(rows).extracting(BillingONExt::getPaymentId).doesNotContain(payments[0]);
+                assertThat(extValues(rows.stream()
+                        .filter(row -> java.util.Objects.equals(row.getPaymentId(), payments[1])).toList()))
                         .containsExactlyInAnyOrderEntriesOf(Map.of("payment", "30.00", "remitTo", "FAKE Later Remit Address"));
             });
         } finally {
@@ -306,9 +309,13 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
 
             // There is no outer rollback to cover a stray update. An action handling this business
             // refusal could commit its transaction without either invoice changing.
-            tx.executeWithoutResult(status -> assertThatThrownBy(() -> deletionService().deletePayment(first.payment()))
-                    .isInstanceOf(BillingValidationException.class)
-                    .hasMessageContaining(fault.name().contains("EXTENSION") ? "extension records" : "item allocations"));
+            tx.executeWithoutResult(status -> {
+                var service = deletionService();
+                var payment = first.payment();
+                assertThatThrownBy(() -> service.deletePayment(payment))
+                        .isInstanceOf(BillingValidationException.class)
+                        .hasMessageContaining(fault.name().contains("EXTENSION") ? "extension records" : "item allocations");
+            });
 
             var after = tx.execute(status -> invoices.stream().map(this::invoiceState).toList());
             assertThat(after).usingRecursiveComparison().isEqualTo(before);
@@ -424,7 +431,7 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
                 var secondResult = pool.submit(() -> {
                     try {
                         return second.deletePayment(sameReceipt ? original.payment() : secondPayment);
-                    } catch (BillingPaymentDeletionService.PaymentNotFoundException missing) {
+                    } catch (BillingPaymentDeletionService.PaymentNotFoundException _) {
                         return null;
                     }
                 });

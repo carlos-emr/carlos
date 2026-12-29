@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -67,68 +67,6 @@ import static org.mockito.Mockito.when;
 @Tag("fast")
 @Tag("eform")
 class EFormBrowserPdfServiceUnitTest {
-
-    @Test
-    void shouldStopBeforeQueuingSignatureOutput_whenTheSavedFormHasDisappeared() {
-        var missingForm = mock(EFormBrowserPdfService.SavedEformReads.class);
-        Runnable waiting = mock(Runnable.class);
-
-        assertThatThrownBy(() -> new EFormBrowserPdfService().renderSavedEformPdf(
-                null, 4321, null, missingForm, waiting))
-                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("eForm was not found");
-        org.mockito.Mockito.verifyNoInteractions(waiting);
-    }
-
-    @Test
-    void shouldBlockRelease_whenAPrintSignatureOrItsExpectationIsUnavailable() throws PDFGenerationException {
-        RenderBrowser browser = mock(RenderBrowser.class);
-        List<String> signatures = List.of("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
-        EFormBrowserPdfService.verifyRequiredSignatures(browser, List.of(), true);
-        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, null, false))
-                .isInstanceOf(PDFGenerationException.class);
-        org.mockito.Mockito.verifyNoInteractions(browser);
-
-        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false))
-                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("frame");
-        when(browser.executeCdpCommand("Page.getFrameTree", Map.of()))
-                .thenReturn(Map.of("frameTree", Map.of("frame", Map.of("id", "root"))));
-        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false))
-                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("check");
-        when(browser.executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", "root")))
-                .thenReturn(Map.of("executionContextId", 12L));
-        when(browser.executeCdpCommand(eq("Runtime.callFunctionOn"), anyMap()))
-                .thenReturn(Map.of(), Map.of("result", Map.of("value", false)), Map.of("result", Map.of("value", true)));
-        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false))
-                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("print layout");
-        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false))
-                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("print layout");
-        EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false);
-        org.mockito.Mockito.verify(browser, org.mockito.Mockito.never())
-                .executeCdpCommand(eq("Emulation.setScriptExecutionDisabled"), anyMap());
-    }
-
-    @Test
-    void shouldFreezePageBeforeObservingClipping_whenVerifyingFinalSignatures() throws PDFGenerationException {
-        RenderBrowser browser = mock(RenderBrowser.class);
-        List<String> expected = List.of("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
-        when(browser.executeCdpCommand("Page.getFrameTree", Map.of()))
-                .thenReturn(Map.of("frameTree", Map.of("frame", Map.of("id", "root"))));
-        when(browser.executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", "root")))
-                .thenReturn(Map.of("executionContextId", 12L));
-        when(browser.executeCdpCommand(eq("Runtime.callFunctionOn"), anyMap()))
-                .thenReturn(Map.of("result", Map.of("value", true)), Map.of("result", Map.of("value", false)));
-
-        EFormBrowserPdfService.verifyRequiredSignatures(browser, expected, true);
-        var order = org.mockito.Mockito.inOrder(browser);
-        order.verify(browser).executeCdpCommand("Emulation.setScriptExecutionDisabled", Map.of("value", true));
-        order.verify(browser).executeCdpCommand("Page.getFrameTree", Map.of());
-        order.verify(browser).executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", "root"));
-        order.verify(browser).executeCdpCommand("Runtime.callFunctionOn", Map.of(
-                "executionContextId", 12L, "functionDeclaration", EFormBrowserPdfService.CHECK_REQUIRED_SIGNATURES_JS,
-                "arguments", List.of(Map.of("value", expected)), "awaitPromise", true, "returnByValue", true));
-        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, expected, true))
-                .isInstanceOf(PDFGenerationException.class);
-    }
 
     @Test
     void shouldAbortBeforeStartingBrowser_whenRenderThreadIsInterrupted() {
@@ -300,6 +238,10 @@ class EFormBrowserPdfServiceUnitTest {
                 .contains("signatureBroken")
                 .contains("#signatureDisplay img")
                 .contains("naturalWidth === 0")
+                .contains("image.complete && image.naturalWidth > 0")
+                .contains("box.right > 0 && box.bottom > 0")
+                .contains("isClippedHidden")
+                .contains("svg image[href*=\"digitalSignatureId=\"]")
                 .contains("#carlos-signature-unrendered");
         // Ordering is load-bearing: the element must be MEASURED (getBoundingClientRect / substantive)
         // BEFORE it is hidden — the baseline print stylesheet display:none-s .carlos-render-nonpage, so
@@ -1163,6 +1105,22 @@ class EFormBrowserPdfServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should still block a failed stored signature when another signature loaded")
+    void shouldStillBlock_whenAnotherStoredSignatureLoaded() {
+        // Every stored signature has the same address but for its number, and a signature that failed is
+        // missing from the document whatever else loaded.
+        String signature = "http://127.0.0.1:8080/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=";
+        EFormBrowserPdfService.NetworkGateScan scan = EFormBrowserPdfService.scanNetworkEvents(List.of(
+                responseReceivedJson("Document", MAIN_DOC_URL, 200),
+                responseReceivedJson("Image", signature + "77", 200),
+                responseReceivedJson("Image", signature + "78", 404)),
+                EFormBrowserPdfService.originOf(GATE_BASE_URL));
+
+        assertThat(scan.failedCriticalSubresources()).isEqualTo(1);
+        assertThat(scan.failedSubresources()).isZero();
+    }
+
+    @Test
     @DisplayName("should not let a redirect license the downgrade of a failed reference")
     void shouldNotDowngrade_whenSameNameOnlyRedirected() {
         // A 302 is not a load, so it cannot license downgrading a failure for the same filename.
@@ -1501,6 +1459,44 @@ class EFormBrowserPdfServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should count a picture shown broken once, unless it comes from outside CARLOS")
+    void shouldCountBrokenPictureOnce_whenNetworkScanCountedItToo() throws PDFGenerationException {
+        String served = GATE_BASE_URL + "/EFormImageViewForPdfGenerationServlet?imagefile=scan.png";
+        RenderBrowser driver = driverWithConsole(browserConsole());
+        when(driver.executeAsyncScript(EFormBrowserPdfService.FIND_BROKEN_PICTURES_ASYNC_JS)).thenReturn(List.of(
+                GATE_BASE_URL + "/images/scan.png",
+                GATE_BASE_URL + "/images/never-uploaded.png",
+                "data:image/png;base64,AAAA",
+                "https://licence.example.invalid/badge.png"));
+        List<LogEntry> entries = List.of(
+                perfEntry(responseReceivedJson("Document", MAIN_DOC_URL, 200)),
+                perfEntry(responseReceivedJson("Image", served, 200)),
+                perfEntry(responseReceivedJson("Image", GATE_BASE_URL + "/images/scan.png", 404)),
+                perfEntry(responseReceivedJson("Image", GATE_BASE_URL + "/images/never-uploaded.png", 404)));
+
+        EFormRenderCompletenessReport report = new EFormBrowserPdfService().enforceRenderGates(
+                driver, entries, 200, GATE_BASE_URL, 42, new java.util.ArrayList<>());
+
+        assertThat(report.failedContentResources())
+                .as("the replaced picture, the missing file and the damaged embedded picture").isEqualTo(3);
+        assertThat(report.isComplete()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should fail the render when the page does not answer which pictures are broken")
+    void shouldFailRender_whenBrokenPicturesCannotBeListed() {
+        RenderBrowser driver = driverWithConsole(browserConsole());
+        when(driver.executeAsyncScript(EFormBrowserPdfService.FIND_BROKEN_PICTURES_ASYNC_JS))
+                .thenReturn("TypeError: FAKE");
+        List<LogEntry> entries = List.of(perfEntry(responseReceivedJson("Document", MAIN_DOC_URL, 200)));
+
+        assertThatThrownBy(() -> new EFormBrowserPdfService().enforceRenderGates(
+                driver, entries, 200, GATE_BASE_URL, 42, new java.util.ArrayList<>()))
+                .isInstanceOf(PDFGenerationException.class)
+                .hasMessageContaining("pictures");
+    }
+
+    @Test
     @DisplayName("should fail closed on live egress independently of content approval")
     void shouldFailOnLiveEgress_independentlyOfContentApproval() {
         // Exact incomplete-content approval never overrides a live egress security failure.
@@ -1794,6 +1790,7 @@ class EFormBrowserPdfServiceUnitTest {
     private static RenderBrowser driverWithConsole(List<LogEntry> console) {
         RenderBrowser driver = mock(RenderBrowser.class, RETURNS_DEEP_STUBS);
         when(driver.logs("browser")).thenReturn(console);
+        when(driver.executeAsyncScript(EFormBrowserPdfService.FIND_BROKEN_PICTURES_ASYNC_JS)).thenReturn(List.of());
         return driver;
     }
 
@@ -1980,6 +1977,7 @@ class EFormBrowserPdfServiceUnitTest {
         // rendered PDFs and looking at them — no gate could see it, because nothing was missing.
         assertThat(EFormBrowserPdfService.PREPARE_PRINT_JS)
                 .contains("#carlos-eform-timer-compat-error")
+                .contains("#carlos-lab-ds-unavailable")
                 .contains("#carlos-render-advisory");
     }
 

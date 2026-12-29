@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -21,7 +21,10 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,12 +37,20 @@ import org.xml.sax.SAXParseException;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.SocketException;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -158,6 +169,20 @@ class SimpleXmlRpcClientTest {
         assertThat(catalogue.searchDrugSuggestions("synthetic", true))
                 .isEqualTo(List.of(Map.of("id", 0, "name", "None found")));
         assertThat(catalogue.list_drug_element3("synthetic", false)).isEmpty();
+    }
+
+    @Test
+    void shouldReportGenericZeroFaultAsUnavailableForCatalogueAndAllergyLookups() throws Exception {
+        serveXml("""
+                <methodResponse><fault><value><struct>
+                  <member><name>faultCode</name><value><int>0</int></value></member>
+                  <member><name>faultString</name><value><string>Database unavailable</string></value></member>
+                </struct></value></fault></methodResponse>
+                """);
+        var catalogue = new RxDrugRef("http://localhost:" + mockServer.getAddress().getPort());
+        assertThat(catalogue.searchDrugSuggestions("synthetic", false)).isNull();
+        assertThat(catalogue.list_search_element_select_categories("synthetic", new Vector<>(), true)).isNull();
+        assertThat(catalogue.list_drug_class(new Vector<>())).isNull();
     }
 
     @Test
@@ -383,5 +408,261 @@ class SimpleXmlRpcClientTest {
                 .hasMessageNotContaining("fixture-user")
                 .hasMessageNotContaining("fixture-secret")
                 .hasMessageNotContaining("fixture-token");
+    }
+
+    @Test
+    @DisplayName("should fail promptly when a custom per-request timeout is exceeded")
+    void shouldTimeoutPromptly_whenCustomTimeoutIsExceeded() {
+        CountDownLatch releaseResponse = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                // Withhold headers until the client times out. If it ignores the short timeout,
+                // return a distinct HTTP error well before the 30-second default.
+                if (!releaseResponse.await(5, TimeUnit.SECONDS)) {
+                    exchange.sendResponseHeaders(503, -1);
+                }
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>(), Duration.ofMillis(150)))
+                    .isInstanceOf(HttpTimeoutException.class);
+        } finally {
+            releaseResponse.countDown();
+        }
+    }
+
+    @Test
+    void shouldUseTheDefaultTimeout_whenTheOverrideIsMissingOrNotPositive() throws Exception {
+        serveXml("<methodResponse><params><param><value>ok</value></param></params></methodResponse>");
+        for (Duration timeout : new Duration[]{null, Duration.ZERO, Duration.ofSeconds(-1)}) {
+            assertThat(client.execute("identify", new Vector<>(), timeout)).isEqualTo("ok");
+        }
+    }
+
+    @Test
+    void shouldNotDispatch_whenTheCallerIsAlreadyInterrupted() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>()))
+                    .isInstanceOf(InterruptedException.class);
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void shouldCancelThePendingResponse_whenTheCallerIsInterrupted() throws Exception {
+        // Observe the HTTP/1.1 peer directly: interrupting get() alone leaves its exchange open.
+        try (var server = new ServerSocket()) {
+            server.bind(new InetSocketAddress("127.0.0.1", 0));
+            server.setSoTimeout(5000);
+            var stalled = new SimpleXmlRpcClient("http://127.0.0.1:" + server.getLocalPort());
+            var outcome = new java.util.concurrent.CompletableFuture<Exception>();
+            Thread caller = Thread.ofPlatform().start(() -> {
+                try {
+                    stalled.execute("identify", new Vector<>());
+                    outcome.complete(null);
+                } catch (Exception failure) {
+                    outcome.complete(failure);
+                }
+            });
+            try (var peer = server.accept()) {
+                peer.setSoTimeout(5000);
+                var request = peer.getInputStream();
+                assertThat(request.read()).isNotNegative();
+                caller.interrupt();
+                assertThat(outcome.get(5, TimeUnit.SECONDS)).isInstanceOf(InterruptedException.class);
+                try {
+                    // EOF or a reset confirms cancellation. An orphaned request times out here
+                    // well before the 30-second RPC deadline.
+                    request.transferTo(java.io.OutputStream.nullOutputStream());
+                } catch (SocketException _) {
+                    // The peer reset the connection instead of sending a FIN.
+                }
+            } finally {
+                caller.interrupt();
+                caller.join(5000);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should enforce HTTPS for non-loopback DrugRef endpoints unless explicitly opted in")
+    void shouldEnforceHttps_forNonLoopbackEndpoints() throws Exception {
+        java.net.URI httpsUri = java.net.URI.create("https://drugref.example.invalid/drugref2/DrugrefService");
+        assertThat(SimpleXmlRpcClient.validateEndpointUri(httpsUri)).isEqualTo(httpsUri);
+
+        java.net.URI loopbackV6 = java.net.URI.create("http://[::1]:8080/drugref2/DrugrefService");
+        assertThat(SimpleXmlRpcClient.validateEndpointUri(loopbackV6)).isEqualTo(loopbackV6);
+        assertThat(SimpleXmlRpcClient.isLoopbackHost(null)).isFalse();
+        assertThat(SimpleXmlRpcClient.isLoopbackHost("[unclosed")).isFalse();
+        assertThat(SimpleXmlRpcClient.isLoopbackHost("127.0.0.1")).isTrue();
+        assertThat(SimpleXmlRpcClient.isLoopbackHost("10.0.0.5")).isFalse();
+        assertThat(SimpleXmlRpcClient.isLoopbackHost("drugref")).isFalse();
+
+        assertThatThrownBy(() -> SimpleXmlRpcClient.validateEndpointUri(
+                java.net.URI.create("ftp://drugref.example.invalid/drugref2")))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("Unsupported");
+
+        java.net.URI dockerHttp = java.net.URI.create("http://drugref:8080/drugref2/DrugrefService");
+        try (var props = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class);
+             var logs = LogCapture.forLogger(SimpleXmlRpcClient.class)) {
+            var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+            props.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
+
+            org.mockito.Mockito.when(config.getProperty(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY))
+                    .thenReturn(null);
+            org.mockito.Mockito.when(config.getProperty("drugref_url")).thenReturn(
+                    "http://fixture-user:fixture-secret@drugref.invalid:8080/drugref2/DrugrefService?token=fixture-token");
+            assertThat(new RxDrugRef().atc("fixture drug")).isNull();
+            assertThat(logs.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getThrown()).isNull();
+                assertThat(event.getMessage().getFormattedMessage())
+                        .contains("drugref_url", "HTTPS", "drugref.allow.insecure.http=true")
+                        .doesNotContain("fixture-user", "fixture-secret", "drugref.invalid", "fixture-token", "fixture drug");
+            });
+            assertThatThrownBy(() -> SimpleXmlRpcClient.validateEndpointUri(dockerHttp))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY);
+            assertThat(logs.events()).hasSize(1);
+
+            org.mockito.Mockito.when(config.getProperty(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY))
+                    .thenReturn("true");
+            assertThat(SimpleXmlRpcClient.validateEndpointUri(dockerHttp)).isEqualTo(dockerHttp);
+        }
+    }
+
+    @Test
+    void shouldReportTransportFailure_whenTheServerClosesWithoutAResponse() {
+        mockServer.createContext("/", HttpExchange::close);
+        assertThatThrownBy(() -> client.execute("identify", new Vector<>())).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldTimeOutReadingTheBody_whenHeadersArriveBeforeTheDeadline() {
+        CountDownLatch releaseBody = new CountDownLatch(1);
+        CountDownLatch bodyStarted = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(200, 100);
+                exchange.getResponseBody().write('<');
+                exchange.getResponseBody().flush();
+                bodyStarted.countDown();
+                releaseBody.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>(), Duration.ofSeconds(1)))
+                    .isInstanceOf(HttpTimeoutException.class);
+            assertThat(bodyStarted.getCount()).isZero();
+        } finally {
+            releaseBody.countDown();
+        }
+    }
+
+    @Test
+    void shouldAcceptResponse_whenExactlyAtByteLimit() throws Exception {
+        String xml = "<methodResponse/>";
+        serveXml(xml + " ".repeat(SimpleXmlRpcClient.MAX_RESPONSE_BYTES - xml.length()));
+        assertThat(client.execute("test", new Vector<>())).isNull();
+    }
+
+    @Test
+    void shouldRejectResponse_whenBodyExceedsMaxBytes() {
+        serveXml(" ".repeat(SimpleXmlRpcClient.MAX_RESPONSE_BYTES + 1));
+        assertThatThrownBy(() -> client.execute("test", new Vector<>()))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining(Integer.toString(SimpleXmlRpcClient.MAX_RESPONSE_BYTES));
+    }
+
+    @Test
+    void shouldPreserveTransportTimeout_whenRequestDeadlineFiresFirst() {
+        var timeout = new HttpTimeoutException("request timed out");
+        assertThatThrownBy(() -> SimpleXmlRpcClient.awaitResponse(
+                CompletableFuture.failedFuture(timeout), Duration.ofSeconds(1)))
+                .isSameAs(timeout);
+    }
+
+    @Test
+    void shouldKeepCause_whenAsyncHandlerFails() {
+        var failure = new IllegalStateException("response handler failed");
+        assertThatThrownBy(() -> SimpleXmlRpcClient.awaitResponse(
+                CompletableFuture.failedFuture(failure), Duration.ofSeconds(1)))
+                .isInstanceOf(IOException.class)
+                .hasCause(failure);
+    }
+
+    @Test
+    void shouldDecodeAccents_whenServerDeclaresLatin1() throws Exception {
+        mockServer.createContext("/", exchange -> {
+            String xml = "<methodResponse><params><param><value><string>médicament</string></value>"
+                    + "</param></params></methodResponse>";
+            byte[] bytes = xml.getBytes(StandardCharsets.ISO_8859_1);
+            exchange.getResponseHeaders().set("Content-Type", "text/xml; charset=ISO-8859-1");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        assertThat(client.execute("test", new Vector<>())).isEqualTo("médicament");
+    }
+
+    @Test
+    void shouldCancelRequest_whenCallerIsInterrupted() throws Exception {
+        var sent = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                sent.countDown();
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var call = new FutureTask<>(() -> client.execute("test", new Vector<>()));
+        Thread caller = Thread.startVirtualThread(call);
+        try {
+            assertThat(sent.await(5, TimeUnit.SECONDS)).isTrue();
+            caller.interrupt();
+            assertThatThrownBy(() -> call.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(InterruptedException.class);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldStopWaiting_whenResponseStallsBeforeOrAfterHeaders(boolean sendHeaders) {
+        var sent = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                if (sendHeaders) {
+                    exchange.sendResponseHeaders(200, 0);
+                    exchange.getResponseBody().write('<');
+                    exchange.getResponseBody().flush();
+                }
+                sent.countDown();
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var impatient = new SimpleXmlRpcClient("http://localhost:" + mockServer.getAddress().getPort(),
+                Duration.ofSeconds(2));
+        try {
+            assertThatThrownBy(() -> impatient.execute("test", new Vector<>()))
+                    .isInstanceOf(HttpTimeoutException.class);
+            assertThat(sent.getCount()).isZero();
+        } finally {
+            release.countDown();
+        }
     }
 }

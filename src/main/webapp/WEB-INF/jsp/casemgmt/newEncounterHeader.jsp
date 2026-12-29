@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -242,7 +242,7 @@
    </div>
 </div>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterHeader.js" integrity="sha384-MUeJtdDpTUxbLrpYSGLCEPfPN8u//LrD4WiZE2PI/Y6UNK2R++YfgxX8TLk9ij2m"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterHeader.js" integrity="sha384-EbGEyTnhJirc0GwnSg9C9VnWwxgkITl9x6VGcyzoT6rwEjHXZtveiVChZbxBr1Zl"></script>
 
 <%!
     String getEChartLinks() {

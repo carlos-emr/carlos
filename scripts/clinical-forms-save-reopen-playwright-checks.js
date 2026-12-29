@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Modifications by CARLOS Contributors, 2026.
 // Coverage plan §2.5 encounter forms. User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸
 // Forms menu ▸ <form> ▸ fill ▸ Save (form/formname, or the form's own route) ▸ reopen from the
@@ -33,7 +33,8 @@ const { markProblems, takeProblems } = require('./lib/form-problems');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { vascularTrackerCatalogFixture } = require('./lib/vascular-tracker-catalog-fixture');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
-const { pdfText } = require('./form-print-pdf-playwright-checks');
+const { assertPageNotInstalled, passOn } = require('./lib/form-print-refusal');
+const { savedFormAddress } = require('./lib/saved-form-link');
 
 const NAME = 'clinical-forms-save-reopen';
 const PROSE = "BP 120/80 & HR 72; pt's c/o SOB";
@@ -43,7 +44,8 @@ const date = name => ({ name, value: DATE.value, stored: DATE.stored });
 
 // key: menu suffix; path/query: the shipped form_value; idColumn: the table's key column;
 // provider: the table records the saving provider; confirm: Save asks before posting;
-// print: 'page' (a server-rendered print popup), 'pdf' (a POST answered with a PDF), 'window' (the button calls
+// print: 'page' (a server-rendered print popup), 'package' (the printed page
+// travels with the form's package, which this check does not install, so CARLOS has to say that), 'window' (the button calls
 // window.print, stubbed and counted) or 'popup' (a window of its own receives the print page; `pages` lists, for a
 // multi-page form, each page's link, route and print route, and each page is printed from itself), pressed
 // on the reopened form (on the saved page when printOn is 'saved'); resave: Save again from the window the first
@@ -59,18 +61,18 @@ const FORMS = [
     table: 'formMentalHealthForm1', idColumn: 'id', provider: false, confirm: false, prose: 'observation',
     fields: [check('threatened'), { name: 'onDate', value: '2026/09/30', stored: '2026/09/30' },
       { name: 'todayDate', value: '2026-10-01', stored: '2026-10-01' }], dates: ['onDate', 'todayDate'],
-    print: { button: 'Print Pdf', kind: 'pdf' } },
+    print: { button: 'Print Pdf', kind: 'package' } },
   { key: 'MH14', title: 'Mental Health Form 14', path: '../form/formMentalHealthForm14.jsp',
     table: 'formMentalHealthForm14', idColumn: 'id', provider: false, confirm: false, prose: 'physicianName',
     // Forms 14 and 42 ask for day / month / year, and Save accepts that as well as yyyy/mm/dd (#4597).
     fields: [{ name: 'relationship', value: 'Spouse', stored: 'Spouse' },
       { name: 'signatureDate', value: '30/09/2026', stored: '30/09/2026' }], dates: ['signatureDate'],
-    print: { button: 'Print Pdf', kind: 'pdf' } },
+    print: { button: 'Print Pdf', kind: 'package' } },
   { key: 'MH42', title: 'Mental Health Form 42', path: '../form/formMentalHealthForm42.jsp',
     table: 'formMentalHealthForm42', idColumn: 'id', provider: false, confirm: false, prose: 'name',
     fields: [check('chkThreatenedA'), { name: 'dateOfExamination', value: '2026/09/30', stored: '2026/09/30' },
       { name: 'dateOfOrder', value: '30-09-2026', stored: '30-09-2026' }], dates: ['dateOfExamination', 'dateOfOrder'],
-    print: { button: 'Print Pdf', kind: 'pdf' } },
+    print: { button: 'Print Pdf', kind: 'package' } },
   { key: 'DS', title: 'Discharge Summary', path: '../form/formDischargeSummary.jsp', table: 'formDischargeSummary',
     idColumn: 'id', provider: true, confirm: true, prose: 'briefSummary', fields: [date('dischargeDate')] },
   { key: 'PC', title: 'Palliative Care', path: '../form/formpalliativecare.jsp', table: 'formPalliativeCare',
@@ -640,7 +642,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await fresh.waitForLoadState('networkidle').catch(() => {});
-        const link = fresh.locator(`#leftNavBar a[onclick*="formname=${entry.name}&"], #rightNavBar a[onclick*="formname=${entry.name}&"]`).first();
+        const link = fresh.locator(`#leftNavBar a[onclick*="${savedFormAddress(sql, entry.form.table)}"], #rightNavBar a[onclick*="${savedFormAddress(sql, entry.form.table)}"]`).first();
         await revealSavedForm(fresh, link);
         return await ui.clickOpensPopup(fresh, link, { context: s.context, recorder: s.recorder,
           label: `reopen-${entry.form.key}`, timeout: attempt < 3 ? 8000 : 20000, position: { x: 8, y: 9 } });
@@ -662,7 +664,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     setSex(form.sex || 'F');
     // A multi-page form's reopen shows its last page's text, so it is not judged (not reached) when the chain did not pass.
     await attempt(entry, 'reopen', 'reopening from the E-Chart restores the saved values', async () => {
-      const link = fresh.locator(`#leftNavBar a[onclick*="formname=${entry.name}&"], #rightNavBar a[onclick*="formname=${entry.name}&"]`).first();
+      const link = fresh.locator(`#leftNavBar a[onclick*="${savedFormAddress(sql, entry.form.table)}"], #rightNavBar a[onclick*="${savedFormAddress(sql, entry.form.table)}"]`).first();
       if (foldSavedForms) h.assert(!await link.isVisible(),
         'The folded-navigation fixture did not put the saved form beyond the first page');
       if (foldSavedForms) {
@@ -796,24 +798,19 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
       await print.close();
       return;
     }
-    // A PDF navigation hands Playwright the viewer's HTML, so the bytes are read in transit.
-    let body;
+    // The browser is handed the refusal as a 200, so the real answer is read in transit.
+    let seen;
     await page.route('**/form/formname?*', async route => {
-      const answer = await route.fetch();
-      body = await answer.body();
-      await route.fulfill({ response: answer, body });
+      const response = await route.fetch();
+      const body = await response.body();
+      seen = { status: response.status(), headers: response.headers(), body };
+      await passOn(route, response, body);
     });
     const answered = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname'));
     await button.click({ noWaitAfter: true });
-    const response = await answered;
+    await answered;
     await page.unroute('**/form/formname?*');
-    h.assert(response.status() === 200 && /application\/pdf/.test(response.headers()['content-type'] || ''),
-      'Print did not answer a PDF');
-    h.assert(body.subarray(0, 4).toString() === '%PDF', 'Print answered something other than a PDF document');
-    // The whole prose, not just its marker prefix, so a dropped or truncated tail fails. pdfText yields one line per
-    // PDF string literal and a wrapped cell splits across literals, so whitespace is compared away on both sides.
-    const squash = value => value.replace(/\s+/g, '');
-    h.assert(squash(pdfText(body)).includes(squash(entry.text)), 'The PDF does not carry the whole saved prose');
+    assertPageNotInstalled(seen, spec.button);
   }
 
   const fresh = await s.context.newPage();
@@ -830,7 +827,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     const page = entry.reopened;
 
     if (form.print && form.printOn !== 'saved') {
-      await attempt(entry, 'print', form.print.kind === 'pdf' ? 'Print Pdf answers a PDF carrying the saved prose'
+      await attempt(entry, 'print', form.print.kind === 'package' ? 'Print Pdf says that the printed page is not installed'
         : form.print.kind === 'window' ? 'Print calls the browser print once'
           : 'Print Page renders the saved form for the owned patient', () => pressPrint(entry, page), ['reopen'], [`print-${form.key}`]);
     }
@@ -881,7 +878,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
         h.wireStrictPage(revisedChart, 'revision-chart', s.recorder);
         await revisedChart.goto(chart.url(), { waitUntil: 'domcontentloaded' });
         await waitForNavbars(revisedChart, 20000);
-        const saved = revisedChart.locator(`#forms a[onclick*="formname=${entry.name}&"]`).first();
+        const saved = revisedChart.locator(`#forms a[onclick*="${savedFormAddress(sql, entry.form.table)}"]`).first();
         await revealSavedForm(revisedChart, saved);
         const reopened = await ui.clickOpensPopup(revisedChart, saved, {
           context: s.context, recorder: s.recorder, label: `reopen-${form.key}`,
@@ -935,7 +932,7 @@ function concernLabel(form, concern) {
     opener: 'Saving a page leaves the E-Chart that opened the form alone',
     reopen: 'reopening from the E-Chart restores the saved values',
     print: form.printOn === 'saved' ? 'Print renders the saved page for the owned patient'
-      : form.print && form.print.kind === 'pdf' ? 'Print Pdf answers a PDF carrying the saved prose'
+      : form.print && form.print.kind === 'package' ? 'Print Pdf says that the printed page is not installed'
         : form.print && form.print.kind === 'window' ? 'Print calls the browser print once'
           : 'Print Page renders the saved form for the owned patient',
     dialogs: form.confirm ? 'Save asked for confirmation exactly once' : 'Save raised no dialog',

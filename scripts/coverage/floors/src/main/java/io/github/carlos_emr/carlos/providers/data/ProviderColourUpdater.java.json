@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderColourUpdater.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 68.18,
+    "instructions": 57.3,
+    "branches": 25.0,
+    "sourceBlob": "94d2dafe0af9528e1ea428160b5096b52666da7e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

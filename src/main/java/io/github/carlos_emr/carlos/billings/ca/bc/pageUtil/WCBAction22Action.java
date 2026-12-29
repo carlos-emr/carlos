@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -41,6 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -63,8 +63,12 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class WCBAction22Action extends ActionSupport {
@@ -111,23 +115,26 @@ public class WCBAction22Action extends ActionSupport {
             return NONE;
         }
 
-        // The web context holds two beans of this type (the scanned billingmasterDAO and
-        // applicationContext.xml's), so a lookup by type there fails; SpringUtils resolves the one the
-        // rest of BC billing uses (#4864).
-        BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
-
-        //save new wcb form
-        WCB wcb = this.getWCB();
-        wcb.setProvider_no((String) request.getSession().getAttribute("user"));
-        if (wcb.getFormCreated() == null) {
-            wcb.setFormCreated(new Date());
+        final WCB wcb;
+        try {
+            // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
+            // must not get a second one beside it, which would then be sent to billing.
+            SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb");
+            wcb = getWCB();
+            wcb.setProvider_no((String) request.getSession().getAttribute("user"));
+            if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
+            if (wcb.getFormEdited() == null) wcb.setFormEdited(new Date());
+            wcb.setStatus("W");
+            SpringUtils.getBean(BillingmasterDAO.class).save(wcb);
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (StaleFormRevisionException _) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT, "error.nativeForm.staleEditor", "The report was not saved");
+            return NONE;
+        } catch (Exception failed) {
+            LegacyFormRefusal.reject(request, response, failed);
+            return NONE;
         }
-        if (wcb.getFormEdited() == null) {
-            wcb.setFormEdited(new Date());
-        }
-        wcb.setStatus("W");
-        billingmasterDAO.save(wcb);
-
 
         if (request.getParameter("saveAndClose") != null) {
             MiscUtils.getLogger().debug("QUITINN");
@@ -136,25 +143,9 @@ public class WCBAction22Action extends ActionSupport {
         }
 
         if (request.getParameter("saveandbill") != null) {
-            request.setAttribute("WCBFormId", wcb.getId());
-            request.setAttribute("icd9", wcb.getW_icd9());
-            request.setAttribute("serviceDate", UtilDateUtilities.DateToString(wcb.getW_servicedate()));
-            List list = new ArrayList();
-            String feeitem = wcb.getW_feeitem();
-            String xfeeitem = wcb.getW_extrafeeitem();
-
-            if (feeitem != null && !feeitem.trim().equals("")) {
-                list.add(feeitem);
-            }
-            if (xfeeitem != null && !xfeeitem.trim().equals("")) {
-                list.add(xfeeitem);
-            }
-            request.setAttribute("billingcodes", list);
-
-
+            BillingBCSetup2Action.handOver(request, wcb);
             return "newbill";
         }
-
 
         MiscUtils.getLogger().debug("OVER AND OUT.");
         // Plain Save shows the form just saved, for viewing (#4947). The bare route named no form, so the
@@ -469,7 +460,7 @@ public class WCBAction22Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_ftreatment(String w_ftreatment) {
-        this.w_ftreatment = w_ftreatment;
+        this.w_ftreatment = Misc.stripLineBreaks(w_ftreatment);
     }
 
     public String getW_problem() {
@@ -478,7 +469,7 @@ public class WCBAction22Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_problem(String w_problem) {
-        this.w_problem = w_problem;
+        this.w_problem = Misc.stripLineBreaks(w_problem);
     }
 
     public String getW_servicedate() {
@@ -496,7 +487,7 @@ public class WCBAction22Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_diagnosis(String w_diagnosis) {
-        this.w_diagnosis = w_diagnosis;
+        this.w_diagnosis = Misc.stripLineBreaks(w_diagnosis);
     }
 
     public String getW_icd9() {
@@ -559,7 +550,7 @@ public class WCBAction22Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_clinicinfo(String w_clinicinfo) {
-        this.w_clinicinfo = w_clinicinfo;
+        this.w_clinicinfo = Misc.stripLineBreaks(w_clinicinfo);
     }
 
     public String getW_capability() {
@@ -577,7 +568,7 @@ public class WCBAction22Action extends ActionSupport {
 
     @StrutsParameter
     public void setW_capreason(String w_capreason) {
-        this.w_capreason = w_capreason;
+        this.w_capreason = Misc.stripLineBreaks(w_capreason);
     }
 
     public String getW_estimate() {

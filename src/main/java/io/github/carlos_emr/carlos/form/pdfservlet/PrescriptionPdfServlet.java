@@ -2,7 +2,7 @@
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
- * You may redistribute it and/or modify it under the terms of version 2
+ * You may redistribute it and/or modify it under the terms of version 3
  * of the License, or (at your option) any later version.
  */
 package io.github.carlos_emr.carlos.form.pdfservlet;

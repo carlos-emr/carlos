@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/model/LstOrgcd.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 65.71,
+    "instructions": 63.41,
+    "branches": 100.0,
+    "sourceBlob": "e8f2babb65760231ea80e1dea71f1340d996e313"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

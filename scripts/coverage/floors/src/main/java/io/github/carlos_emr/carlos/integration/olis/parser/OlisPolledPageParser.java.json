@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisPolledPageParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.86363636363636,
+    "instructions": 97.5609756097561,
+    "branches": 91.07142857142857,
+    "sourceBlob": "25f3e9e306940e46b4a19da112e9f19d364268fa"
+  },
+  "evidenceSha256": "62822f32f7ca006164e601bc4368f1db3ad9913e4aa3ea943805c340a07f3b43"
+}

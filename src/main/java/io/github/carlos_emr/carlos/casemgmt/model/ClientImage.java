@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -45,7 +45,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @jakarta.persistence.Access(jakarta.persistence.AccessType.PROPERTY)
 public class ClientImage extends BaseObject {
     public static final String imageMissingPlaceholderUrl = "/images/defaultR_img.jpg";
-    public static final String imagePresentPlaceholderUrl = "/images/default_img.jpg";
 
     private Long id;
     private int demographic_no;

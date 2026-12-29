@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -32,6 +32,8 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 
@@ -39,4 +41,29 @@ public interface FlowsheetDao extends AbstractDao<Flowsheet> {
     List<Flowsheet> findAll();
 
     Flowsheet findByName(String name);
+
+    /** Map each requested spelling to the first matching row under the database collation. */
+    default Map<String, Integer> findSettingIds(List<String> names) {
+        Map<String, Integer> matches = new java.util.HashMap<>();
+        for (String name : names) {
+            Flowsheet settings = findByName(name);
+            if (settings != null) {
+                matches.put(name, settings.getId());
+            }
+        }
+        return matches;
+    }
+
+    /** Requested names whose first matching settings row is disabled. An absent row is enabled. */
+    default Set<String> findDisabledNames(List<String> names) {
+        // Older implementations can still answer the question using the original lookup.
+        Set<String> disabled = new java.util.HashSet<>();
+        for (String name : names) {
+            Flowsheet settings = findByName(name);
+            if (settings != null && !settings.isEnabled()) {
+                disabled.add(name);
+            }
+        }
+        return disabled;
+    }
 }

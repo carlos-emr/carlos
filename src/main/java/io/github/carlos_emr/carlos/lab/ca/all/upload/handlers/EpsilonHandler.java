@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,6 +31,7 @@ import java.util.ArrayList;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
@@ -57,7 +58,7 @@ public class EpsilonHandler implements MessageHandler {
             }
         } catch (Exception e) {
             uploader.clean(fileId);
-            logger.error("Could not upload message: ", e);
+            logger.error("Could not upload message: {}", LogSafe.exceptionTrace(e));
             return null;
         }
         return ("success");
@@ -84,7 +85,7 @@ public class EpsilonHandler implements MessageHandler {
 
         } catch (Exception e) {
             MessageUploader.clean(fileId);
-            logger.error("Could not parse message", e);
+            logger.error("Could not parse message: {}", LogSafe.exceptionTrace(e));
             return null;
         }
     }

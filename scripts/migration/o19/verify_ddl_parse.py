@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """verify_ddl_parse.py — check the manifest generator's DDL parse against
 MariaDB's own.
@@ -183,7 +183,7 @@ class Client:
 # table or with an earlier revision of itself
 _CREATE_HEAD = re.compile(
     r"(?is)^create\s+table\s+(?:if\s+not\s+exists\s+)?`?\w+`?")
-_ALTER_HEAD = re.compile(r"(?is)^alter\s+table\s+`?\w+`?")
+_ALTER_HEAD = re.compile(r"(?is)^alter\s+table\s+(?:if\s+exists\s+)?`?\w+`?")
 
 
 #: The placeholder collect() leaves in a retargeted statement, filled in

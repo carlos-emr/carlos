@@ -1,0 +1,9 @@
+# batch=batch-9a
+# batch-id=batch-9a
+# clean-base-sha=97d463cee067cb7d64c7d5636cb1583da940f5c7
+# cleanBaseManifestSha256=ebbc6422fb55af7b4133c933cdd56a788f440799f3d6b2610983e30f29dcbfd5
+# cleanBaseSha=97d463cee067cb7d64c7d5636cb1583da940f5c7
+# phase=preflight
+# spec-file=cleanroom-specs/batch-9a-spec.md
+3deb311b36c5c0172408201f052dd39b3ff069d5afcb44c518b967961bdb1583  cleanroom-specs/batch-9a-spec.md
+51ad1cbb295583586f1258d9adf318031b9002c87dce9680df235300d2493695  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9aCharacterizationTest.java

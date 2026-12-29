@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -94,6 +94,7 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 
+<%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.consultation.dto.ConsultationListFilterDto" %>
 <%@ page import="io.github.carlos_emr.carlos.consultation.dto.ConsultationMrpOptionDto" %>
@@ -613,6 +614,13 @@
                 <fmt:message key="ectViewConsultationRequests.title"/>
             </h4>
             <div>
+                <% if (CarlosProperties.getInstance().isOntarioBillingRegion()) { %>
+                <a id="ereferralWorkqueueLink" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/ereferral/viewWorkqueue"
+                   class="btn btn-secondary btn-sm" target="_blank" rel="noopener">
+                    <i class="fas fa-share me-1"></i>
+                    <fmt:message key="ereferral.admin.nav.workqueue"/>
+                </a>
+                <% } %>
                 <a href="javascript:popupOscarConsultationConfig(700,960,'<%=request.getContextPath()%>/encounter/oscarConsultationRequest/config/ViewShowAllServices')"
                    class="btn btn-secondary btn-sm">
                     <i class="fas fa-cog me-1"></i>
