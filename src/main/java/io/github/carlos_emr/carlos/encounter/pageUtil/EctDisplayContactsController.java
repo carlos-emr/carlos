@@ -178,7 +178,7 @@ public class EctDisplayContactsController extends EctDisplayController {
                 item.setLinkTitle(name + " " + specialty + " " + workPhone + " " + consent);
 
                 //item.setDate(contact.getUpdateDate());
-                int hash = Math.abs(winName.hashCode());
+                long hash = NavBarDisplayDAO.popupWindowHash(winName);
 
                 if ("true".equalsIgnoreCase(healthCareTeamEnabled)) {
 
@@ -197,10 +197,10 @@ public class EctDisplayContactsController extends EctDisplayController {
 
                     if (contact.getType() == DemographicContact.TYPE_CONTACT) {
                         url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/demographic/Contact?method=editProContact&pcontact.id=" + contact.getContactId() + "'); return false;";
-                    } else if (contact.getType() == DemographicContact.TYPE_CONTACT) {
+                    } else if (contact.getType() == DemographicContact.TYPE_PROVIDER) {
                         String roles = (String) request.getSession().getAttribute("userrole");
-                        if (roles.indexOf("admin") != -1)
-                            url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/admin/ViewProviderUpdateProvider?keyword=" + contact.getContactId() + "'); return false;";
+                        if (roles != null && roles.contains("admin"))
+                            url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/admin/ViewProviderUpdateProvider?keyword=" + SafeEncode.forUriComponent(contact.getContactId()) + "'); return false;";
                         else
                             url = "alert('Cannot Edit');return false;";
                     } else if (contact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {

@@ -127,7 +127,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
                 flowsheets.remove("diab3");
             }
 
-            int hash;
+            long hash;
             // Health Tracker: a single nav entry for the "tracker" flowsheet, which is
             // deliberately not registered as universal or dx-triggered so it never shows
             // up in the flowsheet loops below. It is added FIRST so it heads the module,
@@ -187,7 +187,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
 
                 MeasurementGroupStyle group = groups.get(j);
                 winName = group.getGroupName() + bean.demographicNo;
-                hash = Math.abs(winName.hashCode());
+                hash = NavBarDisplayDAO.popupWindowHash(winName);
                 Dao.addPopUpMenu(500, 1000, String.valueOf(hash), request.getContextPath() + "/encounter/oscarMeasurements/SetupMeasurements?demographicNo=" + bean.demographicNo + "&groupName=" + group.getGroupName());
                 Dao.addPopUpText(group.getGroupName());
             }
@@ -214,7 +214,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
                 String type = data.getType();
 
                 winName = type + bean.demographicNo;
-                hash = Math.abs(winName.hashCode());
+                hash = NavBarDisplayDAO.popupWindowHash(winName);
 
                 Measurement latest = latestByType.get(type);
                 if (latest != null) {
@@ -288,7 +288,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
     private static NavBarDisplayDAO.Item flowsheetItem(EctSessionBean bean, HttpServletRequest request,
                                                        String flowsheetName, String title) {
         NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-        int hash = Math.abs((flowsheetName + bean.demographicNo).hashCode());
+        long hash = NavBarDisplayDAO.popupWindowHash(flowsheetName + bean.demographicNo);
         item.setLinkTitle(title);
         item.setTitle(SafeEncode.forHtmlContent(
                 StringUtils.maxLenString(title, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));

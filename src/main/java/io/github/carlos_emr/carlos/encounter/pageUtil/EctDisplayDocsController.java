@@ -131,7 +131,7 @@ public class EctDisplayDocsController extends EctDisplayController {
             String serviceDateStr = "";
             String key;
             String title;
-            int hash;
+            long hash;
             String BGCOLOUR = request.getParameter("hC");
             String url;
             Date date;
@@ -171,7 +171,7 @@ public class EctDisplayDocsController extends EctDisplayController {
 
                 String user = getProviderNo(request);
                 item.setDate(date);
-                hash = Math.abs(winName.hashCode());
+                hash = NavBarDisplayDAO.popupWindowHash(winName);
 
                 if (inboxflag) {
                     String path = IsPropertiesOn.getProperty("DOCUMENT_DIR");

@@ -94,7 +94,7 @@ public class EctDisplayEpisodeController extends EctDisplayController {
                     item.setLinkTitle(itemHeader);
                     item.setTitle(SafeEncode.forHtmlContent(itemHeader));
                     item.setDate(episode.getStartDate());
-                    int hash = Math.abs(winName.hashCode());
+                    long hash = NavBarDisplayDAO.popupWindowHash(winName);
                     url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/Episode?method=edit&episode.id=" + episode.getId() + "'); return false;";
                     item.setURL(url);
                     Dao.addItem(item);

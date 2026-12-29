@@ -100,7 +100,7 @@ public class EctDisplayTicklerController extends EctDisplayController {
             String priority;
             String flag;
             String url;
-            int hash;
+            long hash;
             long days;
             for (Tickler t : ticklers) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
@@ -125,7 +125,7 @@ public class EctDisplayTicklerController extends EctDisplayController {
                 item.setTitle(flag + itemHeader);
                 // item.setValue(String.valueOf(t.getTickler_no()));
                 winName = StringUtils.maxLenString(t.getMessage(), MAX_LEN_TITLE, MAX_LEN_TITLE, "");
-                hash = Math.abs(winName.hashCode());
+                hash = NavBarDisplayDAO.popupWindowHash(winName);
                 url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/tickler/ViewTicklerEdit?tickler_no=" + t.getId() + "&parentAjaxId=" + cmd + "'); return false;";
                 item.setURL(url);
                 Dao.addItem(item);

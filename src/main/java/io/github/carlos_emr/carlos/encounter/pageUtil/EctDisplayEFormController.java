@@ -90,13 +90,13 @@ public class EctDisplayEFormController extends EctDisplayController {
 
                 String url;
                 String key;
-                int hash;
+                long hash;
                 String BGCOLOUR = request.getParameter("hC");
                 ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, roleName); //EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.NAME, EFormUtil.CURRENT, roleName);
                 for (int i = 0; i < eForms.size(); ++i) {
                     HashMap<String, ? extends Object> curform = eForms.get(i);
                     winName = (String) curform.get("formName") + bean.demographicNo;
-                    hash = Math.abs(winName.hashCode());
+                    hash = NavBarDisplayDAO.popupWindowHash(winName);
                     url = "popupPage(700, 800,'" + hash + "','" + request.getContextPath() + "/eform/efmformadd_data?fid=" + curform.get("fid") + "&demographic_no=" + bean.demographicNo + "&appointment=" + bean.appointmentNo + "&parentAjaxId=" + cmd + "','" + curform.get("fid") + "_" + bean.demographicNo + "');";
                     logger.debug("SETTING EFORM URL " + url);
                     key = StringUtils.maxLenString((String) curform.get("formName"), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + " (new)";
@@ -155,7 +155,7 @@ public class EctDisplayEFormController extends EctDisplayController {
 
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                     winName = eFormData.getFormName() + bean.demographicNo;
-                    hash = Math.abs(winName.hashCode());
+                    hash = NavBarDisplayDAO.popupWindowHash(winName);
                     url = "popupPage( 800, 960, '" + hash + "', '" + request.getContextPath() + "/eform/efmshowform_data?fdid=" + eFormData.getId() + "&appointment=" + bean.appointmentNo + "&parentAjaxId=" + cmd + "');";
                     String formattedDate = DateUtils.formatDate(eFormData.getFormDate(), request.getLocale());
                     key = StringUtils.maxLenString(eFormData.getFormName(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + "(" + formattedDate + ")";
