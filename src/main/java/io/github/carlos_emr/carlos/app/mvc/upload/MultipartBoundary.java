@@ -28,16 +28,16 @@ public final class MultipartBoundary {
     private static final String NAME = "boundary";
 
     /** A name, or a value that needs no quotes (RFC 9110, section 5.6.2). */
-    private static final String TOKEN = "[0-9A-Za-z!#$%&'*+.^_`|~-]++";
+    private static final String UNQUOTED_WORD = "[0-9A-Za-z!#$%&'*+.^_`|~-]++";
 
-    private static final Pattern TYPE = Pattern.compile(TOKEN + "/" + TOKEN);
+    private static final Pattern TYPE = Pattern.compile(UNQUOTED_WORD + "/" + UNQUOTED_WORD);
 
     /**
      * One parameter with the semicolon in front of it. The quotes may hold neither a backslash nor
      * another semicolon, where some readers would end the value.
      */
     private static final Pattern PARAMETER = Pattern.compile(
-            "[ \\t]*+;[ \\t]*+(" + TOKEN + ")=(?:(" + TOKEN + ")|\"([\\t -~&&[^\";\\\\]]*+)\")");
+            "[ \\t]*+;[ \\t]*+(" + UNQUOTED_WORD + ")=(?:(" + UNQUOTED_WORD + ")|\"([\\t -~&&[^\";\\\\]]*+)\")");
 
     /** The characters of RFC 2046; the last one is not a space. */
     private static final Pattern VALID =
