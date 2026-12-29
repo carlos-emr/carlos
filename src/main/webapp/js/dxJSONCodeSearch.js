@@ -1,11 +1,32 @@
+/** Where the codes of a system are searched. A clinic can offer systems that have no search. */
+function dxCodeSearchAddress(codeSystem) {
+    switch (codeSystem) {
+        case 'ICD9':
+            return "/dxCodeSearchICD9JSON";
+        case 'ICD10':
+            return "/dxCodeSearchICD10JSON";
+        case 'MSP':
+            return "/dxCodeSearchMSPJSON";
+        default:
+            return null;
+    }
+}
+
 function searchDxCode(request, response) {
+    var noResults = [{
+        label: 'No results',
+        value: '0',
+        id: '0'
+    }];
+    var address = dxCodeSearchAddress(request.codeSystem);
+    if (!address) {
+        return response(noResults);
+    }
     jQuery.ajax({
-        url: ctx + "/dxCodeSearchJSON",
+        url: ctx + address,
         type: 'POST',
         data: {
-            method: request.method,
-            keyword: request.term,
-            codeSystem: request.codeSystem
+            keyword: request.term
         },
         dataType: "json",
         success: function (data) {
@@ -18,11 +39,7 @@ function searchDxCode(request, response) {
                     };
                 })
             } else {
-                data = [{
-                    label: 'No results',
-                    value: '0',
-                    id: '0'
-                }];
+                data = noResults;
             }
             return response(data);
         }
@@ -34,7 +51,7 @@ function deployAutocomplete(inputField) {
     var codeSystem = (jQuery('#codingSystem option:selected, input#codingSystem').val()).toUpperCase();
     inputField.autocomplete({
         source: function (request, response) {
-            request.method = 'search' + codeSystem
+            request.codeSystem = codeSystem;
             searchDxCode(request, response);
         },
         minLength: 3,
@@ -66,7 +83,7 @@ function bindDxJSONEvents() {
 
     jQuery("#jsonDxSearch, .jsonDxSearch").autocomplete({
         source: function (request, response) {
-            request.method = 'search' + (jQuery('#codingSystem option:selected, input#codingSystem').val()).toUpperCase();
+            request.codeSystem = (jQuery('#codingSystem option:selected, input#codingSystem').val()).toUpperCase();
             searchDxCode(request, response);
         },
         delay: 100,

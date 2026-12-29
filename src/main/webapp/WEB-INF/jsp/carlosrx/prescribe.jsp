@@ -648,11 +648,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             indication.autocomplete({
                 source: function(request, response) {
                     jQuery.ajax({
-                        url: ctx + "/dxCodeSearchJSON",
+                        url: ctx + "/dxCodeSearchICD9JSON", // the list offers this code system only
                         type: 'POST',
-                        data: 'method=search' + ( jQuery( '#codingSystem' + idindex ).find(":selected").val() ).toUpperCase()
-                                        + '&keyword='
-                                        + encodeURIComponent(request.term),
+                        data: 'keyword=' + encodeURIComponent(request.term),
                         dataType: "json",
                         success: function(data) {
                             response(jQuery.map( data, function(item) {

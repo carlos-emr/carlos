@@ -177,7 +177,7 @@ async function workflow(s) {
   }
   const codeRows = () => report.locator('table#codeSearch tbody tr').filter({ has: report.locator('td') });
 
-  await s.step('code autocomplete (dxCodeSearchJSON) adds each owned code to the search', async () => {
+  await s.step('code autocomplete (dxCodeSearchICD9JSON) adds each owned code to the search', async () => {
     await report.locator('#codesearch').waitFor({ state: 'visible' });
     for (const [code, description] of Object.entries(CODES)) {
       await report.locator('#codingSystem').selectOption('icd9');

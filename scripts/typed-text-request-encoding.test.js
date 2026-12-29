@@ -90,13 +90,12 @@ test('shouldEncodeTheSearchJson_whenTheAllergySearchIsSent', () => {
 
 test('shouldEncodeTheKeyword_whenADiagnosisCodeIsLookedUp', () => {
   const page = read('rx', 'prescribe.jsp');
-  const request = slice(page, "data: 'method=search'", 'dataType: "json"', 'the diagnosis-code lookup');
+  const request = slice(page, "data: 'keyword='", 'dataType: "json"', 'the diagnosis-code lookup');
   const expression = request.slice('data:'.length, request.lastIndexOf(','));
 
   const context = {
     idindex: '_2',
     jQuery: (selector) => ({
-      find: () => ({ val: () => 'icd9' }),
       val: () => (selector === '#jsonDxSearch_2' ? TYPED : undefined),
     }),
   };
@@ -105,7 +104,7 @@ test('shouldEncodeTheKeyword_whenADiagnosisCodeIsLookedUp', () => {
 
   assertDecodable(data, 'the diagnosis-code lookup');
   const received = new URLSearchParams(data);
-  assert.equal(received.get('method'), 'searchICD9');
+  assert.deepEqual([...received.keys()], ['keyword']);
   assert.equal(received.get('keyword'), TYPED);
 });
 

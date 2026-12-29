@@ -1299,14 +1299,13 @@
                             return document.BillingCreateBillingForm.xml_billtype.value != "Pri";
                         },
                         remote: {
-                            url: ctx + "\/dxCodeSearchJSON",
+                            url: ctx + "\/dxCodeValidateJSON",
                             type: "post",
                             dataType: "json",
                             data: {
                                 keyword: function (element) {
                                     return jQuery("input[name='xml_diagnostic_detail1']").val();
                                 },
-                                method: "validateCode",
                                 codeSystem: function () {
                                     return (jQuery('#codingSystem option:selected, input#codingSystem').val()).toLowerCase();
                                 }
@@ -1320,14 +1319,13 @@
                     xml_diagnostic_detail2: {
                         required: false,
                         remote: {
-                            url: ctx + "\/dxCodeSearchJSON",
+                            url: ctx + "\/dxCodeValidateJSON",
                             type: "post",
                             dataType: "json",
                             data: {
                                 keyword: function (element) {
                                     return jQuery("input[name='xml_diagnostic_detail2']").val();
                                 },
-                                method: "validateCode",
                                 codeSystem: function () {
                                     return (jQuery('#codingSystem option:selected, input#codingSystem').val()).toLowerCase();
                                 }
@@ -1341,14 +1339,13 @@
                     xml_diagnostic_detail3: {
                         required: false,
                         remote: {
-                            url: ctx + "\/dxCodeSearchJSON",
+                            url: ctx + "\/dxCodeValidateJSON",
                             type: "post",
                             dataType: "json",
                             data: {
                                 keyword: function (element) {
                                     return jQuery("input[name='xml_diagnostic_detail3']").val();
                                 },
-                                method: "validateCode",
                                 codeSystem: function () {
                                     return (jQuery('#codingSystem option:selected, input#codingSystem').val()).toLowerCase();
                                 }
