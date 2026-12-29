@@ -43,7 +43,11 @@ async function main() {
     const chartPage = await openChart(session.context, masterPage, session.recorder, timeout);
     await waitForNavbars(chartPage, timeout);
     await judgePage(session.ledger, session.probe, 'echart (landing)', chartPage, {});
-    const items = dedupe(await catalogueLinks(chartPage, { selector: NAVBAR_SELECTOR, identity: true }));
+    const catalogued = dedupe(await catalogueLinks(chartPage, { selector: NAVBAR_SELECTOR, identity: true }));
+    // The Preventions heading rebuilds the row handlers with a new reload URL.
+    // Open these rows while their full original popup identities still match.
+    const preventionRow = item => item.identity.onclick.includes('addPreventionData');
+    const items = [...catalogued.filter(preventionRow), ...catalogued.filter(item => !preventionRow(item))];
     h.assert(items.length > 0, 'The E-Chart navigation loaded but offered no navigable links');
     const refresh = navbarRefreshHooks(session.context, config.baseUrl, chartPage, timeout);
     const result = await crawl({
