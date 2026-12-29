@@ -1984,8 +1984,7 @@ class Archive:
 
 
 class LabUploadEnvelope:
-    """Client half of the envelope ``LabUploadController`` opens
-    (``LabUpload2Action`` in CARLOS releases before the move to Spring MVC).
+    """Client half of the envelope ``LabUploadController`` (once ``LabUpload2Action``) opens.
 
     Server side (``LabUploadController.decryptMessage`` / ``validateSignature``):
 
