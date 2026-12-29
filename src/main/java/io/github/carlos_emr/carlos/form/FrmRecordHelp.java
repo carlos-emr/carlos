@@ -561,11 +561,11 @@ public class FrmRecordHelp {
         // MATCHED WITHOUT REGARD TO CASE, AND ANSWERED IN THE CANONICAL SPELLING. The submit token
         // comes from whatever each form JSP puts in document.forms[0].submit.value, and seven of
         // them (the lab requisitions, the mental health forms and formCounseling) have always sent
-        // "printall" where the rest send "printAll". An exact-case lookup answered "failure" for
-        // those, and "failure" is a mapped Struts result pointing at the error page -- so Print Pdf
-        // on a lab requisition saved the record and then handed the clinician a server error
-        // instead of the PDF (issue #3735). Returning the member rather than the caller's spelling
-        // is what makes the answer usable as a Struts result name.
+        // "printall" where the rest send "printAll". An exact-case lookup would answer "failure"
+        // for those, and "failure" leads to the error page: Print Pdf on a lab requisition would
+        // save the record and then hand the clinician a server error instead of the PDF (issue
+        // #3735). The member is returned rather than the caller's spelling, because everything
+        // after this compares it by exact case.
         for (String value : (Set<String>) VALID_ACTION_VALUES) {
             if (value.equalsIgnoreCase(submit)) {
                 return value;

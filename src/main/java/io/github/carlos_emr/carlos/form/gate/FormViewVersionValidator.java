@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
  * <p>The Growth 0–36, rehabilitation-study, and migrated clinical form pages load their record
  * through a service that refuses another patient's or a missing version, or a patient the actor
  * may not see. Thrown while the page renders, that refusal is a page failure: the container logs
- * it as SEVERE and, unless the gate catches it in time, answers 500. Asked here first, it is an
- * ordinary {@link SecurityException} that the form package maps to its 403 security page.</p>
+ * it as SEVERE and, unless the controller catches it in time, answers 500. Asked here first, it is
+ * an ordinary {@link SecurityException}, which ends in the 403 page.</p>
  *
  * <p>Other pages are untouched, and the services are asked only about a typed page. A
  * parameter the page itself cannot read is left to the page, which fails on it as before.</p>

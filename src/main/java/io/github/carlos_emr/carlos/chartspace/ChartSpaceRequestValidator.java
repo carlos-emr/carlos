@@ -36,7 +36,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * Request checks shared by every ChartSpace action, in a fixed order that is
+ * Request checks shared by every ChartSpace address, in a fixed order that is
  * part of the security contract:
  *
  * <ol>
@@ -102,7 +102,7 @@ public class ChartSpaceRequestValidator {
      * @param request current request
      * @param response current response; receives the 405 or 400 when a check fails
      * @return the validated request, or empty when an error status was already
-     *         written to {@code response} (the caller must then return {@code NONE})
+     *         written to {@code response} (the caller must then show no page)
      * @throws SecurityException if there is no session, {@code _eChart r} or
      *         {@code _demographic r} is missing, the record is not accessible, or the
      *         patient is outside the provider's program domain
@@ -124,7 +124,7 @@ public class ChartSpaceRequestValidator {
     /**
      * The same checks for a read that is sent as a POST because its parameters must stay out of the
      * URL (the note search's words can be clinical text, and URLs reach access logs). CSRFGuard checks
-     * the POST's token before the action runs.
+     * the POST's token before the controller runs.
      *
      * @param request current request
      * @param response current response; receives the 405 or 400 when a check fails

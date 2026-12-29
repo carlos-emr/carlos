@@ -39,7 +39,7 @@ import java.util.TreeMap;
  * listed: their legacy box makes its own check ({@code "_" + issue code} on the notes), which
  * {@link CppNoteBlockLoader} makes through the same code.
  *
- * <p>The commands are the legacy actions' {@code getCmd()} values; a new block that has a legacy
+ * <p>The commands are the legacy boxes' {@code getCmd()} values; a new block that has a legacy
  * box must be added here.</p>
  *
  * @since 2026-12-03

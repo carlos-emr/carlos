@@ -40,9 +40,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * decodes and normalises it.
  *
  * <p>Tomcat maps a request on its decoded, normalised path: path parameters ({@code ;x}) are
- * dropped, {@code %xx} escapes decoded and dot segments resolved. Struts 7.5 routes on that path
- * too, so {@code /tickler/addTickler;.ico} and {@code /ws/..;/tickler/addTickler} both run
- * {@code addTickler}. Every CARLOS path decision reads {@link ContainerRequestPath} for that
+ * dropped, {@code %xx} escapes decoded and dot segments resolved. The page servlet chooses its handler
+ * by that path too, so {@code /tickler/AddTickler;.ico} and {@code /ws/..;/tickler/AddTickler} both run
+ * {@code /tickler/AddTickler}. Every CARLOS path decision reads {@link ContainerRequestPath} for that
  * reason, but a check that reads the raw URI, in CARLOS or in a library, can still be shown one
  * name while the container runs another. Refusing the aliases at the edge closes that whole class,
  * whatever a later component reads.</p>

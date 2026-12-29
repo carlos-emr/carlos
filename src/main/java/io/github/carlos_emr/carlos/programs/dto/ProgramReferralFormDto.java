@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
 import java.io.Serializable;
 
 /**
- * Narrow Struts 7 parameter-binding DTO for 1-click clinical program referrals.
+ * The fields that a 1-click clinical program referral may fill in, and no others.
  *
  * @since 2026-12-13
  */

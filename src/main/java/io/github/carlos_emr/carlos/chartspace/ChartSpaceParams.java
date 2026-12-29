@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 /**
  * Request-parameter parsing for the read-only ChartSpace page.
  *
- * <p>Kept separate from the Struts action so the strict {@code demographicNo}
+ * <p>Kept separate from the controllers so the strict {@code demographicNo}
  * contract (1 to 10 ASCII digits, positive, fits in {@code int}) is unit
  * testable and reusable. Anything else is treated as absent rather than
  * normalised, so a malformed id never reaches a privilege check or a DAO.</p>

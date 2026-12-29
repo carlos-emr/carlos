@@ -130,8 +130,8 @@ public class ConsultationPacketAssemblerService {
      * @param loggedInInfo LoggedInInfo authenticated session context
      * @param request      HttpServletRequest incoming request carrying {@code reqId}
      * @param response     HttpServletResponse outgoing response for inline PDF streaming
-     * @return String {@link ActionSupport#NONE} when streamed or response already committed,
-     *         or {@link ActionSupport#ERROR} on pre-commit failure
+     * @return String no page when the PDF was streamed or the response is already committed,
+     *         or the error page on pre-commit failure
      * @throws SecurityException when patient record access or patient-scoped {@code _con} READ is denied
      */
     public String assembleAndStream(

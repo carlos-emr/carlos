@@ -39,9 +39,9 @@ import java.util.Map;
  * clinical information even when they do not contain a name or HIN.</p>
  *
  * <p>Unchecked so legacy call sites surface the failure without a
- * checked exception signature change. Action layers catch this and
- * render an error banner so the operator knows the displayed list
- * is unreliable.</p>
+ * checked exception signature change. {@code OntarioBillingFailures} answers
+ * it with a page that says the billing data could not be loaded, so the
+ * operator does not take a partial list for a complete one.</p>
  *
  * @since 2026-04-30
  */

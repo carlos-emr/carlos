@@ -136,10 +136,9 @@ public class BillingOnFormViewModelAssembler {
         // ---- request param echoes + user / provider context ----
 
         // Prefer the authenticated provider from LoggedInInfo over the session
-        // attribute. The session "user" attribute is only set once (in
-        // Login2Action#doProviderLogin) and never modified elsewhere, so the
+        // attribute. The session "user" attribute is only set at sign-in, so the
         // two should match. Pulling from the authenticated context keeps the
-        // assembler consistent with the action's identity check.
+        // assembler consistent with the right the page checks.
         String userNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         if (userNo == null || userNo.isEmpty()) {
             userNo = (String) request.getSession().getAttribute("user");

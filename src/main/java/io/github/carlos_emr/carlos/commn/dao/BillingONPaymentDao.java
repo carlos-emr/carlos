@@ -116,7 +116,7 @@ public interface BillingONPaymentDao extends AbstractDao<BillingONPayment> {
     /** Third-party payment history from startDate through the whole calendar endDate for several invoices. */
     List<BillingONPayment> find3rdPartyPayRecordsByBills(List<Integer> billingNos, Date startDate, Date endDate);
 
-    /** Create and persist a payment row using the older action-layer parameter contract. */
+    /** Create and persist a payment row. */
     void createPayment(BillingONCHeader1 bCh1, Locale locale, String payType, BigDecimal paidAmt, String payMethod, String providerNo);
 
     /** Utility used by legacy callers and tests to total payment amounts in memory. */

@@ -133,7 +133,7 @@ public class ScheduleMovePersister {
         // recurring changes) take no provider lock, so a move that locked its own row first could
         // hold a row one of them needs while waiting for a row that one holds. The order cannot rule
         // that out for a move between days, and the database locks a day's rows in the order it
-        // scans them: it then ends one of the two, which stores nothing, and the action stores a
+        // scans them: it then ends one of the two, which stores nothing, and the controller stores a
         // move ended that way again.
         LocalDate date = move.stored().date();
         List<Appointment> day = appointmentDao.findDayForBooking(move.providerNo(), ScheduleWallClock.date(date));

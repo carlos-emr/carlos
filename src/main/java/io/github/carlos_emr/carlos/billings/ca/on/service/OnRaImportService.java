@@ -37,7 +37,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Handles the optional RA-file import requested by {@code documentBean}.
  *
- * <p>The import is a filesystem/database side effect, so the action invokes this
+ * <p>The import is a filesystem/database side effect, so the controller calls this
  * service before the read-only {@code OnRaViewModelAssembler} builds the view
  * model.</p>
  */

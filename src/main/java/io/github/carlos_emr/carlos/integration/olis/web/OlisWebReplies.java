@@ -36,7 +36,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Shared HTTP response helpers for all OLIS clinician and administrator Struts 7 actions:
+ * Shared HTTP response helpers for all OLIS clinician and administrator pages:
  * cache/nosniff/referrer headers, HTML-safe JSON serialization, CSP {@code frame-src} header
  * emission for the PCOI consent viewlet, and validated same-origin PRG redirects.
  *

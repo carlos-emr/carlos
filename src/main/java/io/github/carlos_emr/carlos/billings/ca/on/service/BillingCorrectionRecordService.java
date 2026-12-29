@@ -69,7 +69,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * malformed value aborts the {@code @Transactional} unit-of-work rather
  * than silently writing zero.</p>
  *
- * <p>Web security is enforced at the action layer before invocation.</p>
+ * <p>This service does not check rights: it trusts the controller to have done so.</p>
  *
  * @since 2006-12-24
  */

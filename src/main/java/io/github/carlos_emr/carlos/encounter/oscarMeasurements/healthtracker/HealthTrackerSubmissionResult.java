@@ -43,7 +43,7 @@ import java.util.List;
  *        the clinician just typed
  * @param failures the underlying validation failures behind {@link #rejected()},
  *        as resource-bundle keys plus arguments, for the web layer to turn into
- *        localized action errors
+ *        localized messages
  * @param noteText the progress-note body composed from entries flagged "add to
  *        progress note", or {@code ""} when none were flagged. Empty means no note
  *        is written at all

@@ -819,11 +819,11 @@ public class BillingShortcutPg2Service {
                                              CalcResult calc, DemoContext demo,
                                              Provider provider, String userNo) {
         Billing b = new Billing();
-        // FK fields: must be valid integers. The legacy parseInt helper
-        // returned 0 on failure, which silently persisted bills keyed to
-        // demographic_no=0 / clinic_no=0 / appointment_no=0 — orphan rows
-        // that contaminate downstream reports. Throw cleanly so the action's
-        // BillingValidationException mapping renders the validation page.
+        // FK fields: must be valid integers. A 0 in place of an unreadable
+        // number would silently persist bills keyed to demographic_no=0 /
+        // clinic_no=0 / appointment_no=0 — orphan rows that contaminate
+        // downstream reports. Throw, so that the operator gets the validation
+        // page.
         b.setClinicNo(parseRequiredInt("clinic_no", request.getParameter("clinic_no")));
         b.setDemographicNo(parseRequiredInt("demographic_no", request.getParameter("demographic_no")));
         b.setProviderNo(request.getParameter("xml_provider"));

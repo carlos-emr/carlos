@@ -38,9 +38,9 @@ import java.util.Map;
 import java.util.ResourceBundle;
 
 /**
- * The replies the five consent step actions share (plan section 6): the step as JSON, a request
+ * The replies the five consent steps share (plan section 6): the step as JSON, a request
  * whose values were not accepted, and an unexpected failure. Each reply is written straight to
- * the response, and the action then returns {@code NONE}.
+ * the response, so the controller has no page to show.
  *
  * @since 2026-12-08
  */
@@ -93,7 +93,7 @@ final class DhdrConsentReplies {
      *
      * @param response HttpServletResponse the reply
      * @param bundle   ResourceBundle the page's language bundle
-     * @param logger   Logger the action's logger
+     * @param logger   Logger the controller's logger
      * @param what     String which request failed, for the log
      * @param failure  RuntimeException what was thrown
      * @throws IOException when the reply cannot be written

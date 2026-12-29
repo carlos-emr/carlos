@@ -569,8 +569,8 @@ public final class ConvertToEdoc {
     }
 
     /**
-     * HTTP request paths routed through Struts need to be
-     * translated into an absolute path to the global image directory.
+     * Translates the application addresses of images and stylesheets, such as
+     * {@code /eform/displayImage?imagefile=...}, into paths of the files themselves.
      */
     private static void translateResourcePaths(Document document) {
         // Keyed by element, not by the candidate paths: every <img> of a repeated src is translated.
@@ -852,7 +852,7 @@ public final class ConvertToEdoc {
 
     /**
      * Translate any given Link or Image element resource path from
-     * a Struts HTTP request parameter or HTTP relative context path.
+     * a request parameter of its address or from a path below the context path.
      * All resource links in the document must be absolute for the PDF
      * creator to work.
      *

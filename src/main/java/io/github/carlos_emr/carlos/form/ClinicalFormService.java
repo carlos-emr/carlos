@@ -182,7 +182,7 @@ public class ClinicalFormService {
      * Loads a Discharge Summary record for the CAISI JSP entry points
      * ({@code formDischargeSummary.jsp} and {@code formDischargeSummaryPrint.jsp}), which pass
      * patient, version, provider, and program identifiers without {@link LoggedInInfo} after the
-     * view gate has already verified access.
+     * controller has already verified access.
      *
      * @param demographicNo the positive patient demographic number
      * @param existingId    the saved version ID, or a non-positive value for a new form

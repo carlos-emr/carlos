@@ -4419,7 +4419,8 @@
     "Reviewed the constructor injection of the page controllers. Two moves need new readers here. SetupFormPageService now holds the chart reading of FrmSetupFormController, including the medication line with its date precision, and RxStashSaveService holds the save of the staged cards from RxWriteScriptController, including the partial written and start dates. Both were moved without a change to the dose text, pharmacy instructions, date precision, currentness or CDS mappings. EctDisplayRxController only receives its collaborators through the constructor.",
     "Reviewed ViewCdsSourceFieldsController, EctDisplayRxController and RxWriteScriptController after their form values became handler arguments and their addresses declared rights and HTTP methods. The values they read, their conversions and the CDS mappings are unchanged.",
     "Reviewed the move of the medication panel's shared functions. ChartMedications now holds the order of the medications and the start and end dates that a provider's CPP preferences add, with their recorded precision, from EctDisplayRxController; the medication panel and the ChartSpace medication block both call it. The text was moved without a change to the dose text, pharmacy instructions, date precision, currentness or CDS mappings.",
-    "Reviewed the comment of the chart header in Demographic. It says why the page has to hand over the language: LocaleContextHolder and the JVM default both report the language of the server. No statement of the class changed; its field mappings, conversions and the CDS wire contract are unchanged."
+    "Reviewed the comment of the chart header in Demographic. It says why the page has to hand over the language: LocaleContextHolder and the JVM default both report the language of the server. No statement of the class changed; its field mappings, conversions and the CDS wire contract are unchanged.",
+    "Reviewed one comment each in Document, RxStashSaveService and RxUtil, which name the callers by what they are, pages and controllers. No statement of the three classes changed; their field mappings, conversions and the CDS wire contract are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
@@ -4436,7 +4437,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": "b350db3313015cb8d186e2c8a0af08e99c99db7c5bf2d5ebaebaa3aa8db82fc3",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java": "cacd93980ec88e7935b23dcd774790b7bd494d5a16a1d9be46c96f3cad1d5e22",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": "f6b2c092f4a81766152b88820b6fd1d541cdf1b98140ced7cbeb40374411ddcc",
-    "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "22d65a8d05b4c42538b662c17a9a3051f7f50578792e2ffee1488fea3ac6ff03",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Document.java": "df7b3f90c50c33aa8d0822f6177227e817dbf3dfce26fa660318f2ee65531d35",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": "abef72a2df94048d9bd5b30286496fbe92aaf9c112f25e46b455546dfb90180a",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": "cb33bc966f9ed026f1c2e1a81c9b2abfef2f48b9da449906eb2dbe33a16372ab",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalContact.java": "78dc217e84170c3b5ed334b143deb1621aa7c30b2ca30c63f4dc832dd7845750",
@@ -4561,9 +4562,9 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": "3ff2bfb59ff0ac3340fe48fc57890ac46bcc6c76d28e3a6029c00890d857e7ac",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cdedc9541a4869ed2b516720574285fd8aad7782511e4c9bae3e609ac9fe12f5",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "152afcce29bd54caeadaa2675bbf620fcc561f7beec01934eae43e4805a3fc1c",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "a60e3f196d5b5bc20d7df36ebc2fc39f2b76be912091c5cdeb8ec1189d2cf902",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "b79f247279fb3bc9de942592cc2926a0861cadde871430de4e3ed2c42dfe8367",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "01fa073be884730a9d5462f6d8376cdf30da93a3e4b66852d05d1e3af3023259",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "245ae2cfa3f81baa1dd140031d6faada0ccd3178e6a566ed4a30423be9564db0",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "86bed3b057e61ff1037f5a6fe7a9e4392baf9a2115e75da699227cde6a1192b9",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": "c215c86cee6e3a8eb37a963e8852b651465919d58f2b59d144789bea8f8a4c6c",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "b40545bc54d01abe41e08a19e2f4e1c1f996d2aab59f7c8d99d502a0dcd0b857",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionTypeAliases.java": "38ce6abd1c274e3ada6b14acc174c2fd07c668dfc996192e953dc412820485d1",

@@ -29,9 +29,9 @@ import java.util.Properties;
 
 /**
  * Immutable view model for {@code billing/CA/ON/onGenRASummary.jsp}. Built by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaSummaryViewModelAssembler}
- * after the action runs the RA-header audit merge. Holds the dropdown options,
- * the per-row summary data, and the running totals the JSP renders.
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaSummaryViewModelAssembler}.
+ * Holds the dropdown options, the per-row summary data, and the running totals
+ * the JSP renders.
  *
  * @since 2026-04-26
  */

@@ -38,7 +38,7 @@ import org.springframework.stereotype.Service;
  * Resolves the Consultant and Provider (MRP) filters of the Consultations list (issue #3976) into
  * the request attributes {@code ViewConsultationRequests.jsp} renders from.
  *
- * <p>Both actions that forward to that page ({@code encounter/ViewConsultation} and the schedule
+ * <p>Both addresses that show that page ({@code encounter/ViewConsultation} and the schedule
  * banner's {@code encounter/IncomingConsultation}) call {@link #publish}, so the Provider dropdown
  * is populated however the page is reached. The JSP never reads the raw parameters:</p>
  * <ul>
@@ -48,11 +48,6 @@ import org.springframework.stereotype.Service;
  *       dropped, and the dropdown only lists in-scope providers.</li>
  * </ul>
  * <p>Callers must have checked {@code _con} read access first.</p>
- *
- * <p>The attribute names deliberately differ from the request parameter names: Struts'
- * request wrapper answers {@code getAttribute(name)} from the action's value stack when no
- * attribute is set, so an attribute named after a bound parameter would hand the JSP the raw,
- * unvalidated request value whenever this resolver declined to publish one.</p>
  *
  * @since 2026-09-30
  */

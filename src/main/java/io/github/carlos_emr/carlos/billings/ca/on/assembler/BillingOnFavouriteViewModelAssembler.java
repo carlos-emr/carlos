@@ -36,9 +36,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Assembles {@link BillingOnFavouriteViewModel} for
  * {@code billingONfavourite.jsp}, the Add/Edit favourite-service-code admin
- * form. Owns the read-side Search branch and dropdown population the legacy
- * JSP performed inline. Add/Edit/Delete writes are handled by the action and
- * passed in as a typed mutation result before rendering.
+ * form. Owns the read-side Search branch and dropdown population. The controller
+ * has Add/Edit/Delete carried out first and passes the outcome in as a typed
+ * mutation result.
  *
  * @since 2026-04-25
  */

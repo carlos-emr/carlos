@@ -69,10 +69,9 @@ public class EctConTitlebar {
     }
 
     private void init(ResourceBundle oscarR) {
-        // Links point at the Struts view-gate actions, not the raw .jsp paths;
-        // the underlying JSPs were relocated to /WEB-INF/jsp/ and are no longer
-        // directly GET-accessible. Active-tab detection in estBar() compares
-        // last-URL-segment equality, which continues to work with the action names.
+        // Links name the addresses of the pages; the JSPs below /WEB-INF/jsp/ cannot
+        // be opened directly. estBar() finds the active tab by the last segment of
+        // the URL.
         jspVect.add("encounter/oscarConsultationRequest/config/ViewEnableRequestResponse");
         displayNameVect.add(oscarR.getString("encounter.oscarConsultationRequest.config.btnEnableRequestResponse"));
         jspVect.add("encounter/oscarConsultationRequest/config/ViewAddSpecialist");

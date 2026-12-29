@@ -89,7 +89,7 @@ class MsgAttachPdfConfiguration {
                 throws ServletException, IOException;
     }
 
-    /** HTML-to-PDF conversion, separated so the action can be unit tested without a renderer. */
+    /** HTML-to-PDF conversion, separated so the controller can be unit tested without a renderer. */
     interface PdfConverter {
         void streamPdf(HttpServletRequest request, HttpServletResponse response, String html);
 
@@ -127,7 +127,7 @@ class MsgAttachPdfConfiguration {
      * {@code GET} and the only parameters visible are the route's own query parameters. The
      * item pages are read-only views behind GET-only gates (the encounter print's
      * {@code ViewClinicalController} refuses anything else, because some gated JSPs act on a
-     * self-POST); without this the outer POST would be refused with 405, and this action's own
+     * self-POST); without this the outer POST would be refused with 405, and its own
      * parameters would leak into the included page.
      *
      * <p>The parameters are parsed from the route here rather than left to the container's

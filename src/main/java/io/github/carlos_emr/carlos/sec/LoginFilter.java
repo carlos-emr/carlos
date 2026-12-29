@@ -367,7 +367,7 @@ public class LoginFilter implements Filter {
      * {@link #EXEMPT_URLS}, so a timed-out session learns nothing it could not fetch without a
      * session, and every entry is also in {@link #EXEMPT_URLS_FOR_REQUEST_TIMEOUT}, so fetching
      * one never restarts the timer of the session being logged out. Keep this list to static
-     * files; a page or an action here would outlive the timeout. {@link UserActivityFilter} asks
+     * files; a page here would outlive the timeout. {@link UserActivityFilter} asks
      * {@link #isSignInFrameAsset} the same question.</p>
      *
      * <p>Each entry matches exactly, without the path-info allowance the other lists
@@ -451,8 +451,8 @@ public class LoginFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
-        // Exemptions are judged against the path the container mapped and Struts dispatches
-        // (S2-086), not the raw URI: /carlos/ws/%2e%2e/admin/x starts with the exempt /ws/ prefix
+        // Exemptions are judged against the path the container mapped and the page servlet
+        // dispatches, not the raw URI: /carlos/ws/%2e%2e/admin/x starts with the exempt /ws/ prefix
         // as sent, but Tomcat decodes and normalises it to /admin/x, which is what runs.
         String requestURI = contextPath + ContainerRequestPath.of(httpRequest);
         String InActivityLimitInMins = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
@@ -842,10 +842,8 @@ public class LoginFilter implements Filter {
      * <p>This is the single definition of "logged in" for the canonical gate. A present but blank
      * {@code user} attribute is treated as unauthenticated: {@code Login2Action} stores the
      * provider number as {@code strAuth[0] != null ? strAuth[0].trim() : ""}, so an empty string is
-     * a representable session state, and downstream defence-in-depth checks such as
-     * {@code PMMFilter} already fail closed on blank users. Accepting blank here would let that
-     * state reach Struts action execution, because Struts terminates the filter chain before the
-     * later per-module filters run.</p>
+     * a representable session state. Accepting it here would let that state reach pages and
+     * servlets that take any {@code user} attribute for a signed-in provider.</p>
      *
      * @param session the current session; never {@code null} at the call sites below
      * @return {@code true} only when a non-blank {@code user} attribute is present

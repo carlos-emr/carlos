@@ -44,10 +44,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *       refreshing the unsaved bill in the opener.</li>
  * </ol>
  *
- * <p>Read-only — the description-merge that the JSP used to perform
- * mid-render now lives on
+ * <p>Read-only — the controller stores the new description with
  * {@link io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister#updateDescriptionByServiceCode}
- * and is invoked by the action before this assembler runs.</p>
+ * before this assembler runs.</p>
  *
  * @since 2026-04-26
  */

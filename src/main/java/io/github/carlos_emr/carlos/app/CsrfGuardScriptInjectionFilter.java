@@ -71,7 +71,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * through untouched.</p>
  *
  * <p>The deployed web.xml mapping is load-bearing and currently FORWARD-only so JSP rendering
- * can be captured after Struts forwards without double-wrapping the top-level request. The
+ * can be captured after a controller's forward without double-wrapping the top-level request. The
  * REQUEST-dispatch branch remains defensive for tests or future remapping; see
  * {@code docs/csrf-protection-architecture.md} before changing dispatcher mappings.</p>
  *

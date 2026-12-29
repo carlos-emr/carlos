@@ -93,7 +93,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>{@link BillingOnDiskService} — actual disk creation /
  *       regeneration ({@code eFlag="1"}).</li>
  *   <li>{@code ViewOnReportGenerationController} / {@code ViewOnReportRegenerationController}
- *       — gate actions for the two report-generation pages.</li>
+ *       — the two report-generation pages.</li>
  * </ul>
  *
  * <p><strong>Scope:</strong> {@code prototype}. Unlike most services in
@@ -1092,17 +1092,16 @@ public class OhipClaimFileService {
                         healthcardCount, patientCount, recordCount);
             }
         } catch (BillingFileWriteException | BillingDataLoadException | BillingValidationException domain) {
-            // Already a typed domain exception — let it through so the
-            // global Struts mapping routes to the right operator page
-            // (file-write banner vs data-load banner). Wrapping these
-            // would re-introduce the misdirection the typed hierarchy exists
-            // to prevent. Log at ERROR before rethrow so the cause chain
-            // (with the raw malformed value from the entity getter) lands
-            // in the application log alongside the operator-facing banner.
+            // Already a typed domain exception — let it through: the page the
+            // operator gets tells a failed file write from billing data that
+            // could not be loaded and from refused input. Log at ERROR before
+            // rethrow so the cause chain (with the raw malformed value from
+            // the entity getter) lands in the application log alongside the
+            // operator-facing banner.
             _logger.error("OHIP claim file aborted: {}", LogSafe.exceptionTrace(domain));
             throw domain;
         } catch (Exception e) {
-            // Propagate partial-write failures so Struts renders the file-write error page.
+            // Propagate partial-write failures so the operator gets the file-write error page.
             _logger.error("OHIP claim file generation failed: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "OHIP claim file generation failed", e);
@@ -1216,7 +1215,7 @@ public class OhipClaimFileService {
         } catch (BillingFileWriteException | BillingDataLoadException domain) {
             throw domain;
         } catch (Exception e) {
-            // Propagate partial-write failures so Struts renders the file-write error page.
+            // Propagate partial-write failures so the operator gets the file-write error page.
             _logger.error("OHIP site claim file generation failed: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "OHIP site claim file generation failed", e);
@@ -1444,9 +1443,8 @@ public class OhipClaimFileService {
             // Distinguish missing-header from file-write failure: a missing
             // batch_header row is a data-integrity error, not a disk error.
             // Throw the typed BillingDataLoadException so the surrounding
-            // catch in createBillingFileStr lets it through to the
-            // billingDataLoadError struts mapping, instead of collapsing
-            // it to "disk full" misdirection.
+            // catch in createBillingFileStr lets it through instead of
+            // telling the operator that the disk is full.
             throw new BillingDataLoadException(
                     "OHIP claim file aborted: batch_header bid=" + bid + " not found",
                     BillingDataLoadException.Phase.BATCH_HEADER_LOOKUP,
@@ -1619,8 +1617,8 @@ public class OhipClaimFileService {
 
         File file2 = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(newName, homeDirFile);
 
-        // Files.move (not renameTo) so an IOException surfaces with a real
-        // cause and the action's exception mapping fires. A silent rename
+        // Files.move (not renameTo) so that a failure surfaces with a real
+        // cause and ends on the file-write error page. A silent rename
         // failure here would re-pick the un-renamed file on the next batch
         // run, producing a duplicate MOH submission.
         try {

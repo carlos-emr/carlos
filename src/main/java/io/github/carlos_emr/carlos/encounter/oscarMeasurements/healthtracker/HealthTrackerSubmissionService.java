@@ -47,7 +47,7 @@ import java.util.function.Function;
  * each measurement, then append a progress note for the rows the clinician opted
  * into.
  *
- * <p>Servlet-free by design — the action hands in a parameter accessor rather than
+ * <p>Servlet-free by design — the controller hands in a parameter accessor rather than
  * an {@code HttpServletRequest}, which is what makes the whole save path testable
  * without a container. See the package javadoc for the layering rationale.
  */

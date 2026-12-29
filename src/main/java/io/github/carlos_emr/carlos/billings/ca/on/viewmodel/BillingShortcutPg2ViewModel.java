@@ -51,7 +51,7 @@ import java.util.Map;
 public final class BillingShortcutPg2ViewModel {
 
     /**
-     * Post-save navigation directive. The action layer decides the
+     * Post-save navigation directive. The service decides the
      * navigation; the JSP renders the matching client-side hook.
      */
     public enum PostSaveAction {
@@ -204,9 +204,9 @@ public final class BillingShortcutPg2ViewModel {
      * <p>An IllegalStateException here is a programmer error: the only
      * caller is {@code BillingShortcutPg2Service.assemble}, which sets
      * the redirectUrl iff it sets postSaveAction=REDIRECT_TO_PG1. We
-     * deliberately do NOT add a Struts {@code <global-exception-mapping>}
-     * for this path — a user-friendly banner would mask the assembler bug.
-     * The default 500 + server log is the correct surface.</p>
+     * deliberately do NOT give it a page in {@code OntarioBillingFailures} —
+     * a user-friendly banner would mask the assembler bug. The default
+     * 500 + server log is the correct surface.</p>
      */
     private static void requirePairCoherence(PostSaveAction action, String url) {
         boolean isRedirect = action == PostSaveAction.REDIRECT_TO_PG1;

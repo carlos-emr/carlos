@@ -63,12 +63,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefus
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
 /**
- * Business-logic service for the Ontario billing correction workflow,
- * extracted from the legacy action path now represented by
- * {@code BillingCorrectionController} so the action remains a thin Struts gate.
+ * Business-logic service for the Ontario billing correction workflow.
  *
- * <p>Two public entry points map 1:1 to the two HTTP-level operations the
- * legacy action exposed:</p>
+ * <p>Two public entry points map 1:1 to the two writes of the correction page:</p>
  * <ul>
  *   <li>{@link #updateInvoice(LoggedInInfo, HttpServletRequest)} — mutate
  *       a {@link BillingONCHeader1} and its items based on the form post,
@@ -79,15 +76,13 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
  * </ul>
  *
  * <p>Both throw {@link BillingValidationException} on input-validation
- * failures (the {@code BillingValidationException} → {@code
- * billingValidationError.jsp} path is wired via the package-level Struts
- * {@code <global-exception-mappings>}). Both return a Struts result string
- * that the calling action returns directly to the framework.</p>
+ * failures, which {@code OntarioBillingFailures} answers with {@code
+ * billingValidationError.jsp}. Both return a word that tells the controller
+ * how the page ends.</p>
  *
- * <p>This class deliberately does NOT enforce security — gates do that
- * in the action layer where {@link io.github.carlos_emr.carlos.managers
- * .SecurityInfoManager} is available. The service trusts that callers
- * have already verified privilege.</p>
+ * <p>The right to correct bills at all is the controller's to check; this
+ * service trusts that it has done so. Whether the user may correct THIS bill
+ * is checked here ({@link BillingCorrectionAccessService}).</p>
  *
  * <p><strong>Transactional boundary:</strong> the class is annotated
  * {@code @Transactional} (see below), so {@link #updateInvoice} and the
@@ -123,11 +118,6 @@ public class BillingCorrectionService {
     private final BillingServiceDao billingServiceDao;
     private final BillingCorrectionAccessService correctionAccess;
 
-    /**
-     * Constructor-injection ctor used by Spring. Public so Struts2's
-     * {@code SpringObjectFactory} (and {@code SpringUtils.getBean})
-     * can resolve and instantiate the bean.
-     */
     public BillingCorrectionService(BillingONPaymentDao bPaymentDao,
                              BillingONCHeader1Dao bCh1Dao,
                              BillingONExtDao billExtDao,
@@ -151,7 +141,7 @@ public class BillingCorrectionService {
      * and {@code payType} request parameters; throws
      * {@link BillingValidationException} on any rejection.
      *
-     * @return Struts result string ({@code "success"})
+     * @return {@code "success"}
      */
     public String addThirdPartyPayment(LoggedInInfo loggedInInfo, HttpServletRequest request) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -251,7 +241,7 @@ public class BillingCorrectionService {
      *       {@link BillingOnCorrectionVersion} (the bill changed after the page was rendered), when a
      *       settle finds the payments already above the corrected total, or when a line's amount
      *       is not a number or is left blank for a code with no current fee in the schedule; the
-     *       action shows it on {@code billingCorrectionRefused.jsp}.</li>
+     *       controller shows it on {@code billingCorrectionRefused.jsp}.</li>
      * </ul>
      */
     public String updateInvoice(LoggedInInfo loggedInInfo, HttpServletRequest request) {

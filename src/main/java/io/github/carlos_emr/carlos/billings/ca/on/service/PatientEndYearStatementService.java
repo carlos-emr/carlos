@@ -65,8 +65,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *   <li>{@link #findUniquePatient} — resolve a single demographic from
  *       request input (either an explicit {@code demographic_no} or a
  *       {@code lastName,firstName} pair). Throws {@link Failure} when the
- *       lookup yields zero or many candidates so the action can surface a
- *       specific i18n error.</li>
+ *       lookup yields zero or many candidates, so the page can say which.</li>
  *   <li>{@link #aggregateInvoices} — for the resolved patient, iterate the
  *       non-deleted PAT billings in the date range, walk their items, and tally
  *       invoiced/paid totals into a {@link PatientEndYearStatementSummary}.</li>
@@ -302,8 +301,8 @@ public class PatientEndYearStatementService {
     }
 
     /**
-     * Reasons {@link Failure} is thrown. Each maps to an i18n key the
-     * action surfaces via {@code addActionError(getText(...))}.
+     * Reasons {@link Failure} is thrown, each with the text key of the
+     * message the page shows.
      */
     public enum Reason {
         PATIENT_NOT_FOUND("error.billingReport.invalidPatientName"),
@@ -326,8 +325,7 @@ public class PatientEndYearStatementService {
     /**
      * Checked-style RuntimeException carrying a typed reason. Distinct
      * from {@code BillingValidationException} so this report's lookup
-     * outcomes (not-found / not-unique / DB / IO) get their own i18n
-     * routing in the action's catch block.
+     * outcomes (not-found / not-unique / DB / IO) get messages of their own.
      */
     public static final class Failure extends RuntimeException {
         private static final long serialVersionUID = 1L;

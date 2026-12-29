@@ -61,8 +61,8 @@ public final class AntenatalConfigLocation {
         try {
             return Path.of(documentDirectory).resolve(fileName);
         } catch (InvalidPathException e) {
-            // Unchecked, so it would otherwise escape the save action's IOException
-            // handler and lose the administrator's submission to an error page.
+            // Unchecked, so it would otherwise escape the IOException handler of the
+            // save and lose the administrator's submission to an error page.
             throw new IOException("DOCUMENT_DIR is not a usable path.", e);
         }
     }

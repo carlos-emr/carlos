@@ -55,9 +55,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * <p>The full ~10-write sequence (header {@code paid} merge, 5 ext-key
  * upserts, payment row, per-item ItemPayment + Transaction rows) runs under
  * one {@code @Transactional} boundary, so any throw aborts the entire save
- * and leaves the DB exactly as it was before the call. The action is a thin
- * gate: parse + validate upfront, build a {@link Command}, hand it off,
- * render the JSON response.</p>
+ * and leaves the DB exactly as it was before the call. The controller parses
+ * and validates the request, builds a {@link Command} and writes the JSON
+ * response.</p>
  *
  * @since 2026-04-30
  */
@@ -95,7 +95,7 @@ public class BillingPaymentSaveService {
      * JSON response.
      *
      * @throws BillingValidationException if the bill row no longer exists
-     *         (a concurrent delete between the action's pre-check and the
+     *         (a concurrent delete between the controller's pre-check and the
      *         transactional re-fetch).
      */
     public void saveThirdPartyPayment(Command cmd) {
@@ -319,7 +319,7 @@ public class BillingPaymentSaveService {
 
     /**
      * One row from the payment form. Already parsed and validated by the
-     * action; the service only persists.
+     * controller; the service only persists.
      */
     public static final class Line {
         public final int itemId;
@@ -339,7 +339,7 @@ public class BillingPaymentSaveService {
     }
 
     /**
-     * Pre-validated, pre-parsed payment-save input. Built by the action layer
+     * Pre-validated, pre-parsed payment-save input. Built by the controller
      * after upfront parsing. Holds primitive / immutable values only — no
      * Hibernate-managed entities — so the caller cannot accidentally hand the
      * service a stale entity attached to a different session.

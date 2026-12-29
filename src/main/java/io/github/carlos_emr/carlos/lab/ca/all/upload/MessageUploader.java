@@ -637,7 +637,7 @@ public final class MessageUploader {
                         .executeWithoutResult(status -> removeStoredRows(fileId));
             }
         } catch (RuntimeException cleanupFailure) {
-            // exceptionTrace, like the upload actions: a persistence failure's nested causes can carry row content.
+            // exceptionTrace, like the upload pages: a persistence failure's nested causes can carry row content.
             logger.warn("Could not clean up the rows of lab upload {}: {}", fileId, LogSafe.exceptionTrace(cleanupFailure));
             if (TransactionSynchronizationManager.isActualTransactionActive() && !markEnclosingTransactionRollbackOnly()) {
                 throw cleanupFailure;

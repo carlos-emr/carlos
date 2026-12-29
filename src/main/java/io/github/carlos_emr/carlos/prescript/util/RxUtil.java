@@ -1964,7 +1964,7 @@ public class RxUtil {
         return retList;
     }
 
-    /** Use only the signed-in prescriber's directions for the patient authorized by the action. */
+    /** Use only the signed-in prescriber's directions for the patient authorized by the controller. */
     public static List<HashMap<String, String>> getPreviousInstructions(
             RxPrescriptionData.Prescription rx, int patient, String provider) {
         if (rx == null || patient <= 0 || provider == null || provider.isBlank()) return new ArrayList<>();

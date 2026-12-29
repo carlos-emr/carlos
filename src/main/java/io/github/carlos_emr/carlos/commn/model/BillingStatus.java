@@ -95,8 +95,8 @@ public final class BillingStatus {
      * ({@link #BILLED}) or settled ({@link #SETTLED}), and so may no longer be unbilled.
      *
      * <p>This is the single definition behind both halves of Billing History ▸ Unbill: the
-     * history page hides the link for such claims, and the unbill actions refuse the POST for
-     * them. The actions must apply it to the status <em>stored</em> on the claim, never to a
+     * history page hides the link for such claims, and the unbill controllers refuse the POST for
+     * them. They must apply it to the status <em>stored</em> on the claim, never to a
      * status the browser posts (issue #4538).</p>
      *
      * @param status the stored claim status code; {@code null} and unknown codes are not locked

@@ -20,10 +20,10 @@ import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Patient-scoped authorisation for the Rx view gates whose JSPs pick their patient from the
+ * Patient-scoped authorisation for the Rx pages whose JSPs pick their patient from the
  * request's {@code demographicNo} / {@code demographic_no} (per-patient Rx state, #3875).
  *
- * <p>A gate's global check ({@code _rx} or {@code _allergy} read) says the caller may use the Rx
+ * <p>A page's global check ({@code _rx} or {@code _allergy} read) says the caller may use the Rx
  * module, not that they may see the patient the URL names. When the request names a patient, the
  * caller must also hold the same privilege for that patient (patient-level
  * {@code _object$demographicNo} restrictions) and be allowed to open that patient's record. A
@@ -31,11 +31,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * missing identity.</p>
  *
  * <p>It is also the one patient-level check for every Rx write (stash edits, saves, stamps,
- * re-prescribing, deletes, allergies, pharmacies, encounter text). Those actions check the
+ * re-prescribing, deletes, allergies, pharmacies, encounter text). Those pages check the
  * global privilege first, which only says the caller may use the Rx module; before any side
  * effect they must also pass {@link #requirePatient} for the patient whose data changes, usually
  * through {@link #resolveForWrite}. A patient-level {@code _rx$demographicNo} restriction or a
- * record the caller may not open (program/facility access) otherwise did not stop a write
+ * record the caller may not open (program/facility access) would otherwise not stop a write
  * (#3908).</p>
  *
  * @since 2026-09-24

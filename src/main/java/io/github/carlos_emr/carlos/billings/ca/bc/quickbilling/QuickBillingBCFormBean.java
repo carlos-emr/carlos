@@ -44,10 +44,9 @@ import jakarta.servlet.http.HttpSession;
 /**
  * The BC quick billing form: the header (billing physician, service location, service date) and the
  * bills added so far. It lives in the HTTP session under {@link #SESSION_ATTRIBUTE} from the page's
- * first open until the bills are saved, because the page adds and removes one bill per request.
- * Struts 1 kept it in session scope ({@code scope="session"}); the Struts 2 actions use
- * {@link #fromSession(HttpSession)} to do the same. It is serializable, as the Struts 1 form was, so a
- * session the container saves and restores (a restart or redeploy) keeps the bills added so far.
+ * first open until the bills are saved, because the page adds and removes one bill per request;
+ * {@link #fromSession(HttpSession)} finds it there. It is serializable, so a session the container
+ * saves and restores (a restart or redeploy) keeps the bills added so far.
  */
 public class QuickBillingBCFormBean implements Serializable {
 

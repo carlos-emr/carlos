@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The action authorizes first; this service loads detached rows, applies patient lockout
+ * The controller authorizes first; this service loads detached rows, applies patient lockout
  * and site/team access privacy filtering (source #6628), and renders the fixed template.
  */
 @Service
@@ -217,7 +217,7 @@ public class FixedDaySheetReportService {
         return row.location() != null && !row.location().isBlank();
     }
 
-    /** A blank or malformed bundled-report date; the action maps this to HTTP 400. */
+    /** A blank or malformed bundled-report date; the controller maps this to HTTP 400. */
     public static final class InvalidDateException extends IllegalArgumentException {
         private static final long serialVersionUID = 1L;
         private InvalidDateException() { super("Invalid day sheet date"); }

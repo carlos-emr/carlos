@@ -49,9 +49,9 @@ final class PatientEndYearStatements {
 
     /**
      * Echoes first/last name request params back as request attributes the
-     * JSP renders through {@code <carlos:encode>} — the action is the
-     * canonical input gate so the JSP body can stay free of {@code ${param.*}}
-     * (which the OWASP-encoding lint flags as unencoded).
+     * JSP renders through {@code <carlos:encode>}, so that the JSP body can
+     * stay free of {@code ${param.*}} (which the OWASP-encoding lint flags as
+     * unencoded).
      */
     static void echoNames(HttpServletRequest request) {
         String firstName = request.getParameter("firstNameParam");
@@ -79,8 +79,8 @@ final class PatientEndYearStatements {
      * PATIENT_NOT_UNIQUE are user-input outcomes (empty form, ambiguous
      * selection) and log at INFO; DATABASE_ERROR / IO_ERROR are real failures
      * and stay at ERROR.
-     * Caller is responsible for adding the i18n action error and returning
-     * {@code "failure"} — this just centralises the branch logging.
+     * The caller shows the message on the page; this just centralises the
+     * branch logging.
      */
     static void logFailure(PatientEndYearStatementService.Failure failure, String demographicNo) {
         String safeDemographicNo = LogSafe.sanitize(demographicNo);

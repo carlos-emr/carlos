@@ -73,7 +73,7 @@ public final class FormSubmissionGuard {
     /** How long a repeat waits for a first submission that is still saving. */
     public static final long DEFAULT_WAIT_MILLIS = 20_000;
 
-    /** The Struts result every guarded action maps to {@code /WEB-INF/jsp/common/formSubmissionRefused.jsp}. */
+    /** The answer to a refused repeat: {@code /WEB-INF/jsp/common/formSubmissionRefused.jsp}. */
     public static final String REFUSED_RESULT = "submissionRefused";
 
     /** The request attribute naming the refusal's bundle key for that page. */
@@ -149,7 +149,7 @@ public final class FormSubmissionGuard {
          */
         CHART_NOTE_EXIT,
         /**
-         * The INR Batch Billing generate actions ({@code billing/CA/ON/ViewInrGenINRbilling} and
+         * The INR Batch Billing generate addresses ({@code billing/CA/ON/ViewInrGenINRbilling} and
          * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
          */
         INR_BATCH
@@ -290,8 +290,7 @@ public final class FormSubmissionGuard {
     /**
      * Answers a repeat that must not write and cannot be answered with the first save's own
      * result: HTTP 409, never cached, and the localized reason for
-     * {@code /WEB-INF/jsp/common/formSubmissionRefused.jsp}. Each guarded action maps
-     * {@link #REFUSED_RESULT} to that page.
+     * {@code /WEB-INF/jsp/common/formSubmissionRefused.jsp}.
      *
      * @param request the refused request
      * @param response its response

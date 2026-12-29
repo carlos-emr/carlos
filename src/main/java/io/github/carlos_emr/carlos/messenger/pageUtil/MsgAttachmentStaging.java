@@ -84,7 +84,7 @@ public final class MsgAttachmentStaging {
     /** Form and query parameter carrying a compose window's key. */
     public static final String KEY_PARAMETER = "attachmentKey";
 
-    /** Request attribute by which an action hands the compose page the key to keep. */
+    /** Request attribute by which a controller hands the compose page the key to keep. */
     public static final String KEY_ATTRIBUTE = MsgAttachmentStaging.class.getName() + ".key";
 
     /** Compose windows with attachments per session; staging for another drops the oldest. */

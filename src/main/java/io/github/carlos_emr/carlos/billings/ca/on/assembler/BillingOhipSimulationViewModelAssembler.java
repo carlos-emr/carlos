@@ -74,7 +74,6 @@ public class BillingOhipSimulationViewModelAssembler {
     private final BillingOnLookupService lookupService;
     private final ObjectFactory<OhipClaimFileService> ohipClaimFileFactory;
 
-    /** Production constructor — Struts no-arg shape. */
     public BillingOhipSimulationViewModelAssembler(BillingReviewLoader reviewPrep,
                                        BillingOnLookupService lookupService,
                                        ObjectFactory<OhipClaimFileService> ohipClaimFileFactory) {

@@ -588,7 +588,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
         for (EReferAttachmentData eReferAttachmentData : eReferAttachment.getAttachments()) {
             if (!ownedAttachmentKeys.contains(eReferAttachmentKey(eReferAttachmentData.getLabType(), eReferAttachmentData.getLabId()))) {
                 // Defence in depth for issue #3867: never render and send a record that is not this
-                // patient's, including rows queued before ERefer2Action verified ownership.
+                // patient's, including rows queued before their ownership was verified.
                 droppedAttachments++;
                 continue;
             }

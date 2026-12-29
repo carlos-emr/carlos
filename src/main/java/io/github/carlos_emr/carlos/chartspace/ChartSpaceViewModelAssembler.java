@@ -44,7 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Read-only page assembly after the action has checked access and established the chart window.
+ * Read-only page assembly after the controller has checked access and established the chart window.
  *
  * <p>Text built here (widget names, header values, the age) uses the locale
  * {@link LocaleUtils#resolveBundleLocale} negotiates, as the eChart header does: the first browser

@@ -22,7 +22,7 @@ import java.util.Objects;
 
 /**
  * Reads the shared three-group billing form. Order validation stays with each
- * action so its existing rejection and diagnostic behavior is preserved.
+ * controller, because each refuses and reports a wrong order in its own way.
  *
  * @since 2026-11-06
  */
@@ -63,8 +63,8 @@ public record BillingFormServiceCodeInput(int groupIndex, int rowIndex, String g
      *
      * @param typeId the billing form identifier
      * @param typeName the billing form display name
-     * @param serviceOrder the order validated by the calling action
-     * @return a new row for the action's transactional replacement
+     * @param serviceOrder the order validated by the calling controller
+     * @return a new row for the controller's transactional replacement
      */
     public CtlBillingService toRow(String typeId, String typeName, int serviceOrder) {
         CtlBillingService row = new CtlBillingService();

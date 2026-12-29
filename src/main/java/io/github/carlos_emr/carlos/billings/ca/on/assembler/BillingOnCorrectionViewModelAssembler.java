@@ -55,13 +55,10 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Assembles {@link BillingOnCorrectionViewModel} for
- * {@code billingONCorrection.jsp}. Brings the correction page in line with
- * the View2Action / Assembler / ViewModel layering already used by every
- * other refactored ON billing page (form, status, review, shortcutPg1).
+ * {@code billingONCorrection.jsp}.
  *
- * <p>Pure read: privilege flags + DAO lookups → DTO. Mutation logic stays in
- * {@code BillingCorrectionController}; this assembler is invoked from the action
- * before any save/update branch decides what to return.</p>
+ * <p>Pure read: privilege flags + DAO lookups → DTO. The mutations are in
+ * {@code BillingCorrectionService}.</p>
  *
  * <p>Two responsibilities live here:</p>
  * <ul>

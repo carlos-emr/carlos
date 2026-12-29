@@ -81,7 +81,7 @@ public final class ProviderRecordPhoneForm {
     private final Date dateOfBirth;
     private final boolean dateOfBirthRefused;
 
-    /** Run after the action or JSP's own access checks, before even the billing centre or history is saved. */
+    /** Run after the access checks of the controller or the JSP, before even the billing centre or history is saved. */
     public static ProviderRecordPhoneForm check(HttpServletRequest request, boolean creating) {
         var checked = (ProviderRecordPhoneForm) request.getAttribute(ATTRIBUTE);
         if (checked == null) {

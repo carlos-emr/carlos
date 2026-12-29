@@ -464,7 +464,8 @@ public class QuickBillingBCHandler {
     }
 
     /**
-     * Class borrowed from BillingSaveBillingAction
+     * Builds the {@code billing} row of one bill.
+     *
      * @param bean
      * @param curDate
      * @param billingAccountStatus
@@ -496,7 +497,7 @@ public class QuickBillingBCHandler {
     }
 
     /**
-     * Again method borrowed from BillingSaveBillingAction.
+     * Builds the {@code billingmaster} row of one bill.
      *
      * @param billingid
      * @param billingAccountStatus

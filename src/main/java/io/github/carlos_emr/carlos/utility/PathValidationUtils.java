@@ -855,7 +855,7 @@ public final class PathValidationUtils {
      * Validates an uploaded source file is from an allowed temp location.
      * Use this when reading uploaded file content without writing to a destination.
      *
-     * @param sourceFile the uploaded file (from Struts2/Tomcat)
+     * @param sourceFile the temp file with the uploaded content
      * @return the canonicalized validated File - use this return value for all subsequent file operations
      * @throws SecurityException if validation fails
      */
@@ -864,9 +864,9 @@ public final class PathValidationUtils {
     }
 
     /**
-     * Validates file content supplied by the Struts upload interceptor.
+     * Validates uploaded content that has to be a file.
      *
-     * @param uploadedContent the content returned from {@code UploadedFile#getContent()}
+     * @param uploadedContent the temp file with the uploaded content
      * @return the canonicalized validated File - use this return value for all subsequent file operations
      * @throws SecurityException if the upload content is not a file or validation fails
      */
@@ -881,10 +881,10 @@ public final class PathValidationUtils {
      * Opens a stream for an uploaded temp file after canonicalizing it and
      * confirming it resolves inside an allowed upload temp directory.
      *
-     * <p>Use this helper instead of opening upload paths directly from action
-     * classes so the validation and file-open operation stay together.</p>
+     * <p>Use this helper instead of opening upload paths directly, so the
+     * validation and file-open operation stay together.</p>
      *
-     * @param sourceFile the uploaded file (from Struts2/Tomcat)
+     * @param sourceFile the temp file with the uploaded content
      * @return InputStream for the validated upload content; caller must close it
      * @throws IOException if validation fails or the stream cannot be opened
      * @since 2026-05-21
@@ -937,7 +937,7 @@ public final class PathValidationUtils {
      *   <li>Validates the destination path is within the allowed directory</li>
      * </ol>
      *
-     * @param sourceFile the uploaded file (from Struts2/Tomcat)
+     * @param sourceFile the temp file with the uploaded content
      * @param userProvidedFileName the original filename from the upload
      * @param destinationDir the directory where the file should be written
      * @return the validated destination File
@@ -967,7 +967,7 @@ public final class PathValidationUtils {
      * <p>Allowed temp directories include:</p>
      * <ul>
      *   <li>java.io.tmpdir - System temp directory</li>
-     *   <li>catalina.base/work - Tomcat work directory (where Struts2 stores uploads)</li>
+     *   <li>catalina.base/work - Tomcat work directory (where uploaded files are kept)</li>
      *   <li>catalina.home/work - Tomcat home work directory</li>
      * </ul>
      *
@@ -1205,7 +1205,7 @@ public final class PathValidationUtils {
      * <p>Temp directories are checked in the following order:</p>
      * <ol>
      *   <li>java.io.tmpdir - System temp directory (primary)</li>
-     *   <li>catalina.base/work - Tomcat work directory (where Struts2 stores uploads)</li>
+     *   <li>catalina.base/work - Tomcat work directory (where uploaded files are kept)</li>
      *   <li>catalina.home/work - Tomcat home work directory (fallback if different from base)</li>
      * </ol>
      *
@@ -1217,7 +1217,7 @@ public final class PathValidationUtils {
         // System temp directory - primary location for temp files
         addTempDir(dirs, System.getProperty("java.io.tmpdir"));
 
-        // Tomcat work directories - where Struts2 stores uploaded files
+        // Tomcat work directories - where uploaded files are kept
         addTempDir(dirs, System.getProperty("catalina.base"), "work");
         addTempDir(dirs, System.getProperty("catalina.home"), "work");
 

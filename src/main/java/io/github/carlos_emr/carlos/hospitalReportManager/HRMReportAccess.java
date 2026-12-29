@@ -232,8 +232,7 @@ public final class HRMReportAccess {
     }
 
     /**
-     * The refusal the HRM actions throw. The document package maps a {@link SecurityException} to
-     * the 403 security page; the message carries no identifier.
+     * The refusal the HRM pages throw. It ends in the 403 page; the message carries no identifier.
      *
      * @return the exception to throw
      */

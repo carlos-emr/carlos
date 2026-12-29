@@ -25,12 +25,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Rights checks shared by the read-only gates of the BC billing administration pages (billing codes,
+ * Rights checks shared by the addresses that open the BC billing administration pages (billing codes,
  * private codes, referral doctors, MSP reconciliation reports).
  *
- * <p>Each gate opens a page whose forms post to a writer action. The gate requires the writer's own
- * security object at read level and, in addition, the condition the page itself (or its menu entry)
- * applies, so the gate is never looser than the page it opens. A condition lists alternatives: any one
+ * <p>The forms of such a page post to another address, which writes. Opening the page requires the
+ * security object of that address at read level and, in addition, the condition the page itself (or its
+ * menu entry) applies, so it is never easier than the page allows. A condition lists alternatives: any one
  * of its objects with the given right satisfies it.</p>
  *
  * @since 2026-10-16

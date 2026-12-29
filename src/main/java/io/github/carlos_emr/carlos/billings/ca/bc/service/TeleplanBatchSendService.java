@@ -104,7 +104,7 @@ public class TeleplanBatchSendService {
 
     /**
      * How long after it started an upload not marked ended is taken to have ended. A Send marks its upload ended
-     * when the outcome is unknown, and the action does when settling it failed; a record left unmarked means CARLOS
+     * when the outcome is unknown, and its caller does when settling it failed; a record left unmarked means CARLOS
      * stopped during the upload or lost its database connection while the upload went on. TeleplanAPI gives up on
      * Teleplan after 30 seconds without a connection or without data, for the login and again for the upload, so an
      * upload still on its way after fifteen minutes is not expected; until then the page shows it as under way rather

@@ -42,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Commits each clinician workflow transition together with its optional partner notification
  * and success audit. The conditional update is authoritative if a concurrent request has
- * changed the referral since the action checked chart access.
+ * changed the referral since the controller checked chart access.
  */
 public class EReferralWorkflowService {
 
@@ -92,7 +92,7 @@ public class EReferralWorkflowService {
                 .map(id -> new CorrectionReview(id, DigestUtils.sha256Hex(request.getPayloadJson())));
     }
 
-    /** Compare the submitted version with the locked row, including changes after the action's read. */
+    /** Compare the submitted version with the locked row, including changes after the controller's read. */
     @Transactional
     public boolean reconcileCorrection(EReferralRequest request, String providerNo, String reviewedVersion) {
         Optional<EReferralRequest> locked = lockAuthorizedRequest(request);

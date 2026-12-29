@@ -52,9 +52,8 @@ public class HealthTrackerMeasurementPersister {
      * A failed validation, expressed as a resource-bundle key plus its arguments
      * rather than a formatted string.
      *
-     * <p>Formatting is deliberately left to the web layer: this class has no
-     * {@code ActionSupport} and therefore no {@code getText()}, and keeping it that
-     * way is what lets the save path be unit-tested without Struts.
+     * <p>Formatting is deliberately left to the web layer, which knows the user's
+     * language; that keeps the save path testable without a request.
      *
      * @param messageKey the {@code oscarResources} key (e.g. {@code errors.range})
      * @param arguments substitution arguments for that key

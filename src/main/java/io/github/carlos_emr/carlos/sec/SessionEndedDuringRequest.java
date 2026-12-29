@@ -143,7 +143,7 @@ public final class SessionEndedDuringRequest {
 
     /**
      * The request as the client sent it. The error page is reached by a forward (the JSP's
-     * {@code errorPage}, or a Struts result), so the request's own URI is the error page's. The
+     * {@code errorPage}), so the request's own URI is the error page's. The
      * address the client asked for is what decides between a login redirect and a 401
      * ({@code /servlet/OscarDownload} is answered with a status), and what the log line names.
      */

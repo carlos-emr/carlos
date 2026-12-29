@@ -45,7 +45,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Data-access component for {@code BillingDaoImpl}.
  *
- * <p>DAO classes isolate persistence details for the billing schema so actions,
+ * <p>DAO classes isolate persistence details for the billing schema so controllers,
  * services, and view models can stay focused on request flow and domain state.</p>
  */
 

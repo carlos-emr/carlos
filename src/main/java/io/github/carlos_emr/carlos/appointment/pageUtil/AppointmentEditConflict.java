@@ -41,7 +41,7 @@ public final class AppointmentEditConflict {
      */
     public static final String ROW_PARAMETER_PREFIX = "appointment_version";
 
-    /** Struts result the form's write actions map to {@link #VIEW}. */
+    /** The answer of the form's write handlers to a stale edit; it shows {@link #VIEW}. */
     public static final String RESULT = "editConflict";
 
     /** The refusal page; the group page forwards to it directly. */

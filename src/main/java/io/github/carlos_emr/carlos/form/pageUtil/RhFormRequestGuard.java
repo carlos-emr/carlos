@@ -8,7 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Shared request boundary for the two RH form mutation actions.
+ * Shared request boundary for the two RH form controllers that write.
  *
  * <p>Security note: every rejection body this class can emit is one of the private literal
  * constants below, and {@link #reject} is the only writer sink. Request data (patient id,

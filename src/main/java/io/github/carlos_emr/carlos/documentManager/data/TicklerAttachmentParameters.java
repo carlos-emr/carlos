@@ -36,7 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * The request contract shared by the attachment picker ({@code attachDocument.jsp}) and the
- * tickler actions that consume it.
+ * tickler pages that consume it.
  *
  * <p>The picker submits one multi-valued parameter per type ({@code docNo}, {@code labNo},
  * {@code eFormNo}, {@code hrmNo}, {@code formNo}). Because an edit POST that never opened the

@@ -561,7 +561,7 @@ public class CaseManagementPrint {
             throw tooLarge;
         } catch (IOException | RuntimeException e) {
             // Missing inputs fail before the response stream is written. Propagate assembly failures
-            // instead of returning a successful incomplete PDF. The Struts direct-response caller
+            // instead of returning a successful incomplete PDF. The chart's print page
             // resets an uncommitted response and sends a real error;
             // the REST StreamingOutput caller returns HTTP 500. Mapped to IOException per the method contract.
             logger.error("Chart print generation failed ({})", e.getClass().getSimpleName());

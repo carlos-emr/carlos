@@ -144,7 +144,7 @@ public class ConsultationFaxSubmissionService {
      * <ul>
      *   <li>Caller holds {@code _con} READ, {@code _fax} READ, and {@code _fax} WRITE privileges.</li>
      *   <li>HTTP request method is {@code POST}; non-POST callers receive HTTP 405 with {@code Allow: POST}
-     *       and Struts result {@link ActionSupport#NONE}.</li>
+     *       and no page.</li>
      *   <li>Consultation faxing is enabled in {@link CarlosProperties#isConsultationFaxEnabled()};
      *       otherwise {@link SecurityException} ({@code "consultation fax is disabled"}) is thrown.</li>
      *   <li>The target {@link ConsultationRequest} is loaded once via {@link ConsultationRequestDao#find(Object)},
@@ -189,8 +189,8 @@ public class ConsultationFaxSubmissionService {
      * @param request      HttpServletRequest incoming HTTP request
      * @param response     HttpServletResponse outgoing HTTP response
      * @param input        ConsultationFaxSubmissionInput immutable snapshot of posted cover-page fields
-     * @return String Struts result code ({@code "success"}, {@code "preview"}, {@code "faxUncertain"},
-     *         {@code "error"}, or {@link ActionSupport#NONE})
+     * @return String the answer to show ({@code "success"}, {@code "preview"}, {@code "faxUncertain"} or
+     *         {@code "error"}), or no page when the response is already complete
      * @throws SecurityException if privileges, feature flags, patient access, ownership, or anti-alias
      *                           invariants fail
      */

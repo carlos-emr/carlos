@@ -24,7 +24,7 @@ public final class ReportLimitNotice {
     /** Request attribute: the setting an administrator can raise; absent when the limit is at its maximum. */
     public static final String SETTING_ATTRIBUTE = "carlosReportLimitSetting";
 
-    /** Deep enough for an action's wrapper around a servlet's wrapper around the refusal. */
+    /** Deep enough for a controller's wrapper around a servlet's wrapper around the refusal. */
     private static final int MAX_CAUSE_DEPTH = 16;
 
     private ReportLimitNotice() { }

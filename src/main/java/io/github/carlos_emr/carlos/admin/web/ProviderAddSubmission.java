@@ -30,10 +30,10 @@ import org.apache.commons.codec.digest.DigestUtils;
  */
 public final class ProviderAddSubmission {
 
-    /** Struts result of a repeat whose rendering already saved: the first save's own result page. */
+    /** The answer to a repeat whose rendering already saved: the first save's own result page. */
     static final String SAVED_RESULT = "providerSaved";
 
-    /** The page; also the {@code success} result of {@code admin/ProviderAddARecord}. */
+    /** The page behind {@code /admin/ProviderAddARecord}. */
     static final String VIEW = "/WEB-INF/jsp/admin/provideraddarecord.jsp";
 
     private static final String CLAIM_ATTRIBUTE = ProviderAddSubmission.class.getName() + ".claim";

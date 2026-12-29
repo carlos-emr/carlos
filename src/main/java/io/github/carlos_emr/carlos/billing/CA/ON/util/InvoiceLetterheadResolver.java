@@ -73,7 +73,7 @@ public class InvoiceLetterheadResolver {
 
     /**
      * Whether the invoice can show the letterhead: one exists, its file is present and it is an image
-     * type this action serves.
+     * type the logo address serves.
      *
      * @return true when the invoice should show the letterhead instead of the clinic's details
      */

@@ -63,16 +63,10 @@ public class EventService implements ApplicationEventPublisherAware {
 
     /*
      * Event is fired from:
-     *   /appointment/AddRecord — AppointmentAddRecordController
-     *   /appointment/appointmentaddrecordcard — forwards to
-     *     /WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp which
-     *     persists via appointmentDao.persist(...) and fires the event
-     *   /appointment/appointmentaddrecordprint — forwards to
-     *     /WEB-INF/jsp/appointment/appointmentaddrecordprint.jsp which
-     *     persists via appointmentDao.persist(...) and fires the event
-     * The two *record{card,print} endpoints are ViewAppointmentSelfPostController
-     * gates whose target JSPs still contain scriptlet mutations (flagged for
-     * scriptlet extraction follow-up).
+     *   /appointment/AddRecord
+     *   /appointment/appointmentaddrecordcard and
+     *   /appointment/appointmentaddrecordprint, whose JSPs save the appointment
+     *     and fire the event themselves
      */
     public void appointmentCreated(Object source, String appointment_no, String provider_no) {
         applicationEventPublisher.publishEvent(new AppointmentCreatedEvent(source, appointment_no, provider_no));

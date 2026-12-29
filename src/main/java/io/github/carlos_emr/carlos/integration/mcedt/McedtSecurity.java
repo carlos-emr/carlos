@@ -29,7 +29,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Shared privilege + HTTP-method guards for MCEDT actions.
+ * Shared privilege + HTTP-method guards for the MCEDT controllers.
  *
  * MCEDT endpoints access the Ontario MOH EDT service (file upload, download,
  * update, resubmit) and change passwords on behalf of the clinic. Preserve the
@@ -41,7 +41,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class McedtSecurity {
 
-    /** Preserve the historical billing-admin write gate used by MCEDT actions. */
+    /** Preserve the historical billing-admin write gate of the MCEDT pages. */
     public static final String PRIVILEGE = "_admin.billing";
 
     private McedtSecurity() {

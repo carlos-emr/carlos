@@ -326,10 +326,9 @@ public final class IncomingDocUtil {
         // every such uploaded document unresolvable — viewer, page count, rotate, delete.
         pdfName = validatePathComponent(pdfName, "pdfName");
 
-        // Component validation preserves the name but, unlike the normalizing validator this
-        // replaced, carries no extension allowlist. Queue contents are PDFs only (the listing
-        // filter and the upload action both enforce that), so keep the dangerous-extension
-        // door shut here rather than letting request-supplied names name anything else.
+        // Component validation preserves the name but carries no extension allowlist. Queue
+        // contents are PDFs only (the listing filter and the upload page both enforce that),
+        // so a request-supplied name may not name anything else.
         if (!pdfName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
             throw new FileValidationException("Incoming document names must end in .pdf");
         }

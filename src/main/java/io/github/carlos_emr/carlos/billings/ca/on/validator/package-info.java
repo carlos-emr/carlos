@@ -23,8 +23,8 @@
  * Input-validation tier for the Ontario billing module.
  *
  * <p>Houses {@code *Validator} classes that inspect HTTP request input
- * and emit structured {@code Result(messages, ...)} records the action
- * layer translates to action errors. Distinct from
+ * and emit structured {@code Result(messages, ...)} records, whose
+ * messages the controller shows on the page. Distinct from
  * {@code billings.ca.on.assembler} (which builds view models from
  * already-validated input) and {@code billings.ca.on.service} (which
  * mutates state on validated input).</p>

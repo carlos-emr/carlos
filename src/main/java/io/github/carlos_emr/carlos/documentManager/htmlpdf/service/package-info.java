@@ -38,7 +38,7 @@
  *       render slots (a fair semaphore) of {@code HtmlPdfRenderService}.</li>
  *   <li>No constructor does I/O. A bean reads the disk, the class path or the clock when it is
  *       first used.</li>
- *   <li>No servlet, Struts, DAO, manager or legacy facade type is imported here, and no bean is
+ *   <li>No servlet, Spring MVC, DAO, manager or legacy facade type is imported here, and no bean is
  *       {@code @Transactional}. The module renders; controllers decide responses.</li>
  *   <li>A bean that has to give something up returns the degradation as data and renders what it
  *       can; only the entry point throws, and only when nothing printable is left.</li>

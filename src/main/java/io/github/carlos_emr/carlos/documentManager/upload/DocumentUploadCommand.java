@@ -31,7 +31,7 @@ import java.util.Locale;
 /**
  * Immutable input command representing a single multipart document upload request.
  *
- * @param uploadedFile temporary file bound via Struts {@code UploadedFilesAware}
+ * @param uploadedFile temporary file with the uploaded content
  * @param originalFilename client-provided original filename
  * @param contentType client-provided MIME content type
  * @param destination upload destination ({@code "incomingDocs"} or standard pending upload)

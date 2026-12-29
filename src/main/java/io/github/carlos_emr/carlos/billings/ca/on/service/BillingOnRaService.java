@@ -86,7 +86,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  * {@code DOCUMENT_DIR} before opening the file, so direct callers cannot
  * bypass the web-layer upload/path guard.</p>
  *
- * <p>Web security is enforced at the action layer before invocation.</p>
+ * <p>This service does not check rights: it trusts the controller to have done so.</p>
  */
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)

@@ -63,7 +63,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@link BillingOnClaimPersister}. If it grows further, the write side is
  * a candidate for a dedicated {@code BillingOnDiskPersister}.</p>
  *
- * <p>Web security is enforced at the action layer before invocation.</p>
+ * <p>This service does not check rights: it trusts the controller to have done so.</p>
  */
 @org.springframework.stereotype.Service
 @Transactional

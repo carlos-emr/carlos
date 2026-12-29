@@ -244,9 +244,8 @@ public class BillingOnPaymentViewModelAssembler {
                                                    boolean isTeamBillingOnly) {
         if (isThisProviderOnly) {
             // _admin.invoices grants access to *only* the user's own
-            // invoices. The pre-refactor JSP redirected to /noRights.html
-            // when the logged-in provider had no OHIP number — preserved
-            // here as an exception so the action layer can translate.
+            // invoices. A provider without an OHIP number has none, and gets
+            // the "no rights" page.
             if (currentProvider == null
                     || currentProvider.getOhipNo() == null
                     || currentProvider.getOhipNo().isEmpty()) {

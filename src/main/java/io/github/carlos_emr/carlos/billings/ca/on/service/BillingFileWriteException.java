@@ -29,9 +29,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
  *
  * <p>Unchecked so existing call sites in {@code BillingOnDiskService} and
  * {@code OhipReportGenerationService} surface the failure without a checked
- * exception signature change. Action layers SHOULD catch this and render an
- * error banner to the operator instead of falling through to the generic
- * CARLOS error page.</p>
+ * exception signature change. {@code OntarioBillingFailures} answers it with a
+ * page that says so, instead of the generic CARLOS error page.</p>
  *
  * @since 2026-04-29
  */

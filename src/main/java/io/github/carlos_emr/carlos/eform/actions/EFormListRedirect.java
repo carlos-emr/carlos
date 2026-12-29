@@ -19,18 +19,17 @@ import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Builds the POST/redirect/GET destination for the patient and independent eForm
- * delete/restore actions ({@link RemEFormController}, {@link UnRemEFormController}).
+ * Builds the address of the list page to which the browser is redirected after an eForm, of a
+ * patient or independent, was deleted or restored.
  *
- * <p>Those actions used to <em>forward</em> to the list pages. A forward keeps the POST
- * method, and the list gate ({@code ViewEFormPageController}) only accepts GET/HEAD there, so
- * every successful delete or restore ended on "CARLOS Error: 405" even though the change had
- * been saved. A redirect starts a new GET, so the list context the forward used to carry
- * implicitly (patient, group, calling popup, sort order) must be copied into the query string.
+ * <p>A redirect and not a forward: a forward keeps the POST method, and the list pages only
+ * accept GET and HEAD, so the user would see "CARLOS Error: 405" although the change was saved.
+ * A redirect starts a new GET, so the list context (patient, group, calling popup, sort order)
+ * must be copied into the query string.
  *
  * <p>Only the parameters the destination page reads are echoed, each URL-encoded, so the
- * target stays an application-relative path and request data cannot add parameters, change
- * the path, or smuggle a {@code ${...}} expression into the Struts redirect result.
+ * target stays an application-relative path and request data cannot add parameters or change
+ * the path.
  *
  * @since 2026-09-28
  */
@@ -69,11 +68,9 @@ final class EFormListRedirect {
      * Returns the eForm Groups page showing {@code groupName}, keeping the sort order and the
      * schedule-navigation flag of the POST that changed the group.
      *
-     * <p>The group actions used to forward to this page; a forward keeps the POST method and
-     * the page's gate permits only GET, so every successful add, remove or delete ended on a
-     * 405 (issue #4130). The group name arrives under the action's own parameter name
-     * ({@code groupName} or {@code group_name}) but the page reads {@code group_view}, so it
-     * is passed in rather than echoed by name.
+     * <p>The group name is posted as {@code groupName} or {@code group_name}, depending on the
+     * operation, but the page reads {@code group_view}, so it is passed in rather than echoed
+     * by name.
      *
      * @param request the group POST
      * @param groupName the group to show; {@code null} or empty shows the page's default group

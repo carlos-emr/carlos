@@ -44,9 +44,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * <p>Lives outside {@code BillingOnReviewViewModelAssembler} so the assembler
  * remains a pure read of request state into a view model. Callers must run
  * {@link #persistIfRequested} <em>before</em> assembling the view model so
- * any failure (audit-trail violation, malformed input) propagates through
- * the action's standard error path rather than rendering a misleadingly
- * "successful" review page.</p>
+ * any failure (audit-trail violation, malformed input) ends on an error page
+ * rather than on a misleadingly "successful" review page.</p>
  *
  * @since 2026-04-25
  */
@@ -58,10 +57,6 @@ public class BillingOnReviewDiagPersister {
     private final Icd9Dao icd9Dao;
     private final UserPropertyDAO userPropertyDAO;
 
-    /**
-     * Constructor-injection ctor used by Spring. Public so Struts2's
-     * {@code SpringObjectFactory} can also instantiate the bean directly.
-     */
     public BillingOnReviewDiagPersister(DxresearchDAO dxresearchDAO, Icd9Dao icd9Dao,
                                         UserPropertyDAO userPropertyDAO) {
         this.dxresearchDAO = dxresearchDAO;

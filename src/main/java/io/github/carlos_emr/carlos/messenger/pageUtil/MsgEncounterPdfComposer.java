@@ -99,7 +99,7 @@ public class MsgEncounterPdfComposer {
     private final ChartPrint chartPrint;
 
     /**
-     * The composer the action uses: the projection service from Spring, and the chart's own print
+     * The composer the controller uses: the projection service from Spring, and the chart's own print
      * ({@link CaseManagementPrint}) with locked and archived notes and hidden CPP entries left out,
      * printing only the notes and, when asked, the CPP.
      */
@@ -126,7 +126,7 @@ public class MsgEncounterPdfComposer {
 
     /**
      * {@link #compose} with the chart's own services, for {@link MsgAttachPDFController}: made when an
-     * encounter is printed, not with the action, so building the action looks nothing up.
+     * encounter is printed, not with the controller, so creating the controller looks nothing up.
      */
     static byte[] composeWithChartServices(HttpServletRequest request, LoggedInInfo loggedInInfo, int demographicNo,
                                            long maxBytes) throws IOException, DocumentException {

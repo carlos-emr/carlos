@@ -146,9 +146,8 @@ public class EFormPDFServlet extends HttpServlet {
 
         // This servlet is mapped at /eform/createpdf in web.xml, so it is reachable by direct URL
         // independently of PrintPDFController — the only route that forwards here. LoginFilter covers
-        // authentication, but until now nothing checked AUTHORIZATION: any authenticated user could
-        // generate a PDF for any demographic. Scoped to the requested patient, matching the check
-        // the calling action now performs.
+        // authentication, not the right to this patient, so that is checked here, as the controller
+        // does.
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         PatientRecordAccess.requireCanonicalOrGeneral(

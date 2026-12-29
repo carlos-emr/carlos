@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * (RaHeaderDao, BillingONPremiumDao, ProviderDao) plus the RA-file parsing
  * projection.
  *
- * <p>The action layer invokes the RA header/premium persister before calling
+ * <p>The controller calls the RA header/premium persister before it calls
  * this assembler. This class is read-only.</p>
  *
  * @since 2026-04-26
@@ -76,8 +76,8 @@ public class GenerateRaDescriptionViewModelAssembler {
      *
      * @param request in-flight request — supplies the {@code rano} parameter
      *                and the locale for date formatting
-     * @param loggedInInfo session principal, retained for action/assembler
-     *                     signature parity
+     * @param loggedInInfo session principal; not read, the parameter keeps the
+     *                     signature the other assemblers have
      * @return populated view model. Returns an empty stub when the RA header
      *         is missing or marked deleted ({@code status="D"}); the JSP
      *         renders a near-empty page in that case.
@@ -128,7 +128,8 @@ public class GenerateRaDescriptionViewModelAssembler {
         }
 
         // Practitioner premiums: load each row's OHIP-mapped provider dropdown
-        // options. Lazy population happens in the action's persister.
+        // options. RaHeaderTotalsPersister, which the controller calls first,
+        // stores the rows themselves.
         b.premiumRows(loadPremiumRows(raNo, request.getLocale()));
 
         return b.build();

@@ -299,7 +299,7 @@ public class WLWaitingListUtil {
         dao.merge(waitingListEntry);
     }
 
-    /** Shares the mutation monitor, including when called directly by an action. */
+    /** Shares the mutation monitor, including when called directly by a controller. */
     public static void rePositionWaitingList(String waitingListID) {
         synchronized (MUTATION_LOCK) {
             repositionEntries(waitingListID);

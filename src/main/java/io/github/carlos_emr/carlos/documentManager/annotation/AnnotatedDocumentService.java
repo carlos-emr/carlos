@@ -281,7 +281,7 @@ public class AnnotatedDocumentService {
      * Reads a stored document's true page count, bounded like every other parse of untrusted
      * input.
      *
-     * <p>Static because the view gate needs the number before it has any reason to build a
+     * <p>Static because the page needs the number before it has any reason to build a
      * composing service; it resolves the file through the same validated document directory
      * the save path uses.
      *

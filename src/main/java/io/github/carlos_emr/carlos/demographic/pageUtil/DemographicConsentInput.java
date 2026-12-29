@@ -37,7 +37,7 @@ import java.util.function.Function;
 record DemographicConsentInput(Integer typeId, Choice choice) {
     enum Choice { OPT_IN, OPT_OUT, CLEAR }
 
-    /** Carries no submitted values. Both actions translate this into a validation response. */
+    /** Carries no submitted values. Both controllers translate this into a validation response. */
     static final class InvalidChoiceException extends RuntimeException {
         private static final long serialVersionUID = 1L;
     }

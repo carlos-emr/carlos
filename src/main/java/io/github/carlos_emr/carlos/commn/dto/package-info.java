@@ -21,13 +21,12 @@
  */
 
 /**
- * Flat non-entity form binding DTOs for Struts 2 administrative actions.
+ * Flat non-entity DTOs, among them the form classes of administration pages ({@code *FormDto}).
  *
- * <p>Classes in this package replace direct JPA {@code @Entity} parameter bindings so
- * {@code @StrutsParameter} can bind only explicitly allowlisted form properties. Actions
- * load managed JPA entities by validated identifier and copy allowlisted fields from the
- * DTO onto the managed entity, preventing mass-assignment of lifecycle, ownership, or
- * relationship properties.</p>
+ * <p>A form class holds exactly the fields a form may fill in. A form is never bound to a JPA
+ * {@code @Entity}: a sender could set every column, such as lifecycle, ownership or relationship
+ * properties. The managed entity is loaded by its validated identifier, and the fields are copied
+ * onto it.</p>
  *
  * @since 2026-12-06
  */

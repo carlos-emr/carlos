@@ -254,7 +254,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
                 .amountsUnreadable(tracker.isUnreadable());
 
         // Logo: only used when not in multisite mode, and only when the letterhead is an image the
-        // logo action can serve; otherwise the header keeps the clinic's details.
+        // logo address can serve; otherwise the header keeps the clinic's details.
         if (!isMultisite) {
             b.clinicLogoImgExists(letterhead.hasServableLogo());
         }

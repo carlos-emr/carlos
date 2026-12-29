@@ -48,9 +48,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Legacy BC billing form backing bean.
  *
- * <p>The Struts action populates this object for JSP rendering and billing
- * calculations. Keep request handling, privilege checks, and database work in
- * the action/service layer when changing this flow.</p>
+ * <p>The billing controllers fill this object for JSP rendering and billing
+ * calculations. Keep request handling and privilege checks in the controllers
+ * and database work in the services when changing this flow.</p>
  */
 
 

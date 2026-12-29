@@ -163,12 +163,12 @@ public final class RxReprintWorkspace {
 
     private static final String REQUEST_ENTRY = RxReprintWorkspace.class.getName() + ".viewEntry";
 
-    /** Pins the workspace chosen by the action so concurrent reprints cannot change its render. */
+    /** Pins the workspace chosen by the controller so concurrent reprints cannot change its render. */
     public static void pinForRequest(HttpServletRequest request, Entry entry) {
         request.setAttribute(REQUEST_ENTRY, entry == null ? Boolean.FALSE : entry);
     }
 
-    /** Uses the action's pinned workspace, or resolves it normally for a standalone view. */
+    /** Uses the controller's pinned workspace, or resolves it normally for a standalone view. */
     public static Entry findForRequest(HttpServletRequest request, HttpSession session, int demographicNo) {
         Object pinned = request.getAttribute(REQUEST_ENTRY);
         if (pinned instanceof Entry entry) {

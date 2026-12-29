@@ -24,7 +24,7 @@ package io.github.carlos_emr.carlos.programs.dto;
 import java.io.Serializable;
 
 /**
- * Narrow Struts 7 parameter-binding DTO for clinical program administration forms.
+ * The fields that a clinical program administration form may fill in, and no others.
  *
  * @since 2026-12-13
  */

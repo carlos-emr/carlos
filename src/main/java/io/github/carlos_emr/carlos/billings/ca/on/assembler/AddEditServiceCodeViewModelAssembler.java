@@ -51,8 +51,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * Owns the read-side lookups the JSP body used to perform
  * (BillingServiceDao, BillingPercLimitDao, CSSStylesDAO — twice).
  *
- * <p>The action layer invokes {@link ServiceCodePersister} for add/edit
- * submissions before calling this assembler. This class only projects the
+ * <p>The controller calls {@link ServiceCodePersister} for add/edit
+ * submissions before it calls this assembler. This class only projects the
  * already-computed state into the read-only view model.</p>
  *
  * @since 2026-04-26

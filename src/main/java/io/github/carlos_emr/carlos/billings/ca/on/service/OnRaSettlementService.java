@@ -38,12 +38,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * as "S") and {@code onGenRAsettle35.jsp} (the I2/35 error variant with
  * special-case Q-code allow-list).
  *
- * <p>Owns the 3 inline {@code SpringUtils.getBean} lookups each JSP used
- * to perform (RaHeaderDao, BillingDao, RaDetailDao) plus the
- * {@code BillingRaReportService.updateBillingStatus} mutation. Both pages emit a
- * single client-side {@code self.close()} script after the mutation —
- * no view-model state is exposed; the action layer just calls
- * {@link #settle} and forwards to a tiny rendering JSP.</p>
+ * <p>Both pages emit a single client-side {@code self.close()} script after the
+ * mutation, so there is no view model: the controller calls {@link #settle} and
+ * shows a tiny JSP.</p>
  *
  * @since 2026-04-26
  */
@@ -86,9 +83,8 @@ public class OnRaSettlementService {
      * @param raNoStr the {@code rano} request param (the RA header ID).
      *                Must parse as a non-null integer; otherwise this method
      *                throws {@link io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException}
-     *                so the calling action's exception mapping renders the
-     *                validation page rather than the operator seeing a clean
-     *                "Settle complete" with no rows actually settled.
+     *                so the operator gets the validation page rather than a
+     *                clean "Settle complete" with no rows actually settled.
      * @param mode {@link Mode#STANDARD} for {@code onGenRAsettle.jsp},
      *             {@link Mode#I2_35_WITH_QCODES} for
      *             {@code onGenRAsettle35.jsp}
@@ -99,10 +95,9 @@ public class OnRaSettlementService {
     public boolean settle(String raNoStr, Mode mode) {
         Integer raNo = parseInt(raNoStr);
         if (raNo == null) {
-            // Throw cleanly so the validation-error result page renders.
-            // Returning false would let the action render SUCCESS (the
-            // boolean is ignored) and operator would see "Settle complete"
-            // when no rows were actually settled.
+            // Throw, so that the operator gets the validation page. Callers
+            // ignore the returned boolean: after a plain false the operator
+            // would see "Settle complete" when no rows were actually settled.
             throw newInvalidRanoException(raNoStr);
         }
         // The legacy code used proNo + "%" against the search methods, but
@@ -185,8 +180,8 @@ public class OnRaSettlementService {
     /**
      * Helper kept out of the throw-site to keep the message constant-only
      * (the static-analysis SQL-injection regex false-positives on string
-     * concatenation in exception messages). The offending input is already
-     * captured upstream by the action's MiscUtils.getLogger().
+     * concatenation in exception messages). The offending input goes to the
+     * log, sanitized.
      */
     private static io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException newInvalidRanoException(String raNoStr) {
         // Log the offending raw value with sanitisation so we keep diagnostic

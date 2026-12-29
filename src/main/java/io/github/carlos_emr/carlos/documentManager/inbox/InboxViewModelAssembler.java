@@ -55,7 +55,7 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 
 /**
- * Null-safe MVC ViewModel assembler converting inbox action state into immutable
+ * Null-safe ViewModel assembler converting the request state of the inbox into immutable
  * {@link InboxIndexViewModel} and {@link InboxPageViewModel} snapshots for
  * {@code Index.jsp} and {@code Page.jsp}.
  *
@@ -76,7 +76,7 @@ public class InboxViewModelAssembler {
     private final SystemPreferencesDao injectedSystemPreferencesDao;
 
     /**
-     * Default no-argument constructor for Spring instantiation and direct action fallback.
+     * The constructor Spring uses: the collaborators are looked up when they are needed.
      */
     public InboxViewModelAssembler() {
         this(null, null);

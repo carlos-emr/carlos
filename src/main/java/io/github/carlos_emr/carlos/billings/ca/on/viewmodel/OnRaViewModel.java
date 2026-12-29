@@ -28,9 +28,9 @@ import java.util.List;
  * Immutable view model for {@code billing/CA/ON/onGenRA.jsp}, the
  * Billing Reconciliation list page. Built by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler}
- * after the action runs the optional RA file import + Rahd list lookup.
+ * after the optional RA file import has run.
  *
- * <p>Captures the rows the JSP renders (one per RA header) plus the action
+ * <p>Captures the rows the JSP renders (one per RA header) plus the
  * status that selects which "Settle / S35 / Processed" links the row shows.</p>
  *
  * @since 2026-04-25

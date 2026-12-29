@@ -46,8 +46,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  *   <li>{@code submit=Search} &rarr; {@link ServiceCodeLoader#getBillingCodeAttr}</li>
  * </ul>
  *
- * <p>The action layer invokes {@link ServiceCodePersister} for add/edit/delete
- * submissions before calling this assembler.</p>
+ * <p>The controller calls {@link ServiceCodePersister} for add/edit/delete
+ * submissions before it calls this assembler.</p>
  *
  * <p>The legacy code prefixed all stored service codes with an underscore
  * to disambiguate from regular billing codes; that convention is

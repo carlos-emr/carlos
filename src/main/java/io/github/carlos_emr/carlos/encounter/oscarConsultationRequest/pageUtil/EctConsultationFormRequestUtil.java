@@ -59,7 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Instantiated by the JSP scriptlet and populated through a series of {@code est*()} methods
  * that query DAOs to fill patient demographics, team lists, specialist details,
  * and existing consultation data. The populated fields are then read directly by the JSP
- * and by {@link ConsultationFormValuesLoader#fillFormValues} to transfer values into the Struts form bean.</p>
+ * and by {@link ConsultationFormValuesLoader#fillFormValues} to transfer values into the form.</p>
  *
  * <p>This class uses public fields (not getters/setters) for most properties because the JSP
  * accesses them as scriptlet expressions ({@code consultUtil.fieldName}). This is a legacy

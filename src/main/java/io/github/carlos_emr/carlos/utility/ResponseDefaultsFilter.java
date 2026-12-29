@@ -59,8 +59,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * </ul>
  *
  * <p>Also sets security headers on every response, including standalone (non-proxied) deployments,
- * Struts {@code carlosDefaultStack} and {@code carlosBasicStack} actions, non-Struts servlets,
- * static resources, and container error dispatches:
+ * pages, web services and other servlets, static resources, and container error dispatches:
  * <ul>
  *   <li>{@code Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'}
  *       — enforces framing, base-URI, plugin, and form-submission restrictions matching the packaged
@@ -181,7 +180,7 @@ public final class ResponseDefaultsFilter implements Filter {
      *
      * <p>Security headers and the enforcing baseline {@code Content-Security-Policy} are set before
      * {@code chain.doFilter} so flushed/committed responses always carry them, and restored if
-     * downstream resets the response. Downstream actions may emit stricter view-specific CSP
+     * downstream resets the response. Downstream controllers may emit stricter view-specific CSP
      * headers (such as {@code sandbox} or per-response script nonces); the response wrapper
      * preserves both the stricter view policy and the invariant baseline so browsers enforce their
      * intersection.</p>
@@ -309,9 +308,9 @@ public final class ResponseDefaultsFilter implements Filter {
      * (e.g. {@code .jsp}) or whose final path segment is extensionless.
      *
      * <p>The path judged is the one the container runs ({@link ContainerRequestPath}), not the raw
-     * URI: Tomcat strips path parameters before mapping, so {@code /carlos/action;x.png} runs
-     * {@code /action} (and since Struts 7.5 dispatches it) while its raw URI ends in {@code .png}.
-     * Judging the raw URI would leave that action's response cacheable.</p>
+     * URI: Tomcat strips path parameters before mapping, so {@code /carlos/tickler/AddTickler;x.png}
+     * runs {@code /tickler/AddTickler} while its raw URI ends in {@code .png}.
+     * Judging the raw URI would leave that page cacheable.</p>
      *
      * @param request  HttpServletRequest the current request (used for path matching)
      * @param response HttpServletResponse the response to set cache headers on

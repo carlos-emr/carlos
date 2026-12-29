@@ -45,7 +45,7 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
  *   <li><b>warnCharsetCacheChange</b> — logs a warning (with stack trace) whenever
  *       downstream code changes the character encoding or cache-control headers after
  *       {@link ResponseDefaultsFilter} has already set them. Useful for diagnosing
- *       encoding conflicts in JSPs and actions.</li>
+ *       encoding conflicts in JSPs and controllers.</li>
  * </ul>
  *
  * @since 2012 (OSCAR McMaster heritage)

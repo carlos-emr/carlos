@@ -24,8 +24,8 @@
  * Save-side domain logic for the CARLOS Health Tracker
  * ({@code /encounter/oscarMeasurements/ViewHealthTracker}).
  *
- * <p><b>Ownership boundary.</b> Everything in this package is servlet-free and
- * Struts-free. The only web-layer entry point is
+ * <p><b>Ownership boundary.</b> Nothing in this package knows the servlet API or
+ * Spring MVC. The only web-layer entry point is
  * {@code io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.HealthTrackerUpdateController},
  * which performs the HTTP-method and {@code _measurement w} privilege checks,
  * copies request parameters into a plain map, and then hands off to

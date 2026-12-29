@@ -59,7 +59,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * user, role, privilege, provider, and group administration.
  *
  * <p>Enforces two complementary authorization boundaries consistently across write services,
- * Struts actions, edit forms, and administrative listings:</p>
+ * page controllers, edit forms, and administrative listings:</p>
  * <ul>
  *   <li><strong>Privilege dominance (single-site and multisite):</strong> a delegated user
  *       administrator holding {@code _admin.userAdmin w} without full {@code _admin w} cannot

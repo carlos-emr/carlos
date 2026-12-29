@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import java.math.BigDecimal;
 
 /**
- * One reviewed line item posted into the ON billing correction submit action.
+ * One reviewed line item posted when an ON billing correction is confirmed.
  */
 public record BillingCorrectionSubmitItemCommand(String serviceCode,
                                                  String description,

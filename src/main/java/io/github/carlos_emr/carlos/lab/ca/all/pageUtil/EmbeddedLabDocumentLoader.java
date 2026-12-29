@@ -54,9 +54,9 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
  * <p>Decoding follows the declared HL7 ED.4 encoding when the parser exposes it
  * ({@link MessageHandler#getOBXDocumentEncoding(int, int)}): {@code A} is text ({@link Status#TEXT}),
  * {@code Hex} is hex octets, anything else is base64. Base64 is decoded strictly (RFC 4648 after
- * dropping the line breaks senders wrap at 76 or 80 columns); if that fails, the lenient decoder
- * the former download action used is tried so a payload that downloaded before still downloads,
- * and the PDF signature check still applies to its output.</p>
+ * dropping the line breaks senders wrap at 76 or 80 columns); if that fails, a lenient decoder is
+ * tried so that a payload with stray characters still downloads, and the PDF signature check still
+ * applies to its output.</p>
  *
  * <p>The payload is {@link MessageHandler#getOBXEmbeddedDocumentData(int, int)}: ED.5 where the
  * parser can read it, since most handlers' {@code getOBXResult} returns OBX-5 component 1, which
@@ -443,8 +443,8 @@ public final class EmbeddedLabDocumentLoader {
      *
      * <p>Base64 is decoded strictly (RFC 4648; the caller has already dropped the line breaks
      * senders wrap at 76 or 80 columns). If that fails, the lenient commons-codec decoder, which
-     * skips any non-alphabet byte, is tried: it is what the former download action used, so a
-     * payload that downloaded before still does. The caller still requires the PDF signature, so
+     * skips any non-alphabet byte, is tried, so that a payload with stray characters still
+     * downloads. The caller still requires the PDF signature, so
      * the fallback cannot turn text into something served as a PDF. Hex drops an unmatched final
      * character.</p>
      *

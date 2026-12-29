@@ -140,9 +140,9 @@ public class FullPathReWrite extends TagSupport {
      *   <li><b>Page-relative</b> — any other value is resolved against the directory of the
      *       URL the <em>browser</em> requested.</li>
      * </ul>
-     * Pages are now rendered by a gate action that forwards to an internal
-     * {@code /WEB-INF/jsp/...} view, so after the forward {@link HttpServletRequest#getRequestURI()}
-     * is the internal JSP path. Resolving against it produced links such as
+     * A controller forwards to an internal {@code /WEB-INF/jsp/...} page, and after the forward
+     * {@link HttpServletRequest#getRequestURI()} is the internal JSP path. Resolving against it
+     * would produce links such as
      * {@code /carlos/WEB-INF/jsp/prevention/printPrevention}, which the container never serves
      * (issue #4132). The browser-visible URI is therefore taken from the
      * {@link RequestDispatcher#FORWARD_REQUEST_URI} attribute when it is set. As a last line of

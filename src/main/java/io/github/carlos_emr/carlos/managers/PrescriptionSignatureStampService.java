@@ -47,7 +47,7 @@ import org.springframework.stereotype.Service;
  * record that consultations already get.</p>
  *
  * <p>Guards, in order: the PERSISTED prescription row must exist, be unsigned, carry a patient,
- * the caller must hold {@code _rx} write on THAT patient (the calling actions check only a global
+ * the caller must hold {@code _rx} write on THAT patient (the calling pages check only a global
  * {@code _rx} right), and the row must have been written by the logged-in provider (the session bean's provider is not consulted:
  * it is always the logged-in user, so it proves nothing about who wrote the row); then
  * {@code rx_signature_enabled} (or {@code rx_fax_enabled}) must be on; the session facility must
@@ -82,7 +82,7 @@ public class PrescriptionSignatureStampService {
      * @param prescriptionDao         reads the persisted prescription so the stamp can be bound to
      *                                the prescriber who actually wrote it, not to the caller
      * @param securityInfoManager      authorizes the caller against the persisted prescription's own
-     *                                 patient; the calling actions only hold a global {@code _rx}
+     *                                 patient; the calling pages only hold a global {@code _rx}
      *                                 check, which says nothing about this chart
      */
     public PrescriptionSignatureStampService(DigitalSignatureManager digitalSignatureManager,

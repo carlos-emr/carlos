@@ -38,7 +38,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * <p>When multisite mode is active and the caller holds {@code _site_access_privacy} read
  * privilege, the caller may inspect or edit only their own schedule or schedules of providers
  * sharing at least one active clinic site. Global {@code "Public"} templates remain accessible
- * on template editor/preview actions that explicitly permit them.</p>
+ * on the template editor and preview pages that explicitly permit them.</p>
  *
  * @since 2026-12-06
  */

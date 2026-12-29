@@ -37,7 +37,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * {@code value(measurementTypeN)} and {@code value(mInstrcsCheckboxNM)} fields. They are only
  * echoes of what {@link RptSelectCDMReportController} stored in the session as
  * {@code measurementTypes}, but a {@code _report} reader could alter the POST and have a report
- * action run its patient-wide queries for any type or instruction. The actions therefore accept a
+ * run its patient-wide queries for any type or instruction. The controllers therefore accept a
  * row's selectors only when they match the session definitions for that row index and skip the
  * row otherwise, as they already do for an unsupported above/below comparator.</p>
  *

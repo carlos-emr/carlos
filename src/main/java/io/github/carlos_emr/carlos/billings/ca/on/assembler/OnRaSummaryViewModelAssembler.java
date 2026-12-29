@@ -55,7 +55,7 @@ public class OnRaSummaryViewModelAssembler {
     /**
      * Build the view model for the requested RA report. Invokes the same
      * {@link BillingRaReportService#getRASummary} aggregation the JSP body used to
-     * perform. The action persists the recalculated totals via a service after
+     * perform. The controller has the recalculated totals stored by a service after
      * assembly so this class remains read-only.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})

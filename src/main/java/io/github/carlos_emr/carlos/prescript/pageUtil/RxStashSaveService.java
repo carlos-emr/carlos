@@ -635,7 +635,7 @@ class RxStashSaveService {
         }
         int failed = 0;
         for (int earlierId : supersededDrugIds) {
-            // The primitive selects AbstractDao#find(int), the overload the other Rx actions use.
+            // The primitive selects AbstractDao#find(int), the overload the rest of Rx uses.
             Drug earlier = drugDao.find(earlierId);
             if (earlier != null && !earlier.isArchived()) {
                 if (archiveReplacedRow(loggedInInfo, bean, earlierId, replacedAt.get(earlierId))) {

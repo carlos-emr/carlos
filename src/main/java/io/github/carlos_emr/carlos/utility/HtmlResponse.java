@@ -273,11 +273,10 @@ public final class HtmlResponse {
     }
 
     /**
-     * Writes this stored HTML response through the servlet writer and returns the
-     * Struts direct-response result.
+     * Writes this stored HTML response through the servlet writer.
      *
      * @param response servlet response to write to
-     * @return {@link ActionSupport#NONE}
+     * @return what a handler returns that has written its answer itself
      * @throws IOException when response writing fails
      */
     // FindSecBugs XSS_SERVLET: intentionally renders stored HTML; callers must provide validated/encoded content.

@@ -21,7 +21,7 @@
  * https://github.com/carlos-emr/carlos
  */
 /**
- * Struts 7 clinician and administrator web actions for OntarioMD OLIS v4.4 search,
+ * Clinician and administrator controllers for OntarioMD OLIS v4.4 search,
  * consent override, ONE ID resume, PDF export, polling administration, and PHIPA audit views.
  *
  * @since 2026-12-20

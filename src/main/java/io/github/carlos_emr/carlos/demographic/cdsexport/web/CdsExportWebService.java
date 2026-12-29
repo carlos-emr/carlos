@@ -130,7 +130,7 @@ public class CdsExportWebService {
 
     public void failure(HttpServletResponse response, Exception failure) throws IOException {
         LOG.error("CDS_EXPORT_REQUEST_FAILED {}", LogSafe.exceptionTrace(failure));
-        // A partial or flushed binary/JSON response must never enter Struts error rendering.
+        // An error page must never follow a partial or flushed binary/JSON response.
         if (response.isCommitted()) return;
         clearForError(response);
         Refusal refusal = refusal(failure);

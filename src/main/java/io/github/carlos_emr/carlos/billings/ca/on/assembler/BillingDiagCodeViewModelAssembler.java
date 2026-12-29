@@ -183,8 +183,8 @@ public class BillingDiagCodeViewModelAssembler {
     }
 
     /**
-     * Description-edit result for {@code billingDigUpdate.jsp}. The action
-     * layer performs the mutation before handing this assembler the outcome.
+     * Description-edit result for {@code billingDigUpdate.jsp}. The controller
+     * performs the mutation before it hands this assembler the outcome.
      */
     public BillingDiagCodeUpdateViewModel assembleUpdate(boolean error) {
         return BillingDiagCodeUpdateViewModel.builder().error(error).build();

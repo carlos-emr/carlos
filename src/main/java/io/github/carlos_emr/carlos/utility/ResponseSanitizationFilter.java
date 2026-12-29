@@ -71,7 +71,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <h3>Scope</h3>
  * <p>Captures responses written via {@link PrintWriter} (text content). Output-stream error
- * responses are buffered up to the same cap because some legacy actions write text errors through
+ * responses are buffered up to the same cap because some controllers write text errors through
  * {@link ServletOutputStream}; clearly binary successful responses still pass through. Responses committed
  * by {@code sendError()} or {@code sendRedirect()} before the chain returns also pass through —
  * those trigger Tomcat's error-page mechanism which forwards to
@@ -87,8 +87,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <h3>Placement</h3>
  * <p>Must be mapped as the outermost filter in {@code web.xml} (first {@code <filter-mapping>})
- * so it can intercept errors from all downstream layers including other WAF filters, the Struts
- * dispatcher, and JSP processing.</p>
+ * so it can intercept errors from all downstream layers including other WAF filters, the page
+ * servlet, and JSP processing.</p>
  *
  * <h3>Forward capture/replay contract</h3>
  * <p>This REQUEST/ERROR boundary must inspect the completed downstream chain before replaying

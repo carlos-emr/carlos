@@ -26,9 +26,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
  * either confirms a multi-code selection (forwards to the parent window)
  * or persists a description edit on a {@code BillingService} row.
  *
- * <p>The legacy JSP did the persist mid-render. The action layer now does
- * the persist before forwarding here, and this view-model carries the
- * resulting state so the JSP only renders.</p>
+ * <p>The controller has the edit stored before the page is drawn; this
+ * view-model carries the resulting state so the JSP only renders.</p>
  *
  * @since 2026-04-26
  */

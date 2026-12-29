@@ -44,11 +44,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
 
 /**
  * Assembles {@link BillingOnDisplayViewModel} for {@code billingONDisplay.jsp}
- * (the "Billing Correction" form). Extracted from the previously bare
- * {@code ViewBillingOnDisplayController} so the action stays a thin gate
- * (security check + assembler invocation) and the parameter-resolution +
- * DB-fan-out logic is testable in isolation. Mirrors the
- * {@link BillingOnStatusViewModelAssembler} shape.
+ * (the "Billing Correction" form), so that the controller only answers the
+ * request and the parameter-resolution + DB-fan-out logic is testable in
+ * isolation. Mirrors the {@link BillingOnStatusViewModelAssembler} shape.
  *
  * @since 2026-04-25
  */

@@ -35,8 +35,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /**
- * Shared HTTP method, RBAC privilege, PRG redirect, and header helpers for OntarioMD HRM
- * administration Struts 7 actions.
+ * Shared HTTP method, RBAC privilege, PRG redirect, and header helpers for the OntarioMD HRM
+ * administration pages.
  *
  * @since 2026-12-20
  */

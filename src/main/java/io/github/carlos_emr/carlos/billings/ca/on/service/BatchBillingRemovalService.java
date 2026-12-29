@@ -54,7 +54,7 @@ public class BatchBillingRemovalService {
     /**
      * Thrown by {@link #removeAll(List)} when a {@code (demographicNo,
      * serviceCode)} lookup returns an empty list. Carries the offending
-     * {@link Row} so the action layer can surface it to the operator
+     * {@link Row} so the controller can show it to the operator
      * instead of NPEing on {@code .get(0)}.
      */
     public static class RemovalRowMissingException extends RuntimeException {

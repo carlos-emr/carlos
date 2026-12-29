@@ -46,7 +46,7 @@ import org.apache.commons.lang3.StringUtils;
  *
  * <p>The form and its editor model are serializable so an HTTP session can be passivated or restored;
  * the explicit serial version gives the form a stable serialization identity. Stored form fields do
- * not replace the action's patient, program, permission or note-lock validation.</p>
+ * not replace the controller's patient, program, permission or note-lock validation.</p>
  */
 public class CaseManagementEntryFormBean implements Serializable {
     private static final long serialVersionUID = 1L;

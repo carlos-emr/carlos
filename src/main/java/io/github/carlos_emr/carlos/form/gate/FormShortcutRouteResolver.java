@@ -20,8 +20,8 @@ import java.sql.SQLException;
 import io.github.carlos_emr.carlos.form.data.FrmData;
 
 /**
- * Resolves a legacy form shortcut name to the extensionless Struts form action
- * that can be forwarded to directly.
+ * Resolves a legacy form shortcut name to the extensionless address of the form,
+ * which can be forwarded to directly.
  *
  * @since 2026-07-14
  */
@@ -43,7 +43,7 @@ public final class FormShortcutRouteResolver {
     }
 
     /**
-     * Resolves a stored form shortcut name into the internal extensionless form action route.
+     * Resolves a stored form shortcut name into the internal extensionless address of the form.
      *
      * @param demographicNo positive patient demographic number used by legacy form lookups
      * @param formName shortcut name from the encounter form configuration

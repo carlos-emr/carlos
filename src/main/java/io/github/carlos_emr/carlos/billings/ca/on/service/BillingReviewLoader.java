@@ -46,9 +46,9 @@ import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
  * (own / team / site), and diagnostic-code descriptions. Composes
  * {@link BillingOnClaimLoader}, {@link BillingOnDiskLoader}, and
  * {@link BillingOnLookupService} under one query-side surface so the
- * action / assembler tier doesn't have to wire them up individually.
+ * controllers and assemblers don't have to wire them up individually.
  *
- * <p>Web security is enforced at the action layer before invocation.</p>
+ * <p>This loader does not check rights: it trusts the controller to have done so.</p>
  */
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional(readOnly = true)

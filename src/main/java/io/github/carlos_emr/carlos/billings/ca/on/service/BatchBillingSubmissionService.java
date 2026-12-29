@@ -74,7 +74,7 @@ public class BatchBillingSubmissionService {
 
     /**
      * Why a row was refused: the patient record is gone, the row left the batch list, or billing it threw.
-     * The action picks its message and row label from the kind.
+     * The controller picks its message and row label from the kind.
      */
     public enum Kind { PATIENT_NOT_FOUND, REMOVED, NOT_BILLED }
 
@@ -198,7 +198,7 @@ public class BatchBillingSubmissionService {
             // BatchBillController always supplies one (today when the request has none).
             throw new BillingValidationException("missing service date for batch billing submission");
         }
-        // The messages name a row by its place in the submission, not by patient and fee code: the action
+        // The messages name a row by its place in the submission, not by patient and fee code: the controller
         // logs them with their stack trace, and that pair joins a patient to a billed service in the log.
         Map<Row, BatchBilling> locked = new HashMap<>();
         // Rows that left the batch are found before any write, like a missing patient: the page names them.
@@ -289,7 +289,7 @@ public class BatchBillingSubmissionService {
     }
 
     /**
-     * Compares calendar days in the server's zone, the zone the action parsed the
+     * Compares calendar days in the server's zone, the zone the controller parsed the
      * service date in. {@code lastbilled_date} is a DATE column, so the stored value
      * carries no time, while a submit without a chosen date bills "now".
      */
@@ -314,7 +314,7 @@ public class BatchBillingSubmissionService {
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             // Ask, do not catch: an exception thrown through the header service's proxy would leave the
-            // shared transaction rollback-only. The message names no patient; the action shows row positions.
+            // shared transaction rollback-only. The message names no patient; the page shows row positions.
             if (!headerCreationService.isBillableDemographic(row.demographicNo())) {
                 failures.add(new RowFailure(i, row, "patient record not found", Kind.PATIENT_NOT_FOUND));
             }

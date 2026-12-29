@@ -423,8 +423,8 @@ public class BillingONCHeader1 extends AbstractModel<Integer> implements Seriali
      *              null status)
      */
     public void setStatus(String value) {
-        // Keep the permissive setter for old Struts/request-driven paths that
-        // still round-trip raw status tokens from legacy pages or imports.
+        // Keep the permissive setter for request-driven paths that still
+        // round-trip raw status tokens from legacy pages or imports.
         if (value != null && !KNOWN_STATUSES.contains(value)) {
             BillingStatus.recordUnknownStatusWarning();
             logger.warn("Accepting unknown BillingONCHeader1 status value during deprecation: {} (allowed: {})",

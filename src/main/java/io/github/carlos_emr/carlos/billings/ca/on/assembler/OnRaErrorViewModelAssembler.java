@@ -48,8 +48,6 @@ public class OnRaErrorViewModelAssembler {
 
     private final BillingRaReportService prep;
 
-    /** Production constructor — Struts no-arg shape. */
-    /** Test-friendly constructor. */
     public OnRaErrorViewModelAssembler(BillingRaReportService prep) {
         this.prep = prep;
     }

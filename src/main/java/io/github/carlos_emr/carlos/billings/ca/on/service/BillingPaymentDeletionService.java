@@ -258,7 +258,7 @@ public class BillingPaymentDeletionService {
     }
 
     /**
-     * Distinct exception so the calling action can render the up-to-date
+     * Distinct exception so the calling controller can render the up-to-date
      * payment list (a likely concurrent-edit / stale-page scenario) rather
      * than the generic failure page that any other DAO error would produce.
      * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController#deletePayment}

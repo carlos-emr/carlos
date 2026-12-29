@@ -33,7 +33,7 @@ import java.util.List;
  * {@code BillingCorrectionSubmitController}.
  *
  * <p>This view model captures the projected fields the JSP renders and the
- * typed hidden-field payload posted to the submit action.</p>
+ * typed hidden-field payload posted when the correction is confirmed.</p>
  *
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCorrectionReviewViewModelAssembler}

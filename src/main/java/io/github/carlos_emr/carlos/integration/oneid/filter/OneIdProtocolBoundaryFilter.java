@@ -72,10 +72,10 @@ import java.util.Set;
  *   <li>Wraps {@code POST /oneId/callback}, {@code POST /oneId/backchannelLogout}, and
  *       {@code GET /oneId/logoutReturn} in {@link SessionCreationForbiddenRequestWrapper} so
  *       neither {@code CarlosCsrfGuardFilter}, {@code LogoutBroadcastFilter}, {@code LoginFilter},
- *       nor Struts can create a session or emit {@code Set-Cookie: JSESSIONID=...}.</li>
+ *       nor a page handler can create a session or emit {@code Set-Cookie: JSESSIONID=...}.</li>
  *   <li>Refuses a body that is no form on {@code POST /oneId/callback} and
  *       {@code POST /oneId/backchannelLogout}, and a logout notice over 32 KiB. Anyone can call these
- *       two routes, and the filters and Struts behind this one would read up to 50 MB first.</li>
+ *       two routes, and the filters and the page servlet behind this one would read up to 50 MB first.</li>
  * </ol>
  *
  * <p>This filter executes strictly zero SQL queries and performs no Spring lookups.</p>
@@ -140,7 +140,7 @@ public class OneIdProtocolBoundaryFilter implements Filter {
         String method = httpReq.getMethod();
         String contentType = httpReq.getContentType();
 
-        // Reject multipart bodies on every /oneId/* route before any filter or Struts interceptor
+        // Reject multipart bodies on every /oneId/* route before a later filter or the page servlet
         // triggers container multipart parsing; backchannelLogout answers 400 per OpenID Connect
         // Back-Channel Logout 1.0 section 2.8.
         if (isMultipartContentType(contentType)) {

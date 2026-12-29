@@ -244,10 +244,9 @@ public class BillingOnDiskLoader {
                 retval.add(obj);
             }
         } catch (Exception e) {
-            // Rethrow as a typed BillingDataLoadException so the action's
-            // exception mapping renders an explicit failure page rather
-            // than a silently-empty MRI grid the operator would interpret
-            // as "clean books".
+            // Rethrow as a typed BillingDataLoadException, which has a failure
+            // page of its own: a silently-empty MRI grid would look like
+            // "clean books" to the operator.
             MiscUtils.getLogger().error(
                     "Failed to load MRI list for date range {}..{} status={}; rethrowing",
                     LogSafe.sanitize(sDate),

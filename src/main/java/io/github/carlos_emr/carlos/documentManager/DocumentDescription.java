@@ -14,7 +14,7 @@ import java.util.function.UnaryOperator;
  * <p>The column is a utf8mb4 {@code VARCHAR(255)} ({@link Document#DESCRIPTION_MAX_LENGTH}), which
  * counts Unicode code points, and a packaged install's MariaDB is not in strict mode, so a longer
  * value is cut off at its end without an error. Text a person typed is never shortened: the
- * actions that take it refuse an over-long description with a message instead (see
+ * pages that take it refuse an over-long description with a message instead (see
  * {@link Document#descriptionFits(String)}). A description CARLOS composes itself (a file name
  * used when none was given, an annotated copy's " (annotated)" suffix, an eForm template, an
  * imported title, an API caller's text) is shortened here, before it is stored, so that:</p>

@@ -49,7 +49,7 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
- * Shared mutation service for the three OHIP-extract action entry points:
+ * Shared mutation service for the three OHIP-extract pages:
  * {@code ViewGenReportController} (SOLO_REPORT), {@code ViewGenGroupReportController}
  * (GROUP_REPORT), and {@code ViewGenSimulationController} (SIMULATION).
  *
@@ -135,8 +135,8 @@ public class OhipReportGenerationService {
     public record SimulationResult(String htmlPreview, String errorMsg, String dateBeginStr, String dateEndStr) {}
 
     /**
-     * Identifies a provider whose report could not be generated. The action supplies these
-     * rows to the operator through {@code skippedProviders}. The protected log records the
+     * Identifies a provider whose report could not be generated. The page names these
+     * providers to the operator ({@code skippedProviders}). The protected log records the
      * exception category and its source location for diagnosis.
      */
     public record FailedProvider(String providerNo, String ohipNo,

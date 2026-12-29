@@ -47,10 +47,9 @@ import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
  *
  * <p>The cleanup only works where the filter is mapped (issue #5305). {@code web.xml} maps it as
  * the first application filter, for the REQUEST dispatcher only, so it encloses every other
- * application filter, the Struts action, the JSP the action forwards to and any servlet, and
- * runs exactly once per request after all of them return. Struts executes an action without
- * calling the rest of the chain, so a mapping after {@code struts2-execute} never runs for
- * actions. A FORWARD, INCLUDE or ERROR mapping would run the cleanup inside a forward, while the
+ * application filter, the page controller, the JSP it forwards to and any servlet, and
+ * runs exactly once per request after all of them return.
+ * A FORWARD, INCLUDE or ERROR mapping would run the cleanup inside a forward, while the
  * code that forwarded can still be using its resources.</p>
  *
  * <p>The tracked-connection cleanup closes connections outright, so it must run after any

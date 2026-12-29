@@ -66,9 +66,7 @@ import jakarta.servlet.http.HttpSession;
  *
  * <p>Contract, kept by the {@code web.xml} mapping and this class (issue #5305):</p>
  * <ul>
- *   <li>The filter is mapped after {@code LoginFilter} and before Struts prepare/execute, for the
- *       REQUEST dispatcher only. Struts executes an action without calling the rest of the
- *       chain, so a mapping after {@code struts2-execute} never sees an action.</li>
+ *   <li>The filter is mapped after {@code LoginFilter}, for the REQUEST dispatcher only.</li>
  *   <li>It never creates a session, and it judges only authenticated sessions. An anonymous or
  *       half-finished login session (MFA, forced password reset) is left alone; LoginFilter
  *       governs what those may reach.</li>

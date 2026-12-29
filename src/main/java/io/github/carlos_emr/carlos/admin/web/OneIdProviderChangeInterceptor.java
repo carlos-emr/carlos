@@ -26,11 +26,11 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * Tells ONE ID and SMART-on-FHIR that a provider's record or roles changed once the page that
  * writes the change has run.
  *
- * <p>{@code admin/ProviderUpdate} and {@code admin/ProviderRole} are gates: their actions check the
- * request, and their result pages ({@code providerupdate.jsp}, {@code providerRole.jsp}) write the
- * provider and role rows. When the actions revoked ONE ID grants themselves, the revocation ran
- * before that write, so a ONE ID sign-in that finished in between kept a grant issued against the
- * record as it stood before the edit. The actions now only {@linkplain #schedule schedule} the
+ * <p>The controllers of {@code admin/ProviderUpdate} and {@code admin/ProviderRole} check the
+ * request, and their pages ({@code providerupdate.jsp}, {@code providerRole.jsp}) write the
+ * provider and role rows. A revocation by the controller would come before that write, and a
+ * ONE ID sign-in that finished in between would keep a grant issued against the record as it
+ * stood before the edit. The controller therefore only {@linkplain #schedule schedules} the
  * notice, and this interceptor sends it when the request is complete, so the page has written by
  * then.</p>
  *
@@ -42,7 +42,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * message, which may carry the provider number) and the request goes on, as
  * {@code providerupdate.jsp} does for its own access revocation.</p>
  *
- * <p>A request that is refused before its action runs (method, CSRF, fetch metadata) schedules
+ * <p>A request that is refused before its controller runs (method, CSRF, fetch metadata) schedules
  * nothing, so nothing is sent for it.</p>
  *
  * @since 2026-12-10
@@ -51,7 +51,7 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
 
     private static final Logger LOG = MiscUtils.getLogger();
 
-    /** Request attribute holding the change an action scheduled; it lives only for this request. */
+    /** Request attribute holding the scheduled change; it lives only for this request. */
     static final String PENDING_ATTRIBUTE = OneIdProviderChangeInterceptor.class.getName() + ".pending";
 
     /** The Spring bean name of the ONE ID lifecycle service, present only where ONE ID is wired. */
@@ -61,8 +61,8 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
     static final String SMART_REVOCATION_BEAN = "smartGrantRevocationCollaborator";
 
     /**
-     * A provider change waiting for its page to run. The actor and address are taken when the
-     * action schedules it, because the page may end the administrator's own session.
+     * A provider change waiting for its page to run. The actor and address are taken when it
+     * is scheduled, because the page may end the administrator's own session.
      */
     record PendingChange(String providerNo, String actorProviderNo, String remoteIp) {
     }
@@ -148,7 +148,7 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
     /**
      * Sends the change this request scheduled, if any, and clears it so it is sent once.
      *
-     * @param request HttpServletRequest the request that ran the action and its page
+     * @param request HttpServletRequest the request whose page has run
      */
     void sendPending(HttpServletRequest request) {
         if (request == null) {

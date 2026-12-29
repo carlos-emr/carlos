@@ -46,7 +46,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * Handles saving all {@link UserProperty}-based provider preferences from the
  * consolidated preferences page ({@code providerpreference.jsp}) form submission.
  *
- * <p>This action class is the second half of the two-part preference save mechanism:
+ * <p>This class is the second half of the two-part preference save mechanism:
  * <ol>
  *   <li>{@code ProviderPreferencesUIBean.updateOrCreateProviderPreferences()} saves the
  *       {@code ProviderPreference} entity (schedule, billing fields)</li>

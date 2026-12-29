@@ -57,7 +57,6 @@ public class BillingEditWithApptNoViewModelAssembler {
     private final BillingONItemDao itemDao;
     private final CtlBillingServiceDao ctlBillingServiceDao;
 
-    /** Production constructor — Struts no-arg shape. */
     public BillingEditWithApptNoViewModelAssembler(BillingOnClaimLoader claimQueryService,
                                        BillingONItemDao itemDao,
                                        CtlBillingServiceDao ctlBillingServiceDao) {

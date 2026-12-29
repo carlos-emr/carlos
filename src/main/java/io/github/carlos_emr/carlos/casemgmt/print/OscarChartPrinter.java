@@ -244,8 +244,8 @@ public class OscarChartPrinter implements java.io.Closeable {
 
 
     /**
-     * The name in the title on every page. The eChart print action sets no {@code demoName}, so the title
-     * printed "null" for every patient; it now names the patient being printed. A missing part is left out.
+     * The name in the title on every page: {@code demoName} of the request, or else, because the eChart print
+     * sets none, the name of the patient being printed. A missing part is left out.
      */
     String headerName() {
         Object attribute = request.getAttribute("demoName");

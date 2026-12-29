@@ -154,7 +154,7 @@ public class EFormUtil {
     }
 
     public static String saveEForm(String formName, String formSubject, String fileName, String htmlStr, String creator, boolean showLatestFormOnly, boolean patientIndependent, String roleType) {
-        // called by the upload action, puts the uploaded form into DB
+        // Puts the form of an upload, of the editor or of a package into the DB.
 
         io.github.carlos_emr.carlos.commn.model.EForm eform = new io.github.carlos_emr.carlos.commn.model.EForm();
         eform.setFormName(formName);

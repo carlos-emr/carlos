@@ -446,7 +446,7 @@ public final class AntenatalRiskConfigService {
         // Shared with the readers so the writer and the pages that display this file
         // cannot disagree about where it lives. Reported as an I/O failure so a
         // misconfigured install shows the editor's "could not be saved" banner
-        // instead of a Struts error page.
+        // instead of the general error page.
         return AntenatalConfigLocation.configuredPath(FILE_NAME);
     }
 

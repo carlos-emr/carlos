@@ -41,7 +41,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
- * Assembles the patient banner and record navigation after the action authorizes the patient.
+ * Assembles the patient banner and record navigation after the controller authorizes the patient.
  *
  * @since 2026-12-12
  */
@@ -85,7 +85,7 @@ public class MasterRecordViewModelAssembler {
      * the optional document link. None of those failures changes the primary chart.
      *
      * @param login LoggedInInfo authenticated session identity
-     * @param patient Demographic already authorized by the action for this identity
+     * @param patient Demographic already authorized by the controller for this identity
      * @param locale Locale for the age and sex labels
      * @param birthDate String formatted date derived from the patient's stored date parts
      * @param consentEnabled boolean indicating whether the clinic uses the privacy section

@@ -28,7 +28,7 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 public final class EFormNotice {
 
-    /** The JSP that renders a notice. Reached by a Struts result or by {@link #forward}. */
+    /** The JSP that renders a notice. */
     public static final String VIEW = "/WEB-INF/jsp/eform/efmNotice.jsp";
 
     /** Request attribute: resource key of the heading. */
@@ -57,9 +57,8 @@ public final class EFormNotice {
     }
 
     /**
-     * Sets the response status and the request attributes {@link #VIEW} renders. The caller then
-     * renders the page: a Struts action returns a result mapped to {@link #VIEW}; a servlet calls
-     * {@link #forward} instead.
+     * Sets the response status and the request attributes {@link #VIEW} renders. A controller then
+     * names that page as its answer; a servlet calls {@link #forward} instead.
      *
      * @param request    HttpServletRequest the request being answered
      * @param response   HttpServletResponse its response, not yet committed
@@ -102,7 +101,7 @@ public final class EFormNotice {
 
     /**
      * {@link #describe Describes} the notice and renders it by forwarding to {@link #VIEW}, for
-     * callers that write their own response (a servlet, or an action that returns {@code NONE}).
+     * callers that write their own response.
      *
      * @param request    HttpServletRequest the request being answered
      * @param response   HttpServletResponse its response, not yet committed

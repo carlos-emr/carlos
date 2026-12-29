@@ -100,7 +100,7 @@ public class MsgPdfAttachmentResolver {
         }
 
         /**
-         * @return {@code true} for the item the action prints as a PDF itself
+         * @return {@code true} for the item the controller prints as a PDF itself
          *         ({@link MsgEncounterPdfComposer}), rather than including a route and converting
          *         its HTML
          */

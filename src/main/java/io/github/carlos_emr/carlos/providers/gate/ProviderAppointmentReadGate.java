@@ -13,7 +13,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * <p>The provider schedule landing JSP directly includes the day/month JSPs so the response
  * buffering filters can append their scripts without truncating the first render. Keep that direct
- * include paired with this shared privilege check so it remains aligned with the Struts view gates.</p>
+ * include paired with this shared privilege check, which asks for the right the pages themselves need.</p>
  *
  * @since 2026-05-18
  */

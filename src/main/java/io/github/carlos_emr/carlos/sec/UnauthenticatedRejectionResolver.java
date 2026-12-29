@@ -27,7 +27,7 @@ import org.apache.logging.log4j.Logger;
 /**
  * Shared response policy for unauthenticated requests that reach protected routes.
  *
- * <p>{@link LoginFilter} is the canonical authentication gate, but migrated Struts actions keep
+ * <p>{@link LoginFilter} is the canonical authentication gate, but other filters and servlets keep
  * lightweight session checks as defence-in-depth. Keeping the response decision here prevents
  * those fallback checks from drifting into route-specific redirect/status-code choices.</p>
  *

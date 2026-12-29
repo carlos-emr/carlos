@@ -1169,8 +1169,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     private Integer replaceDraft(String providerNo, String demographicNo, String programId, String noteId, String note,
                                  Integer openedDraftId) {
-        // The public manager transaction owns both operations. Calling the delete and insert
-        // separately from an action committed the deletion even when the replacement failed.
+        // The public manager transaction owns both operations. Separate calls of the delete and
+        // the insert would commit the deletion even when the replacement failed.
         int patient = Integer.parseInt(demographicNo);
         int reference = StringUtils.isEmpty(noteId) ? 0 : Integer.parseInt(noteId);
         removeDrafts(draftsToRemove(providerNo, patient, programId, reference, openedDraftId));

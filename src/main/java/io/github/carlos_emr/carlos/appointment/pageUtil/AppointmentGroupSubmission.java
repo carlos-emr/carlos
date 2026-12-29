@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
  * another user's change (the version no longer matched), although the user's own first click had
  * saved. A post without a token keeps the page's previous behaviour.</p>
  *
- * <p>The group actions still write from the page's scriptlet. The gate therefore runs the page for a
+ * <p>The group actions write from the page's scriptlet. The controller therefore runs the page for a
  * claimed submission itself ({@link #render}), with the claim in a request attribute, and closes the
  * claim once the page has run. The page tells the claim when its writes start
  * ({@link #storageStarted}) and that they were saved ({@link #saved}); both do nothing when the request
@@ -40,16 +40,16 @@ public final class AppointmentGroupSubmission {
     public static final Set<String> OPERATIONS =
             Set.of("Add Group Appointment", "Group Update", "Group Cancel", "Group Delete");
 
-    /** Struts result of a repeat whose rendering already saved: the first save's own result page. */
+    /** The answer to a repeat whose rendering already saved: the first save's own result page. */
     public static final String SAVED_RESULT = "groupSaved";
 
-    /** The page; also the {@code success} result of {@code appointment/appointmentgrouprecords}. */
+    /** The page behind {@code /appointment/appointmentgrouprecords}. */
     public static final String VIEW = "/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp";
 
     /** The request parameter naming the group action. */
     static final String OPERATION_PARAMETER = "groupappt";
 
-    /** The request attribute that hands the claim from the gate to the page. */
+    /** The request attribute that hands the claim from the controller to the page. */
     static final String CLAIM_ATTRIBUTE = AppointmentGroupSubmission.class.getName() + ".claim";
 
     private AppointmentGroupSubmission() { }

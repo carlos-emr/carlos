@@ -64,8 +64,8 @@ public class OnRaSummaryTotalsService {
     @Transactional
     public void mergeTotals(String raNoStr, BigDecimal localTotal, BigDecimal payTotal,
                             BigDecimal otherTotal, BigDecimal obTotal, BigDecimal coTotal) {
-        // Surface a parse / null-input failure so the action's exception
-        // mapping renders the validation page. Silently returning would
+        // Surface a parse / null-input failure, so that the operator gets
+        // the validation page. Silently returning would
         // leave the RA header content untouched while the caller believed
         // the merge succeeded, drifting the grand-total grid out of sync.
         if (raNoStr == null || raNoStr.isEmpty()) {

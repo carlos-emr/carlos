@@ -155,7 +155,7 @@ public class DhdrSearchService {
      *
      * @param request      HttpServletRequest the user's request; the gateway reads the session from it
      * @param providerNo   String the signed-in user
-     * @param availability DhdrAvailability availability as the action read it; DHDR must be enabled
+     * @param availability DhdrAvailability availability as the controller read it; DHDR must be enabled
      * @param command      DhdrSearchCommand the patient, the period and the kind of search
      * @return DhdrSearchResult how the search ended; never {@code null}
      * @throws IllegalArgumentException when DHDR is not enabled

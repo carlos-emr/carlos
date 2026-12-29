@@ -25,7 +25,7 @@ final class BcBillingRequestGuards {
     }
 
     /**
-     * Refuses unavailable pages before an action or its JSP queries BC-only tables.
+     * Refuses unavailable pages before a controller or its JSP queries BC-only tables.
      * Only the deployment property selects the schema; request parameters cannot override it.
      */
     // billregion is a two-letter deployment code; case-insensitive matching preserves configured BC values.

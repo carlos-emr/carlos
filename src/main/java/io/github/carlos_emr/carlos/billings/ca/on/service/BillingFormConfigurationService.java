@@ -38,12 +38,12 @@ import io.github.carlos_emr.carlos.commn.model.CtlBillingType;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 
 /**
- * Atomic boundary for the seven {@code Manage Billing Form / Location}
+ * Atomic boundary for the {@code Manage Billing Form / Location}
  * configuration mutations. Each method bundles the multi-row write under a
  * single {@code @Transactional} boundary so a mid-loop failure rolls every
  * write back rather than leaving the table inconsistent.
  *
- * <p>The actions still parse the request and build entity objects; this
+ * <p>The controllers parse the request and build the entity objects; this
  * service receives pre-built lists and delegates to the DAOs. Keeps web-
  * layer parsing out of the service while bounding writes atomically.</p>
  *
@@ -72,7 +72,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #1: Atomically remove every CtlBillingService + CtlDiagCode +
+     * Atomically remove every CtlBillingService + CtlDiagCode +
      * CtlBillingType row for the given service-type id. Mid-loop failure
      * rolls back every prior remove. Used by ManageBillingFormDeleteController.
      */
@@ -87,7 +87,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #2: Atomically replace every CtlBillingService row for the
+     * Atomically replace every CtlBillingService row for the
      * given service-type id with the supplied list. Used by
      * ManageBillingFormServiceController.
      */
@@ -101,7 +101,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #3: Atomically replace every CtlDiagCode row for the given
+     * Atomically replace every CtlDiagCode row for the given
      * service-type id with the supplied list. Used by
      * ManageBillingFormDiagController.
      */
@@ -115,7 +115,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #4: Atomically persist a batch of premium service-code rows.
+     * Atomically persist a batch of premium service-code rows.
      * Used by ManageBillingFormPremiumController.
      */
     public void addPremiumServiceCodes(List<CtlBillingServicePremium> premiums) {
@@ -125,7 +125,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #5: Atomically remove every premium row matching any of the
+     * Atomically remove every premium row matching any of the
      * given service codes. Used by ManageBillingFormPremiumDeleteController.
      */
     public void removePremiumServiceCodes(List<String> serviceCodes) {
@@ -137,7 +137,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #6: Atomically add a new billing-form configuration: 3 service
+     * Atomically add a new billing-form configuration: 3 service
      * rows + 1 seed diagnostic-code row + (optionally) a billing-type row.
      * Used by ManageBillingFormAddController.
      */
@@ -154,7 +154,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #7: Atomically persist a batch of clinic-location rows. Used
+     * Atomically persist a batch of clinic-location rows. Used
      * by ManageBillingLocationSaveController.
      */
     public void saveLocations(List<ClinicLocation> locations) {
@@ -164,7 +164,7 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Action #8: Atomically update the bill-type association for a service
+     * Atomically update the bill-type association for a service
      * type. Used by ManageBillingFormBillTypeSaveController.
      *
      * @return {@code false} when an update was requested for a missing row

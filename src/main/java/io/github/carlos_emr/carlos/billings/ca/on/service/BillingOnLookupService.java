@@ -61,7 +61,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.SxmlMisc;
 
 /**
- * Lookup-and-mutation service used by ON billing actions and assemblers.
+ * Lookup-and-mutation service used by ON billing controllers and assemblers.
  * Mostly read-side helpers (provider lists, provider OHIP/name maps,
  * appointment-status lookup, current billing-demographic-id resolution) plus one mutation
  * ({@link #updateApptStatus}). Sits in {@code service/} because the
@@ -173,11 +173,9 @@ public class BillingOnLookupService {
                         getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00")));
             }
         } catch (RuntimeException e) {
-            // Rethrow so the JSP gets a real error rather than a silently-
-            // truncated dropdown the user picks from. A blank or partial
-            // dropdown blocks selection AND yields wrong-subset picks; both
-            // are worse than the global Struts exception mapping rendering
-            // an explicit "lookup failed" page.
+            // Rethrow: a blank dropdown blocks the selection, and from a
+            // truncated one the user picks out of the wrong subset. Both are
+            // worse than the error page.
             _logger.error("Failed to load provider dropdown list (returning {} entries before failure); rethrowing",
                     retval.size(), e);
             throw e;
@@ -784,7 +782,7 @@ public class BillingOnLookupService {
 
     /**
      * Applies a favourite-list add, edit, or delete submission and returns the
-     * view state the action should pass to the read-only assembler.
+     * view state the controller passes to the read-only assembler.
      */
     @org.springframework.transaction.annotation.Transactional
     public FavouriteMutationResult saveOrDeleteFavourite(FavouriteMutationRequest request) {
@@ -916,7 +914,7 @@ public class BillingOnLookupService {
     }
 
     /**
-     * Immutable favourite mutation command built by the action from request
+     * Immutable favourite mutation command built by the controller from request
      * parameters.
      */
     public record FavouriteMutationRequest(String submit, String action, String name,

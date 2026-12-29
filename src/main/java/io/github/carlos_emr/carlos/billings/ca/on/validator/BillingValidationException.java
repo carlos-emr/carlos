@@ -25,11 +25,11 @@ package io.github.carlos_emr.carlos.billings.ca.on.validator;
  * Thrown when a validated billing-form input fails its precondition for an
  * audit-trail-sensitive write (e.g. {@code addToPatientDx} requested with a
  * non-numeric {@code demographic_no}). Distinguishable from
- * {@link IllegalArgumentException} so Struts {@code <exception-mapping>} can
- * route the failure to a specific user-facing message rather than falling
- * back to the generic CARLOS error page.
+ * {@link IllegalArgumentException} so that {@code OntarioBillingFailures} can
+ * answer it with {@code billingValidationError.jsp} instead of the general
+ * error page.
  *
- * <p>Use this for client-supplied data that the gate could not have caught
+ * <p>Use this for client-supplied data that the controller could not have caught
  * (form tampering, route mismatch, dev regression). For programmer-error
  * contract violations (caller passed a bad arg to an internal API), use
  * {@link IllegalArgumentException}.</p>

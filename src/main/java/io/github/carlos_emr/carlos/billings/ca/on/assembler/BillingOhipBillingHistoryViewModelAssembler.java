@@ -75,8 +75,8 @@ public class BillingOhipBillingHistoryViewModelAssembler {
     /**
      * Build the OB billing-history view model.
      *
-     * @param billingNo the {@code billing_no} request parameter (validated
-     *                  upstream by the action layer to be a 1-9 digit string)
+     * @param billingNo the {@code billing_no} request parameter (the controller
+     *                  has checked that it is a 1-9 digit string)
      * @return populated view model. Empty/stub when {@code billingNo} doesn't
      *         resolve to a {@link Billing} row — the JSP renders blank fields
      *         in that case.

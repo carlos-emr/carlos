@@ -149,8 +149,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         String assignedProviderNo = nullToEmpty(request.getParameter("assgProvider_no"));
 
         // providerview default order: xml_provider param > providerview param >
-        // logged-in provider. The legacy View2Action defaulted to userProviderNo
-        // when both params were absent; preserve that.
+        // logged-in provider.
         // xml_provider is "providerNo|ohipNo" from the picker — strip the suffix
         // and don't let an empty value clobber a populated providerview.
         String providerView = BillingOnRequestParameters.extractProviderNo(

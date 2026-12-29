@@ -127,7 +127,7 @@ public class RehabStudyFormService {
     /**
      * Refuses, before a questionnaire page renders, what {@link #load} would refuse while it
      * renders: no form or patient-record access, or a saved version that is missing or another
-     * patient's. The view gate calls this so a refusal is answered as one, not as a page failure.
+     * patient's. The controller calls this so a refusal is answered as one, not as a page failure.
      *
      * @param actor the authenticated caller
      * @param type the questionnaire

@@ -64,8 +64,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Assembles {@link BillingOnStatusViewModel} for {@code billingONStatus.jsp}.
  *
- * <p>Extracted from {@code ViewBillingOnStatusController} so the action stays a
- * thin gate (security check + assembler invocation) and the parameter-echo +
+ * <p>Separate from the controller so that the parameter-echo +
  * default-resolution + DB-fan-out logic is testable in isolation. Spring-wired
  * via single-constructor injection of all collaborators, so the assembler is
  * driveable from a unit test by passing mocks directly.</p>

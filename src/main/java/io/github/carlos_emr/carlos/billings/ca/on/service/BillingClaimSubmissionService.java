@@ -56,8 +56,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * and returns {@link SaveResult} so the caller can distinguish "saved with id"
  * from "rejected".
  *
- * <p>Web security is enforced at the action layer before invocation; this
- * service trusts the caller to have run {@code SecurityInfoManager.hasPrivilege}.
+ * <p>This service does not check rights: it trusts the controller to have done so.
  *
  * @since 2006-12-24
  */

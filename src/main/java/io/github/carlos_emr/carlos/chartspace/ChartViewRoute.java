@@ -78,7 +78,7 @@ public final class ChartViewRoute {
      * not when the frame opens, so callers must not rely on any check of it or of
      * {@code casetoEncounter}, {@code updateParent}, {@code providerview}, {@code apptProvider_no}
      * or {@code curDate} (an unparseable date falls back to today).
-     * The legacy action refuses values over 255 characters; longer ones are dropped here.
+     * The legacy chart refuses values over 255 characters; longer ones are dropped here.
      * The chart's program travels too ({@code programId} or {@code case_program_id} from a program
      * queue, or the window's signed {@code chartContext}): the redirect to ChartSpace happens before
      * the legacy chart records it, and the legacy link and the notes frame would otherwise open under

@@ -39,8 +39,7 @@ import org.springframework.stereotype.Component;
  * <p>The parser is driven by the flowsheet, never by the request: it walks
  * {@link MeasurementFlowSheet#getMeasurementList()} and only looks for parameters
  * whose names it derived itself. A caller cannot therefore smuggle in a
- * measurement type that is not on the flowsheet the request named, which is the
- * property the legacy {@code FormUpdate2Action} relied on too.
+ * measurement type that is not on the flowsheet the request named.
  */
 @Component
 public class HealthTrackerSubmissionParser {

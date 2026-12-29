@@ -57,8 +57,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * (RaHeaderDao, RaDetailDao, ProviderDao, BillingDao + a duplicate
  * BillingDao lookup inside a {@code <%! %>} declaration).
  *
- * <p>The action layer persists computed totals after this assembler builds the
- * read-only model.</p>
+ * <p>The controller has the computed totals stored after this assembler has built
+ * the read-only model.</p>
  *
  * @since 2026-04-26
  */
@@ -212,8 +212,8 @@ public class GenerateRaSummaryViewModelAssembler {
         // (<xml_total> in RaHeader.content). amountOrZero would silently
         // zero-coalesce a malformed paid amount; the persisted reconciliation
         // would then drift below the source records. The strict variant
-        // throws NumberFormatException on a malformed value so the action
-        // sees the failure and skips the persister call.
+        // throws NumberFormatException on a malformed value, so the request
+        // fails before the controller calls the persister.
         // Signed: an HR5 recovery carries a negative paid amount (spec: Amount
         // Paid Sign), and OSCAR 19 summed it; rejecting it made the whole RA
         // summary page fail and skipped the totals persister. Still strict on a

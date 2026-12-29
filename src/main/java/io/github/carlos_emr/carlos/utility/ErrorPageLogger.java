@@ -105,9 +105,7 @@ public final class ErrorPageLogger {
 
             if (t == null) {
                 // No exception is available. This happens when sendError() is called
-                // without propagating the exception object — the most common case is
-                // Struts intercepting an unmapped exception and calling sendError(500)
-                // rather than rethrowing. Tomcat does not set
+                // without propagating the exception object: Tomcat does not set
                 // jakarta.servlet.error.exception in this code path.
                 //
                 // Log a WARN using whatever error attributes Tomcat DID set so that

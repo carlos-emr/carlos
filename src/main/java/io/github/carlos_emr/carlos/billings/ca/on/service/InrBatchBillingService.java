@@ -49,11 +49,11 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs one INR Batch Billing generate request around the bill-writing step its action supplies
+ * Runs one INR Batch Billing generate request around the bill-writing step its controller supplies
  * (#7154 A8). Shared by the legacy {@code ViewInrBillingGenerationController} and the Ontario claim
  * {@code ViewOnInrBillingGenerationController}, which differ only in what they write for each row.
  *
- * <p>The request must already have passed its action's session, privilege and POST checks. Then:</p>
+ * <p>The user's right and the HTTP method are checked before. Then:</p>
  * <ol>
  *   <li>the posted {@code inrbilling<id>} ids are read, each once, in ascending order;</li>
  *   <li>the {@link FormSubmissionGuard.Scope#INR_BATCH} token is claimed. A post without one is
@@ -62,7 +62,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>one transaction locks the rows in ascending id order ({@link BillingInrDao#findForUpdate}),
  *       refuses the whole batch for an invalid date, an unavailable row or chart, or a source
  *       already billed on the requested date. Otherwise it stores source/date receipts and runs
- *       the action's {@link BatchWriter}. A refusal or failure rolls the transaction back;</li>
+ *       the controller's {@link BatchWriter}. A refusal or failure rolls the transaction back;</li>
  *   <li>a refusal answers HTTP 409 on the INR page with a banner
  *       ({@link #REFUSED_RESULT}).</li>
  * </ol>
@@ -72,7 +72,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public final class InrBatchBillingService {
 
-    /** The Struts result both generate actions map to {@code reportINR.jsp} for a refused batch. */
+    /** The answer of both generate addresses to a refused batch: {@code reportINR.jsp} with its messages. */
     public static final String REFUSED_RESULT = "refused";
 
     private static final Pattern INR_BILLING_PARAM = Pattern.compile("^inrbilling(\\d+)$");
@@ -80,7 +80,7 @@ public final class InrBatchBillingService {
     /** A locked billing row and the chart that still exists for it. */
     public record SelectedRow(BillingInr billing, Demographic demographic) {}
 
-    /** What an action writes for the checked rows, inside the batch's transaction. */
+    /** What a controller writes for the checked rows, inside the batch's transaction. */
     @FunctionalInterface
     public interface BatchWriter {
         /**
@@ -110,8 +110,8 @@ public final class InrBatchBillingService {
      * @param request the generate POST
      * @param response its response
      * @param loggedInInfo the signed-in user, for the page shown after a refusal
-     * @param writer what the action writes for the checked rows
-     * @param finish how the action ends once the batch is billed, also for a repeat of a billed rendering
+     * @param writer what the controller writes for the checked rows
+     * @param finish how the request ends once the batch is billed, also for a repeat of a billed rendering
      * @return {@code finish}'s result, {@link FormSubmissionGuard#REFUSED_RESULT} for a refused token,
      *         or {@link #REFUSED_RESULT} for a refused batch
      */

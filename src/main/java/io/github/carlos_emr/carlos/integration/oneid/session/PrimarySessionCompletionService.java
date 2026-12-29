@@ -160,7 +160,7 @@ public class PrimarySessionCompletionService {
 
     /**
      * Constructs the full service wired with both native DAOs and ONE ID grant/link/epoch/audit DAOs
-     * for Direct ONE ID primary sessions and {@code SelectFacility2Action} grant promotion.
+     * for Direct ONE ID primary sessions and for {@link #promotePendingFacilityGrant}.
      *
      * @param providerManager       ProviderManager active provider service
      * @param providerPreferenceDao ProviderPreferenceDao provider preference DAO

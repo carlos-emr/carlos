@@ -63,7 +63,7 @@
  *
  * <p>The JDK, Jsoup, ICU4J and CARLOS's logging utility, plus the value types of {@code dto} and
  * {@code engine} (for example the degradation enum and the bundled font set). Never {@code service}:
- * the Spring beans use these utilities, not the reverse. No servlet, Struts, DAO, manager or legacy
+ * the Spring beans use these utilities, not the reverse. No servlet, Spring MVC, DAO, manager or legacy
  * facade type is imported here.</p>
  *
  * <h2>Rules</h2>

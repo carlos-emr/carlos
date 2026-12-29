@@ -23,8 +23,8 @@ import jakarta.servlet.ServletContext;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
- * Resolves legacy form JSP paths to the new action routes and internal
- * WEB-INF locations.
+ * Resolves legacy form JSP paths to the addresses of the forms and to the
+ * files below WEB-INF.
  *
  * @since 2026-04-15
  */
@@ -191,8 +191,8 @@ public final class FormViewRoutes {
     }
 
     /**
-     * Returns the internal WEB-INF resource path for the given wildcard action
-     * name when it maps to a moved form view.
+     * Returns the file below WEB-INF for the given address of a form (without the
+     * leading slash), or {@code null} when it is not one of the known forms.
      */
     public static String resolveInternalViewFromAction(
             String actionName,
@@ -224,7 +224,7 @@ public final class FormViewRoutes {
     }
 
     /**
-     * Whether CARLOS once had its own page for this form action, also when that page was removed after an installed form
+     * Whether CARLOS once had its own page at this address, also when that page was removed after an installed form
      * replaced it. Such an address gets an explanation instead of "not found".
      */
     public static boolean isOriginalView(String actionName) {
@@ -233,7 +233,7 @@ public final class FormViewRoutes {
     }
 
     /**
-     * Converts a legacy public form JSP/HTML path into the new action route.
+     * Converts a legacy public form JSP/HTML path into the address of the form.
      */
     public static String resolveActionPath(String legacyPath) {
         if (legacyPath == null || legacyPath.isBlank()) {
@@ -265,7 +265,7 @@ public final class FormViewRoutes {
         if ("/form/forwardname.jsp".equals(pathOnly)) {
             return "/form/forwardname" + query;
         }
-        // The BC seed registers BPMH as "../formBPMH.do?demographic_no="; actions are extensionless now (#4732).
+        // The BC seed registers BPMH as "../formBPMH.do?demographic_no="; its address has no extension (#4732).
         if ("/form/pharmaForms/formBPMH.jsp".equals(pathOnly) || "/formBPMH.do".equals(pathOnly)) {
             return "/formBPMH" + query;
         }

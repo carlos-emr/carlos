@@ -42,10 +42,10 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * start a valid escape is enough, and pages that join typed text into a query string or a form
  * body send exactly that for "1% hydrocortisone" or "Lymphocytes %".</p>
  *
- * <p>The filters ahead of Struts read parameters, so they meet this failure first. It is a fault
- * of one request, not of the session: the request is answered with the status the container
- * itself would give (400), and the session is left alone. {@code LoginFilter} used to take it
- * for a failed inactivity check and signed the user out.</p>
+ * <p>The filters ahead of the page servlet read parameters, so they meet this failure first. It is
+ * a fault of one request, not of the session: the request is answered with the status the container
+ * itself would give (400), and the session is left alone. A filter that took it for a failed
+ * inactivity check would sign the user out.</p>
  *
  * <p>The exception is never logged. Its message quotes the parameter and its value, which is
  * whatever the user typed: a drug, a test name, a patient's name.</p>
