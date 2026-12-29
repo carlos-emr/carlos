@@ -78,7 +78,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  *
  * <p><b>Testing Strategy:</b>
  * <ul>
- *   <li>Uses MockMvc to simulate HTTP requests</li>
  *   <li>Mocks SpringUtils beans for isolation</li>
  *   <li>Tests both success and failure paths</li>
  *   <li>Validates Struts2 ActionContext handling</li>

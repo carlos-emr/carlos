@@ -25,15 +25,10 @@ package io.github.carlos_emr.carlos.test.base;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
-
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -56,17 +51,12 @@ import java.util.Set;
 /**
  * Base class for testing page controllers with a Spring context.
  *
- * <p>It makes a mock request the current page request, signs a user in and replaces beans that a controller
- * looks up with {@code SpringUtils.getBean()}. The controller is called directly. What the page servlet does
- * around it (form values, method checks, outcomes) is tested with
+ * <p>It offers a request, a response and a session with a signed-in user, and replaces beans that code looks up with
+ * {@code SpringUtils.getBean()}. A handler is called without the page servlet; of what the servlet does,
+ * {@link #executeAction} only checks the HTTP method and the declared right. Form values and answers are tested with
  * {@link io.github.carlos_emr.carlos.app.mvc.PageServletFixture}.</p>
  */
 public abstract class CarlosWebTestBase extends CarlosTestBase {
-
-    @Autowired
-    protected WebApplicationContext webApplicationContext;
-
-    protected MockMvc mockMvc;
 
     protected MockHttpServletRequest mockRequest;
     protected MockHttpServletResponse mockResponse;
@@ -84,11 +74,6 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
 
     @BeforeEach
     public void setUpWeb() {
-        // Initialize MockMvc
-        this.mockMvc = MockMvcBuilders
-            .webAppContextSetup(webApplicationContext)
-            .build();
-
         // Initialize mock servlet objects
         this.mockRequest = new MockHttpServletRequest();
         this.mockResponse = new MockHttpServletResponse();

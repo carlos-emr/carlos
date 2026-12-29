@@ -39,7 +39,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RequestAsArgumentUnitTest {
 
     private static final Set<String> HOLDERS = Set.of(
-            "io/github/carlos_emr/carlos/app/mvc/CurrentRequest",
             "io/github/carlos_emr/carlos/app/mvc/PageRequestContext",
             "org/springframework/web/context/request/RequestContextHolder");
     private static final List<Class<?>> PER_REQUEST = List.of(
