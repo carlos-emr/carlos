@@ -36,7 +36,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageFlowsheets.jsp
-2	0	src/main/webapp/WEB-INF/jsp/admin/manageFlowsheetsUpload.jsp
 2	4	src/main/webapp/WEB-INF/jsp/admin/oscarLogging.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/providerAddRole.jsp
 20	3	src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp

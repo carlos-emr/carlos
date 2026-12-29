@@ -56,7 +56,7 @@
 /admin/ManageFax	GET,POST	io.github.carlos_emr.carlos.fax.admin.ConfigureFax2Action#execute	-	-
 /admin/ManageFaxes	GET,POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxes2Action#execute	-	faxstatus=view:/WEB-INF/jsp/admin/faxStatusResults.jspf
 /admin/ManageFlowsheets	GET,POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheets2Action#execute	-	success=view:/WEB-INF/jsp/admin/manageFlowsheets.jsp
-/admin/ManageFlowsheetsUpload	GET,POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action#execute	uploads	input=view:/WEB-INF/jsp/admin/manageFlowsheetsUpload.jsp
+/admin/ManageFlowsheetsUpload	GET,POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action#execute	uploads	input=view:/WEB-INF/jsp/common/uploadRejected.jsp
 /admin/ManageSites	GET,POST	io.github.carlos_emr.carlos.commn.web.SitesManage2Action#execute	-	details=view:/WEB-INF/jsp/admin/sitesAdminDetail.jsp list=view:/WEB-INF/jsp/admin/sitesAdmin.jsp phoneError=view:/WEB-INF/jsp/common/phoneFormError.jsp
 /admin/MergeRecords	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action#execute	-	failure=redirect:/admin/DemographicMergeRecord?outcome=failure failureUnMerge=redirect:/admin/DemographicMergeRecord?outcome=failureUnMerge success=redirect:/admin/DemographicMergeRecord?outcome=success successUnMerge=redirect:/admin/DemographicMergeRecord?outcome=successUnMerge
 /admin/ProviderAddARecord	GET,POST	io.github.carlos_emr.carlos.admin.web.ProviderAddARecord2Action#execute	-	phoneError=view:/WEB-INF/jsp/common/phoneFormError.jsp providerSaved=view:/WEB-INF/jsp/admin/providerAddRecordSaved.jsp submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/admin/provideraddarecord.jsp

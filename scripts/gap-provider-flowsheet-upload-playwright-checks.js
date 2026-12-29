@@ -10,7 +10,7 @@
  * Upload ▸ the list shows it as Custom ▸ Disable / Enable.
  * Asserted: a file that is not a flowsheet definition is refused and stores nothing, and the user is
  * told (the failure is flashed in the session as `flashError`); a file name with path characters is
- * refused; a valid definition (own FAKE- name, dx trigger on a code no patient has, not universal, one
+ * refused; an upload with an empty file beside a valid definition is refused as a whole; a valid definition (own FAKE- name, dx trigger on a code no patient has, not universal, one
  * owned measurement type) is stored exactly as uploaded (Flowsheet row: name, content, enabled,
  * not external) with its measurement type created, listed as a Custom, enabled flowsheet; Disable and
  * Enable flip the stored flag and the list; GET against the upload route is refused and stores nothing.
@@ -126,6 +126,21 @@ async function body(s, state) {
   await s.step('a hidden (dot-leading) file name is refused and stores nothing', async () => {
     await submitUpload({ name: `.${name}.xml`, mimeType: 'text/xml', buffer: Buffer.from(xml) });
     h.assert(!flowsheetRow(), 'A flowsheet with a hidden file name was stored');
+  });
+
+  await s.step('an upload with an empty file is refused as a whole and stores nothing', async () => {
+    // The page of this refusal used to read the other file again and store it, and asked only for the right to read.
+    const answer = await s.context.request.post(`${s.config.baseUrl}/admin/ManageFlowsheetsUpload`, {
+      multipart: {
+        'CSRF-TOKEN': state.token,
+        flowsheet_file: { name: `${name}-empty.xml`, mimeType: 'text/xml', buffer: Buffer.alloc(0) },
+        other: { name: `${name}.xml`, mimeType: 'text/xml', buffer: Buffer.from(xml) },
+      },
+      maxRedirects: 0,
+      timeout: 30000,
+    });
+    h.assert(answer.status() === 200 && (await answer.text()).includes('role="alert"'), `The refusal answered HTTP ${answer.status()} or without a message`);
+    h.assert(!flowsheetRow(), 'A refused upload stored a flowsheet');
   });
 
   await s.step('a valid definition is stored as uploaded, with its measurement type, and listed as Custom and enabled', async () => {

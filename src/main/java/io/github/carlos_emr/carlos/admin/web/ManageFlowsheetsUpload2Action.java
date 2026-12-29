@@ -90,7 +90,7 @@ public class ManageFlowsheetsUpload2Action extends PageSupport implements Upload
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/admin/ManageFlowsheetsUpload", method = {RequestMethod.GET, RequestMethod.POST})
-    @Outcome(name = "input", view = "/WEB-INF/jsp/admin/manageFlowsheetsUpload.jsp")
+    @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws Exception {
         HttpServletRequest request = CurrentRequest.getRequest();
@@ -128,8 +128,7 @@ public class ManageFlowsheetsUpload2Action extends PageSupport implements Upload
         return NONE;
     }
 
-    /** Both upload entry points report validation and committed refresh outcomes consistently. */
-    public static void saveUpload(String contents, HttpSession session) {
+    private static void saveUpload(String contents, HttpSession session) {
         String message = switch (MeasurementTemplateFlowSheetConfig.getInstance().saveUpload(contents)) {
             case INVALID -> INVALID_FLOWSHEET_MESSAGE;
             case STORAGE_MISMATCH -> "The stored flowsheet could not be verified. Check the saved definition before using it.";
