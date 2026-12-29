@@ -61,7 +61,10 @@ class ConsultationFetchPlanDaoIntegrationTest extends CarlosTestBase {
         contact.setDemographicNo(60001);
         contact.setContactId("23");
         contact.setRole("Cardiology");
+        contact.setFacilityId(1);
+        contact.setCreator("991122");
         contact.setCreated(new Date());
+        contact.setUpdateDate(contact.getCreated());
         em.persist(contact);
         ConsultationRequest saved = request(60001);
         saved.setProfessionalSpecialist(specialist);
