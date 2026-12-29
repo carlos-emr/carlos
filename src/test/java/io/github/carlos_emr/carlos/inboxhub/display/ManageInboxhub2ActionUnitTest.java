@@ -9,7 +9,9 @@ import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
+import io.github.carlos_emr.carlos.mds.data.PatientInfo;
 import java.util.ArrayList;
+import java.util.List;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -23,7 +25,7 @@ import static org.mockito.Mockito.*;
 
 class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @NullSource
-    @ValueSource(strings = {"displayInboxForm", "displayInboxList", "displayInboxView", "unexpected"})
+    @ValueSource(strings = {"displayInboxForm", "displayInboxPatients", "displayInboxList", "displayInboxView", "unexpected"})
     void shouldDenyEveryDispatch_beforeConstructingDataController(String method) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         if (method != null) request.setParameter("method", method);
@@ -73,6 +75,55 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
                     .getLabLink(items, action.getQuery(), request.getContextPath(), "999998");
         }
     }
+    @ParameterizedTest
+    @CsvSource({"bad,all,1,25,true", "-2,lab,1,25,true", "2,lab,2,1,false", "1,doc,1,1,false",
+            "1,hrm,1,1,false", "1,unmatched,1,0,false", "2147483647,all,2147483647,0,false"})
+    void shouldPageOnlyVisibleSelectedCategories_whenRequestingPatients(String page, String type, int expectedPage,
+            int expectedCount, boolean more) throws Exception {
+        var request = new MockHttpServletRequest();
+        request.setParameter("method", "displayInboxPatients");
+        request.setParameter("patientPage", page);
+        request.setParameter("pageSize", "9000");
+        request.setParameter("demographicFilter", "9");
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(info, "_appointment.doctorLink", SecurityInfoManager.READ, null)).thenReturn(true);
+        var categories = mock(CategoryData.class);
+        var patients = new ArrayList<PatientInfo>();
+        for (int i = 1; i <= 28; i++) {
+            var patient = new PatientInfo(i, "Synthetic", "Patient");
+            if (i == 1) patient.addHrmCount(1);
+            if (i <= 2) patient.addDocCount(1);
+            else patient.addLabCount(1);
+            patients.add(patient);
+        }
+        when(categories.getPatientList()).thenReturn(patients);
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var controllers = mockConstruction(LabDataController.class, (mock, context) -> {
+                 when(mock.getCategoryData(eq(info), any())).thenReturn(categories);
+                 when(mock.getCategoryTotals(eq(info), any())).thenReturn(categories);
+             })) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            var action = new ManageInboxhub2Action();
+            var query = action.getQuery();
+            query.setDoc(type.equals("doc"));
+            query.setLab(type.equals("lab"));
+            query.setHrm(type.equals("hrm"));
+            query.setUnmatched(type.equals("unmatched"));
+
+            assertThat(action.execute()).isEqualTo("displayPatients");
+            var controller = controllers.constructed().getFirst();
+            verify(controller).sanitizeInboxFormQuery(info, query, null, null);
+            verify(controller, times(query.getUnmatched() ? 0 : 1)).getCategoryData(info, query);
+            assertThat(request.getAttribute("patientPage")).isEqualTo(expectedPage);
+            assertThat(request.getAttribute("morePatients")).isEqualTo(more);
+            var rows = (List<?>) request.getAttribute("patientRows");
+            assertThat(rows).hasSize(expectedCount);
+            if (expectedPage == 2) assertThat(rows.getFirst()).isSameAs(patients.getLast());
+        }
+    }
+
     @ParameterizedTest @NullSource @ValueSource(strings = {"displayInboxForm", "unexpected"})
     void shouldRenderSummary_whenDispatchDefaultsToForm(String method) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -84,7 +135,7 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
         CategoryData categories = mock(CategoryData.class);
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
              MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class, (mock, context) -> {
-                 when(mock.getCategoryData(any(), any())).thenReturn(categories);
+                 when(mock.getCategoryTotals(any(), any())).thenReturn(categories);
                  when(mock.getTotalResultsCountBasedOnQuery(any(), eq(categories))).thenReturn(new int[] {2, 3, 4, 9});
              })) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);

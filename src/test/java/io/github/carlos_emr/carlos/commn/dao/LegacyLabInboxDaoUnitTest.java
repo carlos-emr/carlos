@@ -37,6 +37,30 @@ import io.github.carlos_emr.carlos.commn.dao.LegacyLabInboxDao.Source;
 class LegacyLabInboxDaoUnitTest {
 
     @Test
+    void shouldAuthorizeEachLegacyLabWithoutReadingPatientNames_whenCountingTotals() {
+        EntityManager entityManager = mock(EntityManager.class);
+        when(entityManager.createNativeQuery(anyString())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            Query query = mock(Query.class);
+            when(query.setParameter(anyString(), any())).thenReturn(query);
+            if (sql.contains("information_schema.TABLES")) {
+                when(query.getResultList()).thenReturn(List.of("hl7_msh"));
+            } else {
+                assertThat(sql.split(" FROM ")[0]).doesNotContain("first_name", "last_name");
+                when(query.getResultList()).thenReturn(List.of(new Object[]{10, 42}, new Object[]{11, 43}));
+            }
+            return query;
+        });
+        LegacyLabInboxDao dao = new LegacyLabInboxDao();
+        ReflectionTestUtils.setField(dao, "entityManager", entityManager);
+        Filter filter = new Filter("", "", "", false, true, "999998", "N", "all",
+                "", "", DateSearchType.SERVICE_OBSERVATION);
+
+        assertThat(dao.countVisibleTotal(Source.PATHNET, filter,
+                ids -> (patient, id) -> patient == 42 && id == 10)).isOne();
+    }
+
+    @Test
     void shouldIncludeCriticalLowAndDirectionalAbnormalFlags_inPathnetSqlPredicate() {
         EntityManager entityManager = mock(EntityManager.class);
         List<String> executedSql = new ArrayList<>();

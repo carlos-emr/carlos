@@ -1,0 +1,200 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+'use strict';
+
+// Run the shipped page functions and list toolbar against a manually delivered AJAX queue.
+// Aborted requests can still answer so ownership checks, not just transport behaviour, are exercised.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {launchBrowser} = require('./lib/playwright-harness');
+const {listScript, loadInboxhubAssets} = require('./lib/inboxhub-browser');
+
+const jsp = name => fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/web/inboxhub', name), 'utf8');
+const form = jsp('InboxhubForm.jsp');
+const list = jsp('InboxhubListMode.jsp');
+const functions = form.slice(form.indexOf('    var page = 1;'), form.lastIndexOf('</script>'))
+    .replace(/jQuery\(document\)\.ready[\s\S]*?\n    \}\);/, '')
+    .replace(/<fmt:message[^>]*\/>/g, '')
+    .replace(/<carlos:encode[^>]*\/>/g, '/carlos')
+    .replace(/\$\{[^}]+\}/g, 'false');
+const toolbar = list.slice(list.indexOf('<span class="ms-2 me-2" role="status">'), list.indexOf('<div class="inbox-table-responsive">'))
+    .replace(/<fmt:message[^>]*\/>/g, 'label');
+
+async function check() {
+    const browser = await launchBrowser({chromePath: process.env.CHROME_PATH || process.env.CHROMIUM_PATH});
+    try {
+        const tab = await browser.newPage();
+        const errors = [];
+        tab.on('pageerror', error => errors.push(error.message));
+        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" value="false"></form>
+            <input id="totalDocsCount" value="45"><input id="totalLabsCount" value="205">
+            <input id="totalHRMCount" value="45"><input id="totalResultsCount" value="295">
+            <div id="inboxhubMode"></div><div id="ajaxErrorToast"></div>`);
+        await loadInboxhubAssets(tab);
+        await tab.evaluate(({toolbar, listScript}) => {
+            window.inboxContextPath = '/carlos';
+            window.ShowSpin = window.HideSpin = () => {};
+            window.bootstrap = {Toast: {getInstance() {}, getOrCreateInstance() { return {hide() {}, show() {}}; }}};
+            window.queue = [];
+            window.opened = [];
+            window.inits = 0;
+            jQuery(document).on('init.dt', () => window.inits++);
+            jQuery.ajax = options => {
+                const xhr = {
+                    number: Number(new URLSearchParams(options.data).get('page')),
+                    abort() { this.aborted = true; options.error(this, 'abort'); },
+                    send(html) { options.success(html, 'success', this); },
+                    fail() { options.error(this, 'error'); },
+                };
+                queue.push(xhr);
+                return xhr;
+            };
+            window.row = (type, id) => {
+                const key = type + '_' + id;
+                return `<tr id="labdoc_${key}" data-lab-type="${type}" data-segment-id="${id}">
+                    <td></td><td><a onclick="opened.push('${key}')">${key}</a></td><td></td><td></td><td></td>
+                    <td data-order="2026-01-01">2026</td><td></td><td></td><td></td><td></td></tr>`;
+            };
+            window.first = rows => `<div>${toolbar}<table id="inbox_table">
+                <thead><tr>${'<th>Test</th>'.repeat(10)}</tr></thead>
+                <tbody id="inboxhubListModeTableBody">${rows}</tbody></table><script>${listScript}</script>`;
+            window.ids = () => Array.from(document.querySelectorAll('#inbox_table tbody tr[id]'), tr => tr.id.slice(7));
+            window.ack = (id, type) => dropAcknowledgedInboxhubItem(String(id), type, 1, []);
+            window.last = () => queue.at(-1);
+            window.more = () => document.getElementById('loadMoreInboxList').click();
+            window.stopPage = () => document.getElementById('stopLoadingInboxList').click();
+            window.tables = () => jQuery.fn.dataTable.settings.length;
+        }, {toolbar, listScript});
+        await tab.addScriptTag({content: functions});
+        assert.deepEqual(errors, []);
+        const state = () => tab.evaluate(() => ({
+            requests: queue.map(r => r.number), rows: ids(), opened,
+            partial: !inboxListPartial.hidden, more: !loadMoreInboxList.hidden,
+            busy: !stopLoadingInboxList.hidden, count: Number(inboxListProgressCount.textContent),
+        }));
+
+        await tab.evaluate(() => {
+            fetchInboxhubData();
+            last().send(first(row('HL7', 1) + row('DOC', 1) + row('HRM', 1)));
+            jQuery('#inbox_table').DataTable().order([1, 'asc']).draw(false);
+        });
+        assert.deepEqual(await state(), {requests: [1], rows: ['DOC_1', 'HL7_1', 'HRM_1'], opened: [],
+            partial: true, more: true, busy: false, count: 3});
+        await tab.evaluate(() => more());
+        assert.equal((await state()).busy, true);
+        await tab.evaluate(() => {
+            stopPage();
+            more();
+            queue[1].send(row('DOC', 999));
+            last().send(row('DOC', 2) + row('HRM', 2));
+            toggleRapidReview(true);
+            more();
+            ack(1, 'HL7');
+            ack(1, 'HL7'); // opener plus broadcast
+            queue[3].send(row('HL7', 999));
+        });
+        assert.deepEqual(await state(), {requests: [1, 2, 2, 3, 2], rows: ['DOC_1', 'DOC_2', 'HRM_1', 'HRM_2'],
+            opened: ['HRM_1'], partial: true, more: false, busy: true, count: 4});
+        await tab.evaluate(() => {
+            last().send(row('DOC', 2) + row('HL7', 201) + row('HRM', 2));
+            last().send(row('HL7', 202));
+            ack(2, 'HRM'); // last loaded row
+            last().fail();
+            retryInboxhubPage();
+            last().send(row('HRM', 41) + row('HL7', 202));
+        });
+        const merged = await state();
+        assert.deepEqual(merged.requests.slice(5), [3, 3, 3]);
+        assert.deepEqual(merged.rows, ['DOC_1', 'DOC_2', 'HL7_201', 'HL7_202', 'HRM_1', 'HRM_41']);
+        assert.deepEqual(merged.opened, ['HRM_1', 'HRM_41']);
+        assert.equal(await tab.evaluate(() => totalResultsCount.value), '293');
+
+        // Stop a repair. A click must retry that window, not skip to the next one.
+        await tab.evaluate(() => {
+            ack(1, 'DOC');
+            stopPage();
+            more();
+            last().send(row('DOC', 61));
+            more();
+            last().send(''); // an occupied page entirely hidden by permissions
+        });
+        assert.deepEqual((await state()).requests.slice(-3), [3, 3, 4]);
+        assert.equal((await state()).more, true);
+        await tab.evaluate(() => { more(); last().send('<template data-inbox-end></template>'); });
+        assert.equal((await state()).partial, false);
+        assert.equal((await state()).more, false);
+
+        // Replace an in-flight search, then alternate between list and preview, including
+        // a first-page boundary repair and late callbacks after the old table was destroyed.
+        await tab.evaluate(() => {
+            fetchInboxhubData();
+            const old = last();
+            fetchInboxhubData();
+            old.send(first(row('DOC', 999)));
+            last().send(first(row('HRM', 3) + row('DOC', 4)));
+            ack(3, 'HRM');
+            last().send(first(row('DOC', 4) + row('HRM', 5)));
+        });
+        assert.deepEqual((await state()).rows, ['DOC_4', 'HRM_5']);
+        assert.deepEqual((await state()).opened.slice(-1), ['HRM_5']);
+        for (let i = 0; i < 3; i++) {
+            const released = await tab.evaluate(i => {
+                if (i === 1) ack(5, 'HRM');
+                else more();
+                const old = last();
+                const table = document.getElementById('inbox_table');
+                fetchInboxhubDataByMode({checked: true});
+                old.send(first(row('HL7', 999)));
+                old.fail();
+                last().send('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                return [old.aborted, tables(), jQuery.hasData(table), !!document.getElementById('inbox_table')];
+            }, i);
+            assert.deepEqual(released, [true, 0, false, false]);
+            await tab.evaluate(() => {
+                fetchInboxhubDataByMode({checked: false});
+                last().send(first(row('HRM', 5) + row('DOC', 4)));
+            });
+            assert.deepEqual(await tab.evaluate(() => [tables(), inits, ids()]), [1, i + 3, ['DOC_4', 'HRM_5']]);
+        }
+        // Exercise the independent OFFSET windows with real page sizes. Deliver two
+        // more acknowledgements before the first repair returns and verify every ID.
+        const result = await tab.evaluate(() => {
+            toggleRapidReview(false);
+            const sizes = {HL7: 100, DOC: 20, HRM: 20};
+            const sources = Object.entries(sizes).map(([type, size]) => ({
+                type, size, items: Array.from({length: size * 2 + 2}, (_, i) => i + 1),
+            }));
+            const render = number => sources.map(({type, size, items}) =>
+                items.slice((number - 1) * size, number * size).map(id => row(type, id)).join('')).join('');
+            fetchInboxhubData();
+            last().send(first(render(1)));
+            more();
+            last().send(render(2));
+            const repairs = [];
+            for (const source of sources) {
+                const id = source.items.shift();
+                ack(id, source.type);
+                repairs.push(last());
+            }
+            repairs[0].send(row('HRM', 999));
+            repairs[1].fail();
+            repairs[2].send(render(2));
+            const boundary = ids();
+            more();
+            last().send(render(3));
+            return {
+                pages: repairs.map(r => r.number),
+                shifted: ['HL7_201', 'DOC_41', 'HRM_41'].every(key => boundary.includes(key)),
+                actual: ids().sort(),
+                expected: sources.flatMap(({type, items}) => items.map(id => type + '_' + id)).sort(),
+            };
+        });
+        assert.deepEqual(result.pages, [2, 2, 2]);
+        assert.equal(result.shifted, true);
+        assert.deepEqual(result.actual, result.expected);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+    }
+}
+check().catch(error => { console.error(error); process.exitCode = 1; });

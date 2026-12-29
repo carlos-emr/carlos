@@ -87,16 +87,16 @@ class InboxhubFormRapidReviewUnitTest {
                 .contains("if (!pendingRapidReviewOpen) { return; }")
                 .contains("const nextLink = nextInboxhubListRowLink();")
                 .as("while pages remain the remembered row may still arrive, so nothing is opened yet")
-                .contains("if (hasRememberedNextInboxhubItem() && hasMoreData) { return; }")
+                .contains("if ((hasRememberedNextInboxhubItem() || addedRows) && hasMoreData) { return; }")
                 .contains("document.querySelector('#inbox_table tbody tr a')")
                 .doesNotContain("setTimeout");
 
         int addDataFunctionStart = jsp.indexOf("function addDataInInboxhubListTable(data)");
         int pageOneStart = jsp.indexOf("if (page == 1) {", addDataFunctionStart);
-        int redrawCall = jsp.indexOf("jQuery('#inbox_table').DataTable().draw(false);", pageOneStart);
+        int redrawCall = jsp.indexOf("jQuery(\"#inboxhubMode\").html(data);", pageOneStart);
         int pageOneAdvance = jsp.indexOf("advancePendingRapidReview();", pageOneStart);
         int pageOneReturn = jsp.indexOf("return;", pageOneStart);
-        int laterPageAdvance = jsp.indexOf("advancePendingRapidReview();", pageOneReturn);
+        int laterPageAdvance = jsp.indexOf("advancePendingRapidReview(newRows);", pageOneReturn);
 
         assertThat(addDataFunctionStart).isNotNegative();
         assertThat(pageOneStart).isNotNegative();
@@ -120,8 +120,9 @@ class InboxhubFormRapidReviewUnitTest {
 
         assertThat(extractFunction(jsp, "dropAcknowledgedInboxhubItem"))
                 .as("the helper answers 'no full re-sync needed' once everything is loaded OR "
-                        + "once preview has taken the boundary page on itself")
-                .contains("const settled = !hasMoreData || resyncInboxhubPreviewBoundary();")
+                        + "once the active mode has taken the boundary page on itself")
+                .containsSubsequence("const settled = !hasMoreData || resyncInboxhubPreviewBoundary()",
+                        "|| resyncInboxhubListBoundary(segmentId, resolvedType, clearedCount);")
                 .as("and it owns the Rapid Review decision for every route that reaches it: "
                         + "advance at once when settled, else after the redraw the re-fetch brings")
                 .containsSubsequence(
@@ -152,7 +153,7 @@ class InboxhubFormRapidReviewUnitTest {
                 .contains("if (advancedInboxhubItems[key]) { return; }")
                 .contains("openNextInboxItem();");
         assertThat(extractFunction(jsp, "resyncInboxhubPreviewBoundary"))
-                .as("list mode still needs the full re-fetch")
+                .as("list mode has its own boundary merge")
                 .contains("if (jQuery('#inboxViewItems').length === 0) { return false; }")
                 .as("preview increments page after each append, so the last loaded page is page - 1")
                 .contains("const boundaryPage = page - 1;")

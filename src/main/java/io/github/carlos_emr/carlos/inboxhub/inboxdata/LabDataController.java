@@ -275,6 +275,15 @@ public class LabDataController {
      * @return CategoryData the populated counts and patient list
      */
     public CategoryData getCategoryData(LoggedInInfo loggedInInfo, InboxhubQuery query) {
+        return loadCategories(loggedInInfo, query, true);
+    }
+
+    /** Read authorized counts for the form without assembling the closed patient sidebar. */
+    public CategoryData getCategoryTotals(LoggedInInfo loggedInInfo, InboxhubQuery query) {
+        return loadCategories(Objects.requireNonNull(loggedInInfo), query, false);
+    }
+
+    private CategoryData loadCategories(LoggedInInfo loggedInInfo, InboxhubQuery query, boolean includePatients) {
         if (Objects.equals(query.getSearchProviderNo(), "-1")) {
             providerSearch = false;
         }
@@ -291,7 +300,11 @@ public class LabDataController {
         }
         categoryData.setHrmVersions(SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class));
         try {
-            categoryData.populateCountsAndPatients();
+            if (includePatients) {
+                categoryData.populateCountsAndPatients();
+            } else {
+                categoryData.populateCountsOnly(query.getUnmatched());
+            }
         } catch (SQLException e) {
             throw new IllegalStateException("Could not read inbox category counts", e);
         }
@@ -414,12 +427,9 @@ public class LabDataController {
      * The earliest acknowledgement the toolbar's Acknowledged list shows: the start of the clinic's
      * day, or null for every other search.
      *
-     * <p>The Inbox Hub list loads every page of a result set before it is done, so an Acknowledged
-     * list with no bound pages in every result the provider has ever acknowledged -- the hang an
-     * alpha tester had to stop by hand. The bound is when each item was acknowledged, not the
-     * result's own date: bounding by the result date hid labs acknowledged today whose results were
-     * older (#2515). The search panel's Acknowledged status does not set the flag, so older
-     * acknowledgements stay reachable there.
+     * <p>The toolbar keeps this bound across pages. It uses the acknowledgement timestamp
+     * because a result can be older than the day it was acknowledged (#2515). The search
+     * panel's Acknowledged status leaves older acknowledgements reachable.</p>
      *
      * @param query the inbox query being run
      * @return start of today in the clinic's zone when the toolbar asked for today's

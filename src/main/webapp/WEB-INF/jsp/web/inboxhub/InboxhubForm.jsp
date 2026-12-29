@@ -243,148 +243,26 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 </div>
 <!-- End of the Search form Accordion -->
 
-<c:if test="${ categoryData.unmatchedDocs gt 0 or categoryData.unmatchedLabs gt 0 or categoryData.unmatchedHRMCount gt 0 or not empty requestScope.categoryData.patientList }">
-<div class="category-list"> 
-    <c:set var="allTypes" value="${!query.doc and !query.lab and !query.hrm}" />
-    <c:set var="showHRM" value="${(query.hrm or allTypes) and (query.abnormalBool == null or !query.abnormalBool)}" />
-
-    <c:if test="${ categoryData.unmatchedDocs gt 0 or categoryData.unmatchedLabs gt 0 or categoryData.unmatchedHRMCount gt 0}">
-    <!-- Unmatched List Accordion -->
-    <div class="accordion mt-1" id="inbox-hub-unmatched-list">
-        <div class="accordion-item">
-            <h2 class="accordion-header" id="headingUnmatchedList">
-                <a class="text-decoration-none accordion-button ${carlos:forHtmlAttribute(param.providerNo eq 0 ? '' : 'collapsed')}" type="button" data-bs-toggle="collapse" data-bs-target="#collapseUnmatched" aria-expanded="false" aria-controls="collapseUnmatched">
-                    <fmt:message key="inbox.inboxmanager.msgUnmatched"/>
-                </a>
-            </h2>
-            <div id="collapseUnmatched" class="accordion-collapse collapse ${carlos:forHtmlAttribute(param.providerNo eq 0 ? 'show' : '')}" aria-labelledby="headingUnmatchedList" data-bs-parent="#inbox-hub-unmatched-list">
-                <div class="accordion-body my-2 ms-3">
-                    <div class="accordion-item border-0">
-                        <div class="accordion-header category-list-header d-flex" id="headingUnmatchedAll">
-                            <c:set var="unmatchedDocCount" value="${ categoryData.unmatchedDocs }" />
-                            <c:set var="unmatchedLabCount" value="${ categoryData.unmatchedLabs }" />
-                            <c:set var="unmatchedHrmCount" value="${ categoryData.unmatchedHRMCount }" />
-                            <c:set var="totalUnmatchedCount" value="0" />
-                            <c:set var="totalUnmatchedCount" value="${totalUnmatchedCount
-                                + (query.doc or allTypes ? categoryData.unmatchedDocs : 0)
-                                + (query.lab or allTypes ? categoryData.unmatchedLabs : 0)
-                                + (showHRM ? categoryData.unmatchedHRMCount : 0)}" />
-                            <span class="collapse-btn" data-bs-toggle="collapse" data-bs-target="#collapseUnmatchedAll" aria-expanded="true" aria-controls="collapseUnmatchedAll"></span>
-                            <a id="patient0all" class="text-decoration-none text-wrap text-start collapse-heading btn category-btn py-1 px-0 ms-3" onclick="filterView(0, 'all', this)">
-                                <fmt:message key="inbox.inboxmanager.msgAll"/> (<span id="patientNumDocs0">${carlos:forHtml(totalUnmatchedCount)}</span>)
-                            </a>
-                        </div>
-                        <div id="collapseUnmatchedAll" class="accordion-collapse collapse show" aria-labelledby="headingUnmatchedAll">
-                            <div class="accordion-body collapse-sub-category-list">
-                                <ul class="list-unstyled" id="labdoc0showSublist">
-                                    <c:if test="${ not empty categoryData.unmatchedDocs and (query.doc or allTypes) }" >
-                                    <li>
-                                        <a id="patient0docs" href="javascript:void(0);" class="btn category-btn text-decoration-none" onclick="filterView(0, 'doc', this);" title="<fmt:message key='inboxhub.list.documents'/>">
-                                            <fmt:message key="inboxhub.list.documents"/> (<span id="pDocNum_0">${carlos:forHtml(categoryData.unmatchedDocs)}</span>)
-                                        </a>
-                                    </li>
-                                    </c:if>
-                                    <c:if test="${ not empty categoryData.unmatchedLabs and (query.lab or allTypes) }" >
-                                    <li>
-                                        <a id="patient0hl7s" href="javascript:void(0);" class="btn category-btn text-decoration-none" onclick="filterView(0, 'lab', this);" title="<fmt:message key='inboxhub.form.hl7'/>">
-                                            <fmt:message key="inboxhub.form.hl7"/> (<span id="pLabNum_0">${carlos:forHtml(categoryData.unmatchedLabs)}</span>)
-                                        </a>
-                                    </li>
-                                    </c:if>
-                                    <c:if test="${ not empty categoryData.unmatchedHRMCount and !CarlosProperties.getInstance().isBritishColumbiaBillingRegion() and showHRM}" >
-                                    <li>
-                                        <a id="patient0hrms" href="javascript:void(0);" class="btn category-btn text-decoration-none" onclick="filterView(0, 'hrm', this);" title="<fmt:message key='inboxhub.form.hrm'/>">
-                                            <fmt:message key="inboxhub.form.hrm"/> (<span id="pHRMNum_0">${carlos:forHtml(categoryData.unmatchedHRMCount)}</span>)
-                                        </a>
-                                    </li>
-                                    </c:if>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+<div id="inboxhubPatientSidebar" aria-live="polite">
+    <button type="button" class="btn btn-sm btn-link" id="clearInboxhubPatient" hidden>
+        <fmt:message key="inboxhub.form.clearPatientFilter"/>
+    </button>
+    <div class="text-danger" id="patientPageError" role="alert" hidden>
+        <fmt:message key="inboxhub.form.ajaxError"/>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="retryPatientPage">
+            <fmt:message key="inboxhub.form.retryLoad"/>
+        </button>
     </div>
-    <!-- End of the Unmatched Accordion -->
-    </c:if>
-    <c:if test="${ not empty requestScope.categoryData.patientList and !query.unmatched}">
-    <!-- Matched List Accordion -->
-    <div class="accordion mt-1" id="inbox-hub-matched-list">
-        <div class="accordion-item">
-            <h2 class="accordion-header" id="headingMatchedList">
-                <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapseMatched" aria-expanded="false" aria-controls="collapseMatched">
-                    <fmt:message key="inboxhub.form.matched"/>
-                </button>
-            </h2>
-            <div id="collapseMatched" class="accordion-collapse collapse show" aria-labelledby="headingMatchedList" data-bs-parent="#inbox-hub-matched-list">
-                <div class="accordion-body my-2 ms-3">
-                    <c:forEach items="${requestScope.categoryData.patientList}" var="patient">
-                    <c:set var="patientId" value="${patient.id}" />
-                    <c:set var="patientName" value="${ patient.lastName }, ${patient.firstName}" />
-                    <%-- Subtracting hrm count from document count because document count include both documents and HRMs 
-    Now maintained by the CARLOS EMR Project (2026+).
-    https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
-
---%>
-                    <c:set var="docCount" value="${ patient.docCount - patient.hrmCount }" />
-                    <c:set var="labCount" value="${ patient.labCount }" />
-                    <c:set var="hrmCount" value="${ patient.hrmCount }" />
-                    <c:set var="numDocs" value="0" />
-                    <c:set var="numDocs" value="${numDocs
-                                + (query.doc or allTypes ? docCount : 0)
-                                + (query.lab or allTypes ? labCount : 0)
-                                + (showHRM ? hrmCount : 0)}" />
-                    <div class="accordion-item border-0">
-                        <div class="accordion-header category-list-header d-flex" id="headingPatient${patientId}MatchedAll">
-                            <span class="collapse-btn collapsed" data-bs-toggle="collapse" data-bs-target="#collapsePatient${patientId}MatchedAll" aria-expanded="true" aria-controls="collapsePatient${patientId}MatchedAll"></span>
-                            <a id="patient${patientId}all" href="javascript:void(0);" class="text-decoration-none text-wrap text-start collapse-heading btn category-btn py-1 px-0 ms-3" onclick="filterView(${patientId}, 'all', this);" title="<carlos:encode value='${patientName}' context="htmlAttribute"/>">
-                                <carlos:encode value='${patientName}' context="html"/> (<span id="patientNumDocs${patientId}">${numDocs}</span>)
-                            </a>
-                        </div>
-                        <div id="collapsePatient${patientId}MatchedAll" class="accordion-collapse collapse" aria-labelledby="headingPatient${patientId}MatchedAll">
-                            <div class="accordion-body collapse-sub-category-list">
-                                <ul class="list-unstyled" id="labdoc${patientId}showSublist">
-                                    <c:if test="${not empty docCount and (query.doc or allTypes)}">
-                                    <li>
-                                        <a id="patient${patientId}docs" href="javascript:void(0);" class="btn category-btn text-decoration-none" onclick="filterView(${patientId}, 'doc', this);" title="<fmt:message key='inboxhub.list.documents'/>">
-                                            <fmt:message key="inboxhub.list.documents"/> (<span id="pDocNum_${patientId}">${carlos:forHtml(docCount)}</span>)
-                                        </a>
-                                    </li>
-                                    </c:if>
-                                    <c:if test="${not empty labCount and (query.lab or allTypes)}">
-                                    <li>
-                                        <a id="patient${patientId}hl7s" href="javascript:void(0);" class="btn category-btn text-decoration-none" onclick="filterView(${patientId}, 'lab', this);" title="<fmt:message key='inboxhub.form.hl7'/>">
-                                            <fmt:message key="inboxhub.form.hl7"/> (<span id="pLabNum_${patientId}">${carlos:forHtml(labCount)}</span>)
-                                        </a>
-                                    </li>
-                                    </c:if>
-                                    <c:if test="${not empty hrmCount and !CarlosProperties.getInstance().isBritishColumbiaBillingRegion() and showHRM}">
-                                    <li>
-                                        <a id="patient${patientId}hrms" href="javascript:void(0);" class="btn category-btn text-decoration-none" onclick="filterView(${patientId}, 'hrm', this);" title="<fmt:message key='inboxhub.form.hrm'/>">
-                                            <fmt:message key="inboxhub.form.hrm"/> (<span id="pLabNum_${patientId}">${carlos:forHtml(hrmCount)}</span>)
-                                        </a>
-                                    </li>
-                                    </c:if>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                    </c:forEach>
-                </div>
-            </div>
-        </div>
-    </div>
-    <!-- End of the Matched Accordion -->
-    </c:if>
+    <span id="patientPageSpinner" class="spinner-border spinner-border-sm m-2" role="status" hidden>
+        <span class="visually-hidden"><fmt:message key="inboxhub.list.loadingSearchResults"/></span>
+    </span>
+    <jsp:include page="InboxhubPatients.jsp"/>
 </div>
-</c:if>
 
 <script>
     var page = 1;
     var pageSize = 20;
-    var inboxhubListProgressWidth = 0;
+    var inboxhubListOrder;
     var hasMoreData = true;
     var isFetchingData = false;
     var currentFetchRequest = null;
@@ -534,10 +412,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 
     <fmt:message key="inboxhub.form.listMode" var="listModeLabelVar"/>
     <fmt:message key="inboxhub.form.previewMode" var="previewModeLabelVar"/>
-    <fmt:message key="inboxhub.form.percentComplete" var="percentCompleteLabelVar"/>
     var listModeLabel = '${carlos:forJavaScript(listModeLabelVar)}';
     var previewModeLabel = '${carlos:forJavaScript(previewModeLabelVar)}';
-    var percentCompleteLabel = '${carlos:forJavaScript(percentCompleteLabelVar)}';
 
     function fetchInboxhubDataByMode(btnViewMode2) {
         jQuery('#btnViewMode').val(btnViewMode2.checked ? 'true' : 'false');
@@ -546,15 +422,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     }
 
     function fetchInboxhubData() {
-        // The toolbar's Acknowledged toggle lists what was acknowledged TODAY. List mode loads
-        // every page of whatever it asks for, so a bare status=A paged in every result the
-        // provider had ever acknowledged, with the progress bar measured against the New totals.
-        // The server bounds it by acknowledgement time, so a lab acknowledged today still shows
-        // however old its result is; older acknowledgements stay reachable from the search panel,
-        // which never sends this. Carried in inboxSearchFormData so every later page keeps it.
+        // Keep the toolbar's today-only bound on every requested page.
         syncAcknowledgedTodayField();
         // Re-serialize the search form so programmatic checkbox/radio changes take effect
         inboxSearchFormData = jQuery("#inboxSearchForm").serialize();
+        globalThis.inboxhubPatients?.sync(inboxSearchFormData);
         const viewModeBtn = document.getElementById("btnViewMode");
         viewModeBtn.disabled = true;
         resetDataPageCount();
@@ -654,46 +526,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             // Take the item off screen and off the stored totals first. When it was on
             // screen that is the whole job: the badges are re-read from hidden inputs on
             // every draw, so the totals have to move whether or not anything is re-fetched.
+            if (!acknowledgedId) { globalThis.inboxhubPatients?.invalidate(); }
             const handledInPlace = acknowledgedId
                 ? dropAcknowledgedInboxhubItem(acknowledgedId, acknowledgedType, acknowledgedRows, event.data.retainedVersionIds)
                 : false;
-            if (handledInPlace) {
-                // Deliberately NO full re-fetch. fetchInboxhubData re-runs the whole search from
-                // page 1 and replaces #inboxhubMode wholesale, which drops the clinician back
-                // at the top of a list they had scrolled into, discards every page after the
-                // first, and in preview mode reloads every card's iframe — one full lab
-                // render each. Acknowledging one item changes no other item, so nothing left
-                // on screen needs re-reading. (While preview pages remain unloaded the helper
-                // has already asked for the one page the removal can have changed; see
-                // resyncInboxhubPreviewBoundary.) Rapid Review has advanced inside the helper
-                // too, once per item, so the popup's own window.opener call and this broadcast
-                // cannot open two results between them.
-            } else {
-                // Two reasons to ask the server instead.
-                //
-                // THE ITEM WAS NOT ON SCREEN: it may have been filtered out, or the inbox may
-                // be listing Acknowledged items, where this acknowledgement ADDS a row rather
-                // than removing one. Only the server can say which.
-                //
-                // OR LIST MODE IS STILL LOADING (dropAcknowledgedInboxhubItem reports false for
-                // that too), and then dropping the row in place is not enough.
-                // The server pages by OFFSET, not by cursor: LabDataController turns the page
-                // number into `page - 1` and the DAOs multiply it out
-                // (HRMDocumentToProviderDao: `setFirstResult(page * pageSize)`). An
-                // acknowledged result leaves the New set, so every later result shifts up by
-                // one and the next page number starts one item too far in -- the result on the
-                // page boundary is never fetched at all. In an inbox that is a lab nobody
-                // looks at, which is the whole failure mode this screen exists to prevent.
-                //
-                // The client cannot compensate for that shift. One page number drives three
-                // windows at two different page sizes (labs at 100 per page, documents and HRM
-                // at pageSize), so no arithmetic on it expresses "everything moved up by one
-                // item". Re-fetching re-syncs all three. List mode chains loadMoreListData
-                // until the whole result set is loaded, so this is a state it leaves on its
-                // own within moments; preview mode, which pages only as the clinician scrolls
-                // and pays a full lab render per card, re-syncs the boundary page in place
-                // instead (see resyncInboxhubPreviewBoundary) and never reaches this branch
-                // for an item that was on screen.
+            if (!handledInPlace) {
+                // An off-screen acknowledgement can add a row to the Acknowledged
+                // filter. A bare refresh can change the query membership as well.
                 fetchInboxhubData();
                 // When Rapid Review is on, open the next item after the refresh completes. For
                 // an item that WAS on screen the helper has armed this already; this covers the
@@ -793,6 +632,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             rememberNextInboxhubItem(row.next('tr'), row.prev('tr'));
             jQuery('#inbox_table').DataTable().row(rowEl).remove().draw(false);
             markInboxhubItemHandled(segmentId, labType, rowEl);
+            updateInboxhubListProgress();
             return true;
         }
         if (jQuery('#inboxViewItems').length > 0) {
@@ -896,6 +736,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     function forgetHandledInboxhubItems() {
         handledInboxhubItems = Object.create(null);
         advancedInboxhubItems = Object.create(null);
+        resyncedListItems = Object.create(null);
     }
 
     /**
@@ -1084,6 +925,12 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             }
             return true;
         }
+        // The opener and broadcast can both deliver one acknowledgement. A direct row
+        // removal or zero cleared rows alone must not suppress a later committed change.
+        if (!isInboxhubItemHandled(segmentId, resolvedType)
+                || !countedAcknowledgedItems[inboxhubItemKey(segmentId, resolvedType)]) {
+            globalThis.inboxhubPatients?.invalidate();
+        }
         removeInboxhubRow(segmentId, resolvedType);
         // The total moves whether or not a row was on screen — the clinician may have changed
         // a filter while the popup was open. Row removal and counting are separate for that
@@ -1092,23 +939,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // Not "did THIS call remove something": the popup's direct window.opener route may
         // have removed it already, and that is just as much a reason to skip the re-fetch.
         if (!isInboxhubItemHandled(segmentId, resolvedType)) { return false; }
-        // The paging condition belongs HERE, in the contract, rather than in the caller. Three
-        // routes reach this function -- the BroadcastChannel listener, labDisplay.jsp's
-        // dropFromInboxhubDirectly() for a browser without BroadcastChannel, and the legacy
-        // removeReport() opener entry point -- and a gate applied in one of them leaves the
-        // others reintroducing the page-boundary bug. What every caller actually needs to
-        // know is "is a full re-sync still required", so that is what this answers. Once
-        // hasMoreData is false no later page will ever be asked for, so no offset can be
-        // skipped. While pages remain, preview mode re-syncs the one page the removal can
-        // have changed and reports that nothing more is needed; list mode, still chaining its
-        // pages in, leaves the answer to the full re-fetch.
-        const settled = !hasMoreData || resyncInboxhubPreviewBoundary();
-        // Rapid Review is decided here for the same reason: whichever route delivered the
-        // acknowledgement, the clinician expects the next result to open. Settled in place,
-        // the next item is on screen and opens now -- at most once per item, because the
-        // opener call and the broadcast that follows it both land here. Not settled, the
-        // caller re-fetches (or list mode is still paging in on its own), and the advance
-        // follows the redraw that renders the remembered row.
+        // All delivery routes (opener, broadcast and removeReport) share this decision.
+        // Re-read the shifted window without discarding the rest of the loaded rows.
+        const settled = !hasMoreData || resyncInboxhubPreviewBoundary()
+            || resyncInboxhubListBoundary(segmentId, resolvedType, clearedCount);
         if (rapidReviewState) {
             if (settled) {
                 advanceRapidReviewOnce(segmentId, resolvedType);
@@ -1142,6 +976,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             if (advancedInboxhubItems[key]) { return; }
             advancedInboxhubItems[key] = true;
         }
+        // A new acknowledgement supersedes an earlier wait for the list edge.
+        pendingRapidReviewOpen = false;
         openNextInboxItem();
     }
 
@@ -1151,6 +987,29 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      * query into the new list.
      */
     var inboxhubResultSetGeneration = 0;
+
+    var resyncedListItems = Object.create(null);
+    var listBoundary = null;
+
+    /**
+     * A removal shifts an unseen result into the last loaded window. The same page
+     * drives labs (100), documents and HRM (pageSize each). Re-read it and merge by
+     * typed identity. For a burst of removals rewind far enough for the smallest
+     * window, then continue from that safe offset. Never advance past a failed or
+     * stopped repair. An interrupted Load More gets one replacement request.
+     */
+    function resyncInboxhubListBoundary(segmentId, labType, clearedCount) {
+        if (page <= 1 || !jQuery('#inbox_table').length) { return false; }
+        const key = inboxhubItemKey(segmentId, labType);
+        if (resyncedListItems[key]) { return true; }
+        resyncedListItems[key] = true;
+        const shifts = (listBoundary ? listBoundary.shifts : 0) + Math.max(1, clearedRowsFrom(clearedCount));
+        const resume = listBoundary ? listBoundary.resume : isFetchingData;
+        if (currentFetchRequest) { currentFetchRequest.abort(); }
+        listBoundary = { shifts, resume };
+        fetchInboxhubListData();
+        return true;
+    }
 
     /**
      * Preview mode, pages still unloaded, one item just taken off screen: asks the server for
@@ -1173,7 +1032,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      *
      * @return {boolean} true when this is preview mode and the re-sync was started (or is
      *                   moot), so the caller must NOT fall back to the full re-fetch; false in
-     *                   list mode, which still needs one
+     *                   list mode, which handles its own boundary
      */
     /**
      * The boundary re-sync in flight, if any: its request and whether paging must resume once it
@@ -1339,18 +1198,17 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     /**
      * Rapid Review auto-advance, after the acknowledged item was dropped in place.
      *
-     * Nothing is being re-fetched on this route, so the next item is already rendered and
-     * can be reached at once. In list mode that is the row that took the acknowledged
-     * one's place — NOT the first row of the table, which is where a clinician who started
-     * part-way down the list used to be sent back to — and only when nothing followed does
-     * this fall back to the top. Preview mode has no link to open, so it brings the card that
-     * took the acknowledged one's place into view instead; when that card is still on its way
-     * (the acknowledged one was the last loaded and the boundary re-sync is fetching its
-     * successor) the advance waits for the merge. Either way the clinician stays where they
-     * were working.
+     * Prefer the displayed successor. At the edge of a partial list, wait for
+     * the shifted row instead of wrapping while a boundary repair is underway.
      */
     function openNextInboxItem() {
         if (jQuery('#inbox_table').length > 0) {
+            // At the loaded edge wait for the shifted row, even if the removed
+            // row was the only one. Wrapping immediately would repeat an earlier item.
+            if (listBoundary && !nextInboxhubItem) {
+                armPendingRapidReview(inboxhubResultSetGeneration);
+                return;
+            }
             const nextLink = nextInboxhubListRowLink() || document.querySelector('#inbox_table tbody tr a');
             forgetNextInboxhubItem();
             if (nextLink) {
@@ -1372,22 +1230,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     }
 
     /**
-     * Rapid Review auto-advance on the re-fetch route, run after each list page is drawn.
-     *
-     * Only for the path that could not drop the item in place and asked the server for a
-     * fresh list. The row to open is the one that followed the acknowledged item, remembered
-     * before the re-fetch discarded the screen — or, when the acknowledged row was the last
-     * one loaded, the row after the one that preceded it; it is opened as soon as a drawn
-     * page holds it. The re-fetched list arrives one page at a time (labs 100 to a page,
-     * documents and HRM at pageSize), so a row from further down the inbox may not be on
-     * page one — this waits while pages remain, and falls back to the first row only once
-     * the whole result set is loaded and the row is genuinely gone (acknowledged from
-     * another window), or when nothing was remembered in the first place.
-     *
-     * Called from addDataInInboxhubListTable AFTER the DataTable has drawn, so the row it
-     * looks for is rendered and in its final order.
+     * Resolve the remembered neighbour after the synchronous DataTables draw.
+     * When the boundary contributes no visible results, keep the advance pending
+     * for the next page. Wrap only at the end or on a refresh with no neighbour.
      */
-    function advancePendingRapidReview() {
+    function advancePendingRapidReview(addedRows) {
         if (!pendingRapidReviewOpen) { return; }
         const nextLink = nextInboxhubListRowLink();
         if (nextLink) {
@@ -1396,7 +1243,18 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             nextLink.click();
             return;
         }
-        if (hasRememberedNextInboxhubItem() && hasMoreData) { return; }
+        // With a user sort the newly arrived row can precede the old tail.
+        if (addedRows && addedRows.size) {
+            const firstAdded = Array.from(document.querySelectorAll('#inbox_table tbody tr'))
+                .find(row => addedRows.has(row.id));
+            if (firstAdded) {
+                pendingRapidReviewOpen = false;
+                forgetNextInboxhubItem();
+                firstAdded.querySelector('a').click();
+                return;
+            }
+        }
+        if ((hasRememberedNextInboxhubItem() || addedRows) && hasMoreData) { return; }
         pendingRapidReviewOpen = false;
         forgetNextInboxhubItem();
         const firstLink = document.querySelector('#inbox_table tbody tr a');
@@ -1525,6 +1383,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      */
     function toggleRapidReview(checked) {
         rapidReviewState = checked;
+        if (!checked) {
+            pendingRapidReviewOpen = false;
+            forgetNextInboxhubItem();
+        }
     }
 
     /**
@@ -1543,19 +1405,29 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         if (!hasMoreData || isFetchingData) { return; }
         isFetchingData = true;
         const generation = inboxhubResultSetGeneration;
-        const url = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>/web/inboxhub/Inboxhub?method=displayInboxList";
+        const boundary = listBoundary;
+        const requestedPage = boundary ? Math.max(1, page - Math.ceil(boundary.shifts / pageSize)) : page;
+        updateInboxhubListProgress();
         currentFetchRequest = jQuery.ajax({
-			url: url,
-			method: 'POST',
-			data: inboxSearchFormData + filter + "&page=" + page + "&pageSize=" + pageSize,		
-			success: function(data, status, xhr) {
+            url: inboxContextPath + "/web/inboxhub/Inboxhub?method=displayInboxList",
+            method: 'POST',
+            data: inboxSearchFormData + filter + "&page=" + requestedPage + "&pageSize=" + pageSize,
+            success: function(data, status, xhr) {
                 if (!ownsInboxhubPageFetch(xhr, generation)) { return; }
                 addDataInInboxhubListTable(data);
-                settleInboxhubPageFetch(xhr, generation);
-                loadMoreListData();
-			},
-            error: function(xhr, status, error) {
                 if (!settleInboxhubPageFetch(xhr, generation)) { return; }
+                page = requestedPage + 1;
+                listBoundary = null;
+                updateInboxhubListProgress();
+                // Only a boundary repair can trigger one follow-up. A normal page,
+                // even one entirely hidden by permissions, never chains another.
+                if (boundary && hasMoreData && (boundary.resume || pendingRapidReviewOpen)) {
+                    fetchInboxhubListData();
+                }
+            },
+            error: function(xhr, status) {
+                if (!settleInboxhubPageFetch(xhr, generation)) { return; }
+                updateInboxhubListProgress();
                 if (status !== 'abort') { toastErrorMessage(); }
             }
         });
@@ -1623,52 +1495,27 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         data = consumeInboxCompletenessNotice(data);
         if (page == 1) {
             jQuery("#inboxhubMode").html(data);
-            jQuery('#inbox_table').DataTable().draw(false); // `draw(false)` prevents resetting the scroll position
             showInboxhubStats();
             restoreToolbarState();
-            startInboxhubListProgress();
-            updateInboxhubListProgress();
-            // Rapid Review auto-open: after acknowledging an item, open the next one. After the
-            // draw, so the row is rendered and in its final order; on every page, because the
-            // row may not be on this one.
+            hasMoreData = !document.querySelector('#inboxhubMode template[data-inbox-end]');
             advancePendingRapidReview();
             return;
         }
 
-        let inboxhubListTable = jQuery('#inbox_table').DataTable();
-
-        // Check if the string contains <script> tags
-        if (!containsScriptTag(data)) {
-            // Split the concatenated rows by the closing </tr> tag, and re-add </tr> to each split part
-            const splitRows = data.split(/<\/tr>/i).map(row => row + '</tr>').filter(row => row.trim() !== '</tr>');
-            // Add rows to DataTable without destroying it
-            jQuery.each(splitRows, function(index, row) {
-                inboxhubListTable.row.add(jQuery(row));
-            });
-
-            // Redraw the table
-            inboxhubListTable.draw(false); // `draw(false)` prevents resetting the scroll position
-        } else {
-            jQuery("#inboxhubMode").append(data);
+        // A boundary repair can return page one's entire toolbar and script.
+        // Parse inertly and import only result rows, never another DataTable.
+        const template = document.createElement('template');
+        template.innerHTML = data;
+        hasMoreData = !template.content.querySelector('template[data-inbox-end]');
+        const table = jQuery('#inbox_table').DataTable();
+        const newRows = new Map();
+        for (const row of template.content.querySelectorAll('tr[data-segment-id]')) {
+            const {segmentId, labType} = row.dataset;
+            if (document.getElementById(row.id) || newRows.has(row.id) || isInboxhubItemHandled(segmentId, labType)) { continue; }
+            newRows.set(row.id, row);
         }
-
-        updateInboxhubListProgress();
-        advancePendingRapidReview();
-    }
-
-    /**
-     * Helper function to detect presence of <script> tags (in any weird browser-accepted form) in an HTML string.
-     */
-    function containsScriptTag(htmlString) {
-        try {
-            const parser = new DOMParser();
-            // Parse as text/html for browser compliance
-            const doc = parser.parseFromString(htmlString, 'text/html');
-            return doc.getElementsByTagName('script').length > 0;
-        } catch (e) {
-            // If parsing fails, err on the side of caution
-            return true;
-        }
+        if (newRows.size) { table.rows.add(Array.from(newRows.values())).draw(false); }
+        advancePendingRapidReview(newRows);
     }
 
     function addDataInInboxhubViewTable(data) {
@@ -1698,11 +1545,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         })
     }
 
-    function loadMoreListData() {
-        page++;
-        fetchInboxhubListData();
-    }
-
     function resetDataPageCount() {
         ShowSpin(true);
 
@@ -1711,8 +1553,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         jQuery('#inboxhubFormSearchSpinner').hide(); // Hide spinner
 
         if (currentFetchRequest) {
-            currentFetchRequest.abort();  // Cancel the ongoing AJAX request
+            const abandoned = currentFetchRequest;
             currentFetchRequest = null;
+            abandoned.abort();
         }
         if (pendingBoundaryResync !== null) {
             // A boundary re-sync of the result set being discarded; its answer would be dropped
@@ -1721,7 +1564,15 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             pendingBoundaryResync = null;
             superseded.request.abort();
         }
+        listBoundary = null;
+        const table = document.getElementById('inbox_table');
+        if (table && jQuery.fn.dataTable.isDataTable(table)) {
+            const api = jQuery(table).DataTable();
+            inboxhubListOrder = api.order().map(([column, direction]) => [column, direction]);
+            api.destroy(true);
+        }
         jQuery("#inboxhubMode").empty();
+        bootstrap.Toast.getInstance(document.getElementById('ajaxErrorToast'))?.hide();
         jQuery('#inboxhubIncompleteNotice').remove();
         // The rendered result set is going away, so what this window took off screen is no
         // longer a statement about anything. See handledInboxhubItems for why the counted
@@ -1759,60 +1610,20 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         jQuery('#totalHRMsCountStat').text(jQuery('#totalHRMCount').val());
     }
 
-    function startInboxhubListProgress() {
-        const totalResultsCount = jQuery("#totalResultsCount").val();
-        inboxhubListProgressWidth = 0;
-        jQuery('#loadInboxListProgressBar').attr('aria-valuemax', totalResultsCount);
-        jQuery('#loadInboxListProgressBar').css('width', inboxhubListProgressWidth + '%').attr('aria-valuenow', inboxhubListProgressWidth);
-        jQuery('#inboxListProgressCount').text(inboxhubListProgressWidth + percentCompleteLabel);
-        
-        jQuery('#inboxhubFormSearchBtn').prop('disabled', true); // Disable button
-        jQuery('#inboxhubFormSearchSpinner').show(); // Show spinner
-        jQuery('#stopLoadingInboxList').show(); // Show stop button
-        jQuery('#loadInboxListProgress').show(); // Show progress bar
-        jQuery('#loadingLabel').show();
-    }
-
-    function stopInboxhubListProgress(hideTime) {
-        if (currentFetchRequest) {
-            currentFetchRequest.abort();  // Cancel the ongoing AJAX request
-        }
-        hasMoreData = false;
-        jQuery('#inboxhubFormSearchBtn').prop('disabled', false); // Enable search button
-        jQuery('#inboxhubFormSearchSpinner').hide(); // Hide spinner
-        setTimeout(function() {
-            jQuery('#stopLoadingInboxList').hide(); // Hide stop button
-            jQuery('#loadInboxListProgress').hide(); // Hide progress bar
-            jQuery('#loadingLabel').hide();
-        }, hideTime);
+    function stopInboxhubListProgress() {
+        // Stop is a pause. Keep the next offset (or interrupted boundary) retryable.
+        if (listBoundary) { listBoundary.resume = false; }
+        pendingRapidReviewOpen = false;
+        forgetNextInboxhubItem();
+        if (currentFetchRequest) { currentFetchRequest.abort(); }
     }
 
     function updateInboxhubListProgress() {
-        // Keep the warning visible and load the remaining valid pages. At the end,
-        // omit the 100% completion signal because the visible results have gaps.
-        if (!hasMoreData && document.getElementById('inboxhubIncompleteNotice')) {
-            stopInboxhubListProgress(0);
-            return;
-        }
-        const totalResultsCount = jQuery("#totalResultsCount").val();
-        const currentlyLoadedResultsCount = jQuery('#inboxhubListModeTableBody tr').length;
-
-        if (totalResultsCount < currentlyLoadedResultsCount && hasMoreData) {
-            return;
-        }
-
-        if (totalResultsCount > 0 && totalResultsCount >= currentlyLoadedResultsCount && hasMoreData) {
-            const percentage = (currentlyLoadedResultsCount / totalResultsCount) * 100;
-            const formattedPercentage = percentage === 100 ? '100' : percentage.toFixed(2); // Keep 2 digits after decimal
-            jQuery('#loadInboxListProgressBar').css('width', formattedPercentage + '%').attr('aria-valuenow', currentlyLoadedResultsCount);
-            jQuery('#inboxListProgressCount').text(formattedPercentage + percentCompleteLabel);
-            return;
-        }
-
-        if (!hasMoreData) {
-            jQuery('#loadInboxListProgressBar').css('width', 100 + '%').attr('aria-valuenow', totalResultsCount);
-            jQuery('#inboxListProgressCount').text(100 + percentCompleteLabel);
-            stopInboxhubListProgress(1000);
-        }
+        // Totals count routing rows for the search, not visible rows for the
+        // active filters. A percentage would report completion prematurely.
+        jQuery('#inboxListProgressCount').text(jQuery('#inboxhubListModeTableBody tr[data-segment-id]').length);
+        jQuery('#inboxListPartial').prop('hidden', !hasMoreData);
+        jQuery('#loadMoreInboxList').prop('hidden', !hasMoreData || isFetchingData);
+        jQuery('#stopLoadingInboxList, #loadInboxListProgress').prop('hidden', !isFetchingData);
     }
 </script>

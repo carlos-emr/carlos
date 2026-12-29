@@ -195,9 +195,20 @@ public class InboxCategoryDao {
      */
     public Counts count(Filter filter, Operation operation, String demographicNo,
                         ReportVisibility visible) throws SQLException {
+        return count(filter, operation, demographicNo, visible, true);
+    }
+
+    /** Apply the same per-report authorization as the sidebar, without building patient summaries. */
+    public int countVisibleTotal(Filter filter, Operation operation, ReportVisibility visible) throws SQLException {
+        return count(filter, operation, null, java.util.Objects.requireNonNull(visible), false).total();
+    }
+
+    private Counts count(Filter filter, Operation operation, String demographicNo, ReportVisibility visible,
+                         boolean includePatients) throws SQLException {
         QueryState state = new QueryState(entityManager, filter.dateSearchType(), filter.lastName(), filter.firstName(),
                 filter.healthNumber(), filter.patientSearch(), filter.providerSearch(), filter.providerNo(),
                 filter.status(), filter.abnormalStatus(), filter.startDate(), filter.endDate());
+        state.includePatients = includePatients;
         int total = switch (operation) {
             case LAB_UNMATCHED -> state.getLabCountForUnmatched(visible);
             case ABNORMAL -> state.getAbnormalCount(true, visible);
@@ -231,6 +242,7 @@ public class InboxCategoryDao {
          * document and HRM summaries across counts is the caller's job.
          */
         private final List<PatientCount> patients = new ArrayList<>();
+        private boolean includePatients;
 
         private final String patientLastName;
         private final String searchProviderNo;
@@ -492,7 +504,9 @@ public class InboxCategoryDao {
 
         /** Accumulates one patient summary per patient, counting each matching raw report once. */
         public int getLabCountForPatientSearch(ReportVisibility visible) throws SQLException {
-            String sql = " SELECT HIGH_PRIORITY d.demographic_no, d.last_name, d.first_name, COUNT(DISTINCT info.lab_no) as count "
+            String sql = " SELECT HIGH_PRIORITY d.demographic_no, "
+                    + (includePatients ? "d.last_name, d.first_name, " : "")
+                    + "COUNT(DISTINCT info.lab_no) as count "
                     + (visible == null ? "" : ", info.lab_no AS report_no ")
                     + " FROM patientLabRouting cd"
                     + " LEFT JOIN demographic d ON cd.demographic_no = d.demographic_no"
@@ -573,7 +587,9 @@ public class InboxCategoryDao {
 
         /** Counts matched patient documents and records one document summary per patient. */
         public int getDocumentCountForPatientSearch(ReportVisibility visible) throws SQLException {
-            String sql = " SELECT HIGH_PRIORITY demographic_no, last_name, first_name, COUNT( distinct cd.document_no) as count "
+            String sql = " SELECT HIGH_PRIORITY demographic_no, "
+                    + (includePatients ? "last_name, first_name, " : "")
+                    + "COUNT( distinct cd.document_no) as count "
                     + (visible == null ? "" : ", cd.document_no AS report_no ")
                     + " FROM ctl_document cd "
                     + "LEFT JOIN demographic d  ON cd.module_id = d.demographic_no "
@@ -620,12 +636,13 @@ public class InboxCategoryDao {
                     int patient = number(row.get("demographic_no"));
                     int report = number(row.get("report_no"));
                     if (patient <= 0 || report <= 0 || !allowed.test(patient, report)) continue;
+                    total++;
+                    if (!includePatients) continue;
                     var previous = byPatient.get(patient);
                     int count = previous == null ? 1 : previous.labs() + previous.documents() + 1;
                     byPatient.put(patient, new PatientCount(patient, row.get("first_name", String.class),
                             row.get("last_name", String.class), labs ? count : 0, labs ? 0 : count,
                             category == Operation.HRM_PATIENT ? count : 0));
-                    total++;
                 }
             }
             patients.addAll(byPatient.values());
@@ -678,7 +695,9 @@ public class InboxCategoryDao {
             int count = 0;
 
             StringBuilder sql = new StringBuilder();
-            sql.append("SELECT HIGH_PRIORITY d.demographic_no, d.first_name, d.last_name, COUNT(DISTINCT h.id) AS count ")
+            sql.append("SELECT HIGH_PRIORITY d.demographic_no, ")
+               .append(includePatients ? "d.first_name, d.last_name, " : "")
+               .append("COUNT(DISTINCT h.id) AS count ")
                .append(visible == null ? "" : ", h.id AS report_no ")
                .append(" FROM HRMDocumentToDemographic hd ")
                .append(" LEFT JOIN HRMDocumentToProvider hp ON hd.hrmDocumentId = hp.hrmDocumentId ")

@@ -55,6 +55,24 @@ class InboxCategoryDaoUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @EnumSource(value = Operation.class, names = {"LAB_PATIENT", "DOCUMENT_PATIENT", "HRM_PATIENT"})
+    void shouldApplyVisibilityWithoutSelectingPatientNames_whenOnlyTotalsAreRequested(Operation operation) throws Exception {
+        var dao = dao();
+        var rows = List.of(report(42, 10), report(42, 11), report(43, 12));
+        when(query.getResultList()).thenReturn(rows);
+        int total = dao.countVisibleTotal(filter("", "", DateSearchType.SERVICE_OBSERVATION),
+                operation, ids -> {
+                    assertThat(ids).containsExactly(10, 11, 12);
+                    return (patient, id) -> patient == 42 && id == 10;
+                });
+
+        assertThat(total).isOne();
+        assertThat(onlyStatement().split(" FROM ")[0]).contains("AS report_no")
+                .doesNotContain("first_name", "last_name");
+        rows.forEach(row -> verify(row, never()).get(anyString(), eq(String.class)));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"LAB_PATIENT", "DOCUMENT_PATIENT"})
     void shouldCountOnlyVisibleReportsPerPatient(String operation) throws Exception {
         var dao = dao();

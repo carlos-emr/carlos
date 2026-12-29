@@ -214,6 +214,21 @@ public class CategoryData {
      * @throws SQLException when any database or Spring/JPA data-access failure occurs
      */
     public void populateCountsAndPatients() throws SQLException {
+        populate(true, false);
+    }
+
+    /**
+     * Populate only the Inbox Hub badges and unmatched section. Report visibility still needs
+     * each patient/report pair, but the collapsed sidebar needs no names, summaries or sorting.
+     *
+     * @param unmatchedOnly whether to omit all matched reports
+     * @throws SQLException if a category count fails
+     */
+    public void populateCountsOnly(boolean unmatchedOnly) throws SQLException {
+        populate(false, unmatchedOnly);
+    }
+
+    private void populate(boolean includePatients, boolean unmatchedOnly) throws SQLException {
         this.populationFailed = true;
         this.populated = false;
         this.lazyAbnormalCount = null;
@@ -229,19 +244,37 @@ public class CategoryData {
 
             Map<Integer, PatientInfo> assembledPatients = new HashMap<>();
 
-            Counts documentPatients = patientFilter != null
-                    ? dao.count(filter, Operation.DOCUMENT_PATIENT, null, patientFilter::prepareDocuments)
-                    : dao.count(filter, Operation.DOCUMENT_PATIENT, null);
-            int matchedDocs = mergePatientCounts(assembledPatients, documentPatients, Operation.DOCUMENT_PATIENT);
-
-            Counts labPatients = countLabs(dao, filter, Operation.LAB_PATIENT, null);
-            int matchedLabs = mergePatientCounts(assembledPatients, labPatients, Operation.LAB_PATIENT);
-
             boolean skipHrm = ABNORMAL_ONLY.equals(abnormalStatus);
+            int matchedDocs = 0;
+            int matchedLabs = 0;
             int matchedHrm = 0;
-            if (!skipHrm) {
-                Counts hrmPatients = countHrmPatients(dao, filter);
-                matchedHrm = mergePatientCounts(assembledPatients, hrmPatients, Operation.HRM_PATIENT);
+            if (includePatients) {
+                Counts documentPatients = patientFilter != null
+                        ? dao.count(filter, Operation.DOCUMENT_PATIENT, null, patientFilter::prepareDocuments)
+                        : dao.count(filter, Operation.DOCUMENT_PATIENT, null);
+                matchedDocs = mergePatientCounts(assembledPatients, documentPatients, Operation.DOCUMENT_PATIENT);
+
+                Counts labPatients = countLabs(dao, filter, Operation.LAB_PATIENT, null);
+                matchedLabs = mergePatientCounts(assembledPatients, labPatients, Operation.LAB_PATIENT);
+
+                if (!skipHrm) {
+                    Counts hrmPatients = countHrmPatients(dao, filter);
+                    matchedHrm = mergePatientCounts(assembledPatients, hrmPatients, Operation.HRM_PATIENT);
+                }
+            } else if (patientFilter == null || hrmPatientReadable == null) {
+                throw new IllegalStateException("Inbox summary requires patient visibility filters");
+            } else if (!unmatchedOnly) {
+                matchedDocs = dao.countVisibleTotal(filter, Operation.DOCUMENT_PATIENT, patientFilter::prepareDocuments);
+                matchedLabs = dao.countVisibleTotal(filter, Operation.LAB_PATIENT, patientFilter::prepareLabs);
+                for (LegacyLabInboxDao.Source source : LegacyLabInboxDao.Source.listed()) {
+                    matchedLabs += SpringUtils.getBean(LegacyLabInboxDao.class).countVisibleTotal(
+                            source, filter, ids -> patientFilter.prepareLabs(ids, source.labType()));
+                }
+                if (!skipHrm) {
+                    Set<Integer> superseded = supersededHrmReports();
+                    matchedHrm = dao.countVisibleTotal(filter, Operation.HRM_PATIENT,
+                            ids -> (patient, report) -> !superseded.contains(report) && hrmPatientReadable.test(patient));
+                }
             }
 
             int nextUnmatchedDocs = 0;
@@ -397,7 +430,7 @@ public class CategoryData {
     public List<PatientInfo> getPatientList() {
         ensureNotFailed();
         List<PatientInfo> sorted = new ArrayList<>(patients.values());
-        Collections.sort(sorted);
+        sorted.sort(java.util.Comparator.<PatientInfo>naturalOrder().thenComparingInt(PatientInfo::getId));
         return sorted;
     }
 
@@ -513,11 +546,15 @@ public class CategoryData {
         return executeSingleOperation(Operation.HRM_UNMATCHED, null);
     }
 
-    /** Unmatched reports need no such choice: only reports filed to the same patients are versions of one another. */
-    private Counts countHrmPatients(InboxCategoryDao dao, Filter filter) throws SQLException {
-        Set<Integer> superseded = hrmVersions == null
+    private Set<Integer> supersededHrmReports() {
+        return hrmVersions == null
                 ? Set.of()
                 : HRMResultsData.inboxVersions(hrmVersions, providerSearch ? targetProviderNo : null, status).superseded();
+    }
+
+    /** Unmatched reports need no such choice: only reports filed to the same patients are versions of one another. */
+    private Counts countHrmPatients(InboxCategoryDao dao, Filter filter) throws SQLException {
+        Set<Integer> superseded = supersededHrmReports();
         return superseded.isEmpty()
                 ? dao.count(filter, Operation.HRM_PATIENT, null)
                 : dao.count(filter, Operation.HRM_PATIENT, null,

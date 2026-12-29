@@ -188,8 +188,17 @@ public class LegacyLabInboxDao {
      * @param visible optional choice of the reports to count, given chart (0 for none) and report number
      * @return the total, with one summary per chart for {@link Operation#LAB_PATIENT}
      */
-    @SuppressWarnings("unchecked")
     public Counts count(Source source, Filter filter, Operation operation, ReportVisibility visible) {
+        return count(source, filter, operation, visible, true);
+    }
+
+    /** Count visible matched labs for the collapsed sidebar without loading patient names. */
+    public int countVisibleTotal(Source source, Filter filter, ReportVisibility visible) {
+        return count(source, filter, Operation.LAB_PATIENT, java.util.Objects.requireNonNull(visible), false).total();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Counts count(Source source, Filter filter, Operation operation, ReportVisibility visible, boolean includePatients) {
         if (!hasTables(source)) return new Counts(0, List.of());
         var selection = new Selection(source, filter);
         boolean byChart = operation == Operation.LAB_PATIENT;
@@ -203,7 +212,8 @@ public class LegacyLabInboxDao {
             default -> throw new IllegalArgumentException("Not a lab category of the inbox: " + operation);
         }
         List<Object[]> rows = selection.query("SELECT DISTINCT plr.lab_no, "
-                + (byChart ? "d.demographic_no, d.first_name, d.last_name" : "0, NULL, NULL"), "").getResultList();
+                + (byChart ? "d.demographic_no" : "0")
+                + (byChart && includePatients ? ", d.first_name, d.last_name" : ""), "").getResultList();
 
         var patients = new LinkedHashMap<Integer, PatientCount>();
         int total = 0;
@@ -215,7 +225,7 @@ public class LegacyLabInboxDao {
                 int patient = ((Number) row[1]).intValue();
                 if (allowed != null && !allowed.test(patient, report)) continue;
                 total++;
-                if (byChart) {
+                if (byChart && includePatients) {
                     patients.merge(patient, new PatientCount(patient, (String) row[2], (String) row[3], 1, 0, 0),
                             (known, one) -> new PatientCount(patient, known.firstName(), known.lastName(), known.labs() + 1, 0, 0));
                 }

@@ -273,6 +273,24 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSetBothVisibilityFiltersBeforeReadingTotals_whenSidebarIsClosed(boolean unmatched) throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        InboxhubQuery query = emptyPatientQuery();
+        query.setUnmatched(unmatched);
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            var result = new LabDataController().getCategoryTotals(mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
+            var order = org.mockito.Mockito.inOrder(result);
+            order.verify(result).setPatientFilter(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).setHrmPatientReadable(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).setHrmVersions(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).populateCountsOnly(unmatched);
+            verify(result, org.mockito.Mockito.never()).populateCountsAndPatients();
+        }
+    }
+
     private static InboxhubQuery emptyPatientQuery() {
         InboxhubQuery query = new InboxhubQuery();
         query.setSearchProviderNo("-1");
