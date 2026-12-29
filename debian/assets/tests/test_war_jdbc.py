@@ -41,7 +41,7 @@ class CarlosJdbcWarTest(unittest.TestCase):
                      'ForwardingDatabaseMetaData', 'ForwardingResultSet'):
             self.entries[UTILITY + name + '.class'] = b'fixture'
 
-    def check(self, entries, refusal=None):
+    def check(self, entries, refusal=None, *, reference=None):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             war = root / 'carlos.war'
@@ -56,7 +56,7 @@ class CarlosJdbcWarTest(unittest.TestCase):
             shutil.copyfile(ROOT / 'debian/check-war-jdbc.py', checker)
             config = root / 'src/main/resources/spring_jpa.xml'
             config.parent.mkdir(parents=True)
-            config.write_bytes(self.entries[CONFIG])
+            config.write_bytes(self.entries[CONFIG] if reference is None else reference)
             result = subprocess.run([sys.executable, checker, war],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 1 if refusal else 0, result.stderr)
@@ -65,6 +65,11 @@ class CarlosJdbcWarTest(unittest.TestCase):
 
     def test_current_wiring_and_pool_are_accepted(self):
         self.check(self.entries)
+
+    def test_rejects_a_document_type_in_either_spring_configuration(self):
+        with_dtd = self.entries[CONFIG].replace(b'<beans ', b'<!DOCTYPE beans>\n<beans ', 1)
+        self.check({**self.entries, CONFIG: with_dtd}, 'Unexpected NUL bytes or XML entities')
+        self.check(self.entries, 'DTDForbidden', reference=with_dtd)
 
     def test_build_checks_the_selected_war(self):
         rules = (ROOT / 'debian/rules').read_text(encoding='utf-8')

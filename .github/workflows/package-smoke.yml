@@ -73,7 +73,7 @@ jobs:
               && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::https::No-Cache=true install -y --no-install-recommends \
                 build-essential debhelper devscripts lintian fakeroot maven \
                 openjdk-25-jdk-headless tomcat11 git ca-certificates curl xz-utils unzip \
-                python3 python3-bcrypt groff-base \
+                python3 python3-bcrypt python3-defusedxml groff-base \
               && break
             test "$attempt" -lt 3 || exit 1
             rm -rf /var/lib/apt/lists/*
