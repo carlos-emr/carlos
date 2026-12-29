@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
+import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
@@ -173,6 +175,10 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
  *   <li>A {@code <jsp:include>} of a page address needs its controller, given with
  *       {@link Builder#controller(Class, Supplier)}, or a stand-in, given with
  *       {@link Builder#servlet(String, HttpServlet)}.</li>
+ *   <li>A controller that declares {@link RequiresPrivilege} needs a {@link SecurityInfoManager}
+ *       that says who has the right, given with
+ *       {@link Builder#grantRole(String, String, SecurityInfoManager)} or
+ *       {@link Builder#bean(Class, Object)}.</li>
  * </ul>
  *
  * @since 2026-11-25
@@ -796,11 +802,18 @@ public final class JspRenderServer implements AutoCloseable {
             return this;
         }
 
-        /** Give the fixture clinician an active role and its corresponding object privilege. */
+        /**
+         * Give the fixture clinician an active role and its corresponding object privilege. A right
+         * that a controller declares is refused: a test of such a page brings its own mock.
+         */
         public Builder grantRole(String role, String privilege) {
             return grantRole(role, privilege, mock(SecurityInfoManager.class));
         }
 
+        /**
+         * The same with a mock of the test, which then also says who has the rights that controllers
+         * declare: stub its {@code hasPrivilege}. The role is only what the tags in a page ask for.
+         */
         public Builder grantRole(String role, String privilege, SecurityInfoManager security) {
             Secuserrole assignment = new Secuserrole();
             assignment.setRoleName(role);
@@ -881,10 +894,26 @@ public final class JspRenderServer implements AutoCloseable {
          * everything already done is undone, including the bean factory swap.
          *
          * @return JspRenderServer the running server; close it when done
+         * @throws IllegalStateException if a controller declares a right and no bean says who has it
          * @throws Exception if the web application cannot be built or Tomcat cannot start
          */
         public JspRenderServer start() throws Exception {
+            if (beans.getBeanNamesForType(SecurityInfoManager.class).length == 0) {
+                controllers.keySet().forEach(Builder::refuseDeclaredRight);
+            }
             return new JspRenderServer(this);
+        }
+
+        /** Said here because a request would only get the error page, which keeps its reason to itself. */
+        private static void refuseDeclaredRight(Class<?> controller) {
+            for (Method handler : controller.getMethods()) {
+                if (AccessInterceptor.mark(handler, controller)
+                        .filter(mark -> mark.getType() == RequiresPrivilege.class).isPresent()) {
+                    throw new IllegalStateException(controller.getSimpleName() + " declares @RequiresPrivilege, and this "
+                            + "server has no SecurityInfoManager that says who has the right. Add one with "
+                            + "grantRole(role, privilege, security) or bean(SecurityInfoManager.class, security).");
+                }
+            }
         }
     }
 

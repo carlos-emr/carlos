@@ -6,7 +6,14 @@ package io.github.carlos_emr.carlos.test.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,12 +28,18 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.BeanFactory;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Runs {@link JspRenderServer}, the shared fixture of the #6336 JSP render tests, against test-only
  * pages: the forward carries the test's request, session and parameters; literal includes,
  * {@code *.jspf} includes and stand-in routes render; the taglibs, the bundle and UTF-8 output
- * behave as in production; failures and redirects reach the test; and the {@link SpringUtils} bean
+ * behave as in production; failures and redirects reach the test; the right that a controller
+ * declares is asked of the test's {@link SecurityInfoManager}; and the {@link SpringUtils} bean
  * factory is the fixture's only while it runs. {@code JspRenderServerUnitTest} covers the web
  * application assembly without Tomcat.
  */
@@ -235,6 +248,58 @@ class JspRenderServerIntegrationTest {
         assertThat(SpringUtils.getBean(GREETING_BEAN)).isEqualTo("FAKE greeting from a bean");
         second.close();
         assertThat(SpringUtils.getBeanFactory()).isSameAs(outer);
+    }
+
+    @Test
+    void shouldAskForTheDeclaredRight_ofTheRightsManagerOfTheTest() throws Exception {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        try (JspRenderServer second = JspRenderServer.builder(directory)
+                .controller(NeedsRight.class, NeedsRight::new)
+                .grantRole("doctor", "x", security)
+                .start()) {
+            JspRenderServer.RenderedPage refused = second.open(NeedsRight.ADDRESS).render(request -> { });
+            assertThat(refused.status()).isEqualTo(403);
+            assertThat(refused.document().select("#carlos-permission-denied")).hasSize(1);
+
+            when(security.hasPrivilege(any(), eq("_fixture"), eq("r"), isNull())).thenReturn(true);
+            assertThat(second.open(NeedsRight.ADDRESS).render(request -> { }).assertOk().body()).isEqualTo("FAKE answer");
+        }
+    }
+
+    @Test
+    void shouldLeaveNoContextOpen_afterClosing() throws Exception {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_fixture"), eq("r"), isNull())).thenReturn(true);
+        NeedsRight controller = new NeedsRight();
+        try (JspRenderServer second = JspRenderServer.builder(directory)
+                .controller(NeedsRight.class, () -> controller)
+                .bean(SecurityInfoManager.class, security)
+                .start()) {
+            second.open(NeedsRight.ADDRESS).render(request -> { }).assertOk();
+            assertThat(controller.pages).isInstanceOf(ConfigurableApplicationContext.class);
+        }
+
+        for (ApplicationContext context = controller.pages; context != null; context = context.getParent()) {
+            assertThat(((ConfigurableApplicationContext) context).isActive()).as("%s", context).isFalse();
+        }
+    }
+
+    /** Knows the context of the pages, as Spring tells it. */
+    @Controller
+    static class NeedsRight implements ApplicationContextAware {
+        private static final String ADDRESS = "/jsp-render-fixture/NeedsRight";
+        private ApplicationContext pages;
+
+        @Override
+        public void setApplicationContext(ApplicationContext context) {
+            pages = context;
+        }
+
+        @GetMapping(ADDRESS)
+        @RequiresPrivilege("_fixture")
+        public void show(HttpServletResponse response) throws IOException {
+            response.getWriter().write("FAKE answer");
+        }
     }
 
     /** Stands in for a Struts route that a page includes with {@code <jsp:include>}. */

@@ -116,16 +116,16 @@ public final class PageServletFixture implements AutoCloseable {
      * @param rights for example a mock that grants one right
      */
     public static ApplicationContext root(SecurityInfoManager rights) {
-        return root(null, () -> rights);
-    }
-
-    private static ApplicationContext root(ApplicationContext application, Supplier<SecurityInfoManager> rights) {
-        GenericApplicationContext root = new GenericApplicationContext(application);
-        // Asked for when an address needs a right, so a test without such an address needs none.
-        root.registerBean(RIGHTS, CarlosMethodSecurity.class,
-                () -> new CarlosMethodSecurity(rights.get()), definition -> definition.setLazyInit(true));
+        GenericApplicationContext root = new GenericApplicationContext();
+        registerRights(root, () -> rights);
         root.refresh();
         return root;
+    }
+
+    private static void registerRights(GenericApplicationContext context, Supplier<SecurityInfoManager> rights) {
+        // Asked for when an address needs a right, so a test without such an address needs none.
+        context.registerBean(RIGHTS, CarlosMethodSecurity.class,
+                () -> new CarlosMethodSecurity(rights.get()), definition -> definition.setLazyInit(true));
     }
 
     /**
@@ -158,9 +158,11 @@ public final class PageServletFixture implements AutoCloseable {
      */
     public static GenericWebApplicationContext createContext(ServletContext application, ApplicationContext root,
                                                              Map<Class<?>, Supplier<?>> controllers) {
-        GenericWebApplicationContext pages = PageApplication.prepare(application,
-                root != null && root.containsBean(RIGHTS) ? root
-                        : root(root, () -> SpringUtils.getBean(SecurityInfoManager.class)));
+        GenericWebApplicationContext pages = PageApplication.prepare(application, root);
+        if (root == null || !root.containsBean(RIGHTS)) {
+            // Beside the controllers: closing the pages closes it too, which nobody would do with a root made here.
+            registerRights(pages, () -> SpringUtils.getBean(SecurityInfoManager.class));
+        }
         AnnotatedBeanDefinitionReader reader = new AnnotatedBeanDefinitionReader(pages);
         controllers.forEach((type, controller) -> register(reader, type, controller));
         pages.refresh();

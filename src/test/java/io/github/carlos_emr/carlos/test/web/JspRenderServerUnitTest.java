@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.test.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServlet;
 import java.io.IOException;
@@ -20,9 +21,13 @@ import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.stereotype.Controller;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Pins how {@link JspRenderServer}, the shared fixture of the #6336 JSP render tests, builds its
@@ -189,6 +194,32 @@ class JspRenderServerUnitTest {
             assertThat(SpringUtils.getBeanFactory()).isSameAs(sentinel);
         } finally {
             ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", original);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {HandlerNeedsRight.class, ClassNeedsRight.class})
+    <T> void shouldNameTheMissingRightsManager_whenAControllerDeclaresARight(Class<T> controller) {
+        JspRenderServer.Builder builder = JspRenderServer.builder(directory).controller(controller, () -> null);
+
+        assertThatThrownBy(builder::start)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContainingAll(controller.getSimpleName(), "no SecurityInfoManager", "grantRole(role, privilege, security)");
+    }
+
+    @Controller
+    static class HandlerNeedsRight {
+        @GetMapping("/jsp-render-fixture/HandlerNeedsRight")
+        @RequiresPrivilege("_fixture")
+        public void show() {
+        }
+    }
+
+    @Controller
+    @RequiresPrivilege("_fixture")
+    static class ClassNeedsRight {
+        @GetMapping("/jsp-render-fixture/ClassNeedsRight")
+        public void show() {
         }
     }
 
