@@ -646,7 +646,7 @@ public class BillingSaveBillingController extends PageSupport {
      */
     private static void writeBody(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         try {
-            response.getWriter().write(body);
+            response.getWriter().write(body); // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss, java.servlets.security.servletresponse-writer-xss-deepsemgrep.servletresponse-writer-xss-deepsemgrep, java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- every caller has set text/plain with nosniff (preparePlainTextRejection), so a browser never reads the body as HTML
         } catch (IllegalStateException writerUnavailable) {
             log.warn("Response writer unavailable while writing BC billing rejection body; "
                             + "falling back to output stream: method={}, uri={}, remote={}",
@@ -654,7 +654,7 @@ public class BillingSaveBillingController extends PageSupport {
                     LogSafe.sanitizeUri(request.getRequestURI()),
                     LogSafe.sanitize(request.getRemoteAddr()),
                     writerUnavailable);
-            response.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+            response.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8)); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- plain text with nosniff, as above
         }
     }
 
@@ -701,6 +701,7 @@ public class BillingSaveBillingController extends PageSupport {
         return redirectUrl.toString();
     }
 
+    // nosemgrep: java.lang.security.audit.unvalidated-redirect.unvalidated-redirect -- redirectUrl is generated server-side by receiptRedirectUrl(...), URL-encodes billing_no values, and is accepted only after RedirectValidationUtils.isValidRelativeRedirect(...)
     private void sendReceiptRedirect(HttpServletResponse response, String redirectUrl) throws IOException {
         if (!RedirectValidationUtils.isValidRelativeRedirect(redirectUrl)) {
             log.error("Refused unsafe BC billing receipt redirect: redirectUrl={}",
@@ -708,7 +709,6 @@ public class BillingSaveBillingController extends PageSupport {
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return;
         }
-        // nosemgrep: java.lang.security.audit.unvalidated-redirect.unvalidated-redirect -- redirectUrl is generated server-side by receiptRedirectUrl(...), URL-encodes billing_no values, and is accepted only after RedirectValidationUtils.isValidRelativeRedirect(...)
         response.sendRedirect(redirectUrl);
     }
 
