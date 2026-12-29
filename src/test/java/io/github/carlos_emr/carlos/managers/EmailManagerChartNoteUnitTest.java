@@ -10,7 +10,10 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -39,6 +42,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -113,6 +117,32 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
     void restoreProgramSetting() {
         if (previousProgram == null) CarlosProperties.getInstance().remove("program");
         else CarlosProperties.getInstance().setProperty("program", previousProgram);
+    }
+
+    @Test
+    @DisplayName("should only check existing IDs while the user has email read access")
+    void shouldRecheckEmailAccess_whenRenderingAnotherPage() {
+        List<Integer> ids = List.of(77, 78);
+        when(securityInfoManager.hasPrivilege(user, "_email", SecurityInfoManager.READ, null))
+                .thenReturn(false, true, false);
+        when(emailLogDao.findExistingIds(ids)).thenReturn(Set.of(77));
+
+        assertThat(emailManager.findReadableEmailLogIds(user, ids)).isEmpty();
+        verifyNoInteractions(emailLogDao);
+        assertThat(emailManager.findReadableEmailLogIds(user, ids)).containsExactly(77);
+        assertThat(emailManager.findReadableEmailLogIds(user, ids)).isEmpty();
+
+        verify(securityInfoManager, times(3)).hasPrivilege(user, "_email", SecurityInfoManager.READ, null);
+        verify(emailLogDao).findExistingIds(ids);
+        verifyNoMoreInteractions(emailLogDao);
+    }
+
+    @Test
+    @DisplayName("should skip privilege and database lookups for a chart page without email links")
+    void shouldSkipEmailChecks_whenNoTargetsArePresent() {
+        assertThat(emailManager.findReadableEmailLogIds(user, null)).isEmpty();
+        assertThat(emailManager.findReadableEmailLogIds(user, List.of())).isEmpty();
+        verifyNoInteractions(securityInfoManager, emailLogDao);
     }
 
     private static EmailData email() {

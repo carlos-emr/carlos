@@ -7,7 +7,9 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -34,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,6 +54,62 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should check 1,000 distinct email targets in two scalar reads without loading attachments")
+    void shouldReadOnlyExistingIds_whenEmailTargetsSpanBatches() {
+        List<String> statements = new ArrayList<>();
+        StatementInspector inspector = sql -> {
+            statements.add(sql.toLowerCase(Locale.ROOT));
+            return sql;
+        };
+        try (Session session = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).withOptions()
+                .statementInspector(inspector).openSession()) {
+            EmailLogDaoImpl dao = new EmailLogDaoImpl();
+            ReflectionTestUtils.setField(dao, "entityManager", session);
+            session.beginTransaction();
+            try {
+                int first = persistEmailWithAttachment(session, 1);
+                int last = persistEmailWithAttachment(session, 2);
+                EmailLog deleted = new EmailLog();
+                deleted.setStatus(EmailLog.EmailStatus.SUCCESS);
+                session.persist(deleted);
+                session.remove(deleted);
+                session.flush();
+                session.clear();
+                statements.clear();
+
+                assertThat(dao.findExistingIds(null)).isEmpty();
+                assertThat(dao.findExistingIds(List.of())).isEmpty();
+                assertThat(statements).isEmpty();
+
+                List<Integer> ids = new ArrayList<>();
+                ids.add(first);
+                ids.add(deleted.getId());
+                IntStream.range(-997, 0).forEach(ids::add);
+                ids.add(last);
+                ids.add(first);
+                ids.add(null);
+                assertThat(dao.findExistingIds(ids)).containsExactlyInAnyOrder(first, last);
+                assertThat(statements).hasSize(2).allSatisfy(sql ->
+                        assertThat(sql).contains("from emaillog").doesNotContain("body", "attachment", "join"));
+                assertThat(session.getStatistics().getEntityCount()).isZero();
+            } finally {
+                session.getTransaction().rollback();
+            }
+        }
+    }
+
+    private static int persistEmailWithAttachment(Session session, int documentId) {
+        EmailLog log = new EmailLog();
+        log.setStatus(EmailLog.EmailStatus.SUCCESS);
+        log.setBody("Synthetic " + documentId);
+        session.persist(log);
+        String name = "synthetic-" + documentId + ".pdf";
+        session.persist(new EmailAttachment(log, name, name, DocumentType.DOC, documentId));
+        return log.getId();
+    }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})

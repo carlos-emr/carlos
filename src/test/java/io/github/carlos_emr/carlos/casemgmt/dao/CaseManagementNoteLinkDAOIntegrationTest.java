@@ -23,15 +23,23 @@ package io.github.carlos_emr.carlos.casemgmt.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -61,6 +69,55 @@ public class CaseManagementNoteLinkDAOIntegrationTest extends CarlosTestBase {
     @Autowired
     @Qualifier("CaseManagementNoteDAO")
     private CaseManagementNoteDAO notes;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    @Test
+    void shouldSelectLatestLinkAcrossTypesForOnlyTheRequestedNotes() {
+        createLink(CaseManagementNoteLink.EMAIL, 701L, 80001L);
+        var document = createLink(CaseManagementNoteLink.DOCUMENT, 601L, 80001L, "newer");
+        createLink(CaseManagementNoteLink.DOCUMENT, 602L, 80501L);
+        var email = createLink(CaseManagementNoteLink.EMAIL, 702L, 80501L);
+        createLink(CaseManagementNoteLink.EMAIL, 703L, 80502L);
+        entityManager.flush();
+        entityManager.clear();
+
+        var links = caseManagementNoteLinkDAO.getLastLinksByNote(LongStream.rangeClosed(80001, 80501).boxed().toList());
+
+        assertThat(links).containsOnlyKeys(80001L, 80501L);
+        assertThat(links.get(80001L).getId()).isEqualTo(document.getId());
+        assertThat(links.get(80001L).getOtherId()).isEqualTo("newer");
+        assertThat(links.get(80501L).getId()).isEqualTo(email.getId());
+    }
+
+    @Test
+    void shouldQueryOncePerBatchOfDistinctSavedNoteIds() {
+        List<String> statements = new ArrayList<>();
+        StatementInspector inspector = sql -> {
+            statements.add(sql);
+            return sql;
+        };
+        try (Session session = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).withOptions()
+                .statementInspector(inspector).openSession()) {
+            var dao = new CaseManagementNoteLinkDAOImpl();
+            ReflectionTestUtils.setField(dao, "entityManager", session);
+            List<Long> ids = new ArrayList<>();
+            ids.add(null);
+            assertThat(dao.getLastLinksByNote(ids)).isEmpty();
+            assertThat(statements).isEmpty();
+
+            ids.addAll(LongStream.rangeClosed(1, 500).boxed().toList());
+            ids.add(1L);
+            dao.getLastLinksByNote(ids);
+            assertThat(statements).hasSize(1);
+
+            statements.clear();
+            ids.add(501L);
+            dao.getLastLinksByNote(ids);
+            assertThat(statements).hasSize(2);
+        }
+    }
 
     @Test
     void movingDocumentDetachesOnlyTheFormerPatientsLinksAndRetainsSignedHistory() {

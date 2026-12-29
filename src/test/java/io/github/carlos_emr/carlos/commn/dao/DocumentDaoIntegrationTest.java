@@ -158,6 +158,18 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldCheckChartDocumentExistenceAcrossBatchesRegardlessOfStatus() {
+        Document active = createAndPersist("lab", PROVIDER_NO, 'A');
+        Document retired = createAndPersist("lab", PROVIDER_NO, 'D');
+        var ids = new java.util.ArrayList<Integer>();
+        ids.add(active.getId());
+        java.util.stream.IntStream.range(-499, 0).forEach(ids::add);
+        ids.add(retired.getId());
+        assertThat(documentDao.findExistingDocumentNos(ids)).containsExactlyInAnyOrder(active.getId(), retired.getId());
+        assertThat(documentDao.findExistingDocumentNos(List.of())).isEmpty();
+    }
+
+    @Test
     void shouldFetchOnlyRequestedInboxDocuments() {
         Document first = createAndPersist("lab", PROVIDER_NO, 'A');
         Document second = createAndPersist("lab", PROVIDER_NO, 'A');

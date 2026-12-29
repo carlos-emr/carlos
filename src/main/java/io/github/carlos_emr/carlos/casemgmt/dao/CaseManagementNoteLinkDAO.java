@@ -31,7 +31,9 @@
 
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 
@@ -63,6 +65,14 @@ public interface CaseManagementNoteLinkDAO
     public CaseManagementNoteLink getLastLinkByTableId(Integer tableName, Long tableId);
 
     public CaseManagementNoteLink getLastLinkByNote(Long noteId);
+
+    /**
+     * Batch equivalent of {@link #getLastLinkByNote(Long)} for an authorized page of notes.
+     *
+     * @param noteIds selected note IDs, ignoring duplicates and null entries
+     * @return the highest-ID link across all types per note, omitting notes without links
+     */
+    Map<Long, CaseManagementNoteLink> getLastLinksByNote(Collection<Long> noteIds);
 
     /** Retire links to a moved document on the former chart, retaining the signed note history. */
     void detachDocumentFromChart(long documentId, String patient);
