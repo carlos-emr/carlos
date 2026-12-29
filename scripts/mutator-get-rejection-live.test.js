@@ -7,6 +7,7 @@ const path = require('node:path');
 const {
   CONTRACT_SOURCE, mutatorRoutes, routesForClass, unconditionalMutatorClasses,
 } = require('./lib/mutator-routes');
+const { pageRoutes } = require('./lib/page-routes');
 const {
   BC_ONLY_ROUTE, EXPECTED_STATUS, PROBED_METHODS, diagnose, orderedRoutes, refusedByProvince,
 } = require('./mutator-get-rejection-live-playwright-checks');
@@ -144,12 +145,14 @@ test('a route that ends the session is driven last', () => {
 test('405 is what the contract actually does, not a guess', () => {
   assert.equal(EXPECTED_STATUS, 405);
   assert.match(CONTRACT, /SC_METHOD_NOT_ALLOWED|405/);
-  // And the actions really answer that way rather than throwing.
-  const action = fs.readFileSync(path.join(
-    __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'appointment',
-    'pageUtil', 'AppointmentAddRecordController.java',
-  ), 'utf8');
-  assert.match(action, /sendError\(HttpServletResponse\.SC_METHOD_NOT_ALLOWED, "POST required"\)/);
+  // And the addresses really answer that way rather than throwing: the page servlet refuses a method that an
+  // address does not declare. Only these declare GET as well, and refuse it in the handler.
+  const refusingThemselves = ['/encounter/oscarConsultationRequest/ConsultationFormFax', '/oscarMDS/FileLabsOnBehalf'];
+  const mutators = new Set(unconditionalMutatorClasses());
+  const alsoGet = pageRoutes()
+    .filter(({ controller, methods }) => mutators.has(controller) && methods.join() !== 'POST')
+    .map(({ address }) => address);
+  assert.deepEqual(alsoGet.filter((address) => !refusingThemselves.includes(address)), []);
 });
 
 test('each wrong status is explained as what it means, not just as "not 405"', () => {

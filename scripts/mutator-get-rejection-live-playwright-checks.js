@@ -37,9 +37,9 @@
  * would fall behind the first time somebody added an action -- exactly the drift
  * the contract exists to prevent, reintroduced one layer up.
  *
- * THE ASSERTION IS 405, and it is unambiguous. Every registered mutator rejects
- * with `response.sendError(SC_METHOD_NOT_ALLOWED, "POST required")` before any
- * side effect; 170 files in this repository do it that way. So a 200 means the
+ * THE ASSERTION IS 405, and it is unambiguous. The page servlet answers it for
+ * every method that an address does not declare, and a controller that declares
+ * GET as well answers it itself before any side effect. So a 200 means the
  * action ran, a 302 means it redirected instead of refusing, and a 500 means it
  * got far enough to throw. None of those is the contract.
  *

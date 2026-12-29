@@ -51,17 +51,14 @@ test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and kee
   assert.doesNotMatch(month, /resourcehelpHtml|resource_helpHtml/);
 });
 
-test('#2778 ProviderViewController isolates request state, enforces auth and POST in save(), and allowlists view params', () => {
-  const action = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderViewController.java');
-  assert.doesNotMatch(action, /\bprivate\s+HttpServlet(?:Request|Response)\b/);
-  assert.match(action, /public String execute\(\)[^}]*\{\s*return save\(\);\s*\}/);
-  assert.match(action, /public String save\(\)[\s\S]*securityInfoManager\.hasPrivilege\(loggedInInfo,\s*"_pref",\s*"w",\s*null\)/);
-  assert.match(action, /!"POST"\.equals\(request\.getMethod\(\)\)/);
-  assert.match(action, /response\.setHeader\("Allow",\s*"POST"\)/);
-  assert.match(action, /SC_METHOD_NOT_ALLOWED/);
-  assert.match(action, /View\.TICKLER_VIEW,\s*Set\.of\("ticklerview",\s*"providerview",\s*"assignedTo",\s*"mrpview"\)/);
-  assert.match(action, /return NONE;/);
-  assert.doesNotMatch(action, /return null;/);
+test('#2778 ProviderViewController isolates request state, declares its right and POST, and allowlists view params', () => {
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderViewController.java');
+  assert.doesNotMatch(controller, /\bprivate\s+HttpServlet(?:Request|Response)\b/);
+  assert.deepEqual(controller.match(/@\w*Mapping\([^)]*\)/g), ['@PostMapping("/saveWorkView")']);
+  assert.match(controller, /@PostMapping\("\/saveWorkView"\)\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public String execute\(/);
+  assert.match(controller, /View\.TICKLER_VIEW,\s*Set\.of\("ticklerview",\s*"providerview",\s*"assignedTo",\s*"mrpview"\)/);
+  assert.match(controller, /return NONE;/);
+  assert.doesNotMatch(controller, /return null;/);
 });
 
 test('#2776 preference_action.jsp guards missing provider_no with 400 and URI-encodes redirect', () => {
