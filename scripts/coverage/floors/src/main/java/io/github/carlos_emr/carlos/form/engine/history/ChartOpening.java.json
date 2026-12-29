@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartOpening.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 78.125,
+    "instructions": 88.05970149253731,
+    "branches": 68.75,
+    "sourceBlob": "d8fdd09e17a54194c13cc6608edf1d9ac85fa0a1"
+  },
+  "evidenceSha256": "bc2802e9bafaed541d25572585303a152fd48b2f18acc2833da353af63f4b2c5"
+}
