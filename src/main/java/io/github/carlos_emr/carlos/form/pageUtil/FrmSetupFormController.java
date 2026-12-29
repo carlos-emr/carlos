@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
@@ -52,8 +51,6 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
  * @Company: iConcept Technologes Inc.
  * @Created on: October 31, 2004
  */
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -76,12 +73,7 @@ public final class FrmSetupFormController extends PageSupport {
     // Pattern to validate form names - only alphanumeric characters and underscores allowed
     private static final Pattern VALID_FORM_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+$");
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    // FindSecBugs HRS_REQUEST_PARAMETER_TO_HTTP_HEADER: formName reaches the redirect Location header, but only after isAllowedSetupFormName() has matched it against VALID_FORM_NAME_PATTERN (^[a-zA-Z0-9_]+$) and returned 400 otherwise, so CR/LF can never reach the header.
     @RequestMapping(path = "/form/SetupForm", method = {RequestMethod.GET, RequestMethod.POST})
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "PATH_TRAVERSAL_IN", "UNVALIDATED_REDIRECT", "HRS_REQUEST_PARAMETER_TO_HTTP_HEADER"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision; and path validated for directory containment via PathValidationUtils before use. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. HRS_REQUEST_PARAMETER_TO_HTTP_HEADER: formName is allowlisted against ^[a-zA-Z0-9_]+$ before the redirect, so it cannot carry CR/LF")
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 

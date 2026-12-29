@@ -39,6 +39,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -107,6 +109,8 @@ public class SetupFormPageService {
      * @param submitted typed values keyed as the page names its fields ({@code WTValue}, ...), or null
      * @return {@link PageSupport#NONE}: the page is forwarded to directly
      */
+    // FindSecBugs PATH_TRAVERSAL_IN: the caller accepts only a registered form name of letters, digits and underscores, and PathValidationUtils keeps the file in the form directory. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "the caller accepts only a registered form name of letters, digits and underscores, and PathValidationUtils keeps the file in the form directory")
     String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo, String demo,
             String formId, String formName, Map<String, String> submitted) throws IOException, ServletException {
         Map<String, Object> values = new HashMap<>();

@@ -34,7 +34,6 @@ import java.util.Collections;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import io.github.carlos_emr.carlos.commn.dao.*;
-import io.github.carlos_emr.carlos.entities.Provider;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
