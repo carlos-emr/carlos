@@ -23,10 +23,17 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.mock;
 
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -95,6 +102,26 @@ class DemographicExportControllerTemporaryDirectoryUnitTest
                         .carryOversizedDocument(document.toFile(), "42", null, export.toFile()))
                 .isInstanceOf(java.io.IOException.class);
         assertThat(export).isEmptyDirectory();
+    }
+
+    @Test
+    @DisplayName("should leave neither the ReadMe nor the log open when writing them fails")
+    void shouldCloseTheReportFiles_whenWritingThemFails() throws Exception {
+        File openFiles = new File("/proc/self/fd");
+        assumeTrue(openFiles.isDirectory(), "the open files of this process are listed below /proc");
+        registerMock(ClinicDAO.class, mock(ClinicDAO.class));
+        Path export = Files.createDirectory(root.resolve("AbCdEfGh")).toRealPath();
+        var patients = new ArrayList<>(List.of(export.resolve("FAKE_patient_1.xml").toFile()));
+
+        // The list of errors exists only while an export runs, so both reports fail half way here.
+        assertThatThrownBy(() -> action.makeReadMe(new ArrayList<>(List.of("")), patients))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> action.makeExportLog(export.toFile())).isInstanceOf(NullPointerException.class);
+
+        assertThat(export.resolve("ReadMe.txt")).exists();
+        assertThat(export.resolve("ExportEvent.log")).exists();
+        assertThat(openFiles.listFiles()).extracting(File::getCanonicalPath)
+                .noneMatch(path -> path.startsWith(export.toString()));
     }
 
     @Test

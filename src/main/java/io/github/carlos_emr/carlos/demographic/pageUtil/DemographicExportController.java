@@ -523,7 +523,7 @@ public class DemographicExportController extends PageSupport {
         boolean fileStreamed = false;
         // How the download ended, for the audit record, when it is not simply the page result.
         String streamOutcome = null;
-        String tmpDir = oscarProperties.getProperty("TMP_DIR") + File.separator + RandomStringUtils.random(8, true, false);
+        String tmpDir = oscarProperties.getProperty("TMP_DIR") + File.separator + RandomStringUtils.secure().next(8, true, false);
 
 
         // Sharing Center - holds the ID that will 'potentially' be exported.
@@ -3506,7 +3506,14 @@ public class DemographicExportController extends PageSupport {
     File makeReadMe(ArrayList<String> dirs, ArrayList<File> fs) throws IOException {
         ClinicData clinicData = new ClinicData();
         File readMe = new File(fs.get(0).getParentFile(), "ReadMe.txt");
-        BufferedWriter out = new BufferedWriter(new FileWriter(readMe));
+        try (BufferedWriter out = new BufferedWriter(new FileWriter(readMe))) {
+            writeReadMe(out, clinicData, dirs, fs);
+        }
+        return readMe;
+    }
+
+    private void writeReadMe(BufferedWriter out, ClinicData clinicData, List<String> dirs, List<File> fs)
+            throws IOException {
         out.write("Physician Group               : ");
         out.write(clinicData.getClinicName());
         out.newLine();
@@ -3567,9 +3574,6 @@ public class DemographicExportController extends PageSupport {
             out.write(String.join(", ", incompleteCharts));
             out.newLine();
         }
-        out.close();
-
-        return readMe;
     }
 
     // FindSecBugs PATH_TRAVERSAL_IN: export log path is generated inside the previously validated temporary export directory
@@ -3616,7 +3620,14 @@ public class DemographicExportController extends PageSupport {
         }
 
         File exportLog = new File(dir, "ExportEvent.log");
-        BufferedWriter out = new BufferedWriter(new FileWriter(exportLog));
+        try (BufferedWriter out = new BufferedWriter(new FileWriter(exportLog))) {
+            writeExportLog(out, keyword);
+        }
+        exportNo = 0;
+        return exportLog;
+    }
+
+    private void writeExportLog(BufferedWriter out, String[][] keyword) throws IOException {
         int tableWidth = 0;
         for (int i = 0; i < keyword.length; i++) {
             for (int j = 0; j < keyword[i].length; j++) {
@@ -3669,10 +3680,6 @@ public class DemographicExportController extends PageSupport {
         }
         out.write(fillUp("", '-', tableWidth));
         out.newLine();
-
-        out.close();
-        exportNo = 0;
-        return exportLog;
     }
 
 
