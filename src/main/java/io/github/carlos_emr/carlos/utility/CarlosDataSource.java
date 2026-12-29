@@ -280,7 +280,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private ReportConnectionGate reports;
 
     /**
-     * Sets the report slot limit and the equally sized waiting queue before first use.
+     * Sets the report slot limit, and with it how many new reports can wait, before first use.
      *
      * @param limit int number of report sessions per node, 1 to 64 inclusive
      * @throws IllegalArgumentException if the limit is out of range
@@ -309,19 +309,26 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     /**
      * Opens an isolated, abortable session. A thread holding a clinical loan cannot join the queue.
+     * Inside a {@link ReportRun}, this lends the session that the report keeps between its queries.
      *
      * @param deadlineNanos long absolute deadline on the {@link System#nanoTime()} clock
      * @return Connection caller-owned session that must be closed, even after abort
-     * @throws SQLException on clinical lease conflict, shutdown, exhaustion, timeout or setup failure
+     * @throws ReportCapacityException if the slots and the waiting queue are full
+     * @throws SQLException on clinical lease conflict, shutdown, timeout or setup failure
      */
     public Connection openReportConnection(long deadlineNanos) throws SQLException {
+        return ReportRun.connect(this, deadlineNanos);
+    }
+
+    /** The report queue, for a thread that holds no clinical loan: one that does must not wait in it. */
+    ReportConnectionGate reportGate() throws SQLException {
         var owner = currentOwner();
         if (owner != null) {
             synchronized (owner.monitor) {
                 if (!owner.ownedConnections.isEmpty()) throw new SQLException("Clinical lease held during report");
             }
         }
-        return reports().open(deadlineNanos);
+        return reports();
     }
 
     private Connection newReportSession() throws SQLException {
@@ -1218,7 +1225,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
             justification = "JDBC connection pool wrapper delegates caller-supplied SQL and catalog values verbatim to the underlying Connection.")
     public static class TrackingJdbcConnection extends ForwardingConnection {
 
-        private static final Connection RETIRED = (Connection) Proxy.newProxyInstance(
+        static final Connection RETIRED = (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, args) -> {
                     if (method.getDeclaringClass() == Object.class) {
                         return switch (method.getName()) {

@@ -5,6 +5,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.concurrent.TimeUnit;
 
+import io.github.carlos_emr.carlos.utility.ReportRun;
+
 /**
  * Owns one abortable JDBC session from admission through the last Jasper or CSV read.
  * Publish results only after the session closes successfully.
@@ -18,6 +20,7 @@ public final class ReportSession implements AutoCloseable {
     /**
      * Begins the report deadline before waiting for a slot. A nonpositive template setting
      * can disable its statement timeout, but the outer deadline still uses the default.
+     * A {@link ReportRun} already under way, such as a batch of labels, waits for its turn first.
      *
      * @param configuredSeconds String optional integer seconds, with surrounding whitespace allowed
      * @param defaultSeconds int positive budget when the setting is absent or nonpositive
@@ -27,6 +30,7 @@ public final class ReportSession implements AutoCloseable {
      */
     public static ReportSession open(String configuredSeconds, int defaultSeconds) throws SQLException {
         int seconds = configuredSeconds == null ? defaultSeconds : Integer.parseInt(configuredSeconds.trim());
+        ReportRun.awaitTurn();
         // A template may disable its own statement timeout. The outer job remains bounded.
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds > 0 ? seconds : defaultSeconds);
         Connection connection = LegacyJdbcQuery.openReportConnection(end);

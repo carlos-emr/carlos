@@ -34,6 +34,79 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
         return System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
     }
 
+    static void awaitWaiting(ReportConnectionGate gate, int reports) {
+        long deadline = end();
+        while (gate.metrics().waiting() != reports && deadline - System.nanoTime() > 0) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+        }
+        assertThat(gate.metrics().waiting()).isEqualTo(reports);
+    }
+
+    @Test
+    void shouldQueueANewReport_whenASlotIsFreeButItsWaiterHasNotWoken() throws Exception {
+        var raw = mock(Connection.class);
+        var gate = gate(() -> raw);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = gate.open(end());
+            var second = executor.submit(() -> {
+                gate.open(end()).close();
+                return true;
+            });
+            awaitWaiting(gate, 1);
+            // The second report cannot leave the queue while this thread holds the monitor, so the queue
+            // still looks full although the slot is free. The third report's own wait lets the second go.
+            synchronized (gate) {
+                first.close();
+                assertThat(gate.metrics()).extracting(ReportConnectionGate.Metrics::waiting,
+                        ReportConnectionGate.Metrics::active).containsExactly(1, 0);
+                gate.open(end()).close();
+            }
+            assertThat(second.get(5, TimeUnit.SECONDS)).isTrue();
+        }
+        verify(raw, times(3)).close();
+        assertThat(gate.metrics().rejected()).isZero();
+        assertThat(gate.metrics().active()).isZero();
+    }
+
+    @Test
+    void shouldQueueOnlyAStartedReport_whenSlotsAndQueueAreFull() throws Exception {
+        var gate = gate(() -> mock(Connection.class));
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = gate.open(end());
+            var second = executor.submit(() -> gate.open(end()));
+            awaitWaiting(gate, 1);
+            assertThatThrownBy(() -> gate.open(end())).isInstanceOf(ReportCapacityException.class);
+            assertThat(gate.metrics().rejected()).isOne();
+
+            var started = executor.submit(() -> gate.open(end(), true));
+            awaitWaiting(gate, 2);
+            first.close();
+            second.get(5, TimeUnit.SECONDS).close();
+            started.get(5, TimeUnit.SECONDS).close();
+        }
+        assertThat(gate.metrics().rejected()).isOne();
+        assertThat(gate.metrics().waiting()).isZero();
+        assertThat(gate.metrics().active()).isZero();
+    }
+
+    @Test
+    void shouldNameFullCapacityAsTheCause_whenNoSlotFreesBeforeTheDeadline() throws Exception {
+        var gate = gate(() -> mock(Connection.class));
+        try (var held = gate.open(end())) {
+            assertThat(held.isClosed()).isFalse();
+            assertThatThrownBy(() -> gate.open(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(20)))
+                    .isInstanceOf(SQLTimeoutException.class).hasCauseInstanceOf(ReportCapacityException.class);
+        }
+        // An expired deadline with a free slot is not a capacity problem, and neither is a slow login.
+        var slow = gate(() -> {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(200));
+            return mock(Connection.class);
+        });
+        assertThatThrownBy(() -> slow.open(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(100)))
+                .isInstanceOf(SQLTimeoutException.class).hasNoCause();
+        slow.shutdown().get(5, TimeUnit.SECONDS);
+    }
+
     @Test
     void shouldUseGuardedSessionForAbortAndClose_whenInitializationDecoratesTheConnection() throws Exception {
         Connection raw = mock(Connection.class);

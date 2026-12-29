@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.entities.S21;
 import org.apache.commons.io.IOUtils;
 import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -130,6 +131,7 @@ public class CreateBillingReport2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select a provider with a practitioner number.");
             }
         } catch (Exception failure) {
+            if (ReportBusyNotice.send(request, response, failure)) return NONE;
             MiscUtils.getLogger().error("BC PDF generation failed ({})", failure.getClass().getName());
             if (!response.isCommitted()) {
                 response.reset();
@@ -265,8 +267,8 @@ public class CreateBillingReport2Action extends ActionSupport {
                     if (OscarDocumentCreator.PDF.equals(docFmt)) {
                         JasperExportManager.exportReportToPdfStream(print, outputStream);
                     }
-                } catch (SQLException | JRException _) {
-                    throw new IllegalStateException("Remittance summary could not be generated");
+                } catch (SQLException | JRException failure) {
+                    throw new IllegalStateException("Remittance summary could not be generated", failure);
                 }
 
             } else if (repType.equals(MSPReconcile.REP_PAYREF) || repType.equals(MSPReconcile.REP_PAYREF_SUM)) {
@@ -340,6 +342,7 @@ public class CreateBillingReport2Action extends ActionSupport {
             response.setContentLengthLong(Files.size(file));
             Files.copy(file, response.getOutputStream());
         } catch (Exception e) {
+            if (ReportBusyNotice.send(request, response, e)) return NONE;
             // Exception messages from data/parsing/JDBC may include patient values.
             MiscUtils.getLogger().error("BC CSV export failed ({})", e.getClass().getName());
             if (!response.isCommitted()) {

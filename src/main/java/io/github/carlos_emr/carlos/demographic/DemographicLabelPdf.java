@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.HashMap;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
@@ -15,6 +16,7 @@ import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -26,7 +28,7 @@ final class DemographicLabelPdf {
 
     private DemographicLabelPdf() { }
 
-    static void write(HttpServletResponse response, Map<String, Object> parameters,
+    static void write(HttpServletRequest request, HttpServletResponse response, Map<String, Object> parameters,
                       InputStream input, String printJavascript) throws IOException {
         String failureContext = "loading label template";
         try (InputStream template = input) {
@@ -61,6 +63,7 @@ final class DemographicLabelPdf {
             response.getOutputStream().write(pdf);
             failureContext = "closing label template";
         } catch (JRException | SQLException | RuntimeException ex) {
+            if (ReportBusyNotice.send(request, response, ex)) return;
             // Use a fixed diagnostic message plus cause types and code locations. Raw
             // Jasper/JDBC messages (including nested/suppressed ones) can contain PHI.
             // Do not attach the original throwable to the logging event.

@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.utility;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
-import java.sql.SQLTransientConnectionException;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
@@ -20,6 +19,7 @@ import java.util.function.BooleanSupplier;
 /**
  * One admission queue per clinical datasource. Only admitted reports can start a login.
  * Slots cover login, streaming, delayed abort and physical close, even after the caller leaves.
+ * As many new reports can wait as can run. A report already under way always gets a place in the queue.
  *
  * @since 2026-12-28
  */
@@ -28,6 +28,8 @@ public final class ReportConnectionGate {
     interface Initializer {
         Connection initialize(Connection raw, BooleanSupplier cancelled) throws SQLException;
     }
+
+    private static final String DEADLINE_EXCEEDED = "Report acquisition deadline exceeded";
 
     private final CarlosConnectionFactory factory;
     private final Initializer initializer;
@@ -54,7 +56,7 @@ public final class ReportConnectionGate {
      *
      * @param waiting int requests waiting for admission, excluding logins
      * @param active int slots occupied by login, setup, active use or unfinished cleanup
-     * @param rejected long attempts refused because the wait queue was full
+     * @param rejected long new reports refused because the slots and the wait queue were full
      * @param timedOut long acquisition timeouts and delivered leases aborted after their deadline
      * @param aborted long sessions on which cancellation was attempted, including failed attempts
      * @param discarded long sessions marked for disposal after cancellation or a failed close
@@ -67,15 +69,17 @@ public final class ReportConnectionGate {
     }
 
     private static SQLTimeoutException timeout() {
-        return new SQLTimeoutException("Report acquisition deadline exceeded");
+        return new SQLTimeoutException(DEADLINE_EXCEEDED);
     }
 
-    private synchronized void admit(CompletableFuture<Lease> login, long deadline)
+    private synchronized void admit(CompletableFuture<Lease> login, long deadline, boolean started)
             throws SQLException, InterruptedException {
         if (closed) throw new SQLException("Report admission closed");
-        if (waiting.size() >= limit) {
+        // Count running and waiting reports together. After a close, the next report in line keeps its
+        // place in the queue until its thread wakes, so the queue can look full while a slot is free.
+        if (!started && waiting.size() + active.size() >= 2 * limit) {
             rejected.increment();
-            throw new SQLTransientConnectionException("Report capacity exhausted");
+            throw new ReportCapacityException();
         }
         Object ticket = new Object();
         waiting.addLast(ticket);
@@ -83,7 +87,9 @@ public final class ReportConnectionGate {
             while (true) {
                 if (closed) throw new SQLException("Report admission closed");
                 long remaining = deadline - System.nanoTime();
-                if (remaining <= 0) throw timeout();
+                if (remaining <= 0) {
+                    throw new SQLTimeoutException(DEADLINE_EXCEEDED, new ReportCapacityException());
+                }
                 if (waiting.getFirst() == ticket && active.size() < limit) {
                     active.add(login);
                     return;
@@ -96,10 +102,21 @@ public final class ReportConnectionGate {
         }
     }
 
-    Connection open(long deadline) throws SQLException {
+    Lease open(long deadline) throws SQLException {
+        return open(deadline, false);
+    }
+
+    /**
+     * Waits for a slot, then logs in.
+     *
+     * @param deadline long absolute deadline on the {@link System#nanoTime()} clock
+     * @param started boolean whether this report has already run a query; it then queues without being
+     *                refused, because a refusal would throw away the work it has done
+     */
+    Lease open(long deadline, boolean started) throws SQLException {
         var login = new CompletableFuture<Lease>();
         try {
-            admit(login, deadline);
+            admit(login, deadline, started);
             startLogin(login, deadline);
             Lease lease = login.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
             if (deadline - System.nanoTime() <= 0) throw new TimeoutException();
@@ -201,12 +218,14 @@ public final class ReportConnectionGate {
         notifyAll();
     }
 
-    private final class Lease extends ForwardingConnection {
+    /** One physical session and its slot, freed together. */
+    final class Lease extends ForwardingConnection {
         private final CompletableFuture<Lease> login;
         // Cancellation can reach the raw connection while initialization is still blocked.
         // Publish the guarded handle only after setup succeeds. Abort and close remain serialized.
         private final AtomicReference<Connection> session;
-        private final long deadline;
+        private final long openedAt = System.nanoTime();
+        private volatile long deadline;
         private volatile boolean handedOff;
         private boolean retired;
         private boolean cancelled;
@@ -219,6 +238,15 @@ public final class ReportConnectionGate {
             this.login = login;
             this.session = new AtomicReference<>(physical);
             this.deadline = deadline;
+        }
+
+        /** Moves on to the next query of the report that holds this session. */
+        void renew(long nextDeadline) {
+            deadline = nextDeadline;
+        }
+
+        long heldNanos() {
+            return System.nanoTime() - openedAt;
         }
 
         boolean cancelledDuringSetup() {

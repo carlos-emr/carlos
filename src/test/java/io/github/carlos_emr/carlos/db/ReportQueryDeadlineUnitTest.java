@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.db;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -64,6 +65,28 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(session::close).isInstanceOf(SQLTimeoutException.class);
             verify(connection, timeout(5000)).close();
         }
+    }
+
+    @Test
+    void shouldStartTheClock_afterABatchHasWaitedForItsTurn() throws Exception {
+        var turn = new java.util.concurrent.atomic.AtomicLong();
+        var end = new java.util.concurrent.atomic.AtomicLong();
+        try (var run = org.mockito.Mockito.mockStatic(ReportRun.class);
+             var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            run.when(ReportRun::awaitTurn).thenAnswer(call -> {
+                Thread.sleep(5);
+                turn.set(System.nanoTime());
+                return null;
+            });
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenAnswer(call -> {
+                        end.set(call.getArgument(0));
+                        return mock(Connection.class);
+                    });
+            ReportSession.open(null, 30).close();
+            run.verify(ReportRun::awaitTurn);
+        }
+        assertThat(end.get() - turn.get()).isGreaterThanOrEqualTo(TimeUnit.SECONDS.toNanos(30));
     }
 
     @Test

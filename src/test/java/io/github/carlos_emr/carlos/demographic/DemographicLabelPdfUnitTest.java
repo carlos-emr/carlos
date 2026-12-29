@@ -8,7 +8,9 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Map;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperFillManager;
 import org.apache.logging.log4j.Level;
@@ -20,6 +22,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionJavaScript;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.parser.PdfTextExtractor;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -41,7 +44,7 @@ class DemographicLabelPdfUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
-            DemographicLabelPdf.write(response, Map.of(), template("SELECT 'TestGiven TestFamily' AS NAME"), null);
+            DemographicLabelPdf.write(new MockHttpServletRequest(), response, Map.of(), template("SELECT 'TestGiven TestFamily' AS NAME"), null);
         }
         assertThat(connection.isClosed()).isTrue();
         assertThat(response.getStatus()).isEqualTo(200);
@@ -57,7 +60,7 @@ class DemographicLabelPdfUnitTest {
     @Test void shouldReturnFailureBeforeOpeningDatabase_whenTemplateIsMalformed() throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            DemographicLabelPdf.write(response, Map.of(), new ByteArrayInputStream("invalid".getBytes(StandardCharsets.UTF_8)), null);
+            DemographicLabelPdf.write(new MockHttpServletRequest(), response, Map.of(), new ByteArrayInputStream("invalid".getBytes(StandardCharsets.UTF_8)), null);
             jdbc.verifyNoInteractions();
         }
         assertFailure(response);
@@ -69,7 +72,7 @@ class DemographicLabelPdfUnitTest {
         String script = "this.print({bUI: true, bSilent: false, bShrinkToFit: true});";
         try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
-            DemographicLabelPdf.write(response, Map.of(), template("SELECT 'FAKE Auto Print' AS NAME"), script);
+            DemographicLabelPdf.write(new MockHttpServletRequest(), response, Map.of(), template("SELECT 'FAKE Auto Print' AS NAME"), script);
         }
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(connection.isClosed()).isTrue();
@@ -82,7 +85,7 @@ class DemographicLabelPdfUnitTest {
     @Test void shouldReturnFailure_whenTemplateIsMissing() throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (LogCapture logs = LogCapture.forLogger(DemographicLabelPdf.class)) {
-            DemographicLabelPdf.write(response, Map.of(), null, null);
+            DemographicLabelPdf.write(new MockHttpServletRequest(), response, Map.of(), null, null);
             assertDiagnostic(logs, "loading label template", "net.sf.jasperreports.engine.JRException");
         }
         assertFailure(response);
@@ -93,12 +96,26 @@ class DemographicLabelPdfUnitTest {
         try (LogCapture logs = LogCapture.forLogger(DemographicLabelPdf.class);
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenThrow(new SQLException("private database details"));
-            DemographicLabelPdf.write(response, Map.of(), template("SELECT 'name' AS NAME"), null);
+            DemographicLabelPdf.write(new MockHttpServletRequest(), response, Map.of(), template("SELECT 'name' AS NAME"), null);
             assertDiagnostic(logs, "opening label database connection", "java.sql.SQLException");
             assertThat(logs.events().getFirst().getMessage().getFormattedMessage()).doesNotContain("private database details");
         }
         assertFailure(response);
         assertThat(response.getErrorMessage()).doesNotContain("private");
+    }
+
+    @Test void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (LogCapture logs = LogCapture.forLogger(DemographicLabelPdf.class);
+             MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenThrow(new ReportCapacityException());
+            DemographicLabelPdf.write(request, response, Map.of(), template("SELECT 'name' AS NAME"), null);
+            assertThat(logs.events()).isEmpty();
+        }
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
     }
 
     @Test void shouldReturnFailureAndCloseConnection_whenReportHasNoPages() throws Exception {
@@ -107,7 +124,7 @@ class DemographicLabelPdfUnitTest {
         try (LogCapture logs = LogCapture.forLogger(DemographicLabelPdf.class);
              MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
-            DemographicLabelPdf.write(response, Map.of(), template("SELECT 'name' AS NAME WHERE 1=0"), null);
+            DemographicLabelPdf.write(new MockHttpServletRequest(), response, Map.of(), template("SELECT 'name' AS NAME WHERE 1=0"), null);
             assertDiagnostic(logs, "label contains no patient data", "net.sf.jasperreports.engine.JRException");
         }
         assertFailure(response);
@@ -129,7 +146,7 @@ class DemographicLabelPdfUnitTest {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
             fill.when(() -> JasperFillManager.fillReport(any(net.sf.jasperreports.engine.JasperReport.class), anyMap(), eq(connection)))
                     .thenThrow(failure);
-            DemographicLabelPdf.write(response, Map.of("demo", "FAKE request value"), template("SELECT 'name' AS NAME"), null);
+            DemographicLabelPdf.write(new MockHttpServletRequest(), response, Map.of("demo", "FAKE request value"), template("SELECT 'name' AS NAME"), null);
             assertDiagnostic(logs, "filling label report", "net.sf.jasperreports.engine.JRException");
             assertThat(logs.events().getFirst().getMessage().getFormattedMessage())
                     .contains("Caused by: java.sql.SQLException", "Suppressed: java.lang.IllegalStateException", "safe.GeneratedReport.query:17")
@@ -185,7 +202,7 @@ class DemographicLabelPdfUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(spyConn);
-            DemographicLabelPdf.write(response, Map.of(),
+            DemographicLabelPdf.write(new MockHttpServletRequest(), response, Map.of(),
                     new java.io.ByteArrayInputStream(jrxml.getBytes(java.nio.charset.StandardCharsets.UTF_8)), null);
         }
         assertThat(response.getStatus()).isEqualTo(200);

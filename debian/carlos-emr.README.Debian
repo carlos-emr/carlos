@@ -1145,7 +1145,11 @@ Configured reports, connection-backed Jasper fills and BC remittance CSV use
 independent application-account sessions. Set db_report_max_active per node
 (default 2, valid range 1 to 64). Reserve that many database connections in
 addition to db_max_active, including overlap during upgrades. The same number
-of reports may queue within their existing deadlines. Excess work is refused.
+of new reports may queue within their existing deadlines. The next one is
+refused, and its user is asked to try again. A report made of many queries
+keeps one connection, hands it over after a second when others are waiting,
+and is not refused once it has started. If users often see the message, or the
+log often says "all report sessions are in use", raise the setting.
 Allow separate capacity for restricted reports, maintenance and administration.
 
 The package leaves pool definitions in the managed file and any legacy home

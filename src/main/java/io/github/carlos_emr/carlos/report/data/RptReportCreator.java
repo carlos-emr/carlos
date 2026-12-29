@@ -166,7 +166,10 @@ public final class RptReportCreator {
         } catch (SecurityException e) {
             throw e;
         } catch (SQLException | RuntimeException e) {
-            MiscUtils.getLogger().error("Unable to verify report column metadata ({})", e.getClass().getSimpleName());
+            // This is a form report's first query, so it is the one a full report queue refuses.
+            if (!ReportBusyNotice.causedBy(e)) {
+                MiscUtils.getLogger().error("Unable to verify report column metadata ({})", e.getClass().getSimpleName());
+            }
             throw new SecurityException("Unable to verify report column metadata", e);
         }
     }
