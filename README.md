@@ -77,3 +77,20 @@ An absent table means that province has no such table in its migrated schema, so
 Both provincial runs also recovered FHIR answers from every generated summary (51 Ontario, 58 BC). All five Rourke packages printed in both provinces. The 2000 edition selects the answers sheet. The 2006, 2009, 2017 and 2020 editions select their four guide sheets, excluding growth charts. The BC guide pages for 2017 and 2020 matched the release renderer at 135 dpi.
 
 The browser screenshots use JSP output from embedded Tomcat with synthetic patient sets, provider, clinic, form and categories. Chromium used the application JavaScript with a simulated job-history response. No live web job or clinical data was used.
+
+## All 61 packages on both test schemas
+
+For the expanded run I copied the two disposable databases, copied just the empty definitions of the missing tables from the other province, and added one fictional saved record per form. The missing tables in the matrix above still apply to stock installations. The test made no product migration. Both runs used the packages from carlos-forms at `c9ded8d` and carlos-forms-rourke at `0358a9f`, including its draft XML mapping. Each of the 61 packages in the matrix printed in both expanded runs.
+
+| Schema | Summaries | Embedded FHIR responses recovered | Prints | Refused | Validated report entries |
+|---|---:|---:|---:|---:|---:|
+| Ontario | 51 | 51 | 51 | 0 | 102 |
+| BC | 58 | 58 | 58 | 0 | 116 |
+| Ontario with 10 additional empty tables | 61 | 61 | 61 | 0 | 122 |
+| BC with 3 additional empty tables | 61 | 61 | 61 | 0 | 122 |
+
+These were component tests with synthetic grants using the CLI Spring configuration. The separate refusal case and the page comparison above are independent of these counts. XML validation checks the CDS chart structure. It does not establish clinical correctness or equivalence to either legacy export.
+
+## Screenshots
+
+[Chart export](patient.png) · [Patient sets](demographicCdsExport.png) · [Clinic settings](cdsExportSettings.png) · [Export forms](export-forms.png) · [Fictional printed sheet](layout.png) · [Ordered answers](answers.png)
