@@ -48,8 +48,8 @@ class RxUpdateFormJspRegressionUnitTest {
     private static final Path UPDATE_FORM_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/updateForm.jsp");
 
     @Test
-    @DisplayName("should post to a concrete Struts URL so CSRFGuard injects its token")
-    void shouldPostToConcreteStrutsUrl_forCsrfTokenInjection() throws IOException {
+    @DisplayName("should post to a real address, so that CSRFGuard adds its token")
+    void shouldPostToRealAddress_forCsrfTokenInjection() throws IOException {
         String jsp = Files.readString(UPDATE_FORM_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp).contains("<form action=\"<%= request.getContextPath() %>/rx/ViewUpdateForm\" method=\"post\">")

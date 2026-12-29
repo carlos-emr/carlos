@@ -23,8 +23,8 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies the administration left navigation routes the Age-Sex Report through
- * the action that replaced the legacy public JSP controller.
+ * Verifies that the administration left navigation opens the Age-Sex Report at its
+ * address, not at a JSP file.
  *
  * @since 2026-05-03
  */
@@ -38,7 +38,7 @@ class AdministrationLeftNavAgeSexReportTest {
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
 
     @Test
-    @DisplayName("should post age sex report to its action")
+    @DisplayName("should post age sex report to its address")
     void shouldSubmitAgeSexReportForm_whenLinkClicked() throws Exception {
         String jsp = Files.readString(LEFT_NAV);
 
@@ -47,7 +47,7 @@ class AdministrationLeftNavAgeSexReportTest {
                 .doesNotContain("/oscarReport/dbReportAgeSex.jsp");
 
         assertThat(jsp)
-                .as("Age-Sex Report should reference the migrated action")
+                .as("Age-Sex Report should use its address")
                 .contains("${carlos:forHtmlAttribute(ctx)}/oscarReport/DbReportAgeSex");
 
         assertThat(jsp)

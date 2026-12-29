@@ -28,7 +28,7 @@ import jakarta.servlet.http.HttpSession;
 
 /**
  * {@link ScheduleViewContextLoader} reads the session's site, mobile flag and schedule view, the
- * saved view included, as one snapshot under the lock the context action changes them under
+ * saved view included, as one snapshot under the lock the controller changes them under
  * (#7452).
  *
  * @since 2026-12-21

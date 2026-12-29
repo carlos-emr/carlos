@@ -436,7 +436,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse to generate a PDF for a demographic the caller may not read")
     void shouldRefuseGeneration_whenDemographicNotReadable() {
-        // This servlet is mapped at /eform/createpdf independently of any action, so it is directly
+        // This servlet is mapped at /eform/createpdf independently of any controller, so it is directly
         // reachable. It previously performed no authorization at all: authentication alone let any
         // user generate a PDF for any patient.
         EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();

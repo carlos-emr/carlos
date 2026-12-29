@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Manage Teleplan's page offers the writes that {@link ManageTeleplanController} keeps to the billing superuser only
- * inside its BILLING_SUPERUSER check, so no other login sees a form the action refuses.
+ * inside its BILLING_SUPERUSER check, so no other login sees a form the server refuses.
  *
  * @since 2026-10-19
  */

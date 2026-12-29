@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Issue #4767: the BC billing administration menu, the legacy admin page and the BC billing-code and
- * referral pages opened their pages through the actions that save ({@code billingAddCode},
+ * referral pages opened their pages through the addresses that save ({@code billingAddCode},
  * {@code AddReferralDoc}, {@code ProcessRemittance}, {@code billingEditCode}), which ended on an error
  * page. They now open read-only gates; only POST forms still name the writers.
  */

@@ -18,10 +18,10 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * The CSRF filter must judge a request by the path the container will run, not the raw URI.
  *
  * <p>CSRFGuard decides whether a page is unprotected from {@code getRequestURI()}, which Tomcat
- * keeps exactly as sent. Since Struts 7.5 a request such as {@code /tickler/addTickler;.ico} runs
- * the {@code addTickler} action (Tomcat strips the path parameter), while its raw URI matches the
- * shipped {@code *.ico} exemption; {@code /ws/..;/tickler/addTickler} runs {@code addTickler}
- * while its raw URI matches the {@code /ws/*} exemption, under Struts 7.4 as well. Each request here
+ * keeps exactly as sent. A request such as {@code /tickler/addTickler;.ico} runs the handler of
+ * {@code /tickler/addTickler} (Tomcat strips the path parameter), while its raw URI matches the
+ * shipped {@code *.ico} exemption; {@code /ws/..;/tickler/addTickler} runs the same handler while
+ * its raw URI matches the {@code /ws/*} exemption. Each request here
  * carries the servlet path Tomcat 11 produces for it, runs the real {@link CarlosCsrfGuardFilter}
  * against the shipped {@code Owasp.CsrfGuard.properties}, and has no token.
  *
@@ -36,13 +36,13 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class CsrfGuardContainerPathIntegrationTest {
 
     @Test
-    @DisplayName("should refuse a tokenless POST whose raw URI ends in .ico but runs an action")
-    void shouldRejectTokenlessPost_whenIconPathParameterHidesAction() throws Exception {
+    @DisplayName("should refuse a tokenless POST whose raw URI ends in .ico but runs a page handler")
+    void shouldRejectTokenlessPost_whenIconPathParameterHidesHandler() throws Exception {
         assertThat(runTokenlessPost("/tickler/addTickler;.ico", "/tickler/addTickler", null)).isFalse();
     }
 
     @Test
-    @DisplayName("should refuse a tokenless POST whose raw URI starts with /ws/ but runs an action")
+    @DisplayName("should refuse a tokenless POST whose raw URI starts with /ws/ but runs a page handler")
     void shouldRejectTokenlessPost_whenWsDotSegmentLeavesExemptPrefix() throws Exception {
         assertThat(runTokenlessPost("/ws/..;/tickler/addTickler", "/tickler/addTickler", null)).isFalse();
     }

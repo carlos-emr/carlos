@@ -80,8 +80,8 @@ class WaitingListMasterRecordJspRegressionTest {
     }
 
     @Test
-    @DisplayName("should show the Waiting List link from the action's availability decision")
-    void shouldGateTheWaitingListLink_onTheActionAttribute() throws IOException {
+    @DisplayName("should show the Waiting List link as the controller decided")
+    void shouldGateTheWaitingListLink_onTheControllersAttribute() throws IOException {
         String jsp = read(EDIT_JSP);
 
         assertThat(jsp).contains("request.getAttribute(\"waitingListLinkVisible\")")
@@ -90,14 +90,14 @@ class WaitingListMasterRecordJspRegressionTest {
     }
 
     @Test
-    @DisplayName("should offer and enable exactly the lists the action supplies")
-    void shouldOfferTheActionSuppliedLists_inTheEditForm() throws IOException {
+    @DisplayName("should offer and enable exactly the lists the controller supplies")
+    void shouldOfferTheSuppliedLists_inTheEditForm() throws IOException {
         String jsp = read(EDIT_FORM_CLINICAL_JSP);
 
         assertThat(jsp).contains("request.getAttribute(\"selectableWaitingLists\")")
                 .contains("String wLReadonly = selectableWaitingLists.isEmpty() ? \"readonly\" : \"\";")
                 .contains("for (WaitingListName wln : selectableWaitingLists)")
-                // The group lookup now lives in the action; the old inline cast threw a
+                // The controller looks up the group. A cast in the page would throw a
                 // NullPointerException for a session without a provider preference.
                 .doesNotContain("waitingListNameDao.findCurrentByGroup(");
     }

@@ -33,7 +33,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Mapping the contact columns through the stored form converter changes no entity's bean shape:
- * JSP EL, Struts parameter binding, {@code BeanUtils.copyProperties} and Jackson see exactly the
+ * JSP EL, {@code BeanUtils.copyProperties} and Jackson see exactly the
  * properties they saw before (spec "Where stored becomes shown": the new {@code xAsNumber()} is not a
  * bean property, so no JSON gains a field). The expected lists were recorded from the untouched
  * branch (release/2026.08 at 3df2b7f40) with the same introspection this test does.

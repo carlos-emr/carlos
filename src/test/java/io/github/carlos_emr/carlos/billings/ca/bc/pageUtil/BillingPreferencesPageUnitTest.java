@@ -36,10 +36,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The BC Billing Preferences page lost its Struts form tags in a migration: the selects stopped showing the saved
- * values, so every Save stored each select's first option (a billing-provider override and a payee nobody chose), and
- * the payee text, the "display clinic information" and "auto-populate" boxes and the script's warning lost their
- * wiring (issue #4936).
+ * The BC Billing Preferences page shows the saved values. A select that does not would store its first option with
+ * every Save: a billing-provider override and a payee nobody chose. The payee text, the "display clinic information"
+ * and "auto-populate" boxes and the script's warning are checked here as well (issue #4936).
  *
  * @since 2026-10-18
  */
@@ -54,7 +53,7 @@ class BillingPreferencesPageUnitTest {
         return Files.readString(PAGE, StandardCharsets.UTF_8);
     }
 
-    /** Each select marks the option equal to the preference the view action loaded as selected. */
+    /** Each select marks the option equal to the stored preference as selected. */
     @ParameterizedTest
     @CsvSource({
             "defaultBillingProvider, billing.providerNo",

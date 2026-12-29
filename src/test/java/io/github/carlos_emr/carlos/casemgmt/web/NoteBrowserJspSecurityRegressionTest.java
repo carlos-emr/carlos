@@ -53,8 +53,8 @@ class NoteBrowserJspSecurityRegressionTest {
     }
 
     @Test
-    @DisplayName("should post document mutations to dedicated note browser actions")
-    void shouldPostDocumentMutations_toDedicatedActions() throws Exception {
+    @DisplayName("should post document mutations to dedicated note browser addresses")
+    void shouldPostDocumentMutations_toDedicatedAddresses() throws Exception {
         String jsp = Files.readString(NOTE_BROWSER);
 
         assertThat(jsp).containsIgnoringCase("<form name=\"DisplayDoc\" method=\"post\"");

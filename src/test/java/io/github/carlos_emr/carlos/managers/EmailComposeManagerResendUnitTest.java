@@ -41,7 +41,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Opening a sent email for resending needs the email read privilege; without it the request is
- * refused as an access denial, which the action layer turns into the access-denied page.
+ * refused as an access denial, which the controller turns into the access-denied page.
  *
  * @since 2026-10-08
  */

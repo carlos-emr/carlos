@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The bill-to address book's Add/Edit Address page, BC and Ontario (#4962): Search and Save run no check written for
- * another page, Save asks to confirm in the user's language, and Save sends the value the action saves on whatever
+ * another page, Save asks to confirm in the user's language, and Save sends the value the server saves on whatever
  * its label says.
  */
 @Tag("unit")

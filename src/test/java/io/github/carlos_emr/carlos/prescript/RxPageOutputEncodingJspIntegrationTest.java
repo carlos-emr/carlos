@@ -183,7 +183,7 @@ class RxPageOutputEncodingJspIntegrationTest {
         }
     }
 
-    /** Renders a page for the patient; {@code before} puts what the page's action would have left. */
+    /** Renders a page for the patient; {@code before} puts what the page's controller would have left. */
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before) throws Exception {
         return render(page, bean, before, server.request(page.startsWith("/") ? page : RX + page)
                 .parameter("id", "7").parameter("drugId", "7"));

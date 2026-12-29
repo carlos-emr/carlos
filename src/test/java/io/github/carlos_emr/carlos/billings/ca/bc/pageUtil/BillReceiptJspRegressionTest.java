@@ -23,10 +23,9 @@ import org.junit.jupiter.params.provider.ValueSource;
  * The BC private receipt posts its "Billing To" fields and its note back on "Update Invoice", and
  * opens Receive Payment for one line of the receipt (issue #6938, W2B-D14-01).
  *
- * <p>After the Struts tag conversion the fields rendered without their stored values, so the
- * receipt printed an empty recipient and an update saved the empty values. Every Receive Payment
- * link also named the receipt's first bill, which the payment action refuses for a line saved
- * under another bill, and a private bill is saved one bill per service line.</p>
+ * <p>A field without its stored value would print an empty recipient, and an update would save the
+ * empty value. A Receive Payment link has to name the bill of its own line: a private bill is saved
+ * as one bill per service line, and the payment page refuses a line saved under another bill.</p>
  */
 @Tag("unit")
 @Tag("billing")

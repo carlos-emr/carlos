@@ -103,7 +103,7 @@ public class ValidationsDaoIntegrationTest extends CarlosTestBase {
 
                 EctValidation validation = new EctValidation();
                 assertThat(validation.isInRange(bounded.getMaxValue(), bounded.getMinValue(), "15")).isFalse();
-                // Measurement actions translate the absent maximum to zero before validating.
+                // The measurement pages translate the absent maximum to zero before validating.
                 assertThat(validation.isInRange(0.0, created.getMinValue(), "15")).isTrue();
                 assertThat(validation.isNumeric(created.isNumeric(), "15")).isTrue();
             }

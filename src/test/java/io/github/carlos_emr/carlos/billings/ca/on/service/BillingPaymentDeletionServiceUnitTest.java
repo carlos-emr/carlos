@@ -542,8 +542,7 @@ class BillingPaymentDeletionServiceUnitTest {
     @Test
     void shouldPropagateException_whenHeaderMergeFails() {
         // A mid-sequence failure must propagate so the surrounding @Transactional
-        // can roll back. Pre-fix the action's plain catch(Exception) absorbed
-        // this; the service itself doesn't catch.
+        // can roll back: the service itself does not catch.
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(101)).thenReturn(payment);
         when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());

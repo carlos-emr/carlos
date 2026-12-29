@@ -125,7 +125,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
     class HrmListAndCategoryContract {
 
         @Test
-        void shouldWireCleanRoomAction_forHrmEndpoint() throws IOException {
+        void shouldWireCleanRoomController_forHrmEndpoint() throws IOException {
             assertThat(PageRoutes.of("/" + HRM_ACTION).controller()).doesNotContain("CleanRoomPending");
         }
 
@@ -223,7 +223,7 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
     class HrmDownloadContract {
 
         @Test
-        void shouldWireCleanRoomAction_forDownloadEndpoint() throws IOException {
+        void shouldWireCleanRoomController_forDownloadEndpoint() throws IOException {
             assertThat(PageRoutes.of("/" + HRM_DOWNLOAD_ACTION).controller()).doesNotContain("CleanRoomPending");
         }
 

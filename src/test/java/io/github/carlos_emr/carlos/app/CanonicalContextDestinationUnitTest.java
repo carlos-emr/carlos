@@ -225,8 +225,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should use canonical context path in BaseLoginPageViewController and SelectFacility2Action")
-    void shouldUseConfiguredContext_inLoginGateActions() throws Exception {
+    @DisplayName("should use canonical context path in BaseLoginPageViewController")
+    void shouldUseConfiguredContext_inLoginGateControllers() throws Exception {
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "GET", "/carlos/select_facility");

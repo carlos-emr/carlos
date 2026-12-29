@@ -48,13 +48,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Renders the Clinical Reports page, the result of both {@code RunClinicalReport} and
  * {@code report/RemoveClinicalReport}, with the session history and request attributes those
- * actions leave. f7e9151f5ba4 (#6180) changed three things the page shows: "Clear" and each
+ * addresses leave. f7e9151f5ba4 (#6180) changed three things the page shows: "Clear" and each
  * report's "Del" are POST forms to {@code report/RemoveClinicalReport} (Clear sends
  * {@code clear=yes}; Del names its report by the HTML-attribute-encoded {@link ReportEvaluator#getKey()}
  * instead of a list position); the page no longer empties the history itself when it is opened
  * with {@code ?clear=yes}; and a report id that is not in the report file gets a
  * {@code role="alert"} message above the report form. Before #6336 only the JSP source was read
- * ({@code ClinicalReportsLinksJspRegressionTest}) and the action tests stopped at the session and
+ * ({@code ClinicalReportsLinksJspRegressionTest}) and the controller tests stopped at the session and
  * request attributes; nothing rendered the page.
  *
  * <p>The page also lists the report file's numerators and denominators
@@ -149,7 +149,7 @@ class ClinicalReportsJspIntegrationTest {
             Element keyInput = delete.selectFirst("input");
             assertThat(keyInput.attr("type")).isEqualTo("hidden");
             assertThat(keyInput.attr("name")).isEqualTo("key");
-            // What the browser posts back is exactly the key the remove action compares with getKey().
+            // What the browser posts back is exactly the key the controller compares with getKey().
             assertThat(keyInput.val()).isEqualTo(i == 0 ? FIRST_KEY : SECOND_KEY);
             assertThat(delete.selectFirst("a").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgDel"));
             Element item = delete.parent();
@@ -210,7 +210,7 @@ class ClinicalReportsJspIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"en", "fr-CA", "es"})
-    void shouldWarnAboveTheReportForm_whenTheActionFoundNoSuchReport(String language) throws Exception {
+    void shouldWarnAboveTheReportForm_whenTheControllerFoundNoSuchReport(String language) throws Exception {
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language));
 
         JspRenderServer.RenderedPage page = server.request(PAGE)
@@ -234,7 +234,7 @@ class ClinicalReportsJspIntegrationTest {
     }
 
     @Test
-    void shouldShowNoUnknownReportWarning_unlessTheActionFlaggedOne() throws Exception {
+    void shouldShowNoUnknownReportWarning_unlessTheControllerFlaggedOne() throws Exception {
         Document plain = server.render(PAGE, request -> signIn(request, null)).assertOk().document();
         Document cleared = server.render(PAGE, request -> {
             signIn(request, null);

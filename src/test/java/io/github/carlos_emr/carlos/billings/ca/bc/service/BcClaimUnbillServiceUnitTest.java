@@ -349,7 +349,7 @@ class BcClaimUnbillServiceUnitTest {
 
         @Test
         void shouldReopenWithoutStatus_whenNoStatusIsStoredOrPosted() {
-            // The unbill action posts no status when its request carries none.
+            // The caller passes no status when its request carries none.
             Appointment appointment = appointment(null);
             when(appointmentDao.findForUpdate(APPOINTMENT)).thenReturn(appointment);
             when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(invoice(INVOICE, "O")));

@@ -42,7 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.BatchEligibilityDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-/** Unit coverage for parser dependency injection required by Ontario billing report import actions. */
+/** The parsers that the Ontario billing report import uses get their collaborators from the caller. */
 @DisplayName("Report upload parsers")
 @Tag("unit")
 @Tag("billing")

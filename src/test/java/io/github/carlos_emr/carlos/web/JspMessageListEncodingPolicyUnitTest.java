@@ -159,7 +159,7 @@ class JspMessageListEncodingPolicyUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            // How about 50 pages drew the errors of their action before this test existed.
+            // Errors that a page draws itself, without the tag.
             """
             <% java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
                if (actionErrors != null && !actionErrors.isEmpty()) { %>

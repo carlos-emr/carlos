@@ -123,7 +123,7 @@ class CrossOriginOpenerPolicyFilterUnitTest {
     }
 
     @Test
-    void shouldAllowPopups_whenLauncherActionForwardsToItsJsp() throws Exception {
+    void shouldAllowPopups_whenLauncherPageForwardsToItsJsp() throws Exception {
         // The JSP dispatch sees the internal view path; the user's request is in the forward attributes.
         var request = requestFor("/carlos", "/carlos/WEB-INF/jsp/web/dashboard/display/sharedOutcomesDashboard.jsp");
         request.setDispatcherType(DispatcherType.FORWARD);

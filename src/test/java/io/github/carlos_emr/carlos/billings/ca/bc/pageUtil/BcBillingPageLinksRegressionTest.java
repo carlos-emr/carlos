@@ -82,7 +82,7 @@ class BcBillingPageLinksRegressionTest {
         assertThat(page).contains("data-carlos-table").contains("data-page-size=\"0\"")
                 .contains("data-server-page-region").contains("/WEB-INF/jspf/server-table-page.jspf")
                 .doesNotContain("<display:table").doesNotContain("requestURI=");
-        // The view is still entered through its read-only action; the DAO bounds each page to fifty rows.
+        // The page is opened at an address that only reads; the DAO bounds each page to fifty rows.
         assertThat(PageRoutes.of("/billing/CA/BC/supServiceCodeAssocAction").page("success"))
                 .isEqualTo("/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp");
     }
@@ -98,7 +98,7 @@ class BcBillingPageLinksRegressionTest {
             Matcher href = HREF.matcher(tag);
             assertThat(href.find()).as("%s: a stylesheet link without href", page).isTrue();
             String value = href.group(1);
-            assertThat(value).as("%s: a page-relative stylesheet resolves against the action's address", page)
+            assertThat(value).as("%s: a page-relative stylesheet resolves against the page's address", page)
                     .startsWith(CONTEXT_PATH);
             Path file = WEBAPP.resolve(value.substring(CONTEXT_PATH.length()).replaceFirst("^/", ""));
             assertThat(file).as("%s links %s", page, value).exists();

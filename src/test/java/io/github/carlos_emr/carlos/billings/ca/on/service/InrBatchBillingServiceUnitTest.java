@@ -64,7 +64,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link InrBatchBillingService}, the token, lock, same-day check and transaction
- * shared by both INR Batch Billing generate actions (#7154 A8). The actions' own tests cover what
+ * shared by both pages that generate INR Batch Billing (#7154 A8). The controllers' own tests cover what
  * each writes per row; here the writer only records what it was asked to bill.
  *
  * @since 2026-12-10

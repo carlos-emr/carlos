@@ -32,8 +32,8 @@ class ProcessMeasurementsSubmissionJspRegressionTest {
             "encounter", "oscarMeasurements", "ProcessMeasurementsSubmission.jsp"));
 
     @Test
-    @DisplayName("should render action errors with the tag that encodes them")
-    void shouldRenderActionErrors_withTheEncodingTag() throws Exception {
+    @DisplayName("should render errors with the tag that encodes them")
+    void shouldRenderErrors_withTheEncodingTag() throws Exception {
         String jsp = Files.readString(JSP);
 
         assertThat(jsp)
@@ -45,8 +45,8 @@ class ProcessMeasurementsSubmissionJspRegressionTest {
     }
 
     @Test
-    @DisplayName("should only auto-close when there are no action errors")
-    void shouldOnlyAutoClose_whenActionErrorsAreEmpty() throws Exception {
+    @DisplayName("should only auto-close when there are no errors")
+    void shouldOnlyAutoClose_whenThereAreNoErrors() throws Exception {
         String jsp = Files.readString(JSP);
 
         assertThat(jsp)

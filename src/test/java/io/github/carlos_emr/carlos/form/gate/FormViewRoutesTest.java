@@ -34,7 +34,7 @@ class FormViewRoutesTest {
     }
 
     @Test
-    void shouldResolveActionRoutes_forEncounterFormDbValues() {
+    void shouldResolveAddresses_forEncounterFormDbValues() {
         // Regression: these strings are stored in the encounterForm.form_value column
         // (seeded in the Flyway baseline, database/mysql/migration/**).
         // EctDisplayFormController concatenates them with the demographic number to
@@ -61,7 +61,7 @@ class FormViewRoutesTest {
     }
 
     @Test
-    void shouldResolveLegacyFormJspToActionRoute() {
+    void shouldResolveLegacyFormJsp_toItsAddress() {
         assertThat(FormViewRoutes.resolveActionPath("/form/formannual.jsp?demographic_no="))
                 .isEqualTo("/form/formannual?demographic_no=");
     }

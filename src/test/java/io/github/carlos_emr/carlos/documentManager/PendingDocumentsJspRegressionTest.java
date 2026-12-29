@@ -108,8 +108,8 @@ public class PendingDocumentsJspRegressionTest {
     }
 
     @Test
-    @DisplayName("pending documents should load documents through the routed show document action")
-    void shouldLoadDocumentDetails_throughRoutedShowDocumentAction() throws IOException {
+    @DisplayName("pending documents should load documents through the address that shows a document")
+    void shouldLoadDocumentDetails_throughTheShowDocumentAddress() throws IOException {
         String jsp = Files.readString(PENDING_DOCUMENTS_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp).contains("/documentManager/ViewShowDocument");

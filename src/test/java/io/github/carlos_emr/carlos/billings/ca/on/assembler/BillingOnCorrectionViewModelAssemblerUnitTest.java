@@ -58,11 +58,9 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionController;
 
 /**
- * Unit tests for {@link BillingOnCorrectionViewModelAssembler}, the read-side
- * extracted from {@link BillingCorrectionController} so the action stays a
- * mutation-only gate. Same site-access/team/multisite logic as the
- * pre-extraction {@code buildModel} method, now with package-private mock
- * injection on the assembler instead of static SpringUtils registration.
+ * Unit tests for {@link BillingOnCorrectionViewModelAssembler}, the reading half of
+ * {@link BillingCorrectionController}'s page: site access, team and multisite
+ * rules. The mocks are handed to the assembler directly.
  *
  * @since 2026-04-25
  */

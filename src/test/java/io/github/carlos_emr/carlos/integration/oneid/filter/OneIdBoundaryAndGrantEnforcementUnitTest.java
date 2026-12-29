@@ -461,7 +461,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should invalidate revoked Direct ONE ID on SessionHeartbeat and allow heartbeat action to run")
+    @DisplayName("should invalidate revoked Direct ONE ID on SessionHeartbeat and let the heartbeat page answer")
     void shouldInvalidateAndAllowHeartbeat_whenDirectGrantRevoked() throws Exception {
         String rawHandle = "revoked-direct-handle";
         String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle));

@@ -199,7 +199,7 @@ class DocumentLinkUnitTest {
         static Stream<Arguments> repairableFormerAddresses() {
             return Stream.of(
                     Arguments.of("http://example.org/report?id=1&ready=1", "http://example.org/report?id=1&ready=1"),
-                    // The former action put http:// in front of every https:// address (issue #3949).
+                    // Stored rows can have http:// in front of an https:// address (issue #3949).
                     Arguments.of("http://https://example.org/x", "https://example.org/x"),
                     Arguments.of("http://HTTPS://example.org/x", "https://example.org/x"),
                     Arguments.of("http:// https://example.org/x", "https://example.org/x"),

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
  * The legacy {@code /servlet/io.github.carlos_emr.DocumentMgtUploadServlet} upload endpoint is
  * retired. It wrote any multipart upload into {@code DOCUMENT_DIR} without checking for a session
  * or any document right, no page posted to it, and its {@code DOC_FORWARD} target page no longer
- * exists; {@link DocumentUploadServlet} and the document manager's Struts routes are the gated
+ * exists; {@link DocumentUploadServlet} and the addresses of the document manager are the gated
  * upload paths. Keeping it from coming back keeps an ungated write into the document store closed.
  *
  * @since 2026-12-04

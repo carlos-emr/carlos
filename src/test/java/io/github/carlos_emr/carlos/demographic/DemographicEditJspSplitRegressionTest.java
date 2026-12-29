@@ -85,7 +85,7 @@ class DemographicEditJspSplitRegressionTest {
                 .as("legacy JSP must contain a standard JSP forward")
                 .isTrue();
         assertThat(pageAttribute(forwardMatcher))
-                .as("legacy JSP must forward to the demographic edit action")
+                .as("legacy JSP must forward to the address of the demographic edit page")
                 .isEqualTo("/demographic/DemographicEdit");
         assertThat(containsOnlyJspParams(forwardBody(forwardMatcher)))
                 .as("forward body may only contain explicit JSP params")
@@ -100,8 +100,8 @@ class DemographicEditJspSplitRegressionTest {
     }
 
     @Test
-    @DisplayName("should dispatch legacy wrapper to edit action with request parameters")
-    void shouldDispatchLegacyWrapper_toEditActionWithRequestParameters() throws Exception {
+    @DisplayName("should dispatch legacy wrapper to edit page with request parameters")
+    void shouldDispatchLegacyWrapper_toEditPageWithRequestParameters() throws Exception {
         String legacyJsp = Files.readString(LEGACY_JSP, StandardCharsets.UTF_8);
         RecordingServletContext servletContext = new RecordingServletContext();
         // The legacy ajax result is returned from demographic/Contact and then forwards through this JSP wrapper.

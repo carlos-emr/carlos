@@ -54,7 +54,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 /**
- * Logging on to Teleplan, the first request of every Teleplan action, for a Send's client
+ * Logging on to Teleplan, the first request of every Teleplan operation, for a Send's client
  * ({@link TeleplanService#getTeleplanAPIForSend}) and every other one ({@link TeleplanService#getTeleplanAPI}). A log
  * on Teleplan accepts returns the client. One it refuses fails with Teleplan's own message, and one that gets no answer
  * at all (here a redirect, which the client never follows) fails with a message of its own rather than a

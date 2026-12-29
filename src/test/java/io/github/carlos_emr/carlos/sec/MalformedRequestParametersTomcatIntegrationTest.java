@@ -250,7 +250,7 @@ class MalformedRequestParametersTomcatIntegrationTest {
         response.getOutputStream().write(bytes);
     }
 
-    /** Stands in for the login action: starts a provider session and answers with its CSRF token. */
+    /** Stands in for the sign-in: starts a provider session and answers with its CSRF token. */
     private static final class SignInServlet extends HttpServlet {
         @Override
         protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -275,7 +275,7 @@ class MalformedRequestParametersTomcatIntegrationTest {
         }
     }
 
-    /** Stands in for an action: reads one parameter, as an action would, and answers with it. */
+    /** Stands in for a page: reads one parameter, as a page would, and answers with it. */
     private static final class EchoServlet extends HttpServlet {
         private final String parameter;
 

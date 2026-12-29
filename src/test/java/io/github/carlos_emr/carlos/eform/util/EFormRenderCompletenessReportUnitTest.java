@@ -348,7 +348,7 @@ class EFormRenderCompletenessReportUnitTest {
         // Every consumer of EformContentUnavailableException must be an offer surface above or an
         // explicitly-listed non-offer consumer. A NEW consumer failing here is the point: the
         // providerStampMissing gap happened because a surface simply was not on the list.
-        // Saved-form retries can discover changed omissions. All three actions must use the
+        // Saved-form retries can discover changed omissions. All three controllers must use the
         // complete shared disclosure above, including after capacity or consent expiry.
         List<String> delegatedOfferConsumers = List.of(
                 "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEFormController.java",

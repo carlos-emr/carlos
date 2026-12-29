@@ -85,7 +85,7 @@ class CaseManagementAppointmentArchiveIntegrationTest extends CaseManagementNote
             doAnswer(call -> {
                 int id = call.getArgument(0);
                 if (failure.equals("refresh")) {
-                    // Simulate the action's earlier patient/appointment binding read.
+                    // Simulate the controller's earlier patient/appointment binding read.
                     assertThat(realAppointments.find(id).getStatus()).isEqualTo("t");
                     try (var connection = entityManager.getEntityManagerFactory().unwrap(org.hibernate.SessionFactory.class)
                             .getSessionFactoryOptions().getServiceRegistry().getService(org.hibernate.engine.jdbc.connections.spi.ConnectionProvider.class).getConnection();

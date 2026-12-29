@@ -60,8 +60,8 @@ class MessengerJspRouteMigrationTest {
             Path.of("src/main/webapp/WEB-INF/jsp/messenger/SentMessage.jsp"));
 
     @Test
-    @DisplayName("attachment frameset should target the gated PreviewPDF action")
-    void attachmentFramesetShouldTargetPreviewAction() throws Exception {
+    @DisplayName("attachment frameset should target the address of PreviewPDF, which checks the right")
+    void attachmentFramesetShouldTargetPreviewAddress() throws Exception {
         String jsp = Files.readString(ATTACHMENT_FRAMESET);
 
         assertThat(jsp)

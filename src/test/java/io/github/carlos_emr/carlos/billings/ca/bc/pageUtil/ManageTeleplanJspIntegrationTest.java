@@ -67,7 +67,7 @@ class ManageTeleplanJspIntegrationTest {
         }
     }
 
-    /** The action refuses Get Remittance without the billing administration right, so the page does not offer it. */
+    /** The server refuses Get Remittance without the billing administration right, so the page does not offer it. */
     @Test
     void shouldNotOfferGetRemittance_whenTheAccountOnlyHoldsTheBillingRight() throws Exception {
         assertThat(methodsOffered(render(Map.of("_billing", "w", "_admin.billing", "r"))))
@@ -111,7 +111,7 @@ class ManageTeleplanJspIntegrationTest {
 
     /** A result is shown as one, line by line, and as text: a code's description is Teleplan's, not markup. */
     @Test
-    void shouldShowAResultAsLinesOfText_whenTheActionReportsOne() throws Exception {
+    void shouldShowAResultAsLinesOfText_whenTheControllerReportsOne() throws Exception {
         ACCOUNT.hold(Map.of("_billing", "w")::get);
 
         Document page = server.render(PAGE, request -> {

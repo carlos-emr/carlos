@@ -46,14 +46,13 @@ import static org.mockito.Mockito.when;
  * Pins the typed-exception contract on
  * {@link BatchBillingRemovalService#removeAll}.
  *
- * <p>Pre-fix the loop ran inline in {@code BatchBillController} and called
- * {@code .get(0)} unconditionally — an empty lookup NPE'd. Post-fix the
+ * <p>A row that does not exist is no {@code NullPointerException}: the
  * service throws {@link BatchBillingRemovalService.RemovalRowMissingException}
  * carrying the offending {@link BatchBillingRemovalService.Row}, which the
  * caller surfaces as a 404. The exception type also lets Spring's
- * {@code @Transactional} roll back any prior removes in the batch
- * (the AOP boundary itself is not exercisable on a plain {@code new …()}
- * instance — that is covered by the action-level integration test).</p>
+ * {@code @Transactional} roll back any prior removes in the batch;
+ * the rollback itself does not show here, because a plain {@code new …()}
+ * instance has no transaction proxy.</p>
  *
  * @since 2026-04-30
  */

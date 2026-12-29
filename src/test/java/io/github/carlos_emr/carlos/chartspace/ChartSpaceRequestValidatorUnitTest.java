@@ -50,7 +50,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link ChartSpaceRequestValidator}. They pin the check order
- * shared by every ChartSpace action: method, session, parameter, privilege,
+ * shared by every ChartSpace controller: method, session, parameter, privilege,
  * record access, program domain.
  *
  * <p>{@link Isolated}: the tests mutate the process-wide {@code CarlosProperties}

@@ -316,16 +316,10 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
     }
 
     /**
-     * Sets a private collaborator field on an action under test.
+     * Replaces a collaborator of an object that is already built, also one that a superclass
+     * declares. Prefer to hand the mock to the constructor.
      *
-     * <p>Several legacy {@code *2Action} classes resolve their collaborators through
-     * {@code SpringUtils} in a field initializer, which runs before a test can stub anything.
-     * Replacing the bean in {@code SpringUtils} is therefore not enough for an action that is
-     * already constructed, and each such test grew an identical private reflection helper.
-     * This is that helper, once, walking the hierarchy so a field declared on a superclass
-     * still resolves.
-     *
-     * @param target    the action instance to mutate
+     * @param target    the object to change
      * @param fieldName the declared field to replace
      * @param value     the mock (or stub) to inject
      */

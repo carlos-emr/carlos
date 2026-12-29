@@ -36,7 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
  * leaves. The fragment must show the page banner ("N items found, displaying a to b.") and a form
  * with First, Prev, Next and Last buttons that send {@code tablePage}, disabled where there is no
  * such page, the "page / pages" counter, the retained search parameters as encoded hidden fields,
- * the action and method the action published, and the error slot and scripts the in-page paging
+ * the address and method the controller published, and the error slot and scripts the in-page paging
  * uses; without a published page it renders nothing. Before #6336 the packaged browser check paged
  * the Attach Client and BC tray tables through these controls, but no test asserted the banner or
  * each button, and nothing rendered the referral directory's include.
@@ -48,7 +48,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("utility")
 class ServerTablePageJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/admin/billingreferralAdmin.jsp";
-    /** Rows per page in the tests; the fragment shows whatever page size the action used. */
+    /** Rows per page in the tests; the fragment shows whatever page size the controller used. */
     private static final int SIZE = 50;
     private static final int TOTAL = 120;
     private static final String HOSTILE_NAME = "FAKE \"Smith\" & <b>Co</b>";
@@ -127,7 +127,7 @@ class ServerTablePageJspIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheSearchInEncodedHiddenFields_andSubmitToThePublishedAction() throws Exception {
+    void shouldKeepTheSearchInEncodedHiddenFields_andSubmitToThePublishedAddress() throws Exception {
         JspRenderServer.RenderedPage page = render(new QueryPage<>(specialists(0, SIZE), TOTAL, 0, SIZE),
                 searchParameters());
 
@@ -145,7 +145,7 @@ class ServerTablePageJspIntegrationTest {
     }
 
     @Test
-    void shouldPostThePager_whenTheActionPublishesAPostForm() throws Exception {
+    void shouldPostThePager_whenTheControllerPublishesAPostForm() throws Exception {
         Map<String, String[]> parameters = new LinkedHashMap<>();
         parameters.put("criteria.lastName", new String[] {"FAKE"});
         parameters.put("method", new String[] {"attachSearch"});
@@ -182,7 +182,7 @@ class ServerTablePageJspIntegrationTest {
     }
 
     @Test
-    void shouldRenderNoPager_whenTheActionPublishedNoPage() throws Exception {
+    void shouldRenderNoPager_whenTheControllerPublishedNoPage() throws Exception {
         Document html = server.render(PAGE, ServerTablePageJspIntegrationTest::signIn).assertOk().document();
 
         assertThat(html.select("span.pagebanner")).isEmpty();
@@ -210,7 +210,7 @@ class ServerTablePageJspIntegrationTest {
         }).assertOk();
     }
 
-    /** The parameters the referral action keeps for its GET search, with one repeated. */
+    /** The parameters the referral directory keeps for its GET search, with one repeated. */
     private static Map<String, String[]> searchParameters() {
         Map<String, String[]> parameters = new LinkedHashMap<>();
         parameters.put("method", new String[] {"advancedSearch"});

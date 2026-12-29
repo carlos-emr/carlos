@@ -121,7 +121,7 @@ class RxSessionBeanRequestListenerUnitTest {
             case "ensure" -> RxSessionBeanResolver.ensure(request, 1, "999998");
             default -> RxSessionBeanResolver.resolve(request);
         };
-        // Repeated action/JSP resolution in one request must acquire just one lease.
+        // A controller and its page both ask within one request: that must acquire just one lease.
         assertThat(RxSessionBeanResolver.resolve(request)).isSameAs(bean);
         exceedTarget(2);
         assertThat(RxSessionBeanResolver.find(session, 1)).isSameAs(original);

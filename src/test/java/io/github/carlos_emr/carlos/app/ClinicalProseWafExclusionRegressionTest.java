@@ -139,8 +139,8 @@ class ClinicalProseWafExclusionRegressionTest {
 
     /**
      * One row per rule: id, route, method, exempted prose arguments. The route is the exact
-     * Struts action path; the method is what the rule chains on. Keep this in the same order
-     * as the file so a mismatch reads naturally.
+     * address; the method is what the rule chains on. Keep this in the same order as the file
+     * so a mismatch reads naturally.
      */
     static Stream<Arguments> exemptedProseRoutes() {
         return Stream.of(

@@ -52,7 +52,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * and the replacement file input. A popup re-rendered after a refused save echoes the revisions it
  * was posted rather than reading new ones. The review button now validates and confirms before it
  * submits, and the {@code <font>} markup became spans and a label. Before #6336 the disabled
- * controls and the alert were asserted only at action level ({@code AddEditDocumentControllerUnitTest})
+ * controls and the alert were asserted only on the controller ({@code AddEditDocumentControllerUnitTest})
  * and never in a rendered page.</p>
  */
 @Tag("integration")

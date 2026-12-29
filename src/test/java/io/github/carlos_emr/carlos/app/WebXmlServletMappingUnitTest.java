@@ -147,9 +147,8 @@ class WebXmlServletMappingUnitTest {
     }
 
     /**
-     * Struts answered every address without a known file type, so these files were never public. They stay
-     * that way. A new file ends up here if its type is not in web.xml: add the type there if a page needs
-     * the file, or its name to the list if nobody should read it over the network.
+     * The listed files are not public. A new file ends up here if its type is not in web.xml: add the type
+     * there if a page needs the file, or its name to the list if nobody should read it over the network.
      */
     @Test
     @DisplayName("should serve every file of the application except the listed ones")

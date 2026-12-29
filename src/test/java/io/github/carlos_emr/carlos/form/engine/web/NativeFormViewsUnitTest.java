@@ -167,7 +167,7 @@ class NativeFormViewsUnitTest {
     }
 
     @Test
-    void shouldRouteEveryAddress_toItsOwnAction() {
+    void shouldRouteEveryAddress_toItsOwnController() {
         var found = new TreeSet<String>();
         for (PageRoutes.Route route : PageRoutes.all()) {
             if (route.controller().startsWith("io.github.carlos_emr.carlos.form.engine.web.")) {

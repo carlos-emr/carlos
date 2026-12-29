@@ -192,7 +192,7 @@ class SchedulePageStatusUpdateRegressionTest {
         // Failures must surface a localized error rather than silently failing.
         assertThat(matches(updateApptStatusBody, HAS_ERROR_HANDLER)).isTrue();
         // Malformed or legacy URLs with duplicate delimiters must not emit an
-        // empty form field, which Tomcat 11 rejects before the action runs.
+        // empty form field, which Tomcat 11 rejects before the page runs.
         assertThat(matches(updateApptStatusBody, SKIPS_EMPTY_QUERY_SEGMENTS)).isTrue();
         assertThat(script.split("if \\(!pairs\\[i\\]\\)", -1)).hasSize(3);
 

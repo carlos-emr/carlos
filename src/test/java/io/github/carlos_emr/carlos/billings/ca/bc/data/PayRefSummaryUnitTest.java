@@ -102,7 +102,7 @@ class PayRefSummaryUnitTest {
         Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag(locale));
         PayRefSummary paid = new PayRefSummary();
         paid.addIncValue(MSPReconcile.PAYTYPE_CASH, 33.70);
-        // The report action includes negative payments in sumPayed and also identifies them in sumRefunded.
+        // The report includes negative payments in sumPayed and also identifies them in sumRefunded.
         paid.addIncValue(MSPReconcile.PAYTYPE_CASH, -10.00);
         PayRefSummary refunded = new PayRefSummary();
         refunded.addIncValue(MSPReconcile.PAYTYPE_CASH, -10.00);

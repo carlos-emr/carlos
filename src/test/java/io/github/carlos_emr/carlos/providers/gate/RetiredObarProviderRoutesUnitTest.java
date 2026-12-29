@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
  * Proves the removal of the unlinked {@code provider/ViewObarRiskEdit} and
  * {@code provider/ViewObarChecklistEdit} routes is complete (commit ae9da405e99a, #6318 / #3438; part of the
  * #6336 gap tests). They served stale copies of the antenatal editors with the pre-hardening scriptlet writer.
- * The Struts mappings, the two gate classes and the two {@code provider/obar*edit_99_12.jsp} views must stay
+ * The addresses, the two gate classes and the two {@code provider/obar*edit_99_12.jsp} views must stay
  * gone, while the maintained {@code decision/antenatal/obar*edit_99_12} routes stay mapped to JSPs that exist.
  */
 @Tag("unit")

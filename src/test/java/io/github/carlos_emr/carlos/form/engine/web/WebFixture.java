@@ -194,7 +194,7 @@ final class WebFixture {
         };
     }
 
-    /** One request to an action, with its response. */
+    /** One request to a controller, with its response. */
     static final class Exchange {
         final MockHttpServletRequest request;
         final MockHttpServletResponse response = new MockHttpServletResponse();

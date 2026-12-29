@@ -373,7 +373,7 @@ class LogoutBroadcastFilterUnitTest {
     }
 
     @Test
-    @DisplayName("should allow Struts forward reset after downstream writer flush")
+    @DisplayName("should let a forward reset the buffer after the writer was flushed")
     void shouldAllowForwardReset_whenDownstreamWriterFlushesBeforeForward() throws Exception {
         String contextPath = "/carlos";
         MockHttpServletRequest request = authenticatedRequest("/encounter/IncomingEncounter");
@@ -611,7 +611,7 @@ class LogoutBroadcastFilterUnitTest {
     @Test
     @DisplayName("should not inject logout script when an excluded eForm route is forwarded to its internal WEB-INF view")
     void shouldNotInjectLogoutScript_whenEformRouteForwardedToInternalView() throws Exception {
-        // The eForm gate actions forward the client route (e.g. /eform/efmformadd_data) to an
+        // The controllers of the eForm pages forward the client route (e.g. /eform/efmformadd_data) to an
         // internal /WEB-INF/jsp view. The heartbeat script is appended on the FORWARD dispatch, where
         // getServletPath() reflects the JSP target, not the excluded route — so exclusion must be
         // resolved from the original request URI (issue #3099).

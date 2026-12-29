@@ -16,8 +16,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins {@link ContainerRequestPath}: the in-context path the servlet container mapped, which is
- * the path Struts 7.5 dispatches (S2-086), not the raw request URI.
+ * Pins {@link ContainerRequestPath}: the in-context path the servlet container mapped, by which
+ * the page servlet chooses the handler, not the raw request URI.
  *
  * @since 2026-12-03
  */

@@ -51,11 +51,11 @@ import static org.assertj.core.api.Assertions.tuple;
  *
  * <p>{@code CaseManagementEntryController.issueNoteSave()} writes one {@code casemgmt_note_ext}
  * row per extension key. {@code saveNoteExt()} bottoms out in a JPA {@code persist()}, whose
- * behaviour on an already-managed instance is the trap these tests exist to document: the
- * action used to hoist a single {@code CaseManagementNoteExt} out of the loop and re-save it
- * for every field, which stored only whichever key was written last. Setting a CPP item's
- * start date and resolution date together therefore kept the resolution date and silently
- * dropped the start date.
+ * behaviour on an already-managed instance is the trap these tests exist to document: one
+ * {@code CaseManagementNoteExt} that is allocated outside the loop and saved again
+ * for every field stores only whichever key was written last. Setting a CPP item's
+ * start date and resolution date together would then keep the resolution date and silently
+ * drop the start date.
  *
  * <p>Allocating per key is only half of it. {@code saveNote()} merges an existing note rather
  * than revising it under a fresh id, so a note keeps its id across edits and a blind
@@ -149,7 +149,7 @@ public class CaseManagementCppExtPersistenceIntegrationTest extends CarlosTestBa
 
         // The second save of the same note, reduced to the one-row-per-key case: look the rows the
         // note already has up by key and update in place instead of persisting. With a single row
-        // per key, picking that row equals the action's group-and-update-every-row loop; the
+        // per key, picking that row equals the controller's group-and-update-every-row loop; the
         // duplicate-row test below covers the grouping itself.
         Map<String, CaseManagementNoteExt> extByKey = new HashMap<>();
         for (CaseManagementNoteExt existing : caseManagementNoteExtDAO.getExtByNote(noteId)) {
@@ -208,8 +208,8 @@ public class CaseManagementCppExtPersistenceIntegrationTest extends CarlosTestBa
     @Tag("create")
     @DisplayName("should collapse to the last key when one entity is reused across extensions (#3739)")
     void shouldCollapseToTheLastKey_whenOneEntityIsReusedAcrossExtensions() {
-        // The shape the action used to have. This is not behaviour anyone wants; it is asserted
-        // so the reason the entity must be allocated inside the loop stays visible, and so a
+        // This is not behaviour anyone wants; it is asserted so the reason the entity must be
+        // allocated inside the loop stays visible, and so a
         // future persistence-provider upgrade that changes it is noticed here rather than in a
         // chart. Re-persisting a managed instance is a no-op, so the second save only mutates
         // the row the first one created.

@@ -38,14 +38,14 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Regression coverage for JSPs that previously used a tag-library prefix
- * (e.g. {@code <security:>}, {@code <oscar:>}, {@code <bean:>}) without
- * declaring the corresponding {@code <%@ taglib %>} directive.
+ * A JSP that uses a tag-library prefix (e.g. {@code <security:>} or
+ * {@code <oscar:>}) must declare it with its own {@code <%@ taglib %>}
+ * directive.
  *
- * <p>Each of these JSPs is dispatched standalone (as a Struts action result
- * or via {@code <jsp:include>}), so they cannot inherit taglib declarations
- * from a parent page; the missing directive would cause a JSP translation
- * failure or render the tag as literal text at runtime.
+ * <p>Each of these JSPs is drawn on its own (by a controller or via
+ * {@code <jsp:include>}), so it cannot inherit declarations from a parent
+ * page; without the directive the JSP fails to translate or shows the tag as
+ * literal text.
  *
  * @since 2026-05-21
  */

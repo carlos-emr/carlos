@@ -93,7 +93,7 @@ class ScheduleNavUnitTest {
     @DisplayName("should yield a skippable null param value when the shell is not active")
     void shouldYieldNullParamValue_whenShellInactive() {
         // The documentManager redirect builders drop null-valued parameters, so this is what
-        // lets the delete/undelete actions add the flag unconditionally.
+        // lets the delete/undelete controllers add the flag unconditionally.
         assertThat(ScheduleNav.paramValue(requestWith("1"))).isEqualTo("1");
         assertThat(ScheduleNav.paramValue(requestWith(null))).isNull();
     }

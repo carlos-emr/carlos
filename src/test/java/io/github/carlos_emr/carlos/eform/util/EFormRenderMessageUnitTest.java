@@ -178,7 +178,7 @@ class EFormRenderMessageUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"eform/actions/AddEFormController.java", "fax/action/FaxController.java",
             "eform/util/EFormSavedRenderResponse.java", "documentManager/actions/DocumentPreviewController.java"})
-    @DisplayName("should keep no English render-failure text in the actions that show it")
+    @DisplayName("should keep no English render-failure text in the classes that show it")
     void shouldTakeTheTextFromTheBundle_inEveryCallSite(String source) throws IOException {
         String java = Files.readString(JAVA.resolve(source), StandardCharsets.UTF_8);
         assertThat(java)
@@ -194,7 +194,7 @@ class EFormRenderMessageUnitTest {
                 .doesNotContain("The document could not be prepared for faxing");
     }
 
-    /** Each action's own render-failure messages, as it takes them from {@link EFormRenderMessage}. */
+    /** Each class's own render-failure messages, as it takes them from {@link EFormRenderMessage}. */
     static Stream<Arguments> callSiteMessages() {
         return Stream.of(
                 Arguments.of("eform/actions/AddEFormController.java", List.of(
@@ -219,14 +219,14 @@ class EFormRenderMessageUnitTest {
     }
 
     /**
-     * The check above only finds English left behind; this one fails when an action stops using one
+     * The check above only finds English left behind; this one fails when a class stops using one
      * of its render-failure messages (dropped, or replaced by a blank string). The behaviour on each
-     * failure path is covered by the actions' own tests, such as {@code FaxControllerIncompleteRenderUnitTest}
+     * failure path is covered by the classes' own tests, such as {@code FaxControllerIncompleteRenderUnitTest}
      * and {@code EFormSavedRenderResponseUnitTest}.
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("callSiteMessages")
-    @DisplayName("should keep taking each action's render-failure messages from EFormRenderMessage")
+    @DisplayName("should keep taking each class's render-failure messages from EFormRenderMessage")
     void shouldUseItsRenderMessages_inEveryCallSite(String source, List<String> uses) throws IOException {
         String java = Files.readString(JAVA.resolve(source), StandardCharsets.UTF_8);
         assertThat(java).contains(uses);

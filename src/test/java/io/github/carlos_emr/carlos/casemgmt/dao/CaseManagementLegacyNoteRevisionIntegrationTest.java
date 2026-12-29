@@ -280,7 +280,7 @@ class CaseManagementLegacyNoteRevisionIntegrationTest extends CaseManagementNote
         pending.setDemographic_no(1);
         pending.setIssue_id(issue.getId());
         pending.setIssue(issue);
-        // HashSet membership precedes identity assignment, as in the form action.
+        // HashSet membership precedes identity assignment, as in the save of the chart's editor.
         submitted.getIssues().add(pending);
         assertThat(pending.getId()).isNull();
         CaseManagementManagerImpl manager = service();

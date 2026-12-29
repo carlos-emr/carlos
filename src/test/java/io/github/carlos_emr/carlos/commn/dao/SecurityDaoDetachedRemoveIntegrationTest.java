@@ -88,7 +88,7 @@ class SecurityDaoDetachedRemoveIntegrationTest extends CarlosTestBase {
         securityDao.persist(created);
         Integer securityNo = created.getSecurityNo();
 
-        // When: the action's two separate DAO calls
+        // When: two separate DAO calls, as the user administration makes them
         Security found = securityDao.find(securityNo);
         assertThat(found).isNotNull();
         securityDao.remove(found);

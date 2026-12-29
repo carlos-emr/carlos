@@ -297,7 +297,7 @@ class PrescriptionSignatureStampServiceUnitTest {
     @Test
     @DisplayName("should not stamp when the caller lacks _rx write on the script's own patient")
     void shouldSkipStamp_whenCallerLacksWriteOnPersistedPatient() {
-        // The calling actions check only a GLOBAL _rx write right, so this is the only place the
+        // The callers check only a GLOBAL _rx write right, so this is the only place the
         // stamp is bound to the chart it actually writes to. The prescriber guard cannot cover it:
         // the row here was written by this very provider, who has since lost access to the patient.
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), eq(String.valueOf(DEMOGRAPHIC_NO))))

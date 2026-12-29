@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
  * Stands in for {@link CaseManagementManager#saveWithOwnedNoteLock} on a mocked manager.
  *
  * <p>The real method checks the lock for update, runs the save and points the lock at the
- * revision the save stored, all in one transaction. Action tests that mock the manager still
+ * revision the save stored, all in one transaction. Controller tests that mock the manager still
  * need the save to run and still assert whether the lock was advanced, so this answers the way
  * the real method does while the lock is held. Tests of a lock that was lost stub the method to
  * throw instead.</p>
@@ -52,7 +52,7 @@ final class OwnedNoteLockSaves {
      * Makes {@code manager} run a fenced save and then advance the lock through {@code locks},
      * so a test can verify {@link CasemgmtNoteLockDao#pointAtRevision} on the mocked DAO.
      *
-     * @param manager the mocked manager the action calls
+     * @param manager the mocked manager the controller calls
      * @param locks the mocked lock DAO the test verifies against
      */
     static void runWhileHeld(CaseManagementManager manager, CasemgmtNoteLockDao locks) {

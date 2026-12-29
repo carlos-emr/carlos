@@ -236,8 +236,8 @@ class CdsNeurologicalExamUnitTest {
     }
 
     @Test
-    @DisplayName("should wire the NRTF marker into the CDS export action")
-    void shouldUseNrtfMapping_inExportAction() throws Exception {
+    @DisplayName("should wire the NRTF marker into the CDS export")
+    void shouldUseNrtfMapping_inExport() throws Exception {
         String export = Files.readString(PAGE_UTIL.resolve("DemographicExportController.java"), StandardCharsets.UTF_8);
 
         assertThat(export)
@@ -247,9 +247,9 @@ class CdsNeurologicalExamUnitTest {
 
     }
 
-    // --- helpers mirroring the action code ---
+    // --- helpers mirroring the export's code ---
 
-    /** Builds one patient record the way the export action's care-element loop does. */
+    /** Builds one patient record the way the export's care-element loop does. */
     private static final class Export {
         private final OmdCdsDocument doc = LegacyXmlBeans.newInstance(OmdCdsDocument.class, OmdCdsDocument.type);
         private final PatientRecord patient = doc.addNewOmdCds().addNewPatientRecord();

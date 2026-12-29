@@ -22,7 +22,7 @@
 --%>
 <%--
     Purpose: Test-only view for RequestBoundaryFilterOrderIntegrationTest (issue #5305), never
-    packaged. A Struts action or servlet forwards here; the page opens a tracked JDBC connection
+    packaged. A controller or servlet forwards here; the page opens a tracked JDBC connection
     and deliberately never closes it.
     Features: Lets the test prove the request-end cleanup in DbConnectionFilter still releases
     what a JSP leaves open after a forward, once the forward has returned.

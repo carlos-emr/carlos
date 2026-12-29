@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The chart's Forms menu opens BC-WCB through {@link FormViewRoutes#resolveActionPath}: the BC seed registers the form
- * under its old {@code .do} address, and the action is extensionless now (#4965).
+ * under a {@code .do} address, and the page's address has no extension (#4965).
  *
  * @since 2026-10-18
  */

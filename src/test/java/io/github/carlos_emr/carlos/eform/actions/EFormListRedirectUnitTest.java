@@ -37,10 +37,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Pins the POST/redirect/GET fix for the patient/independent eForm delete and restore actions.
- * Before it, {@code eform/removeEForm} and {@code eform/unRemoveEForm} forwarded (keeping POST)
- * to list pages whose gate only accepts GET, so every successful delete showed
- * "CARLOS Error: 405".
+ * Pins the redirect after the POST that deletes or restores a patient's or independent eForm
+ * ({@code eform/removeEForm}, {@code eform/unRemoveEForm}). A forward would keep the POST, and
+ * the list pages accept only GET: a successful delete would show "CARLOS Error: 405".
  */
 @Tag("unit")
 @Tag("eform")

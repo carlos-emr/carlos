@@ -138,7 +138,7 @@ public class CtlBillingServicePremiumDaoIntegrationTest extends CarlosTestBase {
         List<CtlBillingServicePremium> active = dao.findByStatus("A");
         assertThat(active).extracting(CtlBillingServicePremium::getServiceCode).contains("Z700A");
 
-        // The same lookup the delete action's service uses: by service code, no fee row needed.
+        // The same lookup the service that deletes uses: by service code, no fee row needed.
         for (CtlBillingServicePremium p : dao.findByServiceCode("Z700A")) {
             dao.remove(p.getId());
         }

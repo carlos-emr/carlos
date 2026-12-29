@@ -34,7 +34,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
  * {@link RxUtil#FloatToString(float)} renders the structured dose that the Rx page and the
- * {@code updateQty} action parse back with {@code Double.parseDouble}. Grouped digits ("1,000")
+ * change of the quantity parse back with {@code Double.parseDouble}. Grouped digits ("1,000")
  * made that parse throw for a 1000-unit dose, so the AJAX answer was lost.
  *
  * @since 2026-10-22

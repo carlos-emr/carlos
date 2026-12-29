@@ -507,7 +507,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldRouteNothing_whenTheReportIsLinkedToAnotherPatientWhileTheRequestWaitsForItsLock() {
-            // The action found the report filed to PATIENT. While this request waited for the
+            // The controller found the report filed to PATIENT. While this request waited for the
             // report row, another user unlinked it and linked it to OTHER_PATIENT.
             filedToPatient(true);
             when(reports.findForUpdate(REPORT)).thenAnswer(held -> {

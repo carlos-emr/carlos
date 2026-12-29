@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code EctSessionBean} when the request named no patient, so a schedule opened without one, or
  * redisplayed after a delete or restore that posted its patient as {@code demoNo}, showed (and
  * offered to change) whichever chart was entered last in any window. {@code ScheduleEdit.jsp}
- * defaulted the "given by" provider to that bean's provider. The actions are covered by
+ * defaulted the "given by" provider to that bean's provider. The controllers are covered by
  * {@link ImmunizationSchedulePatientIsolationUnitTest}; the live check is the
  * {@code echart-two-patient-isolation} immunization step.</p>
  *
@@ -87,7 +87,7 @@ class ImmunizationScheduleViewPatientIsolationUnitTest extends CarlosUnitTestBas
                 .contains("isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demoNo))")
                 .contains("response.sendRedirect(request.getContextPath() + \"/securityError?type=_demographic\");");
         // The patient is resolved, and access to its record checked, before the record or the
-        // schedule is read: the pages apply the record check their own write actions apply.
+        // schedule is read: the pages apply the same record check as the controllers that save.
         assertThat(source.indexOf("EncounterPatientContext.requireDemographicNo(request)"))
                 .isLessThan(source.indexOf("isAllowedAccessToPatientRecord("));
         assertThat(source.indexOf("isAllowedAccessToPatientRecord("))

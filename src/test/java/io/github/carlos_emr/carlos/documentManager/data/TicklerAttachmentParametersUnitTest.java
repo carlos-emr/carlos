@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Pins the request contract between the attachment picker and the tickler actions, and the
+ * Pins the request contract between the attachment picker and the tickler controllers, and the
  * legacy viewer-code mapping the tickler list and REST clients still switch on.
  *
  * @since 2026-09-26

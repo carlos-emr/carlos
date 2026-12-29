@@ -108,8 +108,8 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * When Struts (or any code) calls {@code sendError(status)} without propagating
-     * the exception object, Tomcat does not set {@code jakarta.servlet.error.exception}
+     * When code calls {@code sendError(status)} without passing on an exception,
+     * Tomcat does not set {@code jakarta.servlet.error.exception}
      * in the error dispatch but DOES set the status-code, message, and URI attributes.
      * {@code logIfPresent} must emit a WARN so the error leaves a trace even without a
      * stack trace.

@@ -11,7 +11,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Uses the shipped configuration and real CSRF validator/filter before the action boundary.
+ * Uses the shipped configuration and the real CSRF validator and filter in front of the controllers.
  *
  * @since 2026-10-17
  */

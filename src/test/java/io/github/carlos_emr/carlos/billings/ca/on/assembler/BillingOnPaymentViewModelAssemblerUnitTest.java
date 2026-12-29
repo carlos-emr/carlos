@@ -189,8 +189,8 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldThrowSecurityException_whenIsThisProviderOnlyWithNoOhipNumber() {
         // _admin.invoices grant routes through the dropdown-restriction
-        // path; provider with no OHIP number must throw so the action
-        // layer can translate to /noRights.html (legacy contract).
+        // path; provider with no OHIP number must throw, so that the
+        // controller can send the user to /noRights.html.
         MockHttpServletRequest req = new MockHttpServletRequest();
         Provider p = new Provider();
         p.setProviderNo("999");

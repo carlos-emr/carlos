@@ -35,7 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * stale or invalid specialist edit. 9c2014ef3867 (#6134) made the page carry
  * {@code specialistEditVersion} back to the server and show the localized
  * {@code contact.specialist.editRefused} alert on a refusal, take {@code contactType} from the
- * request attribute the action sets before the posted parameter, write the address into a
+ * request attribute the controller sets before the posted parameter, write the address into a
  * textarea so its line breaks survive, and keep a stored province the list does not know (or a
  * compound one) as the selected option instead of silently picking another.
  *
@@ -74,7 +74,7 @@ class ProfessionalContactEditorJspIntegrationTest {
 
         Document html = server.request(PAGE)
                 .header("Accept-Language", language)
-                // The action-resolved specialist type takes precedence over the posted contact type.
+                // The specialist type that the controller found out comes before the posted contact type.
                 .parameter("contactType", String.valueOf(DemographicContact.TYPE_CONTACT))
                 .post()
                 .render(ProfessionalContactEditorJspIntegrationTest::refuseStaleSpecialistEdit)

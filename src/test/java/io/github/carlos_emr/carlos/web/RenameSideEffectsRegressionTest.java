@@ -87,8 +87,8 @@ class RenameSideEffectsRegressionTest {
     }
 
     @Test
-    @DisplayName("should link the encounter's OntarioMD disease list to its action")
-    void shouldLinkOntarioMdDiseaseList_toItsAction() throws IOException {
+    @DisplayName("should link the encounter's OntarioMD disease list to its address")
+    void shouldLinkOntarioMdDiseaseList_toItsAddress() throws IOException {
         String header = read(JSP.resolve("casemgmt/newEncounterHeader.jsp"));
         assertThat(header).contains("${carlos:forHtmlAttribute(ctx)}/common/omdDiseaseList?sex="
                 + "${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}")

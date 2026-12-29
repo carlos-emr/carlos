@@ -29,7 +29,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Renders the six Ontario billing pages whose partial-result warning 72fedd972c50 (#6305) changed,
- * with the request each action leaves when its loader failed and when it did not.
+ * with the request each controller leaves when its loader failed and when it did not.
  *
  * <p>None of these pages declares a page encoding, so Jasper reads them as ISO-8859-1. Each
  * banner's dash used to be the raw UTF-8 bytes of an em dash, which that reading turned into

@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Data carrier for {@code BillingShortcutPg1ViewModelUnitTest}.
  *
- * <p>These classes carry legacy billing state between services, actions, and
+ * <p>These classes carry legacy billing state between services, controllers, and
  * JSPs. Prefer explicit fields and accessors here over loosely typed request
  * attributes in the view layer.</p>
  */

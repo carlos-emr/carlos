@@ -108,11 +108,9 @@ class BillingOnDiskLoaderUnitTest {
 
     @Test
     void shouldThrowTyped_whenGetMRIListThrows() {
-        // Updated contract: throw a typed BillingDataLoadException rather
-        // than return null so the action's exception mapping renders an
-        // explicit error instead of a silently empty MRI grid the operator
-        // would interpret as "clean books". The original cause is preserved
-        // for log inspection.
+        // The loader throws a typed BillingDataLoadException rather than
+        // return null: the operator would read an empty MRI grid as "clean
+        // books". The original cause is preserved for log inspection.
         RuntimeException cause = new RuntimeException("DB outage simulation");
         when(diskNameDao.findByCreateDateRangeAndStatus(any(), any(), anyString()))
                 .thenThrow(cause);

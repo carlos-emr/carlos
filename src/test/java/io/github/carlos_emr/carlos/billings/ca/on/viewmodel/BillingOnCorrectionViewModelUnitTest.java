@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Data carrier for {@code BillingOnCorrectionViewModelUnitTest}.
  *
- * <p>These classes carry legacy billing state between services, actions, and
+ * <p>These classes carry legacy billing state between services, controllers, and
  * JSPs. Prefer explicit fields and accessors here over loosely typed request
  * attributes in the view layer.</p>
  */

@@ -171,7 +171,7 @@ class AppointmentJspRoutingTest {
      * appointmentcontrol dispatcher entirely.
      *
      * <p>The original blank-page bug came from routing the edit popup through
-     * appointmentcontrol.jsp, which then nested into other actions/JSPs.
+     * appointmentcontrol.jsp, which then nested into other pages.
      * Known live callers must now go directly to their final endpoints so the
      * dispatcher route is not part of the flow anymore.</p>
      */

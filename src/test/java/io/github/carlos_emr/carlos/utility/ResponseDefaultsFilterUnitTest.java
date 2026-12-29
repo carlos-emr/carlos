@@ -73,8 +73,8 @@ class ResponseDefaultsFilterUnitTest {
      * that runs, not the raw URI's static-looking suffix.
      */
     @Test
-    @DisplayName("should disable caching when a path parameter makes an action URI look static")
-    void shouldDisableCaching_whenPathParameterGivesActionStaticSuffix() throws Exception {
+    @DisplayName("should disable caching when a path parameter makes a page's URI look static")
+    void shouldDisableCaching_whenPathParameterGivesPageStaticSuffix() throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
         MockHttpServletRequest request = new MockHttpServletRequest("GET",
                 "/carlos/oscarConsultationRequest/consultationClinicalData;.png");

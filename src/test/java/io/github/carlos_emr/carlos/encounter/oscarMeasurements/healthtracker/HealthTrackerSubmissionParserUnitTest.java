@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  * Unit tests for {@link HealthTrackerSubmissionParser}.
  *
  * <p>The parser is the join between what the Health Tracker JSP renders and what
- * the save action reads back, so these tests pin the field-name derivation as
+ * the save reads back, so these tests pin the field-name derivation as
  * hard as the behaviour that uses it.
  */
 @Tag("unit")

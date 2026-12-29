@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("billing")
 class BillingFormServiceCodeInputUnitTest extends CarlosUnitTestBase {
 
-    /** Coordinates span all groups, while each action owns raw-order validation. */
+    /** Coordinates span all groups; the callers check the posted order values themselves. */
     @Test
     void shouldReadAllGroupsAndBoundaryRows_whenCodesArePadded() {
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -50,7 +50,7 @@ class BillingFormServiceCodeInputUnitTest extends CarlosUnitTestBase {
         assertThat(row.getStatus()).isEqualTo("A");
     }
 
-    /** A blank-code cell must supply no order for an action to validate. */
+    /** A cell without a code must supply no order for a caller to check. */
     @Test
     void shouldOmitBlankRows_whenTheirOrdersAreInvalid() {
         MockHttpServletRequest request = new MockHttpServletRequest();

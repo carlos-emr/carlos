@@ -59,7 +59,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Renders the Ontario eReferral pages as Tomcat's Jasper compiles them, with the request
- * attributes their actions set.
+ * attributes their controllers set.
  *
  * @since 2026-12-24
  */

@@ -204,7 +204,7 @@ class GroupNoteVersionsJspIntegrationTest {
                 .document();
     }
 
-    /** The session and request state the chart actions leave for both pages, with a stored note open. */
+    /** The session and request state the chart's controllers leave for both pages, with a stored note open. */
     private static void openChart(HttpServletRequest request, List<NoteDisplay> shown) {
         signIn(request);
         LoggedInInfo login = new LoggedInInfo();

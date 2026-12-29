@@ -138,7 +138,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThat(outcome.reached()).isTrue();
         assertThat(outcome.status()).isEqualTo(200);
         assertThat(downstreamToken.get()).isEqualTo(token);
-        assertThat(downstreamBody.get()).as("the upload reaches the action intact").isEqualTo(content);
+        assertThat(downstreamBody.get()).as("the upload reaches the page intact").isEqualTo(content);
     }
 
     static Stream<Arguments> authenticatedUsers() {

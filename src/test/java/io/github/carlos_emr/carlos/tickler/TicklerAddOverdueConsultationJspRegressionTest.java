@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Issue #4999. The Consultations list's overdue "Add ticklers" link and the Add Tickler form are
  * two pages that only meet through a query string, so nothing in the compiler noticed when the
- * list kept sending {@code demo} and {@code message} (the names of the retired bulk action) while
+ * list kept sending {@code demo} and {@code message} while
  * {@code ticklerAdd.jsp} read {@code demographic_no} and started its textarea empty. The staff who
  * confirmed the follow-up got a blank task form.
  *

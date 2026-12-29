@@ -170,7 +170,7 @@ class HtmlTeleplanHelperUnitTest {
 
     /**
      * The adjust bill page lives under WEB-INF since #1632, so a generated {@code adjustBill.jsp}
-     * link 404s. Teleplan reports, WCB checks and billing checks must link to the action route,
+     * link 404s. Teleplan reports, WCB checks and billing checks must link to the page's address,
      * which opens the page for a GET with {@code billingmaster_no} (#4343).
      */
     @Test

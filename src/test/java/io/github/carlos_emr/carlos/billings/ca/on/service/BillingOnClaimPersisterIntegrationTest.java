@@ -307,7 +307,7 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
             });
             var before = tx.execute(status -> invoices.stream().map(this::invoiceState).toList());
 
-            // There is no outer rollback to cover a stray update. An action handling this business
+            // There is no outer rollback to cover a stray update. A caller handling this business
             // refusal could commit its transaction without either invoice changing.
             tx.executeWithoutResult(status -> {
                 var service = deletionService();

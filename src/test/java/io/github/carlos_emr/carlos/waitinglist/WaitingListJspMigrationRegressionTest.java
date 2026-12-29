@@ -34,8 +34,8 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Locks the migrated JSP callers onto the secured Struts endpoints so future
- * refactors do not accidentally restore the old direct-JSP mutation paths.
+ * Locks the JSP callers onto the secured addresses, so that a later change does
+ * not bring back a JSP that writes by itself.
  *
  * @since 2026-04-14
  */

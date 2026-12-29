@@ -32,10 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 /**
- * The eChart print (Print, then the whole chart) printed the word "null" for empty patient fields: the page
- * title read "Documentation for null" for every patient, because its action sets no {@code demoName}, and the
- * patient information page printed "Health Insurance #: null", "HC Type: null" and so on for empty fields. An
- * empty field now prints as a blank after its label. All values are synthetic.
+ * The eChart print (Print, then the whole chart) prints a blank after the label of an empty patient field,
+ * never the word "null". The page title takes the patient's name from the record, because the controller sets no
+ * {@code demoName}. All values are synthetic.
  */
 @Tag("unit")
 @Tag("casemgmt")
@@ -96,7 +95,7 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should name the printed patient in the title when the action sets no name")
+    @DisplayName("should name the printed patient in the title when the controller sets no name")
     void shouldTitleThePrintedPatient_whenNoNameIsSet() throws Exception {
         Demographic patient = emptyPatient();
         patient.setFirstName("FAKE-Ada");

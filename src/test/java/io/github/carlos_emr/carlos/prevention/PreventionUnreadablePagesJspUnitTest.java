@@ -51,7 +51,7 @@ class PreventionUnreadablePagesJspUnitTest {
     void shouldListTheRowAsCouldNotBeRead_whenItsPatientRecordIsNotFound() throws IOException {
         String jsp = Files.readString(JSP.resolve("PreventionReporting.jsp"), StandardCharsets.UTF_8);
 
-        // The record comes from the action, which counted the missing ones for the notice.
+        // The record comes from the controller, which counted the missing ones for the notice.
         assertThat(jsp).contains("reportDemographics.get(dis.demographicNo)");
         int missing = jsp.indexOf("if (demo == null) {");
         int skip = jsp.indexOf("continue;", missing);
