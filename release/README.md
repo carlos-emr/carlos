@@ -64,16 +64,14 @@ unprivileged account behind an nginx/ModSecurity front door.
 
 ## What remains here
 
-- Reference and dashboard SQL (`ontarioLab.sql`, `FIT.sql`,
-  `DoBC_dashboard.sql`, `bc_billing_dashboard.sql`,
-  `indicatorTemplatePANEL.sql`, `tallMAN*.sql`, `RNGPA.sql`, `special.sql`,
-  `OfficeCodes.sql`).
+- Reference and dashboard SQL (`DoBC_dashboard.sql`, `bc_billing_dashboard.sql`,
+  `indicatorTemplatePANEL.sql`, `tallMAN*.sql`, `OfficeCodes.sql`).
 - Demo data (`demo.sql`, `unDemo.sql`) — legacy OSCAR demo data, development
   only; never load it on a system that will hold patient information. The
   supported demo dataset for the deb install is the optional
   `carlos-ctl demo-data` load (see `docs/install-deb.md`), built from
   `.devcontainer/db/scripts/development.sql`.
-- Optional eForm templates and helpers (`ndss.sql`, `Document/`,
+- Optional eForm templates and helpers (`FIT.sql`, `ndss.sql`, `ontarioLab.sql`, `Document/`,
   `labDecisionSupport.js`, `editControl2.js`). The Rourke Baby Record is licensed work and comes from
   `legacy-eforms/` of `github.com/carlos-emr/carlos-forms-rourke`.
 - [`excelleris_pull.py`](../docs/excelleris-pull.md) downloads Excelleris lab results
