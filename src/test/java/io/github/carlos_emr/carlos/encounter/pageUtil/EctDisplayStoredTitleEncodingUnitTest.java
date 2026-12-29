@@ -334,15 +334,9 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(description);
     }
 
-    static Stream<Arguments> diseaseRegistryProducers() {
-        return storedTexts().flatMap(description -> Stream.of(
-                Arguments.of("EctDisplayDx2Action", description),
-                Arguments.of("EctDisplayDxAction", description)));
-    }
-
-    @ParameterizedTest(name = "{0}: {1}")
-    @MethodSource("diseaseRegistryProducers")
-    void shouldEncodeDiagnosisDescription_forActiveRegistryEntries(String producer, String description) {
+    @ParameterizedTest
+    @MethodSource("storedTexts")
+    void shouldEncodeDiagnosisDescription_forActiveRegistryEntries(String description) {
         var partialDates = createAndRegisterMock(PartialDateDao.class);
         when(partialDates.getDatePartial(eq("2026-01-02"), any(), any(), any())).thenReturn("2026-01-02");
         // dxResearchBean reads its PartialDateDao into a static final field once, when the class
@@ -354,9 +348,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         entry.setStatus("A");
         entry.setEnd_date("2026-01-03");
         doReturn("2026-01-02").when(entry).getStart_date();
-        EctDisplayAction action = "EctDisplayDx2Action".equals(producer)
-                ? spy(new EctDisplayDx2Action(security, partialDates))
-                : spy(new EctDisplayDxAction(security, partialDates));
+        var action = spy(new EctDisplayDx2Action(security, partialDates));
         doReturn("Disease Registry").when(action).getText(anyString());
         var panel = new NavBarDisplayDAO();
 

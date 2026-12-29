@@ -335,7 +335,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         "EctDisplayDecisionSupportAlerts2Action,global.decisionSupportAlerts",
         "EctDisplayMeasurements2Action,encounter.Index.measurements",
         "EctDisplayDx2Action,encounter.LeftNavBar.DxRegistry",
-        "EctDisplayDxAction,encounter.LeftNavBar.DxRegistry",
         "EctDisplayIssues2Action,encounter.NavBar.unresolvedIssues",
         "EctDisplayResolvedIssues2Action,encounter.NavBar.resolvedIssues"
     })

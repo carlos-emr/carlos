@@ -15646,18 +15646,6 @@
         "T30"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDxAction.java": {
-      "reason": "Parameterized real panel heading path pins the reviewed translation key before unrelated database population. Existing encounter tests cover privilege refusal.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPanelPrivilegeRegressionUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T30"
-      ]
-    },
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayIssues2Action.java": {
       "reason": "Parameterized real panel heading path pins the reviewed translation key before unrelated database population. Existing encounter tests cover privilege refusal.",
       "tests": [
