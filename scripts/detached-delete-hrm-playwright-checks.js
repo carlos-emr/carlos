@@ -11,7 +11,7 @@
  * it; Delete answers "Success", soft-deletes exactly that row (deleted=1, row kept) and the
  * reopened report no longer lists it; (remove) answers "Success", deletes exactly the second
  * provider's HRMDocumentToProvider row (the viewer's own row stays) and the reopened report no
- * longer lists that provider. Both handlers find then remove/merge by id inside the action's own
+ * longer lists that provider. Both handlers find then remove/merge by id inside the controller's own
  * transaction, the safe shape of the detached-delete pattern; a regression to a cross-call
  * find/remove pair would fail the matching step.
  * Fixtures: the owned FAKE- patient (runWorkflow), one owned schema-valid text HRM XML file in

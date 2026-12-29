@@ -172,7 +172,7 @@ async function workflow(s) {
     await clickAndAwaitReload(form, form.locator('#fax_button'));
     const cover = form.locator('#coverPageForm');
     h.assert((await cover.getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFax'),
-      'The fax cover page does not post to the consultation fax action');
+      'The fax cover page does not post to the address that sends the consultation fax');
     h.assert(await form.locator('#senderFaxAccount option').count() === 0, 'The cover page offers a fax sender account');
     h.assert(await form.locator('#searchProfessionalSpecialist_fax').inputValue() === '613-555-0161',
       'The cover page did not carry the consultant fax number');

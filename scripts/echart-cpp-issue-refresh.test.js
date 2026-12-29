@@ -48,7 +48,7 @@ function harness(checked = [true], issueChange = '') {
     },
     $: id => fields[id], alert: message => alerts.push(message),
     console: { error: (...args) => errors.push(args) },
-    // A save is accepted only when its response URL is the action's own (#5868).
+    // A save is accepted only when its response URL is the save's own (#5868).
     URL, URLSearchParams, window: { location: { href: 'https://emr.example.invalid/carlos/CaseManagementEntry?method=edit' } },
   };
   vm.createContext(context);
@@ -187,7 +187,7 @@ test('a CPP save refused with 401 reopens the editor and says to sign in again',
 for (const [name, landing] of [
   // issueNoteSave answers a saved item with listCPPNotes, a 302 to the refreshed listing.
   ['the redirect to its refreshed CPP listing', '/carlos/CaseManagementView?method=listNotes&providerNo=1&demographicNo=123&issue_code=SocHistory'],
-  ['the save action itself', '/carlos/CaseManagementEntry?method=issueNoteSave'],
+  ['the address of the save itself', '/carlos/CaseManagementEntry?method=issueNoteSave'],
 ]) {
   test(`a CPP save answered by ${name} is saved and refreshed`, () => {
     const h = harness();

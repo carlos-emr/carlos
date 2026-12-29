@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * The unlinked patient spreadsheet action was retired for issue #3965. Authenticated
+ * The unlinked patient spreadsheet was retired for issue #3965. Authenticated
  * bookmarks and CSRF-valid POSTs must both reach a 404, without patient data or an XLS
  * attachment. Use an owned synthetic patient so the same check can reproduce the old
  * download before removal. The patient-letters-envelopes workflow covers the neighboring

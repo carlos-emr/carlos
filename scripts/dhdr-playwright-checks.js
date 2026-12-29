@@ -630,7 +630,7 @@ const STEP_HTTP_STATUS = (() => {
 })();
 
 /**
- * Sends a consent route's answer: a step, sent with the HTTP status the action gives it; a
+ * Sends a consent route's answer: a step, sent with the HTTP status the server gives it; a
  * Reply; or a function that answers by itself.
  */
 function answer(response, value) {

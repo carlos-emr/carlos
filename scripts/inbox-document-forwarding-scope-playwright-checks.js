@@ -83,7 +83,7 @@ const {
 
 const SURNAME = 'Fwdscope';
 
-/** A real one-page PDF: the uploader filters on the extension and the action counts pages. */
+/** A real one-page PDF: the uploader filters on the extension and the server counts pages. */
 function writePdf(dir, name) {
   const pdf = Buffer.from(
     '%PDF-1.4\n'

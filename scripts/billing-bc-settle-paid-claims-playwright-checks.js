@@ -13,7 +13,7 @@
  * (payment type 10) for exactly the FAKE claim's underpayment and marks its bill line settled (S); a second Submit
  * from the menu writes nothing more.
  *
- * The action is clinic-wide, so the check runs only where it can own every claim it touches: the preflight SKIPs when
+ * The page is clinic-wide, so the check runs only where it can own every claim it touches: the preflight SKIPs when
  * any BG payment line already exists, and right before each Submit the check asserts that the FAKE claim is the only
  * bill line in status E with a BG payment.
  *

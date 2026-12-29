@@ -790,7 +790,7 @@ async function paymentDeletionAudit(s, f) {
   const previous = s.sql.value('SELECT COALESCE(MAX(id),0) FROM log');
   const before = f.deletionAudit(bill);
   check(before.length === 0, 'Fixture already has a deletion audit entry');
-  await stage('Delete the exact payment through the authenticated payments action', () => removePayment(s, bill, payment));
+  await stage('Delete the exact payment through the authenticated payments page', () => removePayment(s, bill, payment));
   check(s.sql.value('SELECT COUNT(*) FROM billing_on_payment WHERE payment_id=? AND billing_no=?',
     [payment, bill.id]) === '0', 'The normal payment deletion did not commit');
   let rows;

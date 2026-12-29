@@ -6,8 +6,8 @@
 A CodeQL customization that teaches GitHub code scanning that
 `io.github.carlos_emr.carlos.utility.PathValidationUtils`'s containment-validating
 helpers return safe, contained paths — clearing the `java/path-injection` false
-positives the path-validation centralization produces (e.g. alert **#26023** on
-`DocumentUpload2Action:301`, and every sibling sink where a `validate*` result is
+positives the path-validation centralization produces (e.g. alert **#26023** in
+the upload of a document, and every sibling sink where a `validate*` result is
 later used in a filesystem call).
 
 ## Why a QL barrier, not a Models-as-Data (MaD) model

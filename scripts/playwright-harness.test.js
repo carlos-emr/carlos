@@ -673,7 +673,7 @@ test('a dialog can be dismissed rather than accepted when that is the user path'
 test('login works through the authentication stages in whatever order they arrive', () => {
   // Login2Action's forced-reset branch runs BEFORE its MFA branch, so an
   // MFA-enrolled account with a flagged password sees the reset form first --
-  // and after a successful reset the action sets forcedpasswordchange = false
+  // and after a successful reset the server sets forcedpasswordchange = false
   // and falls through to the shared path, which reaches
   // beginPendingMfaChallenge (Login2Action:630) and serves the MFA page again.
   // Handling each stage once, in a fixed order, left such an account sitting on

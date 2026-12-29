@@ -87,7 +87,7 @@ function refusedByProvince(route, status, province = INSTALLED_PROVINCE) {
  * Both methods the contract names.
  *
  * HEAD is not a formality. Servlet containers answer HEAD by running doGet()
- * and discarding the body, so an action that checks `"GET".equals(method)`
+ * and discarding the body, so a controller that checks `"GET".equals(method)`
  * instead of "is this a read method" refuses the GET and performs the mutation
  * on the HEAD -- with the response body thrown away, which is exactly what an
  * attacker's <img src> wants and what a GET-only check reports as clean.
@@ -97,11 +97,11 @@ const PROBED_METHODS = ['HEAD', 'GET'];
 
 function diagnose(status) {
   if (status === 200) {
-    return 'the action RAN on a GET. A mutator reachable by GET is a one-click CSRF: no token is checked on a '
+    return 'the page RAN on a GET. A mutator reachable by GET is a one-click CSRF: no token is checked on a '
       + 'GET, so a crafted <img src> or a link in an email performs it with the clinician\'s own session';
   }
   if (status >= 300 && status < 400) {
-    return 'the action redirected instead of refusing, so the method check did not run before the result did';
+    return 'the page redirected instead of refusing, so the method check did not run before the answer';
   }
   if (status === 404) {
     return 'the route did not resolve at all. Either the mapping was removed while the contract still lists the '
@@ -152,7 +152,7 @@ async function main() {
     const context = await newContext(browser, config);
     // A real logged-in session, established through the UI: the point is to test
     // the method check, not the authentication one, and an anonymous request
-    // would be refused before it ever reached the action.
+    // would be refused before it ever reached the controller.
     await login(context, config, recorder);
 
     const base = String(config.baseUrl).replace(/\/$/, '');

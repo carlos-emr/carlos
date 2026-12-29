@@ -110,8 +110,8 @@ function assertTokenCarried(label, result) {
     `${label}: the POST was not marked X-Requested-With: XMLHttpRequest, so CSRFGuard would not validate it by header`);
   assert(result.status === 200,
     `${label}: the POST answered HTTP ${result.status}; a CSRF rejection is a 403 HTML error page`);
-  // The action writes the JSON bytes without declaring a content type, so the
-  // body is what is judged: it must parse, and carry the key the action sets.
+  // The controller writes the JSON bytes without declaring a content type, so the
+  // body is what is judged: it must parse, and carry the key the controller sets.
   // A CSRF rejection is an HTML error page, which fails both.
   let parsed = null;
   try {
@@ -121,7 +121,7 @@ function assertTokenCarried(label, result) {
   }
   assert(parsed && Object.prototype.hasOwnProperty.call(parsed, 'isLinkedToDemographic'),
     `${label}: the POST answered ${JSON.stringify(result.contentType)} ${JSON.stringify(result.body.slice(0, 80))}, `
-    + 'not the JSON the action writes -- an HTML error page in its place is the symptom finding 10 predicted');
+    + 'not the JSON the controller writes -- an HTML error page in its place is the symptom finding 10 predicted');
   const carrier = result.hiddenInput === null ? 'no hidden input' : result.hiddenInput.trim() ? 'a populated hidden input' : 'an empty hidden input';
   console.log(`  ${label}: ${carrier} on the page; the POST carried the CSRF-TOKEN header and answered 200 JSON`);
 }

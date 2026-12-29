@@ -12,13 +12,13 @@
  */
 
 /*
- * The routes of every action the GET/HEAD rejection contract covers, read from
+ * The routes of every page the GET/HEAD rejection contract covers, read from
  * the contract itself.
  *
  * WHY DERIVED AND NOT LISTED. CLAUDE.md makes registering a new mutator in
  * MutatorActionGetRejectionContractUnitTest a build requirement: the discovery
  * scan fails until it is classified. A hand-written list here would fall behind
- * that the first time somebody added an action, and the live check would quietly
+ * that the first time somebody added a page, and the live check would quietly
  * stop covering it -- the failure mode the unit contract was built to prevent,
  * reintroduced one layer up. Reading the Java manifest means the live check
  * cannot cover less than the UNCONDITIONAL half of the unit contract.
@@ -28,7 +28,7 @@
  * CONDITIONAL_MUTATORS reject GET only when a mutation-intent parameter is
  * present -- and supplying one against a LIVE deployment is not a probe worth
  * running: if the guard under test is broken, the request it takes to prove that
- * is the request that performs the mutation. Those actions are covered by the
+ * is the request that performs the mutation. Those pages are covered by the
  * focused test CLAUDE.md requires alongside the manifest entry, where
  * the dependency is mocked and a failure costs nothing. Do not widen this to
  * them without solving that first.

@@ -75,7 +75,7 @@ async function workflow(s) {
     h.assert(await frame.locator('#id').inputValue() === savedId, 'Subsequent edits would target a different account');
     return savedId;
   }
-  await s.step('an inactive account saves through the native admin action without enabling polling', async () => {
+  await s.step('an inactive account saves through the administration page without enabling polling', async () => {
     await save(marker + ' saved');
   });
   await s.step('reopening and saving the masked password retains its encrypted stored bytes', async () => {

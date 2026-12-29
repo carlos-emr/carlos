@@ -27,7 +27,7 @@ async function workflow(s) {
     for (const id of ids) h.assert(/^[1-9]\d*$/.test(id), 'Owned demographic id is invalid');
     if (ids.length) {
       const list = ids.join(',');
-      // Every child table the Add action writes, by its real key column (demographiccust and its archives key on
+      // Every child table the Add writes, by its real key column (demographiccust and its archives key on
       // demographic_no; the add action also writes demographicExtArchive rows).
       const children = [['admission', 'client_id'], ['demographicArchive', 'demographic_no'],
         ['demographicExt', 'demographic_no'], ['demographicExtArchive', 'demographic_no'],

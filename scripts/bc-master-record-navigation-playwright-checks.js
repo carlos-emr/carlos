@@ -110,7 +110,7 @@ async function checkViewport(browser, config, viewport) {
     ]);
     // Inspect the intercepted browser request, including the real CSRFGuard XHR hook.
     // The server's verb guard is covered separately with mocked Teleplan dependencies.
-    h.assert(eligibilityRequest.method() === 'POST', 'Eligibility must POST to the guarded action');
+    h.assert(eligibilityRequest.method() === 'POST', 'Eligibility must POST to the guarded address');
     const headers = await eligibilityRequest.allHeaders();
     h.assert(headers['content-type']?.startsWith('application/x-www-form-urlencoded'),
       'Eligibility parameters must be form encoded');

@@ -8,9 +8,9 @@
  * (oscarResearch/oscarDxResearch/setupDxResearch popup) ▸ Back; then ▸ code 401 ▸ Add
  * (oscarResearch/oscarDxResearch/dxResearch, which answers with response.sendRedirect
  * back to setupDxResearch) ▸ Back.
- * dxResearch.jsp reloads window.opener and closes the popup. The former Struts
- * result interceptor omitted COOP from Add/Update/Resolve redirects, severing the
- * opener. The common response filter now preserves it throughout those hops.
+ * dxResearch.jsp reloads window.opener and closes the popup. The redirects after
+ * Add, Update and Resolve have to carry the COOP header as well: a hop without it
+ * severs the opener.
  * Asserts each mutation persists, Back closes the popup and reloads the chart,
  * and the chart lists the newly added diagnosis. Cleanup removes the owned
  * dxresearch rows and their partial start dates.

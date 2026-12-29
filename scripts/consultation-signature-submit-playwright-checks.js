@@ -399,7 +399,7 @@ async function runStampCreateWarning(context, csrfToken) {
 async function runStampUpdate(context, csrfToken) {
   const label = 'stamp-update';
   // Since #7199 an update must carry the edit version its form was rendered with (the hidden
-  // consultationVersion field), or the action refuses it with 409 as a stale edit. Read it from
+  // consultationVersion field), or the server refuses it with 409 as a stale edit. Read it from
   // the request's own edit form, as a clinician's browser would post it.
   const versionPage = await context.newPage();
   wirePage(versionPage, `${label}:version`);

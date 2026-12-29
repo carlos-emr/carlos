@@ -119,7 +119,7 @@ async function body(s, state) {
     }
     const text = (await frame.locator('body').innerText()).replace(/\s+/g, ' ');
     if (!/invalid flowsheet definition|upload failed/i.test(text)) {
-      defects.push('a refused flowsheet upload shows no message (manageFlowsheets.jsp never renders the flashError the upload action sets)');
+      defects.push('a refused flowsheet upload shows no message (manageFlowsheets.jsp never renders the flashError the upload sets)');
     }
   });
 

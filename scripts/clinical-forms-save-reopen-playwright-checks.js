@@ -103,12 +103,12 @@ const FORMS = [
       { link: 'Referral', page: '/form/formmhreferral', pathname: '/form/formmhreferralprint' },
       { link: 'Assessment', page: '/form/formmhassessment', pathname: '/form/formmhassessmentprint' },
       { link: 'Outcome', page: '/form/formmhoutcome', pathname: '/form/formmhoutcomeprint' }] } },
-  // The shipped registration points at the Struts 1 route SetupForm.do. The chart opened it as a raw URL and the
+  // The shipped registration names the OSCAR 19 address SetupForm.do. The chart opened it as a raw URL and the
   // application answered 404 (finding 103, fixed in #4667: the route now resolves to SetupForm). That row only opens,
   // so nothing downstream of the open can hold it up; the form behind it is VT2.
   { key: 'VT', title: 'Vascular Tracker', path: '../form/SetupForm.do', query: 'formName=VTForm&',
     table: 'formVTForm', openOnly: true, ready: { button: 'Update VT' } },
-  // The same form registered the way the route is mapped (SetupForm without the .do suffix, which the action's own
+  // The same form registered the way the route is mapped (SetupForm without the .do suffix, which the controller's own
   // registration check now accepts either way). It saves through form/SubmitForm, names its inputs
   // `value(Name)` (the column is Name), and has an Update VT button instead of Save. Its Save answered 400 (finding
   // 254) and every load and Update VT threw a TypeError from the missing eye-exam inputs (finding 255); both are fixed

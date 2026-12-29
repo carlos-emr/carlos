@@ -179,8 +179,8 @@ test('a marked dispensing conflict explains what to check on save and renewal', 
 });
 
 // #5686: only a refusal proves nothing was written. A 4xx is refused before any write, and so is a
-// 5xx that names one of the action's pre-write refusal codes, and a 2xx page that a login or
-// facility-selection redirect answered instead of the save action.
+// 5xx that names one of the save's pre-write refusal codes, and a 2xx page that a login or
+// facility-selection redirect answered instead of the save.
 for (const transport of [
     { status: 200, responseJSON: null, responseText: '<html>login</html>', responseURL: 'https://clinic.test/carlos/login?timeout=1' },
     { status: 200, responseJSON: null, responseText: '<html>facility</html>', responseURL: 'https://clinic.test/carlos/select/facility' },
@@ -204,7 +204,7 @@ for (const [transport, expected] of [
     [undefined, ''],
     [{ status: 500, responseJSON: null, responseText: '<html>Internal Server Error</html>' }, ' (HTTP 500)'],
     [{ status: 500, responseJSON: { error: 'OTHER' } }, ' (HTTP 500)'],
-    // STALE_RX_STASH is only ever a 409: a 500 that carries it is not a refusal the action sends.
+    // STALE_RX_STASH is only ever a 409: a 500 that carries it is not a refusal the server sends.
     [{ status: 500, responseJSON: { error: 'STALE_RX_STASH' } }, ' (HTTP 500)'],
     [{ status: 502, responseJSON: null, responseText: '<html>Bad Gateway</html>' }, ' (HTTP 502)'],
     [{ status: 503, responseJSON: null, responseText: '' }, ' (HTTP 503)'],

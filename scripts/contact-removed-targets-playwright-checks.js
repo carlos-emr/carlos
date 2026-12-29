@@ -19,7 +19,7 @@
  * preferred pharmacy (status 1, consent 1). The patient's associations, pharmacy list and the
  * marker pharmacy directory rows must stay byte-for-byte unchanged (their timestamps move on any
  * UPDATE). Each answer must also come from the application: today the Manage Contacts page, which
- * proves CSRFGuard accepted the POST and the action dispatched it; an application 4xx other than
+ * proves CSRFGuard accepted the POST and the controller ran; an application 4xx other than
  * 403 (CSRFGuard's refusal) is accepted too, so a later change that rejects unknown methods
  * outright still passes. A WAF page or a 5xx is never a pass. The positive control, sent LAST
  * through the same request, names a live writer (removeContact) and must soft-delete its

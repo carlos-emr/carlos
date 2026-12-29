@@ -21,8 +21,8 @@
  *    provider has none here), and is offered NO enable/disable link and NO upload form (a control
  *    the login cannot use is not shown);
  *  - a doctor role that also carries an explicit no-rights (`o`) row on _admin.misc still gets the
- *    list: the page defers to the action's per-object decision instead of a second, combined check;
- *  - the same login's direct POST of enable and of disable (a valid CSRF token, so the action's own
+ *    list: the page defers to the controller's per-object decision instead of a second, combined check;
+ *  - the same login's direct POST of enable and of disable (a valid CSRF token, so the controller's own
  *    privilege check is what answers) is refused with the application's HTTP 403 and the Flowsheet
  *    table is unchanged;
  *  - the same login given _admin.flowsheet WRITE (a row keyed by its own provider number, as the
@@ -127,7 +127,7 @@ async function workflow(s) {
     // The page used to re-check _admin, _admin.misc and _admin.flowsheet in ONE security tag, and
     // OscarRoleObjectPrivilege keeps a single privilege per role across those objects, so a
     // role's `_admin.misc` `o` row could mask its `_admin.flowsheet` `r` and bounce a reader the
-    // action had admitted. The action's decision is the only one now. The row is clinic-wide for
+    // controller had admitted. The controller's decision is the only one. The row is clinic-wide for
     // the few seconds this step needs and is removed in `finally`, and again by cleanup.
     const where = `roleUserGroup='doctor' AND objectName='_admin.misc'`;
     h.assert(sql.value(`SELECT COUNT(*) FROM secObjPrivilege WHERE ${where}`) === '0', 'The doctor role already carries a _admin.misc row');

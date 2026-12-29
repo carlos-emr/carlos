@@ -35,7 +35,7 @@ async function viewScriptFrame(page, timeout = 60000) {
 }
 
 /**
- * The note box's fetch() never reads the action's empty 204 reply, so Chromium cancels the unread body
+ * The note box's fetch() never reads the server's empty 204 reply, so Chromium cancels the unread body
  * (net::ERR_ABORTED) a few milliseconds after the page has handled the response (the same artefact
  * lab-forwarding-rules consumes). Consume exactly one such entry per POST the page sent, waiting for
  * the late event, and only after the database proved the save; any other failure stays strict.

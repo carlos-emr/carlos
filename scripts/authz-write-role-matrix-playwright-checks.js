@@ -10,7 +10,7 @@
  * request the application really accepts, or it passes on a malformed request: so each mutation is
  * first performed by the full-privilege login through the real UI, captured, and replayed with the
  * restricted login's cookies and its OWN valid CSRF token (lib/mutation-replay.js), so CSRFGuard
- * lets it through and the action's own privilege check is what answers. The same request is then
+ * lets it through and the controller's own privilege check is what answers. The same request is then
  * sent again by the full-privilege login and must write: the refusal was about the role, not the
  * request.
  *

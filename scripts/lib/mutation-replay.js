@@ -10,7 +10,7 @@
  * login clicking the real control, captured with captureRequest from get-reject-probe.js), and
  * the probe sends exactly that request again with one thing changed:
  *   - authz-write-role-matrix: the cookies and the token of a login whose role lacks the write
- *     right (a VALID token, so CSRFGuard lets it through and the action's own privilege check is
+ *     right (a VALID token, so CSRFGuard lets it through and the controller's own privilege check is
  *     what answers);
  *   - csrf-negative-matrix: no token at all, from the same session that just made the request.
  * A marker the caller chooses goes into the request (overrides), so any row the replay wrote is
@@ -128,7 +128,7 @@ async function sendReplay(context, replay) {
 /**
  * This session's CSRF master token, read the way the page's own script reads it (GET /csrfguard).
  * An empty token fails: without one CSRFGuard answers 403 itself, and an authorization probe
- * would then pass on CSRFGuard's refusal instead of the action's privilege check.
+ * would then pass on CSRFGuard's refusal instead of the controller's privilege check.
  */
 async function sessionToken(page, baseUrl) {
   const response = await page.context().request.get(h.appUrl(baseUrl, '/csrfguard'), {

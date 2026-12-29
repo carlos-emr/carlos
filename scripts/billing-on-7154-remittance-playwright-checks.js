@@ -382,7 +382,7 @@ async function applyOne(admin, frame, code) {
   for (const box of await form.locator('input[name=change]:checked').all()) await box.uncheck();
   await row.locator('input[name=change]').check();
   await observePost(admin.context(), '/benefitScheduleChange', () => navigates(admin, frame, form.locator('input[type=submit]')));
-  check(new URL(frame.url()).pathname.endsWith('/benefitScheduleChange'), 'Selected fee was not posted to the apply action');
+  check(new URL(frame.url()).pathname.endsWith('/benefitScheduleChange'), 'Selected fee was not posted to the address that applies it');
 }
 
 async function d3(s) {

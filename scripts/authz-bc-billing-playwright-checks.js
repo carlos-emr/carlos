@@ -31,7 +31,7 @@ const NAME = 'authz-bc-billing';
 /**
  * A write's refusal must be the role's. CSRFGuard rejects a POST whose token it does not accept with its own 403
  * (errorpage.jsp, which carries the application header too), so a 403 counts only as the securityError page, which
- * the action's SecurityException alone renders and which therefore also proves the token was accepted.
+ * the controller's SecurityException alone renders and which therefore also proves the token was accepted.
  */
 function postVerdict(result) {
   if (result.status === 403 && result.fromApp && result.securityError) return 'refused';

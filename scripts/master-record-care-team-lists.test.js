@@ -5,7 +5,7 @@
  *
  * The lists used to be written from the active providers of a role. A patient assigned to a
  * provider who had since been made inactive had no matching option, the blank option showed, and
- * the next save cleared the assignment. Each list is now written from the option list the action
+ * the next save cleared the assignment. Each list is now written from the option list the controller
  * builds (CareTeamProviderOptions), which always carries the assigned provider. These tests keep a
  * list from going back to the role lists; CareTeamProviderOptionsUnitTest pins what the option
  * lists hold.

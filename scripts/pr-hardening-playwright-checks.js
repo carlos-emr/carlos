@@ -257,7 +257,7 @@ legacyHarness.runLegacyCheck('pr-hardening',async({cancellation})=>{
           assert(
             !/successfully uploaded|upload complete/i.test(labText),
             'A REJECTED lab upload reported success. The "input" result must not resolve to the '
-              + "action's success view, which says the file was processed.",
+              + "server's success page, which says the file was processed.",
           );
         }
       }

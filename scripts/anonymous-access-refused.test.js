@@ -65,7 +65,7 @@ test('a protected route whose last segment is "index" is still probed', () => {
   // ViewAdministrationIndexController, the privileged Administration gate. That
   // route was dropped from the probe entirely: a clinician-reachable protected
   // page excluded from the check that exists to prove it refuses a session-less
-  // request. Every login-surface action is a single context-root segment
+  // request. Every address of the sign-in is a single context-root segment
   // (ViewPublicPageController), so the exemption is scoped to exactly that shape.
   assert.equal(notProtectedReason(`${BASE}/index`, '/carlos'), 'the login surface itself');
   assert.equal(notProtectedReason(`${BASE}/`, '/carlos'), 'the login surface itself');

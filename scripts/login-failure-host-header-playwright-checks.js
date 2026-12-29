@@ -28,7 +28,7 @@
  * on the document, so a spoofed Host turned an app-local page into one that
  * resolved its relative references against a host of the attacker's choosing.
  * That matters more here than on a typical page for two reasons: this page is
- * reachable PRE-AUTHENTICATION (/loginfailed is a public gate action), and it
+ * reachable PRE-AUTHENTICATION (/loginfailed is a public page), and it
  * is the page a user is looking at when they are already about to retype a
  * username and password.
  *

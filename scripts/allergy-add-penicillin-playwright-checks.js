@@ -211,7 +211,7 @@ function runCleanup() {
 const SHORTCUT_ID_STEP = 'the Penicillin shortcut files the allergy and its amendment under the ATC class J01C, not a DrugRef id';
 // The control of SHORTCUT_ID_STEP: the rows it judges are read in a step of their own.
 const SHORTCUT_ROWS_STEP = 'the added allergy and its amendment are stored';
-const IDENTIFIER_STEP = 'the added allergy and its amendment both carry the ATC class code and no DIN, and the action logged no error';
+const IDENTIFIER_STEP = 'the added allergy and its amendment both carry the ATC class code and no DIN, and the server logged no error';
 // The control of IDENTIFIER_STEP: the stored rows and this run's window of the server journal are read in a step of their own,
 // so a journal this check cannot read reads as a failure elsewhere and not as a regression of finding 178.
 const OBSERVATION_STEP = 'the added allergy and its amendment are stored, and this run\'s window of the server journal is read';
@@ -228,7 +228,7 @@ async function runStep(cancellation, label, body) {
 
 /**
  * ERROR lines RxAddAllergyController wrote to the server journal since `since`, as a count (never the
- * lines: the action's message can name a drug and a patient-linked id). `unit` is the systemd unit
+ * lines: the server's message can name a drug and a patient-linked id). `unit` is the systemd unit
  * (CARLOS_LOG_JOURNAL_UNIT). The first line of a logged error names the logger, so a stack trace's
  * continuation lines are not counted twice.
  */

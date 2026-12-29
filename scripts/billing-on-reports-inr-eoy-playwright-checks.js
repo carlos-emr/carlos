@@ -420,7 +420,7 @@ async function workflow(s) {
       'Opening the INR edit form changed the billing row');
     const saveUrl = await popup.locator('form[name="serviceform"]').evaluate(form => form.action);
     h.assert(new URL(saveUrl).pathname.endsWith('/billing/CA/ON/inr/DbUpdateINRbilling'),
-      'The INR edit form points at an unmapped save action');
+      'The INR edit form posts to an address without a page');
     const rejected = await authenticatedProbe(s, saveUrl, {
       params: { billinginr_no: ids.inr, inraction: 'delete', service_code: INR_CODE, diag_code: INR_DX }, maxRedirects: 0,
     });

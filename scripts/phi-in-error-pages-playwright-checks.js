@@ -13,10 +13,9 @@
  *   400  the family's own validation refusing a value (often the HIN or the name, sent as the bad value,
  *        which is where an exception message that echoes its input would show);
  *   403  a login with no sec objects, a doctor locked out of this patient (|o| on _demographic$N and
- *        _eChart$N), or, for eForm and messenger, a POST without a CSRF token (their refusals ended in a
- *        500 when the probe was chosen, finding 199);
- *   404  an action name the family does not map, and a missing resource;
- *   405  a GET to a mutator route, which HttpMethodGuardFilter refuses before the action runs.
+ *        _eChart$N), or, for eForm and messenger, a POST without a CSRF token;
+ *   404  an address the family does not have, and a missing resource;
+ *   405  a GET to a mutator route, which HttpMethodGuardFilter refuses before the controller runs.
  *
  * Asserted, in order: the fixtures and the leak detector work (the full login's Master Record and REST
  * answers DO carry the patient's data); every family was answered 400, 403, 404 and 405 by the
@@ -76,7 +75,7 @@ function csrfTokenCarrier(probePath) {
  * Each probe: { status, as, method?, path, query?, form?, token? }.
  *   as     'full' (the test login), 'clerk' (no sec objects) or 'locked' (doctor locked out of the patient)
  *   query  / form  parameters; the placeholders {N} {HIN} {LAST} {FIRST} are filled with the fixture
- *   token  a POST sends the session's CSRF token (so CSRFGuard lets it reach the action); without it
+ *   token  a POST sends the session's CSRF token (so CSRFGuard lets it reach the controller); without it
  *          CSRFGuard answers 403 itself. csrfTokenCarrier says where the token travels
  * Every probe carries the patient in more than one place so an error page that echoes any of them shows.
  * Routes were chosen by reading the page addresses and the sendError calls behind them, then confirmed live.
@@ -138,7 +137,7 @@ const FAMILIES = [
   {
     name: 'tickler',
     probes: [
-      // The add action validates before it persists; the name is the bad demographic_no. CSRF token so it gets that far.
+      // The Add validates before it persists; the name is the bad demographic_no. CSRF token so it gets that far.
       { status: 400, method: 'POST', token: true, path: 'tickler/DbTicklerAdd', form: { demographic_no: '{LAST}', hin: '{HIN}', ticklerMessage: '{LAST}' } },
       { status: 403, as: 'clerk', path: 'tickler/ListTicklers', query: PATIENT },
       { status: 404, path: 'tickler/NoSuchTicklerAction', query: PATIENT },
@@ -157,9 +156,9 @@ const FAMILIES = [
   {
     name: 'eform',
     probes: [
-      // No imagefile: the action refuses before it reads a file.
+      // No imagefile: the server refuses before it reads a file.
       { status: 400, path: 'eform/displayImage', query: PATIENT },
-      // The package maps no SecurityException result (finding 199), so a role gate answers 500; CSRFGuard's 403 is the family's 403.
+      // The 403 of this family is CSRFGuard's: a POST without a token.
       { status: 403, method: 'POST', path: 'eform/addEForm', form: PATIENT },
       { status: 404, path: 'eform/NoSuchEformAction', query: PATIENT },
       { status: 404, path: 'eform/displayImage', query: { imagefile: '{HIN}.png', demographic_no: '{N}', last_name: '{LAST}' } },

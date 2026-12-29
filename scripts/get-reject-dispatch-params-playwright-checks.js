@@ -13,7 +13,7 @@
  *   - messenger/HandleMessages  delete deleted the message;
  *   - report/DxresearchReport   method=editDesc rewrote a shared code description (the value
  *                               names no verb the filter knew).
- * Each action now refuses such a request itself and the filter lists the parameters per route.
+ * Each controller refuses such a request itself and the filter lists the parameters per route.
  *
  * User path, per route: the real page performs the write by POST (captured), and the captured
  * request is replayed as GET then HEAD against a second row the run owns. Probes are asserted

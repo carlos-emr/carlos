@@ -1438,7 +1438,7 @@ async function login(context, config, recorder, options = {}) {
   // A LOOP, NOT A FIXED ORDER. Login2Action can present these stages more than
   // once and in either order. Its forced-reset branch runs BEFORE the MFA
   // branch, so an enrolled account with a flagged password sees the reset form
-  // first -- and after a successful reset the action sets forcedpasswordchange
+  // first -- and after a successful reset the server sets forcedpasswordchange
   // = false and falls through to the shared path, which reaches
   // beginPendingMfaChallenge (Login2Action:630) and serves the MFA page a
   // second time. Handling each stage once, in order, left such an account

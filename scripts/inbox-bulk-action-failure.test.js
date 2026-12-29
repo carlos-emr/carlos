@@ -77,7 +77,7 @@ test('shouldTellTheUser_whenABulkForwardIsRefused', () => {
 
 test('shouldSendTheUserToTheInbox_whenTheRequestIsRefusedBeforeTheAction', () => {
   // An expired security token, an ended session and a proxy also answer 403, with a page and not with
-  // the action's JSON. A refresh or a new sign-in helps there; more access rights do not.
+  // the server's JSON. A refresh or a new sign-in helps there; more access rights do not.
   for (const [url, body] of [['/carlos/oscarMDS/FileLabs', undefined], ['/carlos/oscarMDS/ReportReassign', undefined],
     ['/carlos/oscarMDS/FileLabs', { error: 'FAKE proxy answer' }]]) {
     const seen = run(url, { status: 403, body });

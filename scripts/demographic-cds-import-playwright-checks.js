@@ -185,7 +185,7 @@ async function assertImportAccessDenied(response, message) {
   const headers = response.headers();
   const json = (headers['content-type'] || '').includes('application/json');
   const body = json ? await response.json() : await response.text();
-  // The privilege check can refuse before the import action emits JSON.
+  // The privilege check can refuse before the import's controller emits JSON.
   // Require the application's own header and explicit refusal page, never a WAF 403.
   h.assert(response.status() === 403 && Object.hasOwn(headers, h.APPLICATION_HEADER)
     && (json ? body.code === 'IMPORT_ACCESS_DENIED'

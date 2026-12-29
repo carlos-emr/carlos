@@ -226,7 +226,7 @@ async function workflow(s, { delegateIdentity, beforeRecall, sendRecall } = {}) 
       const response = await fetch(document.querySelector('form[action$="/setProviderStaleDate"]').action, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), credentials: 'same-origin',
       });
-      // The action answers a refused delegate with its own banner page, which a CSRF or session refusal would not render.
+      // The server answers a refused delegate with its own banner page, which a CSRF or session refusal would not render.
       const body = await response.text();
       return { status: response.status, hasToken: params.has('CSRF-TOKEN') && params.get('CSRF-TOKEN') !== '', banner: body.includes('id="AlertBanner"') };
     }, { refused: refusedDelegate });

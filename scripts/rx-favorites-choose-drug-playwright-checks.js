@@ -28,7 +28,7 @@
  * contributors credited on that PR):
  *
  *   1. The "Edit favourites" side link opens the favourites page. It used to open
- *      rx/updateFavorite, the favourite WRITE action, with no favourite to update; that action
+ *      rx/updateFavorite, the favourite WRITE, with no favourite to update; that action
  *      is POST-only now and the link goes through the rx/ViewEditFavorites2 read gate.
  *   2. Choosing a drug (here the custom-drug link on the results page) POSTs to rx/chooseDrug and
  *      lands on the main prescribing page. It used to be a GET link, staging a card outside CSRFGuard.

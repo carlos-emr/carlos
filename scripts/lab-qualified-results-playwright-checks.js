@@ -130,7 +130,7 @@ async function workflow(s){
         const response=await s.context.request.get(h.appUrl(s.config.baseUrl,'/lab/CA/ON/ViewLabValues')+'?'+params);
         try{
           const unmatched=demo===null||['','0','null','undefined'].includes(demo);
-          // The packaged WAF can refuse an overflowing identity before the action's 400 gate.
+          // The packaged WAF can refuse an overflowing identity before the controller's own 400.
           h.assert(unmatched?response.status()===200:[400,403].includes(response.status()),
             'History returned HTTP '+response.status()+' for synthetic demo '+JSON.stringify(demo));
           const body=await response.text();

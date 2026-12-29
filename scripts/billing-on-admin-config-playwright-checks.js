@@ -16,7 +16,7 @@
  * mutator writes nothing. The LAST step drives the legacy popup saves (dx/code description update,
  * code attach, form Add / bill type Change / Delete) and fails while they are broken.
  *
- * Fixtures: the owned form (its Add is the broken save, so it is seeded the way the action writes
+ * Fixtures: the owned form (its Add is the broken save, so it is seeded the way the controller writes
  * it), two OHIP-shaped codes and two unused dx codes carrying the marker, one owned bill
  * (seedOwnedBill). Cleanup deletes owned rows by id/code/marker and asserts they are gone.
  * Implements coverage-plan §2.7 billing-on-admin-config.

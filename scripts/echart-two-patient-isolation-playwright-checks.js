@@ -1203,7 +1203,7 @@ async function run(s) {
     });
   }
 
-  // The legacy encounter editor (Index2.jsp) renders only with the CAISI module; its save action is
+  // The legacy encounter editor (Index2.jsp) renders only with the CAISI module; the address it saves at is
   // reachable in every configuration, so it is driven here with the editor's own form fields.
   const appointmentOf = {A: undefined, B: undefined};
   for (const [label, patient] of [['A', A], ['B', B]]) {

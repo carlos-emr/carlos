@@ -240,7 +240,7 @@
         <!-- upload and name -> validateUploadContent / validateStrictFileName + validatePath(DOCUMENT_DIR) -->
         <sonar.issue.ignore.multicriteria.s2083LabOnCMLUploadLabUploadController.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083LabOnCMLUploadLabUploadController.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083LabOnCMLUploadLabUploadController.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUploadController.java</sonar.issue.ignore.multicriteria.s2083LabOnCMLUploadLabUploadController.resourceKey>
-        <!-- S6549 (path construction) false positive — limit suppression to DocumentUpload2Action
+        <!-- S6549 (path construction) false positive — limit suppression to DocumentUploadService
              so path-construction findings remain visible for other documentManager files. -->
         <sonar.issue.ignore.multicriteria.pvuDocS6549.ruleKey>javasecurity:S6549</sonar.issue.ignore.multicriteria.pvuDocS6549.ruleKey>
         <sonar.issue.ignore.multicriteria.pvuDocS6549.resourceKey>**/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java</sonar.issue.ignore.multicriteria.pvuDocS6549.resourceKey>

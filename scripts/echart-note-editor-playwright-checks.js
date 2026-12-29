@@ -247,7 +247,7 @@ async function main() {
       if(drafts)break;
       await new Promise(resolve=>setTimeout(resolve,100));
     } while(Date.now()<persistenceDeadline);
-    assert(drafts >= 1, 'the autosave answered 200 but wrote no casemgmt_tmpsave row, so the POST did not reach the action');
+    assert(drafts >= 1, 'the autosave answered 200 but wrote no casemgmt_tmpsave row, so the POST did not reach the controller');
 
     assertStrictPage(recorder, ['echart']);
     console.log('  typed into the note for the selected patient: console clean, autosave POST carried the CSRF-TOKEN header and was stored');

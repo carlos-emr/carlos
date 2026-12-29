@@ -708,7 +708,7 @@ function rows(s, ctx) {
   all['rx-custom-drug-save'] = () => rxRow({
     key: 'rx-custom-drug-save', ...FACTS['rx-custom-drug-save'],
     drive: 'typed: real UI (Rx ▸ custom drug named from the search box with the corpus, Save Only)',
-    // Save Only posts the card's drugName_<n> box and the action stores it as drugs.customName, 60 characters wide.
+    // Save Only posts the card's drugName_<n> box and the server stores it as drugs.customName, 60 characters wide.
     fields: [{ name: 'name', column: 'customName', limit: 60, joiner: ' ' }], column: 'customName',
     stored: (values) => values.name.trim(), match: (stored, wanted) => stored === wanted,
     async drive_(values, ui) {

@@ -32,8 +32,6 @@ const path = require('node:path');
 const test = require('node:test');
 
 const root = path.resolve(__dirname, '..');
-// Left empty when Struts 1 was removed. Nothing reads it.
-const unread = new Set(['src/main/webapp/WEB-INF/struts-config.xml']);
 
 const PARSER = `
 import sys, xml.parsers.expat as expat
@@ -55,8 +53,7 @@ function shippedXml() {
   return ['src/main/resources', 'src/main/webapp'].flatMap(base =>
     fs.readdirSync(path.join(root, base), {recursive: true})
       .filter(name => /\.(xml|tld)$/.test(name))
-      .map(name => path.posix.join(base, name.split(path.sep).join('/'))))
-    .filter(name => !unread.has(name));
+      .map(name => path.posix.join(base, name.split(path.sep).join('/'))));
 }
 
 test('shouldParseEveryXmlAndTagLibraryFile_inTheWar', () => {

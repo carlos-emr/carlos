@@ -24,12 +24,6 @@
 /*
  * Browser regression checks for patient letters and envelopes (issue #3963).
  *
- * Before the fix:
- *   - Uploading a letter template stored the Struts temp name (upload_*.tmp), and under
- *     Struts 7 the upload never reached the action at all.
- *   - GET /report/GenerateEnvelopes with no patient selected threw a NullPointerException (500).
- *   - The printer-name preference was written unescaped into the PDF's JavaScript.
- *
  * This script asserts that:
  *   1. Envelopes with no (or no usable) demos redisplay Generate Letters with a notice, not a 500.
  *   2. Envelopes for a real patient stream a PDF (%PDF) with no error page appended.

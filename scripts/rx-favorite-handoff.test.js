@@ -180,7 +180,7 @@ for (const name of ['SideLinksEditFavorites2.jsp', 'SideLinksNoEditFavorites.jsp
   });
 }
 
-// The action has already authorised and selected this exact persisted script. Reusing that
+// The server has already authorised and selected this exact persisted script. Reusing that
 // request-local snapshot keeps its display coherent and avoids loading it twice in one request.
 test('reprint display uses the action snapshot before considering a persisted reload', () => {
   const view = fs.readFileSync(path.join(jspRoot, 'ViewScript2.jsp'), 'utf8');

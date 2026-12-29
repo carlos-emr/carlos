@@ -137,7 +137,7 @@ async function workflow(s) {
     h.assert(await dialog.locator('textarea[name="comment"]').inputValue() === existing, 'Existing reviewer comment was hidden');
     await dialog.locator('textarea[name="comment"]').fill(reviewComment);
     await dialog.locator(`input[value="${denied.providerNo}"]`).check();
-    // The legacy action can answer an application failure with HTTP 200. It must not
+    // The server can answer an application failure with HTTP 200. It must not
     // close the dialog or remove the reviewer's outstanding routing row.
     await popup.route('**/oscarMDS/UpdateStatus', route => route.fulfill({status: 200, contentType: 'text/plain', body: 'failure'}));
     const filing = popup.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/oscarMDS/FileLabsOnBehalf'));

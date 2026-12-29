@@ -34,7 +34,7 @@
  *     its response header or error page, never the front door's page) and nothing is served; OscarDownload
  *     refuses a session that has not opened its page, serves a role that opened a page its role may open, and
  *     refuses one whose role may not (the page itself refuses: nurse and receptionist on the OBEC page, nurse on
- *     the OHIP page, which answers HTTP 500 rather than 403, the family of finding 199);
+ *     the OHIP page);
  *   - a request without a session gets the application's 401 from both servlets and nothing is served;
  *   - a traversal filename or homepath gets the application's 400 and no bytes. The front door blocks the
  *     literal `../x` forms before the application sees them: each is classified (isWafPage) and reported as

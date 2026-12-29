@@ -5,7 +5,7 @@
 // form to messenger/HandleMessages. That action reads the message from the database, so
 // the read-only body box must not be a named control: posted back, ordinary message text
 // (a pasted link carrying "&", a line ending "day 3 post op") is refused by the packaged
-// firewall before the action runs, and the clinician cannot reply to the message at all.
+// firewall before the controller runs, and the clinician cannot reply to the message at all.
 // scripts/waf/check-clinical-policy.py pins that refusal on the real engine. The page's own script finds the
 // box by id. The browser check messenger-demographic-link pins the rendered request.
 

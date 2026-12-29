@@ -96,7 +96,7 @@ async function openChartBeforePrintIcon(s, firstPage) {
   }
 }
 
-/** The pagination POST the notes pane makes, or null for any other request to the action. */
+/** The pagination POST the notes pane makes, or null for any other request to its address. */
 function paginationParams(request) {
   if (request.method() !== 'POST') return null;
   const params = new URLSearchParams(request.postData() || '');

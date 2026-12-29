@@ -118,8 +118,8 @@ async function openPrintMenu(masterPage, timeout) {
 /** Everything that makes a response a PDF rather than an error wearing its name. */
 function assertIsPdf(item, status, contentType, body) {
   assert(status === 200,
-    `${item.label} answered HTTP ${status}. A direct-response action that fails before writing must send a real `
-    + 'error status; CLAUDE.md records that returning an unmapped result surfaces as "CARLOS Error: 0" instead.');
+    `${item.label} answered HTTP ${status}. An address that writes its answer itself has to send a real `
+    + 'error status when it fails before the first byte.');
 
   // THE BYTES ARE EXAMINED, NOT QUOTED. These messages become runCheck()'s
   // `detail`, which is written to stdout and into RESULT_JSON. What comes back
@@ -133,7 +133,7 @@ function assertIsPdf(item, status, contentType, body) {
   // reproducing a line of it, and the run's screenshot is there for the rest.
   const head = body.subarray(0, Math.min(body.length, 2048)).toString('latin1');
   assert(!HTML_ERROR.test(head),
-    `${item.label} returned HTML where a PDF was expected. This is the PR #2043 shape: the action wrote an error `
+    `${item.label} returned HTML where a PDF was expected. This is the PR #2043 shape: the server wrote an error `
     + `page into the download (${body.length} bytes, content-type ${JSON.stringify(contentType)})`);
 
   assert(body.subarray(0, 5).toString('latin1') === '%PDF-',

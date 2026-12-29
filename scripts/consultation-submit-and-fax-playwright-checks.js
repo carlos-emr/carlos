@@ -125,7 +125,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT COUNT(*) FROM consultationRequests WHERE requestId=${saved[0][0]} AND reason=${q(reason)}`, '1',
       'The saved request does not carry the typed reason');
     h.assert((await cover.getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFax'),
-      'The fax cover page does not post to the consultation fax action');
+      'The fax cover page does not post to the address that sends the consultation fax');
     h.assert(await form.locator('#searchProfessionalSpecialist_fax').inputValue() === CONSULTANT_FAX,
       'The cover page is not addressed to the consultant\'s fax number');
     const copies = await form.locator('#coverPageForm input[type="hidden"][name="copyToRecipients"]').evaluateAll(inputs => inputs.map(input => input.value));

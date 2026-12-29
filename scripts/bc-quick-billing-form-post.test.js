@@ -127,7 +127,7 @@ test('a line added after going back to the page holds that line only', () => {
 });
 
 test('removing a line after going back removes it and does not add the earlier line again', () => {
-  // The action reads `data` before `remove`.
+  // The controller reads `data` before `remove`.
   const page = quickBillingPage();
   page.add();
 

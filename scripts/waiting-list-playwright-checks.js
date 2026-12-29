@@ -15,7 +15,7 @@
  * marking all of them history), the Master Record offering the list with an editable
  * note and date while DEMOGRAPHIC_WAITING_LIST=true (issue #4229), list names
  * printed as text, a list archived or moved to another group after the form was
- * drawn refused (HTTP 409) by both write actions before anything is written, a
+ * drawn refused (HTTP 409) by both saves before anything is written, a
  * "--Select Waiting List--" save still saving the patient, the manager and the patient
  * waiting-list page rendering the current row, a cancelled confirm() changing
  * nothing, and the mutators refusing GET and a tokenless POST without writing.
@@ -213,7 +213,7 @@ async function workflow(s) {
     h.assert((await s.master.locator(DATE_INPUT).first().inputValue()).startsWith('2026-03-04'), 'The reopened edit form lost the date');
   });
 
-  await s.step('a list archived or moved to another group after the form was drawn is refused by both write actions before any write', async () => {
+  await s.step('a list archived or moved to another group after the form was drawn is refused by both saves before any write', async () => {
     const fields = await s.master.locator('form[name="updatedelete"]')
       .evaluate(element => Object.fromEntries(new FormData(element)));
     h.assert(fields['CSRF-TOKEN'], 'The stale-submit probe needs the real form CSRF token');

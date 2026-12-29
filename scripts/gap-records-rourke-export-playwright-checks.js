@@ -126,7 +126,7 @@ async function workflow(s) {
     const outcome = await ui.clickDownloadsOrOpens(exporter.page(), link,
       { context, recorder, label: 'rourke-zip', timeout: 15000 }).catch(error => ({ error }));
     if (!outcome || outcome.kind !== 'download') {
-      problems.push('the file link sends no zip (it points at eRourkeExport?method=getFile, a request parameter the action never dispatches on, so the form is shown again)');
+      problems.push('the file link sends no zip (it points at eRourkeExport?method=getFile, a request parameter the server ignores, so the form is shown again)');
     } else {
       const saved = await outcome.download.path();
       if (!fs.readFileSync(saved).equals(fs.readFileSync(path.join(docDir, zipName)))) problems.push('the downloaded zip differs from the stored export');

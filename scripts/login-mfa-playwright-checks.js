@@ -245,7 +245,7 @@ async function workflow(s) {
     h.assert(!(await reset.isVisible()), 'The Reset MFA link stayed visible after the reset');
     await expectValue(sql, mfaStateQuery, '1|none', 'Reset MFA did not clear the stored secret');
     h.assert(archivedMfaSince(mark) === '1', `Reset MFA archived MFA settings [${archivedMfaSince(mark)}], expected one row with MFA on`);
-    // handleResetMfa() never reads the action's empty 200 reply, and Chromium cancels the
+    // handleResetMfa() never reads the server's empty 200 reply, and Chromium cancels the
     // unread body (net::ERR_ABORTED) after the page handled the response. Consume exactly
     // that one entry, only once the database proved the reset; anything else stays strict.
     const added = recorder.requestFailures.slice(failuresBefore);

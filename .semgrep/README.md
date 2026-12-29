@@ -77,7 +77,7 @@ recognizing that the data has been sanitized by project utilities like
 > "exists somewhere shared" like the one-argument `validateUpload`. It is the
 > parse-don't-validate companion to the boolean guard `isInApplicationTempDirectory`
 > (already excluded above), and is called from real request-adjacent flows in
-> `FaxManagerImpl` and `EctConsultationFormFax2Action`. Unlike every other helper in
+> `FaxController` and `ConsultationFaxSubmissionService`. Unlike every other helper in
 > this list, it is not yet registered in either CodeQL mechanism
 > (`Customizations.qll` or the Models-as-Data extension) — that CodeQL-side parity gap
 > is a separate follow-up, not fixed here. Verified by fixture: a request-driven value

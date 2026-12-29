@@ -11,7 +11,7 @@
  * Delete is refused on a dismissed confirm and removes the row on an accepted one. Negative
  * probes through the same textarea (UPDATE, DELETE, DROP, stacked statements, security table,
  * INTO OUTFILE, SLEEP, UNION, FOR UPDATE) each render the validation alert, write no history and
- * leave the owned row unchanged; a GET of the run action executes nothing; a GET of the favourite
+ * leave the owned row unchanged; a GET of the address that runs it executes nothing; a GET of the favourite
  * mutator answers 405; another provider's favourite cannot be deleted with this session's token.
  * Fixtures: the session's patient; history/favourite rows carrying the marker (one favourite is
  * seeded for another provider). Cleanup deletes only marker rows and asserts they are gone.
@@ -147,14 +147,14 @@ async function workflow(s) {
     }
   });
 
-  await s.step('a GET of the run action renders the form without executing or recording the query', async () => {
+  await s.step('a GET of the address that runs a query renders the form without executing or recording the query', async () => {
     const response = await context.request.get(h.appUrl(config.baseUrl, '/oscarReport/RptByExample'), {params: {sql: query}, maxRedirects: 0});
     const body = await response.text();
     // Through the packaged front door the WAF may refuse SQL in a query string outright (403);
-    // reaching the action, a GET must only render the empty form.
-    if (config.expectFrontDoor && response.status() === 403) console.log('  note: the front door refused the SQL-bearing GET before it reached the action');
+    // reaching the server, a GET must only render the empty form.
+    if (config.expectFrontDoor && response.status() === 403) console.log('  note: the front door refused the SQL-bearing GET before it reached the server');
     else h.assert(response.status() === 200 && body.includes('id="queryForm"') && !body.includes("<table id='results'>"),
-      `A GET of the run action answered HTTP ${response.status()} or executed the query`);
+      `A GET of the address that runs a query answered HTTP ${response.status()} or executed the query`);
     h.assert(historyCount() === '2', 'A GET recorded a history row');
   });
 

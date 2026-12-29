@@ -101,7 +101,7 @@ async function workflow(s) {
     await clickAndAwaitReload(form, form.locator('#fax_button'), { label: 'the fax button' });
     await form.locator('#coverPageForm').waitFor({ state: 'attached', timeout: TIMEOUT });
     h.assert((await form.locator('#coverPageForm').getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFax'),
-      'The cover page does not post to the consultation fax action');
+      'The cover page does not post to the address that sends the consultation fax');
     return {
       selected: await form.locator('#senderFaxAccount').inputValue(),
       requestId: await form.locator('#coverPageForm input[name="requestId"]').inputValue(),

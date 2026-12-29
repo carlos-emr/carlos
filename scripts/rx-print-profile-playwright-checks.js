@@ -175,14 +175,14 @@ async function verifyEncounterWriteRefusals(s, context, request, tokens, referen
     h.assert(response.status() === status, `${label}: expected HTTP ${status}, got ${response.status()}`);
     if (status === 403) {
       // Production error pages intentionally omit sendError's internal message.
-      // The same CSRF carrier must also reach the action's explicit 409 controls below.
+      // The same CSRF carrier must also reach the controller's explicit 409 controls below.
       const refusalBody = await response.text();
       h.assert(Object.hasOwn(response.headers(), h.APPLICATION_HEADER)
         && !h.isWafPage(response.status(), refusalBody),
       `${label}: the refusal did not come from the application`);
     } else {
       h.assert(response.headers()['x-carlos-encounter-write'] === 'not-written',
-        `${label}: the action did not acknowledge that it refused before writing`);
+        `${label}: the server did not acknowledge that it refused before writing`);
     }
     h.assert(snapshot() === before, `${label}: a refused paste changed a note, draft or prescription`);
     await response.dispose();
@@ -201,7 +201,7 @@ async function verifyEncounterWriteRefusals(s, context, request, tokens, referen
         data: original.toString(), headers: baseHeaders, maxRedirects: 0, failOnStatusCode: false,
       });
       h.assert(response.status() === 409 && response.headers()['x-carlos-encounter-write'] === 'not-written',
-        `${label}: the action did not refuse before writing or consuming the draft`);
+        `${label}: the server did not refuse before writing or consuming the draft`);
       h.assert(snapshot() === before, `${label}: a refused paste changed either patient's note or the original draft`);
       await response.dispose();
     } finally {

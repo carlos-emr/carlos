@@ -139,7 +139,7 @@ function archivesNamed(fileName) {
 }
 
 /**
- * The Label button's fetch() never reads the action's empty 200 reply, and Chromium cancels the
+ * The Label button's fetch() never reads the server's empty 200 reply, and Chromium cancels the
  * unread body (CDP loadingFailed canceled=true, net::ERR_ABORTED) after the page already handled
  * the response. Consume exactly that one entry, only once the database proved the save; any other
  * failure stays strict.

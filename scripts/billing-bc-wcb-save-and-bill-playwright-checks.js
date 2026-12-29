@@ -105,7 +105,7 @@ async function workflow(s) {
       ['w_feeitem', WCB_FORM_CODE], ['w_extrafeeitem', SECOND_CODE]]) {
       await page.locator(`input[name="${name}"]`).fill(text);
     }
-    // The full form also needs these answers; the action's defaults (regular physician: yes) would
+    // The full form also needs these answers; the controller's defaults (regular physician: yes) would
     // require a duration the check does not enter.
     for (const id of ['w_rphysician_N', 'w_work_N', 'w_capability_Y', 'w_rehab_N']) {
       await page.locator(`#${id}`).evaluate((radio) => { radio.checked = true; });

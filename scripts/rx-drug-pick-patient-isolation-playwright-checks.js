@@ -10,11 +10,11 @@
  * names A) and saved to A's medications, with nothing for B.
  *
  * Why: the drug page named its patient in the pick request through the EL name demographicNo. On
- * routes whose action has no such property (rx/prescribing, and the stash-delete, delete and
- * clear-pending results, which the page now reaches only by AJAX) that resolved from the session,
+ * routes that set no such value (rx/prescribing, and the stash-delete, delete and clear-pending
+ * answers, which the page reaches only by AJAX) that resolved from the session,
  * where the allergies, waiting-list and registry pages wrote the patient they showed, so the drug
  * was staged and saved for that other patient. The page's own entry (rx/choosePatient) carried
- * the patient as an action property and is the regression half of this check.
+ * the patient as a form field and is the regression half of this check.
  *
  * Needs carlos-emr-drugref (the suggestions come from DrugRef); without it the check reports SKIP.
  * RX_PICK_DRUG_TERM / RX_PICK_DRUG_NAME select the product (default LIPITOR 20 / LIPITOR 20MG).
@@ -141,7 +141,7 @@ async function workflow(s) {
   });
 
   await s.step('the prescribing page, rendered after B\'s allergies were shown, stages its pick for A', async () => {
-    // rx/prescribing renders the same page from an action that has no patient property, so the
+    // rx/prescribing renders the same page from a controller that takes no patient, so the
     // page's EL name demographicNo fell back to the session, where the allergies page had put B.
     // No page links to the route any more (rx-legacy-null-fields drives it the same way).
     await h.gotoApp(allergies, config.baseUrl, `/rx/showAllergy?demographicNo=${B}`);

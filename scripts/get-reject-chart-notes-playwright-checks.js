@@ -103,7 +103,7 @@ async function workflow(s) {
   await s.step('the issueNoteSave replayed as GET/HEAD with a new text is recorded', async () => {
     const probeText = `${marker} CPP replayed by GET`;
     await ledger.probe(s, { label: 'CaseManagementEntry?method=issueNoteSave', path: cpp.path,
-      // reloadUrl carries the defining issue_code the action parses; its embedded "&cmd=<div>"
+      // reloadUrl carries the defining issue_code the server parses; its embedded "&cmd=<div>"
       // repaint hint trips the WAF's CRS 932110 on a query string, which would hide what the
       // APPLICATION does with the GET, so the replay keeps reloadUrl without that segment.
       params: replayParams(substitute(cpp.params, cppText, probeText), {

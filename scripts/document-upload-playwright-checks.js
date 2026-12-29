@@ -28,7 +28,7 @@
  * in InboxhubTopbar.jsp. `<%@ page import %>` exposes that class to SCRIPTLETS,
  * not to EL, so EL resolves the bare identifier as a scoped attribute, finds
  * nothing, and the test is always false -- the hub always offers the MODERN
- * uploader (documentUploader.jsp -> DocumentUpload2Action), whatever the
+ * uploader (documentUploader.jsp -> /documentManager/documentUpload), whatever the
  * property says. Meanwhile oscarMDS/Index.jsp guards the same choice with a
  * scriptlet, which does honour it, so the two entry points can serve different
  * uploaders on one install.
@@ -37,7 +37,7 @@
  * follows whichever uploader the deployment actually serves, and it keeps
  * working if the guard is repaired.
  *
- * Reading the outcome needs care, because a 500 is this action's DESIGNED error
+ * Reading the outcome needs care, because a 500 is this upload's DESIGNED error
  * channel: sendHtml5UploadError answers a status plus an `oscar_error` header
  * carrying the message, and noswfupload.js reads that header. So the assertion
  * is not "no 500 anywhere" but "the upload completed and the row landed".
@@ -299,7 +299,7 @@ async function checkDocumentForwarding(context, recorder, demographicNo, descrip
   }
 }
 
-// A real, minimal PDF. The action sets contentType and counts pages for .pdf
+// A real, minimal PDF. The server sets contentType and counts pages for .pdf
 // uploads, so a text file with a .pdf name would skip that branch entirely.
 function writeProbePdf(dir, name = probeName) {
   const pdf = Buffer.from(
@@ -471,13 +471,11 @@ async function main({cancellation}) {
     // EctDisplayDocsController puts on that button) and the form posts to
     // addEditDocument. Two defects hid here, and both were invisible to a check
     // that only watched the HTTP status:
-    //   - Struts 7 collapsed the form's duplicate functionId/functionid fields
-    //     case-insensitively and the surviving lowercase key bound to nothing,
-    //     so the document saved with module_id=0 — ATTACHED TO NO PATIENT — and
+    //   - the form sends functionId and functionid; when the server read the wrong
+    //     one, the document saved with module_id=0 — ATTACHED TO NO PATIENT — and
     //     the post-save redirect 400ed. Hence the DB assertion below: the row
     //     landing is not enough, it must land on THIS demographic.
-    //   - an EMPTY file was rejected by the multipart layer before the action
-    //     and fell through to errorpage.jsp as a raw 500.
+    //   - an EMPTY file ended on errorpage.jsp as a raw 500.
     const edocsDemo = process.env.PRESCRIPTION_DEMOGRAPHIC_NO || '1';
     const edocsPage = await context.newPage();
     await cancellation.throwIfCancelled();
@@ -553,7 +551,7 @@ async function main({cancellation}) {
     await cancellation.throwIfCancelled();
       await linkForm.locator('input[name="docDesc"]').fill(linkDesc);
     await cancellation.throwIfCancelled();
-      // docType and html are BOTH required by the action. Leaving either blank
+      // docType and html are BOTH required by the server. Leaving either blank
       // takes the validation-failure branch, which is a different path -- and
       // one that used to answer 500, because it put the empty String under the
       // "completedForm" attribute the JSP casts to AddEditDocument2Form.

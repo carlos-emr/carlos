@@ -341,7 +341,7 @@ async function workflow(s) {
   });
 
   await s.step('the route refuses a POST, a payload that is not a PDF, and a malformed segment', async () => {
-    // CSRFGuard may refuse a token-less POST before the action does; either way it is not served.
+    // CSRFGuard may refuse a token-less POST before the controller does; either way it is not served.
     const post = await fetchRoute(s, viewPath, { method: 'POST' });
     h.assert(post.status >= 300, `a POST answered ${post.status}, expected a refusal`);
     h.assert(!(post.headers['content-type'] || '').startsWith('application/pdf'), 'a POST was answered with the PDF');

@@ -27,10 +27,9 @@
  *   2. THE WRONG LOCALE. The header is half JSP and half a Java-built HTML
  *      string (Demographic#getStandardIdentificationHtml). The JSP half resolves
  *      <fmt:message> from the browser's Accept-Language; the Java half read
- *      LocaleContextHolder, and CARLOS installs no Spring LocaleResolver on the
- *      Struts/JSP request path, so that is the SERVER's locale. On an
- *      English-defaulted server the two halves disagreed and the header looked
- *      "not i18n" even though the page around it was translated.
+ *      LocaleContextHolder, which keeps the SERVER's locale during a page
+ *      request. On an English-defaulted server the two halves disagreed and the
+ *      header looked "not i18n" even though the page around it was translated.
  *
  * Defect 2 is why this check walks the chart against the same running server
  * with French, English, and unsupported-language preferences, and asserts

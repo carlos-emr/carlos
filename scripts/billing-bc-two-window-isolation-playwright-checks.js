@@ -30,9 +30,9 @@
  *      needs a complete WCB report: refused, back to A's own bill form ▸ Bill WCB, A's form, a code
  *      that needs no report ▸ Continue ▸ Save Bill: A's claim is saved on A's appointment with A's
  *      WCB form. (Before this the list answered 404, a submit reloaded it and cleared the chosen
- *      form, and the WCB check on Continue answered 500; see the bill form and create action.)
+ *      form, and the WCB check on Continue answered 500; see the bill form and the controller that creates bills.)
  *      First, a Continue for A's bill that names B's WCB form (a crafted post) is refused: the
- *      create action billed whichever form was named.
+ *      controller that creates bills billed whichever form was named.
  *   5. Schedule ▸ B on A's fourth appointment ▸ another billing form ▸ Continue with a service code
  *      that does not exist: the bill form comes back with the chosen form's code table. Then eight
  *      more bills opened in the same login push this bill out of the session: the window's next

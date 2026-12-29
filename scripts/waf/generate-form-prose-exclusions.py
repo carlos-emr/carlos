@@ -38,7 +38,7 @@ groups, and both are deliberate residuals rather than gaps in the generator:
   * row-indexed cells (comment_<%=i%>, descOther<%=i %>): a global ^comment_[0-9]+$ would
     unscore the same-named prescription comment (rx/prescribe.jsp posts comment_<rand>) and
     hand a forged POST to any route a rule-free parameter name. The clean fix is a per-form
-    rename to fixed repeated names, which the save action (keyed by row index) must follow.
+    rename to fixed repeated names, which the save (keyed by row index) must follow.
 
 How a form is resolved:
   * the save route is the <form ... action="..."> whose path is under /form/;

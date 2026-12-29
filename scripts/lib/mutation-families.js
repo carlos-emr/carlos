@@ -435,7 +435,7 @@ function ticklerAdd(s) {
 /**
  * Chart note Save (CaseManagementEntry method=save). The save posts the note form, but WHICH note
  * it writes is the session's editor (the form bean the last `edit` stored), and the form must name
- * that editor (noteId) or the action refuses it as a stale form. The UI's own save turns the new
+ * that editor (noteId) or the server refuses it as a stale form. The UI's own save turns the new
  * note into a saved one, so a replay that is meant to write first opens a new note editor in the
  * same chart, as the New Note button does, and carries that editor's identity. A replay that is
  * meant to be refused is sent as captured with only the note text set to the tag: the note-write
@@ -484,7 +484,7 @@ function chartNoteSave(s) {
       if (!write) return { overrides };
       // A replay that must write needs the editor the form names. The UI's own save made the saved
       // note the session's editor, so the captured form (rendered while that note was new) is now
-      // a stale form, which the action answers 409 (fullFormNoteLock). The page gets a new editor
+      // a stale form, which the server answers with 409 (fullFormNoteLock). The page gets a new editor
       // from the New Note button, so the replay does too, and names the editor as that page does.
       const chart = await s.chart();
       await chart.locator('textarea[name="caseNote_note"]').first().waitFor({ state: 'visible', timeout: TIMEOUT });

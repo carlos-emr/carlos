@@ -14,7 +14,7 @@ const { splitLogEvents, storageFailureLogProblems, serverLogFromEnvironment } = 
 const PROBE = 'Synthetic upload rollback probe';
 
 // The log of a rejected insert as 2026.08.0~alpha19 wrote it: the database error only at WARN, then
-// Hibernate's own assertion, then the upload action's ERROR with the cleanup in its stack.
+// Hibernate's own assertion, then the upload's ERROR with the cleanup in its stack.
 const BEFORE_FIX = [
   `2026-10-08 11:00:01,101 WARN  hibernate.SqlExceptionHelper (SqlExceptionHelper.java:145) - SQL Error: 1644, SQLState: 45000`,
   `2026-10-08 11:00:01,102 WARN  hibernate.SqlExceptionHelper (SqlExceptionHelper.java:146) - (conn=44) ${PROBE}`,

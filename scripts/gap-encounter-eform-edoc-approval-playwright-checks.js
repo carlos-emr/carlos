@@ -110,7 +110,7 @@ async function workflow(s) {
     approvalToken = await form.locator('input[name="renderApproval"]').inputValue();
     h.assert(approvalToken.length > 20, 'The approval page carries no one-time approval token');
     // CSRFGuard injects the session token into the approval form; the replay probe below reuses it so the
-    // POST reaches the action instead of being turned away by the CSRF filter.
+    // POST reaches the controller instead of being turned away by the CSRF filter.
     csrfToken = await form.locator('form:has(input[name="renderApproval"]) input[name="CSRF-TOKEN"]').first().inputValue();
     h.assert(csrfToken.length > 8, 'The approval form carries no CSRF token for the replay probe');
     const approvalForm=form.locator('form:has(input[name="renderApproval"])');
@@ -151,13 +151,13 @@ async function workflow(s) {
   await s.step('replaying the same approval files nothing more', async () => {
     const before = documents().length;
     // Negative probe after the real path: the same one-time token, posted again with the session's valid CSRF
-    // token, so the rejection under test is the action's own and not the CSRF filter's.
+    // token, so the rejection under test is the controller's own and not the CSRF filter's.
     const response = await s.context.request.post(approvalAction,
       { form: { fdid, demographicNo: patient, parentAjaxId: 'eforms', renderApproval: approvalToken, 'CSRF-TOKEN': csrfToken }, headers: { 'CSRF-TOKEN': csrfToken } });
     const status = response.status();
     const body = await response.text();
     await response.dispose();
-    h.assert(status === 200, `The replayed approval was answered HTTP ${status} (a CSRF or gateway refusal, not the action's own answer)`);
+    h.assert(status === 200, `The replayed approval was answered HTTP ${status} (a CSRF or gateway refusal, not the controller's own answer)`);
     h.assert(/approvalExpired|no longer valid/i.test(body.replace(/&[a-z#0-9]+;/gi, ' ')),
       'The replayed approval was not answered with the approval-expired response');
     h.assert(documents().length === before && before === 1, 'A replayed approval token filed another document');

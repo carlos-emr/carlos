@@ -344,7 +344,7 @@ async function run({cancellation}={}) {
     // (they used to resolve at the host root and 404) and carry the region.
     // reportAction=unbilled is what populates the rows; without it the
     // assembler returns an empty model and the report renders nothing.
-    // The new-report action requires both dates; use the configured fixture's
+    // The page that makes the report requires both dates; use the configured fixture's
     // single-day window so a different unbilled visit cannot satisfy coverage.
     const reportParams = unbilledReportParams(providerNo, appointmentDate);
     for (const report of ['/billing/CA/ON/ViewBillingONNewReport', '/billing/CA/ON/ViewBillingReportControl']) {

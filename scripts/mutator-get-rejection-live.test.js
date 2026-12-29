@@ -27,7 +27,7 @@ const CONTRACT = fs.readFileSync(CONTRACT_SOURCE, 'utf8');
 
 test('the route list is derived from the contract, not written out by hand', () => {
   assert.ok(!/appointment\/AddRecord|admin\/SecurityUpdate/.test(SOURCE),
-    'a hard-coded route in the check would fall behind the contract the first time an action was added');
+    'a hard-coded route in the check would fall behind the contract the first time a page was added');
   assert.match(SOURCE, /require\('\.\/lib\/mutator-routes'\)/);
 });
 
@@ -182,7 +182,7 @@ test('each wrong status is explained as what it means, not just as "not 405"', (
 });
 
 test('the probes carry no parameters, so a hole is found without being fed', () => {
-  // If the contract does NOT hold for some route, the request reaches the action
+  // If the contract does NOT hold for some route, the request reaches the controller
   // body. Sending no demographic_no, appointment_no or form data means it finds
   // nothing to act on.
   assert.match(SOURCE, /authenticatedProbe\(\{context, config\}, url, \{ method, timeout, maxRedirects: 0 \}\)/);
@@ -213,7 +213,7 @@ test('redirects are observed, not followed', () => {
 });
 
 test('the session is a real logged-in provider', () => {
-  // An anonymous request is refused before it reaches the action, so it would
+  // An anonymous request is refused before it reaches the controller, so it would
   // prove nothing about the method check.
   assert.match(SOURCE, /await login\(context, config, recorder\)/);
 });
@@ -270,11 +270,11 @@ test('the conditional and unconditional halves of the contract do not overlap', 
 });
 
 test('a BC-only route refused by province is accepted only where the interceptor refuses it', () => {
-  // BcBillingProvinceInterceptor answers 404 before the action runs on an install that is not BC.
-  // That is safer than the contract (no method reaches the action), so it is not a failure there.
+  // BcBillingProvinceInterceptor answers 404 before the controller runs on an install that is not BC.
+  // That is safer than the contract (no method reaches the controller), so it is not a failure there.
   assert.equal(refusedByProvince('billing/CA/BC/UpdateBilling', 404, 'ON'), true);
   assert.equal(refusedByProvince('saveQuickBillingBC', 404, 'ON'), true);
-  // A BC install must still answer 405: the action is reachable there.
+  // A BC install must still answer 405: the page is reachable there.
   assert.equal(refusedByProvince('billing/CA/BC/UpdateBilling', 404, 'BC'), false);
   // An unknown province relaxes nothing.
   assert.equal(refusedByProvince('billing/CA/BC/UpdateBilling', 404, ''), false);

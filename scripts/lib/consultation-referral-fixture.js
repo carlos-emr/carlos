@@ -276,7 +276,7 @@ async function pickOwnedServiceAndConsultant(form, referrals) {
 }
 
 /**
- * Presses a save button (Update, Submit) and asserts the confirmation the action answers with.
+ * Presses a save button (Update, Submit) and asserts the confirmation the server answers with.
  *
  * @param form the consultation window
  * @param {string} button the button's name attribute (update, submitSaveOnly)

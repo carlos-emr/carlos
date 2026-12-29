@@ -716,7 +716,7 @@ legacyHarness.runLegacyCheck('flu-billing-report', async () => {
   console.error('FAIL CARLOS EMR Flu Billing Report Playwright check');
   console.error(error.stack || error.message);
   // A row mismatch is usually caused by something the page already reported —
-  // an HTTP 500 on the report action, a JS error that broke rendering. Print the
+  // an HTTP 500 on the report page, a JS error that broke rendering. Print the
   // collected findings on every failure, not only when they are the assertion.
   if (browserFindings.length) {
     console.error(`Browser findings during the run: ${JSON.stringify(browserFindings, null, 2)}`);

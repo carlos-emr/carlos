@@ -234,7 +234,7 @@ async function workflow(s) {
     await form.locator(`#labNoHL7${lab}`).uncheck();
     await closeAttachments();
     h.assert(await form.locator(`#entry_labNoHL7${lab}`).count() === 0, 'Retained lab could not be removed');
-    // CRS rule 942220 blocks integer-overflow payloads before the action; the Java tests cover that boundary.
+    // CRS rule 942220 blocks integer-overflow payloads before the controller; the Java tests cover that boundary.
     for (const id of ['', '0', 'abc', '-1', absent, inactive]) await reject(id, 'Submit Consultation Request');
   });
   let captured;

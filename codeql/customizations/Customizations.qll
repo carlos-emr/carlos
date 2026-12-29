@@ -16,8 +16,7 @@
  * propagates taint through `new File(allowedDir, name)`, does NOT recognise the
  * custom `validateWithinDirectory(...)` canonical-containment guard as a barrier,
  * and therefore reports false-positive path-injection alerts at every downstream
- * filesystem sink (e.g. `DocumentUpload2Action` line 301, code-scanning alert
- * #26023).
+ * filesystem sink (e.g. in the upload of a document, code-scanning alert #26023).
  *
  * Because the helper is in-source, a Models-as-Data `neutral` / `summary` model
  * does NOT suppress the body-based flow — only a QL barrier

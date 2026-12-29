@@ -8,9 +8,9 @@
  * (newCaseManagementView.jsp). The default when the row is absent is ON, matching OSCAR19.
  * This check drives the page the way an administrator does -- Administration panel, the
  * eChart section link, the switch, Save -- and proves each save reaches the database and
- * changes what the next chart render emits, in both directions. It also proves the action
+ * changes what the next chart render emits, in both directions. It also proves that the server
  * refuses a GET carrying the save intent, so a bookmarked or prefetched URL cannot flip the
- * setting (the GET/HEAD rejection contract for mutator 2Actions).
+ * setting (the GET/HEAD rejection contract).
  *
  * The placeholder also needs the provider's own "Display OCEAN UI" eChart preference (Preferences >
  * eChart, on by default as in OSCAR 19; scripts/echart-display-preferences-playwright-checks.js).
@@ -145,10 +145,10 @@ async function workflow(s) {
 
   const { admin, frame } = await openSettings(s);
   await s.step('the settings page reflects the stored preference (absent row means ON)', async () => {
-    // An absent row is the default, ON. A row whose value is NULL is not: the action reads it
+    // An absent row is the default, ON. A row whose value is NULL is not: the server reads it
     // through SystemPreferences.getValueAsBoolean(), which is "true".equals(value), so a legacy
     // row with a NULL value shows the switch OFF. The two must not be conflated, and the
-    // first row's value is the one the action's findPreferenceByName returns.
+    // first row's value is the one findPreferenceByName returns.
     const expected = originalRows.length === 0 || originalRows[0][1] === 'true';
     h.assert(await frame.locator('#echart_show_ocean').isChecked() === expected,
       `The Ocean switch shows ${!expected} but the database says ${expected}`);

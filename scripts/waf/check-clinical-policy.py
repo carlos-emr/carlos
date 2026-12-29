@@ -1131,7 +1131,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     # Messenger: Reply, Reply All, Forward and Delete post the message page's form to
     # HandleMessages, which reads the message from the database and has no exclusion. The page
     # must not post the body back (ViewMessage.jsp's box has no name): with it, an ordinary
-    # message line is refused; without it, every button reaches the action.
+    # message line is refused; without it, every button reaches the controller.
     handle = "/carlos/messenger/HandleMessages"
     for button in ("reply", "replyAll", "forward", "delete"):
         selection = (("messageNo", "4242"), (button, "1"))

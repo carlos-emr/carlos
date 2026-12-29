@@ -79,7 +79,7 @@ const DEFAULT_EDT_INBOX = '/var/lib/carlos-emr/CarlosDocument/carlos/onEDTDocs/i
 const RA_PAYMENT_DATE = '20040615';
 const RA_CLAIM_DATE = '2004-05-12';
 
-// Message text, from src/main/resources/oscarResources_en.properties and the fixed actions.
+// Message text, from src/main/resources/oscarResources_en.properties and the controllers.
 const ROWS_NOT_FOUND = '{0} of the {1} selected rows name a patient record that could not be found. They are marked below'
   + ' and have been unticked. Nothing in this batch was billed.';
 const ROW_NOT_FOUND = 'Patient record not found';

@@ -27,7 +27,7 @@ function review(reviewer) {
 }
 // Issue #6081: the reviewer rendered with the page can be out of date (another user's Update
 // clears it, another provider reviews first), so the page never decides first versus additional
-// review. It asks for a review and the action decides from the stored document.
+// review. It asks for a review and the server decides from the stored document.
 for (const value of ['', 'null', '999997']) {
   test(`Reviewed asks the server for a review whatever reviewer was rendered (${JSON.stringify(value)})`, () => {
     const form = review(value);

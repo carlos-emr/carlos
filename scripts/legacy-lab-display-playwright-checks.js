@@ -56,7 +56,7 @@
  * KNOWN DEFECTS (docs/ui-tests/app-findings-log.md):
  *   184  (fixed, #4558) Forward from these pages could not be completed: SelectProvider.jsp had no Submit
  *        button, the picker looked its opener's form up under another name, the form carried plain id
- *        lists where ReportReassignController reads JSON, and the action redirected a page post to
+ *        lists where ReportReassignController reads JSON, and the server redirected a page post to
  *        "<route>&providerNo=..." (no "?"), which is not a route.
  *   194  (fixed, #4567) MDS display threw on every lab: MdsMSHDaoImpl.findMdsSementDataById built invalid
  *        HQL, MDSSegmentData swallowed the exception, and SegmentDisplay.jsp dereferenced the providers

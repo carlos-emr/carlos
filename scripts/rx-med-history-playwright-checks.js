@@ -37,7 +37,7 @@
  *      request's onSuccess callback ONLY (SearchDrug3.jsp), so any 4xx/5xx
  *      means no window appears at all and the click looks inert. This is what
  *      an unresolvable stash item used to do: getPreviousInstructions(null)
- *      threw an NPE straight out of the action.
+ *      threw an NPE straight out of the controller.
  *   2. The iframe the modal loads (rx/ViewDisplayMedHistory) must RENDER
  *      something. displayMedHistory.jsp wraps its whole body in a
  *      try/catch that logs and swallows, so a null prescription used to
@@ -484,7 +484,7 @@ legacyHarness.runLegacyCheck('rx-med-history',async({cancellation})=>{
     // --- 3. the hardened unresolvable path ---------------------------------
     // A randomId the session stash does not know (a stale modal, a second tab
     // whose prescription was removed, a hand-edited request) used to throw an
-    // NPE out of the action — 500, no modal, "nada". It must now answer 2xx and
+    // NPE out of the controller — 500, no modal, "nada". It must now answer 2xx and
     // the iframe must SAY the history is unavailable rather than render blank.
     const strayId = String(Number(randomId) + 7654321);
     const [strayResponse] = await Promise.all([

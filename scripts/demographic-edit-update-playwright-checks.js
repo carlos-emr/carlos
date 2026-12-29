@@ -298,7 +298,7 @@ async function main() {
           && response.request().method() === 'POST', { timeout }),
       clickAndAwaitReload(masterPage, save, { timeout, label: 'Update Record' }),
     ]);
-    // The edit action normally redirects after accepting the POST. Verify the
+    // The server normally redirects after accepting the POST. Verify the
     // database below instead of treating its 302 as a rejected write.
     assert(update.status() < 400,
       `Update Record was refused with HTTP ${update.status()}; no patient changes were saved`);

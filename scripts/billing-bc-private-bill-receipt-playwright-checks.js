@@ -23,7 +23,7 @@
  *
  * Finding 282 (#4717): the receipt's Update Invoice form posted an empty hidden billingNo and
  * UpdateBilling answered HTTP 500 (confirmed live on develop 2026-10-15). Behind it, finding 164
- * (#4551): receivePayment.jsp read an attribute no action sets, so its hidden bill and line inputs
+ * (#4551): receivePayment.jsp read an attribute no controller sets, so its hidden bill and line inputs
  * were empty and its method list had none, and a payment saved nothing. release/2026.08 fixes the
  * first in #4723 and the second in #4659, so no step is expected to fail there.
  *

@@ -45,7 +45,7 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 
 // The display name drives the form field name: "Weight kg" -> "Weightkg".
 // Deliberately one that contains a space, so a regression that forgot to strip
-// non-word characters produces a field the action cannot read back.
+// non-word characters produces a field the server cannot read back.
 const DISPLAY_NAME = 'Weight kg';
 const MEASUREMENT_TYPE = 'WT';
 // A Yes/No measurement, for the tick-or-cross the card header shows. Not AACP: that one is
@@ -153,9 +153,9 @@ async function workflow(s) {
       `The Health Tracker did not render a card for the customized ${MEASUREMENT_TYPE} measurement`);
     assert((await page.locator(`#wrap-${MEASUREMENT_TYPE} .measurement-label`).first().innerText()).trim()
       === DISPLAY_NAME, 'The tracker card is not labelled with the flowsheet item display name');
-    // The field name is the contract between the JSP and the save action.
+    // The field name is the contract between the JSP and the save.
     assert(await page.locator(`#trackerForm input[name="${FIELD}"]`).count() === 1,
-      `The entry field is not named ${FIELD}; the save action derives that name from the measurement type`
+      `The entry field is not named ${FIELD}; the save derives that name from the measurement type`
       + ' and will read back nothing if the two disagree');
     assert(await page.locator(`#trackerForm input[name="${FIELD}_date"]`).count() === 1,
       'The tracker card has no per-row observation date field');

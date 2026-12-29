@@ -3,7 +3,7 @@
 
 // The System Message and Facility Message editors' Expiry Day calendar (calendar/oscarCalendarPopup?type=caisi).
 // Picking a day runs the popup's typeCaisiDate with the opener form and field names the editor's calendar link
-// gives it. The editors' forms lost those names when the Struts 1 tags went, so the pick wrote nothing.
+// gives it. Without those names on the editors' forms the pick writes nothing.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

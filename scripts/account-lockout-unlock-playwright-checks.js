@@ -274,7 +274,7 @@ async function workflow(s) {
       }
       const replay = await replayFor(username);
       h.assert(replay.status() === 200 && (await replay.text()).includes('Account was not in the lock list'),
-        'The captured form/CSRF replay did not reach the action harmlessly');
+        'The captured form/CSRF replay did not reach the controller harmlessly');
       await expectValue(sql, `SELECT COUNT(*) FROM log WHERE action='unlock' AND content='adminUnlock' AND contentId=${user}
         AND provider_no=${h.sqlString(s.provider)}`, '1', 'Replay wrote another unlock audit');
       for (const denied of deniedFixtures) {

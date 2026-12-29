@@ -274,7 +274,7 @@ goes straight to the reset page: it asks for the generated password as the
 generated password exists in a file on disk and must not become the long-term
 credential.
 
-The PIN is four digits, and that is not a package choice: Login2Action
+The PIN is four digits, and that is not a package choice: the sign-in
 discards any submitted PIN that does not match [0-9]{4} and then compares the
 resulting empty string, so a longer PIN fails authentication with a message
 saying the *password* was wrong. If you set PINs by hand, use four digits.
