@@ -90,6 +90,13 @@ class PageServletTomcatIntegrationTest {
             throw new IllegalStateException("FAKE detail");
         }
 
+        @RequestMapping("/moved")
+        @Outcome(redirect = "/panel")
+        public String moved(HttpServletRequest request) {
+            request.getSession();
+            return "success";
+        }
+
         @RequestMapping("/half")
         public String half(HttpServletRequest request, HttpServletResponse response) throws IOException {
             response.setContentType(request.getParameter("type"));
@@ -201,6 +208,14 @@ class PageServletTomcatIntegrationTest {
     void shouldKeepOuterPage_whenIncludeIsUnknown() throws Exception {
         assertThat(get("/around?include=/nowhere")).startsWith("HTTP/1.1 200")
                 .contains("before outer value ").doesNotContain("nowhere");
+    }
+
+    /** This server would put the session id into the address, because the browser has not sent the cookie back yet. */
+    @Test
+    @DisplayName("should keep the session id out of a redirect")
+    void shouldKeepSessionIdOut_ofARedirect() throws Exception {
+        assertThat(get("/moved")).startsWith("HTTP/1.1 302").contains("Set-Cookie: JSESSIONID=")
+                .containsPattern("(?m)^Location: \\S*/carlos/panel\\r?$");
     }
 
     @ParameterizedTest

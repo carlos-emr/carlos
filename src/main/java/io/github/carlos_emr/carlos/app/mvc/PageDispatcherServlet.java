@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -20,6 +21,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.i18n.LocaleContext;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.HandlerExecutionChain;
@@ -68,11 +70,13 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         setDetectAllViewResolvers(false);
     }
 
+    /** Sets the two fields once, before the first request. */
     @Override
-    protected void initStrategies(ApplicationContext context) {
-        mapping = context.getBean(HANDLER_MAPPING_BEAN_NAME, PageHandlerMapping.class);
-        failures = context.getBean(HANDLER_EXCEPTION_RESOLVER_BEAN_NAME, PageExceptionResolver.class);
-        super.initStrategies(context);
+    public void init(ServletConfig config) throws ServletException {
+        super.init(config);
+        WebApplicationContext pages = getWebApplicationContext();
+        mapping = pages.getBean(HANDLER_MAPPING_BEAN_NAME, PageHandlerMapping.class);
+        failures = pages.getBean(HANDLER_EXCEPTION_RESOLVER_BEAN_NAME, PageExceptionResolver.class);
     }
 
     /** A missing bean stops the start. Spring would put its own default in its place without a word. */

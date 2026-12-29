@@ -92,7 +92,7 @@ class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
         for (String field : fields) {
             assertThat(site.getPropertyValue(field)).as("the form's site.%s", field).hasToString("7");
         }
-        assertThat(FormShape.of(SitesManage2Action.class).names().keySet())
+        assertThat(FormShape.of(SitesManage2Action.class).names().keySet()).isNotEmpty()
                 .allMatch(name -> name.matches("site\\.\\w+"));
     }
 

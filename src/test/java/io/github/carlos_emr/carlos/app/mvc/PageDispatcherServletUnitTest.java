@@ -518,7 +518,7 @@ class PageDispatcherServletUnitTest {
             MockHttpServletResponse response = pages.send(request);
 
             assertThat(RUNS).containsExactly("keys");
-            assertThat(response.getHeaderNames()).doesNotContain("Vary", "Content-Security-Policy-Report-Only",
+            assertThat(response.getHeaderNames()).isNotEmpty().doesNotContain("Vary", "Content-Security-Policy-Report-Only",
                     "Cross-Origin-Embedder-Policy-Report-Only");
         }
     }

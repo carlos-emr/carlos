@@ -172,7 +172,8 @@ public class GroupNoteSelect2Action extends PageSupport {
                 .withOptional("groupNoteId", groupNoteId)
                 .withOptional("groupNoteCharts", groupNoteCharts);
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", response.encodeRedirectURL(ContainerRequestPath.localPath(request, saved.toString())));
+        // localPath refuses every address of another host, and LocalAddress encodes the values.
+        response.setHeader("Location", ContainerRequestPath.localPath(request, saved.toString())); // NOSONAR javasecurity:S5146
         return NONE;
     }
 

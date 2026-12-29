@@ -1288,7 +1288,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
 
         assertThat(action.getContact().getLastName()).isEqualTo("FAKE-Relative");
         assertThat(action.getPcontact().getLastName()).isEqualTo("FAKE-Specialist");
-        assertThat(FormShape.of(Contact2Action.class).names().keySet())
+        assertThat(FormShape.of(Contact2Action.class).names().keySet()).isNotEmpty()
                 .allMatch(name -> name.matches("p?contact\\.\\w+"));
     }
 

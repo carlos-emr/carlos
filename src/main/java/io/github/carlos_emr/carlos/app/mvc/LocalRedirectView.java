@@ -9,6 +9,8 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 
 /**
@@ -19,8 +21,10 @@ import io.github.carlos_emr.carlos.app.ContainerRequestPath;
  */
 record LocalRedirectView(String location) implements OutcomeView {
 
+    // The analyzers see a value of the request in the address; localPath refuses every address of another host.
     @Override
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "localPath refuses every other host")
     public void render(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        response.sendRedirect(response.encodeRedirectURL(ContainerRequestPath.localPath(request, location)));
+        response.sendRedirect(ContainerRequestPath.localPath(request, location)); // NOSONAR javasecurity:S5146
     }
 }
